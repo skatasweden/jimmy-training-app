@@ -480,7 +480,7 @@ invite + personal access token; own GitHub access).
 | Supabase — service_role key (prod) | Worker secret `SUPABASE_SERVICE_KEY` only | same command; never in a file | ✅ set as Worker secret 2026-08-17 (bootstrap C) |
 | Supabase — staging branch keys | `app/.env.staging` (anon) + Worker `--env staging` secrets | `npx supabase branches get staging -o json` | ⬜ after bootstrap A |
 | GitHub — `gh` CLI (`skatasweden`, scopes repo/workflow/read:org) | PRs, CI gate, rulesets, repo admin | `gh auth status` | ✅ logged in |
-| Resend — API key + verified sending domain `finsksisu.app` | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Worker secret + Supabase auth config (`smtp_*`) | ⬜ not created — Resend free plan verifies ONE domain and keyholder.dev holds it: needs a second Resend team or a paid plan (business decision, `Bussines-finsksisu/TODO.md`) |
+| Resend — API key + verified sending domain `finsksisu.app` | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Worker secret + Supabase auth config (`smtp_*`) | 🟨 domain `finsksisu.app` added in Resend 2026-08-17 (region `eu-west-1`, sending + receiving enabled), DNS verification **pending** — the four records were NOT in the Cloudflare zone at 13:55; add them (bootstrap E) then mint an API key |
 
 Legacy JWT keys (`anon`/`service_role`) vs the new `sb_publishable_…`/`sb_secret_…` keys: both
 exist on the project. This project uses the legacy pair for parity with keyholder's auth
@@ -534,15 +534,36 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
 - ⬜ `app/.env.production` ✅ exists; `app/.env.staging` ⬜ after bootstrap A.
 
 **E. Email (before the first real invitation, not before the first deploy)**
-- ⬜ Resend: verified sending domain `finsksisu.app` (SPF/DKIM/DMARC TXT records — needs the DNS
-  API token or a dashboard click), API key → Worker secret `RESEND_API_KEY` (prod; staging may
-  use the same key with a `staging.` sender or none).
-- ⬜ Supabase custom SMTP (`smtp_host smtp.resend.com`, sender `Finsk Sisu <noreply@finsksisu.app>`)
-  + Swedish subjects/templates (`Bekräfta din e-post`, `Återställ ditt lösenord`,
-  `Bekräfta lösenordsbytet` — the reauthentication template is MANDATORY before any user changes
-  a password, or GoTrue mails its English default at exactly the moment we ask for a code).
-  Verify with Step 3.
+- 🟨 Resend: domain `finsksisu.app` added 2026-08-17 (Resend region `eu-west-1`, "Provider:
+  Cloudflare", sending + receiving enabled). Resend's Cloudflare auto-setup did **not** create the
+  records (authoritative `robert.ns.cloudflare.com` answered empty at 13:55) — add them by hand in
+  Cloudflare → `finsksisu.app` → DNS → Records (all **DNS only**, TTL Auto; names are relative to
+  the zone):
+
+  | Type | Name | Content | Prio |
+  |---|---|---|---|
+  | TXT | `resend._domainkey` | `p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC4oAZAP5nW/lOIscnfNSix1yGGIkKON/mpyd/Hk6Yde68ZKWN8Yy4fh24inLvQr2ebV/48nSZuUCAEAb9620tu11sod6uaX8g2JsNZwhUWui5E6qsC5BjzF5p+/yFo9P4pBV+wAQSesR3HL1mXwbK5dT7sv1qpSA4Qv3xViuh80QIDAQAB` (DKIM) | — |
+  | MX | `send` | `feedback-smtp.eu-west-1.amazonses.com` (SPF bounce path) | 10 |
+  | TXT | `send` | `v=spf1 include:amazonses.com ~all` | — |
+  | TXT | `_dmarc` | `v=DMARC1; p=none;` (optional; tighten to `p=quarantine` once mail flows) | — |
+  | MX | `@` | `inbound-smtp.eu-west-1.amazonaws.com` (receiving — only if inbound mail is wanted; it puts an MX on the apex) | 10 |
+
+  Verify: `dig +short @robert.ns.cloudflare.com resend._domainkey.finsksisu.app TXT` answers, then
+  Resend shows the domain **verified**. Copy the exact values from the Resend dashboard if they
+  differ from this table — the dashboard is the source, this table is the record.
+- ⬜ Resend API key (name it `finsksisu-app-prod`, sending access, domain `finsksisu.app`) →
+  `printf '%s' "<key>" | npx wrangler secret put RESEND_API_KEY --name finsksisu-app`.
+  Staging: same key or a second one, `--name finsksisu-app-staging`.
+- ⬜ Supabase custom SMTP on `vttihgjpwlotrjwrxrfo` (Management API PATCH, Step 3 rules):
+  `smtp_host smtp.resend.com`, `smtp_port 465`, `smtp_user resend`, `smtp_pass <the API key>`,
+  `smtp_admin_email noreply@finsksisu.app`, `smtp_sender_name "Finsk Sisu"` + Swedish
+  subjects/templates (`Bekräfta din e-post`, `Återställ ditt lösenord`, `Bekräfta lösenordsbytet` —
+  the reauthentication template is MANDATORY before any user changes a password, or GoTrue mails
+  its English default at exactly the moment we ask for a code). Verify with Step 3.
 - ⬜ Raise `rate_limit_email_sent` from 2 once custom SMTP is on (keyholder: 30).
+- Note: keyholder.dev holds keyholder's Resend domain; `finsksisu.app` was added as a second
+  domain (verify the plan allows two — the free plan verifies one), so `RESEND_API_KEY` for this
+  project must be a key scoped to `finsksisu.app`, never keyholder's key.
 
 **F. Record it** — `PENDING-SECURITY-REVIEW.md` MC1/MC2 → done with dates; `docs/ROADMAP.md`
 slice 9 → ✅; `CLAUDE.md` "Deployment" → "deployed, via the skill" only after Step 4 is green.
