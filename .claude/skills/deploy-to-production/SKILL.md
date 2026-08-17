@@ -477,7 +477,7 @@ invite + personal access token; own GitHub access).
 | Cloudflare — API token (optional, scoped) | DNS records outside the Worker's own domains (e.g. Resend SPF/DKIM/DMARC TXT records), cache purge | Keychain item `cloudflare-api-finsksisu` → `security find-generic-password -s cloudflare-api-finsksisu -w` | ⬜ not created — Erik creates it in the dashboard when Resend DNS or a purge is needed: Zone.DNS Edit + Zone.Cache Purge on zone finsksisu.app |
 | Supabase — personal access token | `supabase link`/`db push`/`branches`, Management API (auth config, api-keys) | Keychain generic password **"Supabase CLI"** (go-keyring encoded: strip `go-keyring-base64:` and base64-decode) | ✅ present; project linked 2026-08-17 (`supabase/.temp/project-ref`) |
 | Supabase — anon key (prod) | `app/.env.production` (build-time `VITE_SUPABASE_ANON_KEY`) | `npx supabase projects api-keys --project-ref vttihgjpwlotrjwrxrfo` | ✅ written 2026-08-17 (gitignored) |
-| Supabase — service_role key (prod) | Worker secret `SUPABASE_SERVICE_KEY` only | same command; never in a file | ⬜ set at first deploy (bootstrap C) |
+| Supabase — service_role key (prod) | Worker secret `SUPABASE_SERVICE_KEY` only | same command; never in a file | ✅ set as Worker secret 2026-08-17 (bootstrap C) |
 | Supabase — staging branch keys | `app/.env.staging` (anon) + Worker `--env staging` secrets | `npx supabase branches get staging -o json` | ⬜ after bootstrap A |
 | GitHub — `gh` CLI (`skatasweden`, scopes repo/workflow/read:org) | PRs, CI gate, rulesets, repo admin | `gh auth status` | ✅ logged in |
 | Resend — API key + verified sending domain `finsksisu.app` | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Worker secret + Supabase auth config (`smtp_*`) | ⬜ not created — Resend free plan verifies ONE domain and keyholder.dev holds it: needs a second Resend team or a paid plan (business decision, `Bussines-finsksisu/TODO.md`) |
@@ -516,9 +516,10 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   Builds / Pages to the repo — an auto-deploy on merge would bypass the staging gate.
 
 **C. Cloudflare Worker `finsksisu-app`** (needs slice 0: `worker/src/index.ts`, `vite.config.ts`)
-- ⬜ Secrets, prod: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL` (Step 2 commands).
-  The first `wrangler secret put` offers to create the Worker — accept. Verify:
-  `npx wrangler secret list --name finsksisu-app` shows all three names.
+- ✅ Secrets, prod: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL` set 2026-08-17
+  (`wrangler secret put … --name finsksisu-app` created the Worker as a placeholder — the first
+  real `wrangler deploy` overwrites it). Verified: `npx wrangler secret list --name finsksisu-app`
+  lists all three. `RESEND_API_KEY` ⬜ (bootstrap E).
 - ⬜ Secrets, staging: the same three with `--name finsksisu-app-staging`, pointing at the branch.
   Verify: `npx wrangler secret list --name finsksisu-app-staging`.
 - ⬜ First staging deploy (Step 2a) — verify the `workers.dev` URL answers `/` 200 and
