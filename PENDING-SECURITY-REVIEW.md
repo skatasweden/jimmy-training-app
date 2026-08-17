@@ -90,6 +90,16 @@ Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `tri
 | MC2 | Create the Supabase prod project (+ a staging preview branch) + the ONE Cloudflare Worker `finsksisu-app` (API + SPA, custom domains, `[env.staging]`) + secrets (prod and staging) before slice 9 — no Pages project (`docs/RUNTIME-PARITY.md`) | account owner | ✅ 2026-08-17: Supabase prod `vttihgjpwlotrjwrxrfo` (eu-central-1, ledger empty — no migrations yet) + persistent preview branch `staging` (`oharxgwazczhxfaidbia`); Worker secrets set on both `finsksisu-app` and `finsksisu-app-staging` (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL`, `RESEND_API_KEY`); first staging deploy (version `8bdd4b83…`, tag `e9958f0`) → smoke → first prod deploy (version `4de6e475…`, tag `e9958f0`) which created the custom domains `finsksisu.app` + `www`; Step 3 auth config all OK; Step 4 smoke green (200/200/401, security headers, chunks). Known external issue: Cisco OpenDNS/Umbrella resolvers currently classify `finsksisu.app` as malware (`malware.opendns.com`) — networks using OpenDNS see a block page; false-positive report to be filed by Erik (Google/Cloudflare DNS resolve fine). |
 | MC3 | Decide the security owner + reviewer for this project | people decision | ⬜ |
 
+## 🚀 Deploy log (prod = `finsksisu-app`, staging = `finsksisu-app-staging`)
+
+Every deploy through `.claude/skills/deploy-to-production/SKILL.md`. `Tag:` = the short SHA read
+back from `wrangler deployments list` (never from memory). One row per prod deploy.
+
+| Date | Tag (commit) | Staging version | Prod version | Scope | Migrations | Smoke |
+|---|---|---|---|---|---|---|
+| 2026-08-17 | `e9958f0` | `8bdd4b83…` | `4de6e475…` | first deploy: start page + `/api/health`; created custom domains | none (ledger empty) | Step 3 all OK; Step 4 green (200/200/401, headers, 2 chunks) |
+| 2026-08-17 | `4b4912b` | `bf322afc…` | `44f576fe…` | start page: photo band on mobile under the intro (PR #16/#19), `.gitignore` symlink fix (#18) | none | Step 3 all OK; Step 4 green from the edge (`--resolve`, OpenDNS still blocks): apex/www 200, health 200, auth wall 401, service-role bearer 401 (slice-0 stub — becomes 403 with slice 1), HSTS/nosniff/DENY, both chunks correct type, fake chunk → SPA fallback |
+
 ## Done
 
 | Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer | Result |
