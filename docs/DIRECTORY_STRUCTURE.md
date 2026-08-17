@@ -73,7 +73,8 @@ app/                          React SPA (Vite root; served by the same Worker; c
   FRONTEND.md                 Providers, hooks, data flow, pages
   DESIGN_SYSTEM.md            Coach dashboard + athlete surface rules
   index.html                  SPA entry (loads Fraunces + DM Sans for the app, Bricolage Grotesque + Inter for /)
-  public/foton/               landing-page photos (exported from Bilder/, EXIF orientation baked in)
+  public/foton/               landing-page photos (exported from Bilder/, EXIF orientation baked in);
+                              foton/instagram/<code>.jpg = tile thumbnails for instagram-posts.ts
   tsconfig.json               DOM + jsx, noEmit
   vitest.config.ts            app unit tests (jsdom)
   .env                        VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY (gitignored)
@@ -92,7 +93,8 @@ app/                          React SPA (Vite root; served by the same Worker; c
       i18n.ts                 i18next setup (sv source, en)
     features/
       start/                  StartPage.tsx + start.css — public landing at / (TUR reference design, scoped
-                              under .start-page; NOT the app design system), StartPage.test.tsx
+                              under .start-page; NOT the app design system), instagram-posts.ts (curated
+                              tiles + how to refresh them), StartPage.test.tsx
     locales/
       GLOSSARY.md             sv↔en term list (set/rep/load/pass/program…)
       sv/*.json  en/*.json

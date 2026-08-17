@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import i18n from '../../locales'
 import { StartPage } from './StartPage'
@@ -18,14 +18,16 @@ describe('StartPage', () => {
     await i18n.changeLanguage('sv')
   })
 
-  it('renders the Swedish landing copy with the hero, program rows and footer', () => {
+  it('renders the Swedish landing copy with the hero, the three steps and the footer', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Träna med en plan.Logga varje pass.',
     )
-    expect(screen.getByRole('heading', { name: 'Ett skidprogram att följa hela försäsongen.' })).toBeTruthy()
-    expect(screen.getByText('Plyometrik och intervaller')).toBeTruthy()
-    expect(screen.getByText('Knäböj i våg mot ett 3RM-test')).toBeTruthy()
+    for (const step of ['Öppna', 'Gör', 'Logga']) {
+      expect(screen.getByRole('heading', { level: 3, name: step })).toBeTruthy()
+    }
+    expect(screen.getByText('Steg 3 av 3')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jimmy Taivaloja.' })).toBeTruthy()
     expect(screen.getByText('© 2026 Finsk Sisu')).toBeTruthy()
   })
 
@@ -41,6 +43,19 @@ describe('StartPage', () => {
     const reveals = container.querySelectorAll('.reveal')
     expect(reveals.length).toBeGreaterThan(10)
     for (const el of reveals) expect(el.classList.contains('is-in')).toBe(true)
+  })
+
+  it('shows the nine curated Instagram posts as tiles and opens the official embed in the player', () => {
+    const { container } = renderPage()
+    const tiles = container.querySelectorAll('button.insta__tile')
+    expect(tiles.length).toBe(9)
+    // Nothing on the page is embedded (no Meta script) until a visitor opens a post
+    expect(container.querySelector('blockquote.instagram-media')).toBeNull()
+    expect(document.getElementById('instagram-embed-js')).toBeNull()
+    fireEvent.click(tiles[2])
+    const embed = container.querySelector('blockquote.instagram-media')
+    expect(embed?.getAttribute('data-instgrm-permalink')).toBe('https://www.instagram.com/reel/DS2mO6FjNM7/')
+    expect(document.getElementById('instagram-embed-js')).not.toBeNull()
   })
 
   it('toggles the mobile menu and its accessible label', async () => {

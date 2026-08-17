@@ -39,26 +39,23 @@
       "ctaSecondary": "How it works",
       "eyebrow": "Strength training · Programs · Finsk Sisu",
       "imageAlt": "Jimmy helping an athlete stretch on the running track in an indoor hall",
-      "lead": "A training program from Jimmy, one workout at a time. Open today's workout, do it and write down what you did.",
+      "leadLine1": "Training programs and workouts from Jimmy Taivaloja.",
+      "leadLine2": "Strength coach and manual therapist",
       "titleLine1": "Train with a plan.",
       "titleLine2": "Log every workout."
     },
-    "how": {
-      "eyebrow": "How it works",
-      "lead": "You get a program from Jimmy, see which workout is next and log it when it's done. Simple, clear and at your own pace.",
-      "link": "Read more about the program",
-      "num1": "4",
-      "num1Label": "workouts in the program — jumps, strength, core and intervals",
-      "num1Unit": "wo",
-      "num2": "8",
-      "num2Label": "times you do each workout before the exercises change",
-      "num2Unit": "x",
-      "titleLine1": "Jimmy builds the program",
-      "titleLine2": "— you follow it, workout by workout."
+    "instagram": {
+      "closeLabel": "Close",
+      "eyebrow": "Instagram",
+      "lead": "The latest from Jimmy — training, technique and athletes day to day. Click a post to watch it here on the page.",
+      "link": "Follow @finsksisu.se",
+      "loading": "Fetching the post from Instagram …",
+      "openLabel": "Open the post",
+      "reelBadge": "Reel",
+      "title": "@finsksisu.se"
     },
     "intro": {
-      "after": " — a coach as much as an app. He builds exercises, workouts and programs, and you follow them at your own pace instead of guessing. Open today's workout, do it and log what you did.",
-      "before": "Finsk Sisu is ",
+      "after": " builds the training. You do the work. Workouts, exercises and programs are gathered in the app. Follow the plan and log after every workout.",
       "emphasis": "Jimmy"
     },
     "menu": {
@@ -69,49 +66,22 @@
     "nav": {
       "coach": "Jimmy",
       "how": "How it works",
-      "login": "Log in",
-      "program": "The program"
-    },
-    "program": {
-      "eyebrow": "The program",
-      "lead": "Four workouts that repeat and build on each other. Warm-up, strength, core and intervals — at a level you can sustain.",
-      "link": "Log in and see the whole program",
-      "row1Label": "Workout 1",
-      "row1Meta": "Warm-up A · Jumps · Intervals on any machine",
-      "row1Title": "Plyometrics and intervals",
-      "row2Label": "Workout 2",
-      "row2Meta": "Warm-up B · 85–87 % of 3RM · Test on session 8",
-      "row2Title": "Squat wave towards a 3RM test",
-      "row3Label": "Workout 3",
-      "row3Meta": "Core routine · 7 × 30 seconds hard · Any machine",
-      "row3Title": "Core and short intervals",
-      "title": "A ski program to follow all pre-season."
+      "login": "Log in"
     },
     "skip": "Skip to content",
-    "steps": {
-      "eyebrow": "One workout",
-      "lead": "Three steps, every time. Nothing more than that.",
-      "step1Label": "01 · Open",
-      "step1Meta": "Step 1 of 3",
-      "step1Text": "You see today's workout — exercises, sets and reps exactly as Jimmy wrote them.",
-      "step2Label": "02 · Do",
-      "step2Meta": "Step 2 of 3",
-      "step2Text": "Do the workout at your own pace. Tap an exercise for video and description when you need it.",
-      "step3Label": "03 · Log",
-      "step3Meta": "Step 3 of 3",
-      "step3Text": "Mark done, adjusted or not done. The log is yours — and Jimmy can see it.",
-      "title": "Open. Do. Log."
-    },
     "values": {
+      "meta1": "Step 1 of 3",
+      "meta2": "Step 2 of 3",
+      "meta3": "Step 3 of 3",
       "nr1": "01",
       "nr2": "02",
       "nr3": "03",
-      "text1": "One workout at a time. You see the exercises, sets and reps — and nothing more than what you need right now.",
-      "text2": "Sets, reps, load and rest are real numbers, not free text. That's why your progress can be followed.",
-      "text3": "Jimmy sees your log and you see his program. The next conversation gets clearer for both of you.",
-      "title1": "Simple",
-      "title2": "Structured",
-      "title3": "Close"
+      "text1": "You see today's workout or your favourite workouts — exercises, sets and reps exactly as Jimmy wrote them.",
+      "text2": "Do the workout at your own pace. Tap an exercise for video and description when you need it.",
+      "text3": "Mark done, adjusted or not done. The log is yours — and Jimmy can see it.",
+      "title1": "Open",
+      "title2": "Do",
+      "title3": "Log"
     },
     "wordmarkLabel": "Finsk Sisu — home"
   }

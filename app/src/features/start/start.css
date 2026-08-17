@@ -302,6 +302,7 @@
 .start-page .varde__nr { font-family: var(--font-mono); letter-spacing: 0.1em; color: var(--accent); font-size: 0.78rem; }
 .start-page .varde__titel { margin-top: 1rem; }
 .start-page .varde__text { color: var(--muted); max-width: 34ch; margin-top: 0.85rem; }
+.start-page .varde__meta { color: var(--faint); font-family: var(--font-mono); letter-spacing: 0.04em; font-size: 0.85rem; margin-top: 1rem; }
 
 /* "How it works" — text + two big numbers (reference: salj) */
 .start-page .salj { background: var(--paper-2); }
@@ -356,8 +357,132 @@
 .start-page .recensioner__head .lead { margin-top: 1.1rem; }
 
 @media (width <= 820px) {
+  .start-page .band--desktop { display: none; }
   .start-page .salj__grid { grid-template-columns: 1fr; }
   .start-page .varden__grid { grid-template-columns: 1fr; gap: 2.5rem; }
   .start-page .duo__grid { grid-template-columns: 1fr; }
   .start-page .event__rad { flex-direction: column; gap: 0.5rem; }
+}
+
+/* Instagram — tiles in the site's design + a player dialog on top of the page */
+.start-page .insta__head { max-width: 52ch; }
+.start-page .insta__head h2 { margin-top: 1.1rem; }
+.start-page .insta__head .lead { margin-top: 1.25rem; }
+.start-page .insta__grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+  display: grid;
+}
+.start-page .insta__tile {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius);
+  background: var(--paper-3);
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  position: relative;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+}
+.start-page .insta__tile img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  transition: transform 1s cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+.start-page .insta__tile:hover img,
+.start-page .insta__tile:focus-visible img { transform: scale(1.04); }
+.start-page .insta__tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#14161100 55%, #14161166 100%);
+  pointer-events: none;
+}
+.start-page .insta__badge {
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper);
+  font-size: 0.68rem;
+  border-radius: var(--radius);
+  backdrop-filter: blur(4px);
+  background: #14161166;
+  padding: 0.45em 0.8em;
+  align-items: center;
+  gap: 0.5em;
+  position: absolute;
+  left: 0.85rem;
+  bottom: 0.85rem;
+  z-index: 1;
+  display: inline-flex;
+}
+.start-page .insta__play {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.32em 0 0.32em 0.5em;
+  border-color: transparent transparent transparent currentColor;
+  display: inline-block;
+}
+.start-page .insta__foot { margin-top: 2.25rem; }
+
+.start-page .insta__dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  overflow: auto;
+  color: var(--paper);
+}
+.start-page .insta__dialog::backdrop { background: #141611d9; backdrop-filter: blur(6px); }
+.start-page .insta__player {
+  width: min(540px, calc(100vw - 2 * var(--pad)));
+  margin: clamp(1rem, 4vh, 3rem) auto;
+}
+.start-page .insta__player-bar { justify-content: space-between; align-items: center; margin-bottom: 0.75rem; display: flex; }
+.start-page .insta__close {
+  font-family: var(--font-display);
+  color: var(--paper);
+  cursor: pointer;
+  background: 0 0;
+  border: 1px solid #f6f5f159;
+  border-radius: var(--radius);
+  width: 40px;
+  height: 40px;
+  font-size: 1.5rem;
+  line-height: 1;
+  transition: border-color 0.25s, background-color 0.25s;
+}
+.start-page .insta__close:hover { border-color: var(--paper); background: #f6f5f114; }
+.start-page .insta__player .instagram-media {
+  border-radius: var(--radius) !important;
+  background: var(--paper);
+  margin: 0 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.start-page .insta__loading {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 3rem 1.5rem;
+  text-align: center;
+}
+@media (width <= 820px) {
+  .start-page .insta__grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (width <= 480px) {
+  .start-page .insta__grid { grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+  .start-page .insta__badge { display: none; }
 }
