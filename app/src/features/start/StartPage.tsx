@@ -48,7 +48,8 @@ const delay = (seconds: number): CSSProperties => ({ '--reveal-delay': `${second
 /**
  * Full-width photo band. Rendered twice — once after the intro (shown on mobile) and once after
  * the three steps (shown on desktop); start.css hides the other one per breakpoint. Both images are
- * `loading="lazy"`, so the hidden copy is never fetched.
+ * `loading="lazy"`, so the hidden copy is never fetched. The caption is desktop-only — on a phone it
+ * would cover the hand and the phone.
  */
 function PhotoBand({ variant }: { variant: 'mobile' | 'desktop' }) {
   const { t } = useTranslation()
@@ -60,9 +61,11 @@ function PhotoBand({ variant }: { variant: 'mobile' | 'desktop' }) {
         alt={t('start.band.imageAlt')}
         loading="lazy"
       />
-      <div className="band__caption wrap">
-        <p className="eyebrow eyebrow--light">{t('start.band.caption')}</p>
-      </div>
+      {variant === 'desktop' && (
+        <div className="band__caption wrap">
+          <p className="eyebrow eyebrow--light">{t('start.band.caption')}</p>
+        </div>
+      )}
     </section>
   )
 }
