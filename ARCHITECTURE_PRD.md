@@ -91,7 +91,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/login`, `/signup`, `/forgot-password` | auth pages | Supabase auth | ⬜ |
 | `/accept-invite?token=` | public accept | `GET /public/invitations/by-token/:t`, `POST /api/invitations/accept` | ⬜ |
 | `/konto` | profile, password, GDPR export | `/api/user/*` | ⬜ |
-| `/` | org picker / redirect to last org **only via explicit choice** | `GET /api/organizations` | ⬜ |
+| `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system) | none (static; all CTAs → `/login`) | ✅ |
+| `/` (signed in) | org picker / redirect to last org **only via explicit choice** | `GET /api/organizations` | ⬜ |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)
 
