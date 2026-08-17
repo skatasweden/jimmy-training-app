@@ -86,8 +86,8 @@ main (docs included) are rejected mechanically.
 - **Fast lane:** frontend-only presentation under `app/**` (not locales), no new API call / hook
   / query key / auth check, `npm run typecheck` green → PR, merge as soon as checks are green, no
   extra review pass. Still a PR.
-- **Docs-only:** `*.md` only → PR, ~20 s CI via the `changes` short-circuit (`push-ultra-fast`
-  skill pattern once copied over).
+- **Docs-only:** `*.md` only → PR, ~20 s CI via the `changes` short-circuit. One command:
+  the `push-ultra-fast` skill (`/push-ultra-fast`) — gate, branch, PR, wait, merge, sync.
 
 ## 5. Reading CI
 

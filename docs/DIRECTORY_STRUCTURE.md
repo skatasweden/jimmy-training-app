@@ -125,5 +125,5 @@ scripts/                      check-docs-sync.ts (later) — no route-sync scrip
 .claude/
   settings.json               team hooks
   settings.local.json         personal permissions + deny rules (NOT committed; recreate from SETUP.md §7)
-  skills/                     deploy-to-production, sync-local, todo-update, todo-planera (push-ultra-fast later)
+  skills/                     deploy-to-production, sync-local, push-ultra-fast, todo-update, todo-planera
 ```

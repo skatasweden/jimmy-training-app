@@ -426,7 +426,7 @@ Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/
   one route list.
 - **Fast lane:** frontend-only presentation changes under `app/**` (not `app/src/locales/`) with
   green `npm run typecheck` may be merged as soon as checks pass — still via PR.
-- Docs-only PRs short-circuit CI (`changes` job) — the `push-ultra-fast` pattern.
+- Docs-only PRs short-circuit CI (`changes` job) — one command via the `push-ultra-fast` skill.
 - Conventional commits: `feat|fix|docs|test|chore(scope): message`.
 
 ## Deployment
