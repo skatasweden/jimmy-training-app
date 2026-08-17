@@ -91,7 +91,7 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/login`, `/signup`, `/forgot-password` | auth pages | Supabase auth | ⬜ |
 | `/accept-invite?token=` | public accept | `GET /public/invitations/by-token/:t`, `POST /api/invitations/accept` | ⬜ |
 | `/konto` | profile, password, GDPR export | `/api/user/*` | ⬜ |
-| `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band (desktop only) → coach/app cards → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
+| `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band → coach/app cards (on mobile ≤ 820px the photo band sits directly under the intro, before the three steps) → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
 | `/` (signed in) | org picker / redirect to last org **only via explicit choice** | `GET /api/organizations` | ⬜ |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)

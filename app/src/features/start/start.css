@@ -326,7 +326,8 @@
 
 /* Full-width photo band */
 .start-page .band { position: relative; overflow: hidden; }
-.start-page .band__img { object-fit: cover; object-position: center 55%; width: 100%; height: clamp(340px, 56vw, 640px); }
+.start-page .band__img { object-fit: cover; object-position: center 30%; width: 100%; height: clamp(340px, 56vw, 640px); }
+.start-page .band--mobile { display: none; }
 .start-page .band__caption { position: absolute; bottom: clamp(1.25rem, 3vw, 2.5rem); left: 0; right: 0; }
 .start-page .band__caption .eyebrow { border-radius: var(--radius); backdrop-filter: blur(4px); background: #14161166; padding: 0.5em 0.9em; }
 
@@ -358,6 +359,9 @@
 
 @media (width <= 820px) {
   .start-page .band--desktop { display: none; }
+  .start-page .band--mobile { display: block; }
+  .start-page .band--mobile .band__img { object-position: 62% 30%; height: clamp(300px, 90vw, 420px); }
+  .start-page .band--mobile + .varden { padding-top: var(--section); }
   .start-page .salj__grid { grid-template-columns: 1fr; }
   .start-page .varden__grid { grid-template-columns: 1fr; gap: 2.5rem; }
   .start-page .duo__grid { grid-template-columns: 1fr; }
