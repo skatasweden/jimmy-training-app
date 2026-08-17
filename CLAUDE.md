@@ -431,13 +431,16 @@ Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/
 
 ## Deployment
 
-Nothing is deployed yet. Production target: the Supabase project `vttihgjpwlotrjwrxrfo`
+**Live since 2026-08-17** (first deploy = commit `e9958f0`, the public start page + `/api/health`; slice 1+
+follow through the same skill). Production: the Supabase project `vttihgjpwlotrjwrxrfo`
 (EU, Frankfurt `eu-central-1` — decided 2026-08-17: the requirement is EU residency, not
 Stockholm) + **one Cloudflare Worker**
 (`finsksisu-app`, API + static SPA, custom domains `finsksisu.app` + `www`) + `[env.staging]` (own
 `workers.dev` URL, Supabase preview branch). Deploy = `CLOUDFLARE_ENV=staging vite build --mode staging` →
 `wrangler deploy --config dist/finsksisu_app/wrangler.json` → smoke test → `vite build` + the same
 `wrangler deploy --config …` for prod from the same commit (the env is baked in at build time).
+Staging answers on `https://finsksisu-app-staging.erikwennbergare.workers.dev` against the Supabase
+preview branch `staging` (`oharxgwazczhxfaidbia`).
 **The deploy skill exists: `.claude/skills/deploy-to-production/SKILL.md`** (keyholder's, adapted
 — minus Pages, minus the route-sync/two-entry checks; its "First deploy (bootstrap)" section is
 the live provisioning checklist and its "Credentials" table says which keys live where). Every
