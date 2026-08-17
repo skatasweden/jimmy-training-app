@@ -25,14 +25,14 @@ The production stack:
   from the same `supabase/migrations/`) — bootstrap step A
 - **App + API**: Cloudflare Worker **`finsksisu-app`** — `https://finsksisu.app` +
   `https://www.finsksisu.app` (custom domains, `wrangler.toml`); staging =
-  `[env.staging]` on `https://finsksisu-app-staging.<subdomain>.workers.dev`
+  `[env.staging]` on `https://finsksisu-app-staging.erikwennbergare.workers.dev`
 - **Cloudflare account**: `45af2311a70027564480297f7f36250f` (Erik's, shared with keyholder);
   zone `finsksisu.app` = `0e14c9362a38279ba0d8280f85b4ef41`
 - **GitHub**: `skatasweden/jimmy-training-app`, default branch `main`, ruleset `protect-main`
 
-> **Status:** provisioning in progress — see "First deploy (bootstrap)" at the bottom for what
-> exists and what does not. Nothing is "deployed" until that checklist is ticked AND verified
-> against prod. Never write "deployed" into a doc from memory.
+> **Status:** LIVE since 2026-08-17 — first deploy tag `e9958f0` (start page + `/api/health`), all
+> bootstrap boxes below ticked and verified. Staging URL: `https://finsksisu-app-staging.erikwennbergare.workers.dev`.
+> Never write "deployed" into a doc from memory — read the `Tag:` back.
 
 ## Before You Start
 
@@ -223,7 +223,7 @@ printf '%s' "https://finsksisu.app"                       | npx wrangler secret 
 # staging (values from `npx supabase branches get staging -o json`: branch API url + branch service key)
 printf '%s' "<STAGING_BRANCH_API_URL>"      | npx wrangler secret put SUPABASE_URL         --name finsksisu-app-staging
 printf '%s' "<STAGING_BRANCH_SERVICE_KEY>"  | npx wrangler secret put SUPABASE_SERVICE_KEY --name finsksisu-app-staging
-printf '%s' "https://finsksisu-app-staging.<subdomain>.workers.dev" | npx wrangler secret put PUBLIC_APP_URL --name finsksisu-app-staging
+printf '%s' "https://finsksisu-app-staging.erikwennbergare.workers.dev" | npx wrangler secret put PUBLIC_APP_URL --name finsksisu-app-staging
 ```
 
 **Required secrets** (verify: `npx wrangler secret list --name finsksisu-app` and `--name finsksisu-app-staging`):
@@ -275,7 +275,7 @@ two builds + dry-runs and asserts the names/routes above on every PR.)
 Staging smoke (the branch DB is disposable, so this may create data):
 
 ```bash
-STG=https://finsksisu-app-staging.<subdomain>.workers.dev      # from the deploy output
+STG=https://finsksisu-app-staging.erikwennbergare.workers.dev
 curl -s -o /dev/null -w "SPA: %{http_code}\n"        "$STG/"
 curl -s -o /dev/null -w "health: %{http_code}\n"     "$STG/api/health"
 curl -s -o /dev/null -w "auth wall: %{http_code}\n"  "$STG/api/organizations"        # 401
@@ -481,7 +481,7 @@ invite + personal access token; own GitHub access).
 | Supabase — personal access token | `supabase link`/`db push`/`branches`, Management API (auth config, api-keys) | Keychain generic password **"Supabase CLI"** (go-keyring encoded: strip `go-keyring-base64:` and base64-decode) | ✅ present; project linked 2026-08-17 (`supabase/.temp/project-ref`) |
 | Supabase — anon key (prod) | `app/.env.production` (build-time `VITE_SUPABASE_ANON_KEY`) | `npx supabase projects api-keys --project-ref vttihgjpwlotrjwrxrfo` | ✅ written 2026-08-17 (gitignored) |
 | Supabase — service_role key (prod) | Worker secret `SUPABASE_SERVICE_KEY` only | same command; never in a file | ✅ set as Worker secret 2026-08-17 (bootstrap C) |
-| Supabase — staging branch keys | `app/.env.staging` (anon) + Worker `--env staging` secrets | `npx supabase branches get staging -o json` | ⬜ after bootstrap A |
+| Supabase — staging branch keys | `app/.env.staging` (anon) + `finsksisu-app-staging` secrets | `npx supabase branches get staging -o json` | ✅ 2026-08-17 |
 | GitHub — `gh` CLI (`skatasweden`, scopes repo/workflow/read:org) | PRs, CI gate, rulesets, repo admin | `gh auth status` | ✅ logged in |
 | Resend — API key + verified sending domain `finsksisu.app` (Resend team owned by `instagramskataerik@gmail.com`, a separate account) | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Keychain `resend-finsksisu` → Worker secret + Supabase auth config (`smtp_*`) | ✅ 2026-08-17: domain verified for sending, key in Keychain, Worker secret set, Supabase SMTP + Swedish templates live, test mail delivered (bootstrap E) |
 
@@ -510,12 +510,14 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   transaction (backup of rows/DDL/ledger in `gitignored/prod-wipe-backup-2026-08-17/`). Auth
   config, SMTP, secrets untouched. **From here the ledger is empty and OUR migrations own the
   schema.** Verified: `npx supabase migration list` → remote empty; `pg_tables` in public = 0.
-- ⬜ Staging preview branch `staging` (persistent) — `npx supabase branches create staging
-  --persistent` (or MCP `create_branch`; branching is on the `pro` plan, billed per branch-hour).
-  Verify: `npx supabase branches list` shows it `ACTIVE`; write its URL/anon key to
-  `app/.env.staging`, its URL/service key to the `--env staging` secrets.
+- ✅ Staging preview branch `staging` (persistent, ref `oharxgwazczhxfaidbia`) — created 2026-08-17
+  with `npx supabase branches create staging --persistent` (~10 min to `FUNCTIONS_DEPLOYED`; billed
+  per branch-hour on the `pro` plan). `npx supabase branches get staging -o json` returns env-style
+  keys (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL`, …).
+  `app/.env.staging` written (gitignored since the same day); staging Worker secrets set from it.
 - ⬜ First `db push` of the baseline migrations to the branch, then prod (Step 1) — verify with
-  the ledger query in both.
+  the ledger query in both. (Not yet applicable: `supabase/migrations/` holds only `.gitkeep`;
+  the first deploy shipped no schema. Runs with slice 1.)
 
 **B. GitHub**
 - ✅ `skatasweden/jimmy-training-app` (private) — created 2026-08-17 from the initial commit.
@@ -531,18 +533,28 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   (`wrangler secret put … --name finsksisu-app` created the Worker as a placeholder — the first
   real `wrangler deploy` overwrites it). Verified: `npx wrangler secret list --name finsksisu-app`
   lists all three. `RESEND_API_KEY` ⬜ (bootstrap E).
-- ⬜ Secrets, staging: the same three with `--name finsksisu-app-staging`, pointing at the branch.
-  Verify: `npx wrangler secret list --name finsksisu-app-staging`.
-- ⬜ First staging deploy (Step 2a) — verify the `workers.dev` URL answers `/` 200 and
-  `/api/health` 200; record the URL in this file (replace `<subdomain>`).
-- ⬜ First prod deploy (Step 2b) — creates the custom domains `finsksisu.app` + `www.finsksisu.app`
-  (DNS + certs). Verify: `dig +short finsksisu.app` answers, Step 4 all green.
+- ✅ Secrets, staging: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL`, `RESEND_API_KEY` on
+  `finsksisu-app-staging`, pointing at the branch (2026-08-17). ⚠️ Set `PUBLIC_APP_URL` BEFORE the
+  first request: `buildConfig()` requires it and answers 500 until it exists (measured).
+- ✅ First staging deploy 2026-08-17 (Step 2a, version `8bdd4b83…`, tag `e9958f0`) —
+  `https://finsksisu-app-staging.erikwennbergare.workers.dev` answers `/` 200, `/api/health` 200,
+  `/api/organizations` 401 (slice-0 fail-closed auth stub; the 403 service-role probe becomes
+  meaningful in slice 1).
+- ✅ First prod deploy 2026-08-17 (Step 2b, version `4de6e475…`, tag `e9958f0`) — created the custom
+  domains `finsksisu.app` + `www.finsksisu.app` (DNS `188.114.96.1/97.1` + certs). Step 4 green from
+  the Cloudflare edge (`--resolve` to the edge IPs: 200/200, health 200, auth wall 401, security
+  headers, both chunks `text/javascript`/`text/css`, fake chunk → SPA fallback).
+  ⚠️ **Known external issue:** Cisco OpenDNS/Umbrella classifies `finsksisu.app` as *malware*
+  (resolver answers `146.112.61.110` → `malware.opendns.com`). Networks that use OpenDNS (Erik's
+  home network does) see a block page; Google/Cloudflare DNS resolve fine. Erik files the
+  false-positive report (link on the block page / OpenDNS support); until cleared, test prod with
+  `curl --resolve finsksisu.app:443:188.114.96.1 …` or another DNS.
 
 **D. Frontend files that must exist before the first build**
 - ✅ `app/public/_headers` (security headers + immutable `/assets/*` caching; Workers Static Assets
   honour `_headers`; there is no `_redirects` — `not_found_handling` covers the SPA fallback).
   Slice 0, 2026-08-17 — ships in `dist/client/_headers` (CI asserts the file exists).
-- ⬜ `app/.env.production` ✅ exists; `app/.env.staging` ⬜ after bootstrap A.
+- ✅ `app/.env.production` and `app/.env.staging` exist (both gitignored).
 
 **E. Email — ✅ DONE 2026-08-17 (kept as the record + re-provisioning recipe)**
 - ✅ Resend: domain `finsksisu.app` verified for sending (DKIM + SPF `verified`, region
