@@ -16,7 +16,7 @@
       "imageAlt": "Jimmy tittar i telefonen inne i träningshallen"
     },
     "coach": {
-      "eyebrow": "Coachen",
+      "eyebrow": "Om Jimmy",
       "imageAlt": "Jimmy Taivaloja står på löparbanan i inomhushallen",
       "link": "Kontakta Jimmy",
       "text": "Styrkecoach och manuell terapeut, med atleter inom tyngdlyftning, simning och vanlig gymträning. Han bygger programmen — och läser dina loggar.",
@@ -25,7 +25,7 @@
     "footer": {
       "baseLeft": "© 2026 Finsk Sisu",
       "baseRight": "finsksisu.app",
-      "coachHeading": "Coachen",
+      "coachHeading": "Jimmy",
       "coachLine1": "Jimmy Taivaloja",
       "coachLine2": "Manual Therapy & Strength Coach",
       "coachMuted1": "Styrka · Rörlighet",
@@ -39,13 +39,13 @@
       "ctaSecondary": "Så funkar det",
       "eyebrow": "Styrketräning · Program · Finsk Sisu",
       "imageAlt": "Jimmy hjälper en atlet att stretcha på löparbanan i en inomhushall",
-      "lead": "Ett träningsprogram från din coach, pass för pass. Öppna dagens pass, gör det och skriv upp vad du gjorde.",
+      "lead": "Ett träningsprogram från Jimmy, pass för pass. Öppna dagens pass, gör det och skriv upp vad du gjorde.",
       "titleLine1": "Träna med en plan.",
       "titleLine2": "Logga varje pass."
     },
     "how": {
       "eyebrow": "Så funkar det",
-      "lead": "Du får ett program tilldelat, ser vilket pass som är nästa och loggar när det är gjort. Enkelt, tydligt och i din takt.",
+      "lead": "Du får ett program av Jimmy, ser vilket pass som är nästa och loggar när det är gjort. Enkelt, tydligt och i din takt.",
       "link": "Läs mer om programmet",
       "num1": "4",
       "num1Label": "pass i programmet — hopp, styrka, bål och intervaller",
@@ -53,13 +53,13 @@
       "num2": "8",
       "num2Label": "gånger gör du varje pass innan övningarna byts ut",
       "num2Unit": "ggr",
-      "titleLine1": "Coachen bygger programmet",
+      "titleLine1": "Jimmy bygger programmet",
       "titleLine2": "— du följer det, pass för pass."
     },
     "intro": {
-      "after": " lika mycket som en app. Jimmy bygger övningar, pass och program — och du följer dem i din takt istället för att gissa. Öppna dagens pass, gör det och logga vad du gjorde.",
-      "before": "Finsk Sisu är en ",
-      "emphasis": "coach"
+      "after": " — en coach lika mycket som en app. Han bygger övningar, pass och program, och du följer dem i din takt istället för att gissa. Öppna dagens pass, gör det och logga vad du gjorde.",
+      "before": "Finsk Sisu är ",
+      "emphasis": "Jimmy"
     },
     "menu": {
       "closeLabel": "Stäng meny",
@@ -67,7 +67,7 @@
       "toggleLabel": "Huvudmeny"
     },
     "nav": {
-      "coach": "Coachen",
+      "coach": "Jimmy",
       "how": "Så funkar det",
       "login": "Logga in",
       "program": "Programmet"
@@ -93,13 +93,13 @@
       "lead": "Tre steg, varje gång. Inget mer än så.",
       "step1Label": "01 · Öppna",
       "step1Meta": "Steg 1 av 3",
-      "step1Text": "Du ser dagens pass — övningar, sets och reps precis som coachen skrivit dem.",
+      "step1Text": "Du ser dagens pass — övningar, sets och reps precis som Jimmy skrivit dem.",
       "step2Label": "02 · Gör",
       "step2Meta": "Steg 2 av 3",
       "step2Text": "Gör passet i din takt. Tryck på en övning för video och beskrivning när du behöver.",
       "step3Label": "03 · Logga",
       "step3Meta": "Steg 3 av 3",
-      "step3Text": "Markera gjort, justerat eller inte gjort. Loggen är din — och coachen ser den.",
+      "step3Text": "Markera gjort, justerat eller inte gjort. Loggen är din — och Jimmy ser den.",
       "title": "Öppna. Gör. Logga."
     },
     "values": {
@@ -108,7 +108,7 @@
       "nr3": "03",
       "text1": "Ett pass i taget. Du ser övningarna, sets och reps — och inget mer än det du behöver just nu.",
       "text2": "Sets, reps, vikt och vila är riktiga siffror, inte fritext. Därför går det att följa hur du utvecklas.",
-      "text3": "Coachen ser din logg och du ser hans program. Nästa samtal blir tydligare för er båda.",
+      "text3": "Jimmy ser din logg och du ser hans program. Nästa samtal blir tydligare för er båda.",
       "title1": "Enkelt",
       "title2": "Strukturerat",
       "title3": "Nära"
