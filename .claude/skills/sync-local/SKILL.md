@@ -180,8 +180,9 @@ git diff --name-only "$OLD" HEAD -- wrangler.toml .dev.vars.example
 npx supabase migration up
 ```
 
-Idempotent — prints "Local database is up to date" if nothing is pending. `NOTICE ... already
-exists, skipping` lines are harmless (another worktree applied the DDL to the shared local DB;
+Idempotent — prints `{"applied":[],"message":"Migrations applied"}` (or "Local database is up to
+date") if nothing is pending; `Skipping migration .gitkeep...` is expected while the folder holds
+only the placeholder. `NOTICE ... already exists, skipping` lines are harmless (another worktree applied the DDL to the shared local DB;
 this just records the version). If it errors, STOP and report — do **not** reach for `db reset`.
 
 If Supabase is not running (`connection refused` on 54622), start it first: `npx supabase start`.
