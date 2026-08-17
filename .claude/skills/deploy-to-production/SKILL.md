@@ -502,6 +502,14 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   `password_min_length` 12, otp 8, secure email change ON (verified via Step 3).
   Region: EU, Frankfurt `eu-central-1` (Erik's decision 2026-08-17 — the requirement is EU
   residency, not Stockholm; no recreate).
+  ⚠️ **Wiped 2026-08-17 (Erik's decision):** the project turned out NOT to be empty — it carried a
+  foreign schema (113 UUID-named migrations dated 2025-12/2026-01, 57 tables, 66 enums, 210
+  policies, a `handle_new_user` trigger on `auth.users`, 4 empty buckets; 0 users, 0 files, ~170
+  reference rows), most likely grabbed by another tool for an older project. Erik ruled it is
+  not ours; every object in `public`, the migration ledger and the buckets were removed in one
+  transaction (backup of rows/DDL/ledger in `gitignored/prod-wipe-backup-2026-08-17/`). Auth
+  config, SMTP, secrets untouched. **From here the ledger is empty and OUR migrations own the
+  schema.** Verified: `npx supabase migration list` → remote empty; `pg_tables` in public = 0.
 - ⬜ Staging preview branch `staging` (persistent) — `npx supabase branches create staging
   --persistent` (or MCP `create_branch`; branching is on the `pro` plan, billed per branch-hour).
   Verify: `npx supabase branches list` shows it `ACTIVE`; write its URL/anon key to
