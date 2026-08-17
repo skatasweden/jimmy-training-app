@@ -60,7 +60,7 @@ Copy keyholder's workflow structure; the checks to declare from day one:
 |---|---|---|
 | `tsc (app)` | **BLOCKING** | `npx tsc --noEmit -p app` |
 | `tsc (server+worker)` | **BLOCKING** | `npx tsc --noEmit -p .` — `server/`, `worker/`, `tests/` against `@cloudflare/workers-types`, no `@types/node` (a Node-only import fails here). keyholder runs this advisory with hundreds of errors — this repo starts at 0 and stays there |
-| `build` | **BLOCKING** | `npx vite build && npx wrangler deploy --dry-run` — bundles the SPA + the Worker for workerd and validates `wrangler.toml`; a module that cannot bundle for Workers cannot merge |
+| `build` | **BLOCKING** | `npx vite build` (prod AND staging flavours) + `npx wrangler deploy --dry-run --config dist/finsksisu_app/wrangler.json` — bundles the SPA + the Worker for workerd, validates the flattened config, and asserts staging carries NO routes; a module that cannot bundle for Workers cannot merge |
 | `vitest (app)` | **BLOCKING** | app unit tests, jsdom (locale parity/dup tests live here) |
 | `vitest (server)` | **BLOCKING** | `npx vitest run` — `tests/**` **inside workerd** (`@cloudflare/vitest-pool-workers`) against a booted local Supabase |
 | `security-unit` | **BLOCKING** | `vitest -c vitest.security.config.ts` — cross-org + athlete-scope + gate regression tests, same pool |
@@ -109,9 +109,9 @@ this shape (`docs/RUNTIME-PARITY.md` §2.4):
 
 1. migration-pitfall scan (`extensions.` schema, ordering) → `supabase db push` to prod
 2. from a clean worktree of `origin/main`: `CLOUDFLARE_ENV=staging npx vite build` (SPA + Worker; the Vite plugin selects the env at BUILD time)
-3. `wrangler deploy --env staging` → smoke tests against the staging `workers.dev` URL + Supabase
+3. `npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag $SHA` (the staging flavour was baked in at build time) → smoke tests against the staging `workers.dev` URL + Supabase
    branch
-4. `npx vite build` + `wrangler deploy` from the **same commit** → prod smoke tests (`/`, `/api/health`, one authed
+4. `npx vite build` + `npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag $SHA` from the **same commit** → prod smoke tests (`/`, `/api/health`, one authed
    route) → verify + record
 
 After that every deploy goes through the skill; never `wrangler deploy` / `db push` ad hoc. There

@@ -1,0 +1,6 @@
+# Copy to .dev.vars (gitignored) and fill in the keys printed by `npx supabase start`
+# (or `npx supabase status -o env`). See SETUP.md §3.
+SUPABASE_URL=http://127.0.0.1:54621
+SUPABASE_SERVICE_KEY=<service_role key>
+PUBLIC_APP_URL=http://127.0.0.1:5190
+RESEND_API_KEY=dev-unused

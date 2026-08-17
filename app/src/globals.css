@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-bg text-brown-mid font-body antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-display text-brown;
+  }
+}

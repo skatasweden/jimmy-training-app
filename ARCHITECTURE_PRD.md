@@ -27,7 +27,7 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 
 | Folder | Responsibility | Routes mounted at | Status |
 |---|---|---|---|
-| `middleware/` | `auth.ts` (JWT / api-key / local service bypass), `org-access.ts` (`requireMembership`, `requireRole`, `requireSelfOrCoach`, `checkMembership`, `assertBelongsToOrg`, `OBJECT_REGISTRY`, `pickAllowed`), `platform-admin.ts` | — | ⬜ |
+| `middleware/` | `auth.ts` (JWT / api-key / local service bypass), `org-access.ts` (`requireMembership`, `requireRole`, `requireSelfOrCoach`, `checkMembership`, `assertBelongsToOrg`, `OBJECT_REGISTRY`, `pickAllowed`), `platform-admin.ts` | — | 🟨 slice 0: `auth.ts` is a fail-closed stub (uniform 401 on every `/api/*`; regression test `tests/security/auth-wall.test.ts`); JWT/api-key + org-access land in slice 1 |
 | `organization/` | create org (+owner membership), update (allow-list), list mine, members, role changes (ceiling + last-owner), leave | `/api/organizations` | ⬜ |
 | `invitations/` | create/list/revoke invitations, public by-token, accept, create-account | `/api/invitations`, `/public/invitations` | ⬜ |
 | `user/` | profile, login/logout events, GDPR export, delete account | `/api/user` | ⬜ |
@@ -44,7 +44,8 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 | `reports/` | Phase 2 | `/api/reports` | ⬜ |
 
 Mount order note: every mount lives in `server/mountRoutes.ts` — the ONE list, called by the ONE
-entry `worker/src/index.ts`. `/public/*` and `/api/health` are mounted before the `/api/*` auth
+entry `worker/src/index.ts` (✅ slice 0: `mountRoutes(app, { supabase, config })`, `onError` → uniform
+500, `notFound` → 404, `GET /api/health` before the wall, `authMiddleware` on `/api/*`). `/public/*` and `/api/health` are mounted before the `/api/*` auth
 middleware; `/api/v1` is mounted explicitly. There is no second entry file and no route-sync
 check (`docs/RUNTIME-PARITY.md`).
 

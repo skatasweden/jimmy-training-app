@@ -1,0 +1,54 @@
+/**
+ * THE route list. The single Worker entry (worker/src/index.ts) calls this — locally and in
+ * production — so there is exactly one place where routes are mounted (docs/RUNTIME-PARITY.md
+ * §2, CLAUDE.md "Single Source Of Truth"). Add every new domain router HERE, nowhere else.
+ *
+ * Order matters:
+ *   1. onError — uniform 500, never `String(err)` to the client (G8)
+ *   2. /api/health and /public/* — BEFORE auth (liveness + public invite/token surfaces)
+ *   3. authMiddleware on /api/* — everything below is authenticated
+ *   4. domain routers, /api/v1 mounted explicitly
+ */
+import type { Hono } from 'hono'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { AppConfig } from './config.js'
+import { authMiddleware, type AuthVariables } from './middleware/auth.js'
+
+export interface AppDeps {
+  supabase: SupabaseClient
+  config: AppConfig
+}
+
+export type AppEnv = { Variables: AuthVariables }
+
+export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
+  const { config } = deps
+
+  app.onError((err, c) => {
+    // Log the real error server-side; the client gets a uniform envelope (G8).
+    console.error('[unhandled]', err instanceof Error ? err.stack ?? err.message : err)
+    return c.json({ error: 'internal_error' }, 500)
+  })
+
+  app.notFound((c) => c.json({ error: 'not_found' }, 404))
+
+  // 2. Unauthenticated surfaces — mounted before the auth wall.
+  app.get('/api/health', (c) =>
+    c.json({
+      ok: true,
+      service: 'finsksisu-app',
+      // Never leak secrets/URLs here; `local` is safe and useful for the smoke tests.
+      local: config.isLocal,
+    }),
+  )
+  // /public/* routers (invitation by token, …) mount here in slice 2.
+
+  // 3. The auth wall. Everything under /api/* from here on requires a verified caller.
+  app.use('/api/*', authMiddleware(config))
+
+  // 4. Domain routers — one line per domain, added in the slice that builds it:
+  // app.route('/api/organizations', createOrganizationRoutes(deps))   // slice 1
+  // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2
+  // …
+  // app.route('/api/v1',            createApiV1Routes(deps))          // slice 8 (explicit)
+}

@@ -1,0 +1,14 @@
+{
+  "app": {
+    "name": "Finsk Sisu",
+    "tagline": "Träning som räknas."
+  },
+  "start": {
+    "apiStatus": "API-status",
+    "checking": "Kontrollerar…",
+    "down": "Ej nåbar",
+    "heading": "Finsk Sisu",
+    "intro": "Coachen bygger. Atleten följer och loggar.",
+    "up": "Igång"
+  }
+}
