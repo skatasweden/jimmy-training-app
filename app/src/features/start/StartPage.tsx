@@ -45,6 +45,28 @@ function loadInstagramEmbeds(): Promise<Instgrm | null> {
 /** Inline custom property the reveal transition reads (`--reveal-delay`). */
 const delay = (seconds: number): CSSProperties => ({ '--reveal-delay': `${seconds}s` } as CSSProperties)
 
+/**
+ * Full-width photo band. Rendered twice — once after the intro (shown on mobile) and once after
+ * the three steps (shown on desktop); start.css hides the other one per breakpoint. Both images are
+ * `loading="lazy"`, so the hidden copy is never fetched.
+ */
+function PhotoBand({ variant }: { variant: 'mobile' | 'desktop' }) {
+  const { t } = useTranslation()
+  return (
+    <section className={`band band--${variant} reveal`}>
+      <img
+        className="band__img"
+        src="/foton/band-telefon.jpg"
+        alt={t('start.band.imageAlt')}
+        loading="lazy"
+      />
+      <div className="band__caption wrap">
+        <p className="eyebrow eyebrow--light">{t('start.band.caption')}</p>
+      </div>
+    </section>
+  )
+}
+
 export function StartPage() {
   const { t } = useTranslation()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -206,6 +228,9 @@ export function StartPage() {
           </div>
         </section>
 
+        {/* Photo band — mobile position: right under the intro (hidden > 820px, see start.css) */}
+        <PhotoBand variant="mobile" />
+
         {/* Three values */}
         <section className="section varden" id="sa-funkar-det">
           <div className="wrap">
@@ -225,23 +250,8 @@ export function StartPage() {
             </div>
           </div>
         </section>
-
-
-
-
-        {/* Photo band — desktop only (hidden ≤ 820px, see start.css) */}
-        <section className="band band--desktop reveal">
-          <img
-            className="band__img"
-            src="/foton/band-telefon.jpg"
-            alt={t('start.band.imageAlt')}
-            loading="lazy"
-            style={{ objectPosition: 'center 30%' }}
-          />
-          <div className="band__caption wrap">
-            <p className="eyebrow eyebrow--light">{t('start.band.caption')}</p>
-          </div>
-        </section>
+        {/* Photo band — desktop position: after the three steps (hidden ≤ 820px, see start.css) */}
+        <PhotoBand variant="desktop" />
 
         {/* Coach + app cards */}
         <section className="section duo">
