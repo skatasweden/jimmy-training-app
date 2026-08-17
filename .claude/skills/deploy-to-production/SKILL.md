@@ -558,9 +558,12 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
 - ✅ Proof: one test mail sent through the Resend API from `noreply@finsksisu.app` to Erik
   (id `d11d7f59-…`, 2026-08-17). ⬜ Repeat the proof through GoTrue itself (a real signup mail)
   once the app has a signup page.
-- ⚠️ **Key hygiene:** the first key was pasted in chat (transcript). Rotate it in Resend when
-  convenient → update the Keychain item, the Worker secret AND `smtp_pass` in the same operation
-  (three consumers, one key — forgetting one silently kills either invitations or auth mail).
+- **Key rotation — planned, not urgent (Erik's decision 2026-08-17):** the first key was shared
+  in chat; Erik accepted that and set a 30-day rotation → **rotate by 2026-09-16**. Rotation
+  recipe: mint a new key in Resend (`instagramskataerik@gmail.com` team) → update the Keychain
+  item `resend-finsksisu` → `wrangler secret put RESEND_API_KEY --name finsksisu-app` (+ staging)
+  → PATCH `smtp_pass` on the Supabase project — all three in ONE operation (forgetting one
+  silently kills either invitations or auth mail) → send one test mail → revoke the old key.
 
 **F. Record it** — `PENDING-SECURITY-REVIEW.md` MC1/MC2 → done with dates; `docs/ROADMAP.md`
 slice 9 → ✅; `CLAUDE.md` "Deployment" → "deployed, via the skill" only after Step 4 is green.
