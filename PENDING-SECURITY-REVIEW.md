@@ -86,7 +86,7 @@ Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `tri
 
 | # | What | Why a human | Status |
 |---|---|---|---|
-| MC1 | Create the GitHub repo + `protect-main` ruleset (require PR, the blocking checks as required contexts, no bypass actors) | repo admin rights | 🟨 2026-08-17: repo `skatasweden/jimmy-training-app` (private) + ruleset with require-PR / no force-push / no deletion / no bypass actors DONE; the `required_status_checks` contexts are added when `.github/workflows/ci.yml` lands (slice 0) — see the deploy skill bootstrap B |
+| MC1 | Create the GitHub repo + `protect-main` ruleset (require PR, the blocking checks as required contexts, no bypass actors) | repo admin rights | ✅ 2026-08-17: repo `skatasweden/jimmy-training-app` (private); ruleset `protect-main` (id 20940418) enforced with require-PR / no force-push / no deletion / no bypass actors AND the 8 required CI contexts (`.github/protect-main.ruleset.json`), applied after `.github/workflows/ci.yml` merged in slice 0 (PR #6, 8/8 green) |
 | MC2 | Create the Supabase prod project (+ a staging preview branch) + the ONE Cloudflare Worker `finsksisu-app` (API + SPA, custom domains, `[env.staging]`) + secrets (prod and staging) before slice 9 — no Pages project (`docs/RUNTIME-PARITY.md`) | account owner | 🟨 2026-08-17: Supabase prod project `vttihgjpwlotrjwrxrfo` (eu-central-1) exists, linked, auth config hardened (site_url, reauth gate, pwd 12, otp 8); Cloudflare zone `finsksisu.app` active on the shared account. Still open: staging branch, Worker secrets, first deploy, Resend/SMTP — checklist in `.claude/skills/deploy-to-production/SKILL.md` "First deploy (bootstrap)" |
 | MC3 | Decide the security owner + reviewer for this project | people decision | ⬜ |
 

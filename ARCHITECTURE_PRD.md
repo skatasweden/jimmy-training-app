@@ -3,8 +3,9 @@
 > **This file is the map.** Every domain folder, every database table, every frontend page, and how
 > pages → hooks → endpoints → tables connect. Open it before adding a table, endpoint, page or
 > hook. **Update it in the same PR** whenever domain structure changes. Status columns:
-> ⬜ planned · 🟨 building · ✅ on main · 🚀 prod. Nothing is built yet — every row is ⬜ until
-> Phase 1 slices land (`docs/ROADMAP.md`).
+> ⬜ planned · 🟨 building · ✅ on main · 🚀 prod. Slice 0 (bootstrap: one Worker, one route
+> list, workerd locally, CI + ruleset) is ✅ on `main` since 2026-08-17; every domain/table/page row
+> is ⬜ until its Phase 1 slice lands (`docs/ROADMAP.md`).
 
 Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invariants) ·
 `docs/ARCHITECTURE.md` (where logic lives) · `docs/DIRECTORY_STRUCTURE.md` (tree).
