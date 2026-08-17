@@ -159,9 +159,9 @@ into two items, translated a term), say it in one line so Erik can correct it im
 and this folder is sacred — no `git checkout`/`commit`/`push` from an agent (CLAUDE.md,
 "Parallel Sessions & Worktree Isolation"). `/sync-local` knows to leave it alone.
 
-Only if Erik explicitly asks to get it onto `main`: it is a docs-only change → own worktree,
-`docs(business): …` commit, PR, merge (`docs/WORKFLOW.md` "Docs-only" lane; use the
-`push-ultra-fast` skill once it exists in this repo). Never commit inside the main folder.
+Only if Erik explicitly asks to get it onto `main`: it is a docs-only change → use the
+`push-ultra-fast` skill (Lane B builds the commit in a scratch worktree, PRs, merges, syncs).
+Never commit inside the main folder.
 
 ---
 
