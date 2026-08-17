@@ -1,0 +1,105 @@
+# Pending Security Review — the security hub
+
+> **This file is the single, always-current map of the project's security state.** Same role as
+> keyholder's hub: the review queue (Waiting / In progress / Done), the open-findings register,
+> the manual checks a human must do, and links to every other security doc. **Claude reconciles
+> this file whenever ANY security-relevant work runs**: a fix, a review, a deploy of a security
+> change, a new or closed finding. It must never fall behind reality — keyholder once lost a
+> Critical account-takeover finding off every tracker; the lesson is this file.
+
+Nothing is built yet, so the queue and register are empty. Fill them from slice 1 on.
+
+---
+
+## Golden Rules — how status is updated
+
+1. **Update the moment reality changes.** Open a PR → add the row now. Take a review → set
+   `In progress` before starting. Done → move the row the same day. `Waiting` means "lacks a
+   review verdict", not "not in prod" — write merge/deploy status in the row text.
+2. **One row = one piece of work = one branch/PR.** Split rather than merge.
+3. **Move, never delete.** Done rows move to **Done**; when Done passes ~25 rows, archive verbatim
+   to `docs/security/Avklarat/` and leave a one-line index row (finding ID + PR + outcome).
+4. **`Done` means reviewed, not bug-free.** Problems found → `Done – actions required` + a note.
+5. **Never `main` without at least `Done`** for work touching auth, tenant, migration, RLS,
+   athlete data, uploads, or the external API.
+6. **No silent status.** Every status change carries reviewer + date.
+7. **When in doubt, raise the risk level.**
+8. **Scope — security only, and only the web app.** Two filters before a row lands here: (a) is
+   it a vulnerability in the app / API? A product bug or refactor is not our work here — one row,
+   don't build it. (b) Which **attacker position** reaches it — *unauthenticated on the internet* /
+   *logged in, no relation to the org* / *athlete in the same org* / *coach in the same org* /
+   *`tr_live_` integrator*? The queue is ranked by that axis.
+9. **One row per finding ID.** Never a multi-ID row.
+
+Severity SLA (from **verified** finding to closed in prod): 🔴 Critical 24 h (release gate) ·
+🟠 High 7 days · 🟡 Medium 30 days · 🟢 Low 90 days. Exceptions need owner + compensating control
++ hard expiry in the register below.
+
+**Security owner:** _(name when the project has one — Linus by default if he continues the role
+from keyholder; Erik decides product trade-offs a finding forces)._
+
+---
+
+## 🔗 Linked security documents
+
+| Doc | What |
+|---|---|
+| [`docs/security/ACCESS-CONTROL-GATE.md`](docs/security/ACCESS-CONTROL-GATE.md) | The G1–G9 gate every function is checked against |
+| `CLAUDE.md` → Authorization & Tenant Safety, The Access-Control Gate, Database Lint | The rules |
+| `docs/security/Avklarat/` | Archived closed rows (created on first archive) |
+| _keyholder's `PENDING-SECURITY-REVIEW.md` + `.claude/Säkerhet_Linus/`_ | The parent design; the class catalog there applies here by analogy |
+
+---
+
+## 🔓 Open findings (outside the review queue)
+
+| ID | Severity | Attacker position | Where | Summary | Status | Owner / date |
+|---|---|---|---|---|---|---|
+| _(none yet)_ | | | | | | |
+
+IDs: `JT-F001`, `JT-F002`, … (JT = jimmy-training).
+
+### Exceptions register
+
+| Finding | Why | Compensating control | Owner | Expiry |
+|---|---|---|---|---|
+| _(empty)_ | | | | |
+
+---
+
+## Waiting for review
+
+| Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer |
+|---|---|---|---|---|---|
+| _(empty)_ | | | | | |
+
+Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `trigger` · `session-log`
+· `upload` · `api-v1` · `frontend` · `other`. Level: 🔴 high · 🟡 medium · 🟢 low.
+
+## In progress
+
+| Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer |
+|---|---|---|---|---|---|
+| _(empty)_ | | | | | |
+
+## 🚦 Manual checks (need a human hand)
+
+| # | What | Why a human | Status |
+|---|---|---|---|
+| MC1 | Create the GitHub repo + `protect-main` ruleset (require PR, six required checks, no bypass actors) | repo admin rights | ⬜ |
+| MC2 | Create the Supabase prod project (+ a staging preview branch) + the ONE Cloudflare Worker `finsksisu-app` (API + SPA, custom domains, `[env.staging]`) + secrets (prod and `--env staging`) before slice 9 — no Pages project (`docs/RUNTIME-PARITY.md`) | account owner | ⬜ |
+| MC3 | Decide the security owner + reviewer for this project | people decision | ⬜ |
+
+## Done
+
+| Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer | Result |
+|---|---|---|---|---|---|---|
+| _(empty)_ | | | | | | |
+
+## Template
+
+```
+| work/<label> (PR #NN) | YYYY-MM-DD | server/<domain>/…, supabase/migrations/…, app/src/… | 🔴 auth, tenant | Waiting | – |
+```
+
+Status values: `Waiting` · `In progress` · `Done` · `Done – actions required`

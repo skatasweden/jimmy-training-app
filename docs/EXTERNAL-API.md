@@ -1,0 +1,118 @@
+# External API — "one key + one prompt" for the coach
+
+> **Status:** designed, not built (Phase 1 slice 8). This is keyholder's external-integration kit
+> (`api_keys` + `kh_live_` auth + `/api/v1` facade + OpenAPI + prompt blob, live in prod there
+> since 2026-06-11) transplanted to the training domain. Where a design decision is repeated here
+> it is because keyholder learned it the hard way — do not re-litigate without a reason.
+
+---
+
+## 1. The vision
+
+Jimmy (or any coach, or any tool the coach trusts — his own Claude/GPT, a spreadsheet script, an
+automation platform) should be able to **create exercises, workouts and programs, assign them, and
+read logged data** without using the dashboard, and without us writing bespoke integrations. The
+product emits two artifacts on one page (`/o/:orgId/coach/api`):
+
+1. **A key** — `Authorization: Bearer tr_live_…`, scoped, **per-org-per-person**. Locked to one
+   organization AND to the person who minted it; the person is the actor of record in every audit
+   row ("Jimmy created program X — via *Sheets importer*").
+2. **A prompt** — a copy-paste blob that bakes in the base URL, auth header, active `org_id`, the
+   domain invariants (schedule modes, prescription schema, `exercise_id` always required,
+   idempotency convention, error codes) and a link to the OpenAPI doc.
+
+**Product boundary — tool-neutral.** We ship the key, the prompt, the OpenAPI doc and plain
+HTTP/JSON examples. Connectors are the integrator's.
+
+**Golden constraint:** every write path flows through the same engines the app uses
+(`server/<domain>/create.ts` etc.). The facade never writes to tables itself.
+
+---
+
+## 2. Why REST + OpenAPI (not MCP first)
+
+Same reasoning as keyholder: MCP serves MCP clients only; REST + OpenAPI 3.1 + a prompt is the
+lowest common denominator every LLM, iPaaS node and script can consume. MCP can be layered later
+on the same engines.
+
+---
+
+## 3. Design (to build)
+
+### 3.1 Keys — `api_keys`
+
+- Columns: `id, org_id (FK), user_id (FK), label, token_hash (UNIQUE, sha256), token_prefix,
+  scopes text[], expires_at, last_used_at, revoked_at, created_at`. Only the hash is stored; the
+  raw key is shown once at mint. RLS owner-only; the server reads it with service role.
+- Prefix `tr_live_` (change before the first key is minted if a product name is chosen; never
+  after).
+- **Confinement:** a `tr_live_` key may ONLY call `/api/v1/*`. Org identity always comes from the
+  KEY; a path/body org id is never trusted (mismatch → 403 `org_mismatch`).
+- **Membership re-checked per request** (owner lost membership → 403 `membership_revoked`), plus a
+  DB trigger that revokes keys on membership DELETE and revokes write-capable keys on role
+  downgrade to `athlete`.
+- Unknown / revoked / expired / throttled keys all answer the SAME 401 `invalid_api_key` (no
+  existence oracle).
+- **Mint rules:** write keys — owner/coach only; an athlete may mint a **read-only self-scoped**
+  key (`sessions:read` on their own rows) so they can export their own history — G6 applies to
+  keys exactly as to JWT sessions.
+
+### 3.2 Scopes (`server/api-v1/scopes.ts`)
+
+Wildcards `read` / `write` (valid forever) + granular `<resource>:<read|write>` over the frozen
+list `SCOPE_RESOURCES = ['exercises','workouts','programs','assignments','sessions','members']`
+(+ `reports` in Phase 2). Enforcement is ONE central function `checkV1Scope()` called from the
+auth branch before any handler; no handler re-implements scope logic. Reference reads
+(`GET /me`, `GET /openapi.json`, `GET /prompt`) are open to any valid key.
+
+### 3.3 The `/api/v1` facade (`server/api-v1/routes.ts`, mounted in BOTH entry points)
+
+Phase 1 surface (frozen shapes, one error envelope `{error, code, message, details?}`):
+
+| Route | Engine | Scope |
+|---|---|---|
+| `GET /me` | introspection: org, scopes, label, role | any |
+| `GET /openapi.json`, `GET /prompt` | generated from the same constants the engine enforces | any |
+| `GET/POST /exercises`, `GET/PATCH/DELETE /exercises/:id` | `server/exercise/*` | `exercises:*` |
+| `GET/POST /workouts`, `GET/PATCH/DELETE /workouts/:id` (rows inline) | `server/workout/*` — prescription validated by the SAME schema | `workouts:*` |
+| `GET/POST /programs`, `GET/PATCH/DELETE /programs/:id`, `PUT /programs/:id/days` | `server/program/*` — mode rules enforced | `programs:*` |
+| `GET/POST /assignments`, `PATCH /assignments/:id` (pause/resume/complete) | `server/assignment/*` | `assignments:*` |
+| `GET /sessions?athlete_user_id=&from=&to=`, `GET /sessions/:id` (with `set_logs`) | `server/session/*` — coach: whole org; athlete key: self only | `sessions:read` |
+| `POST /sessions` (import a completed session with logs) | `server/session/*` — same snapshot + immutability path | `sessions:write` |
+| `GET /members` | members list without emails unless owner/coach | `members:read` |
+
+- **Idempotency:** `Idempotency-Key` header (≤200 chars) on POSTs; claim-row INSERT into
+  `api_idempotency_keys` UNIQUE `(org_id, idempotency_key)`; same fingerprint → stored response
+  replayed, different fingerprint → 409.
+- **Pagination:** `limit` (max 200) + `offset`, stable sort, `has_more`.
+- **404 is identical** for missing vs other-org.
+- **Rate limit** at the worker edge per key (spec before first external partner).
+- **Audit:** every v1 write logs `api_key_audit` (key id, route, resource id, status) and the
+  actor-of-record is the key's human owner with `via='api'` + label.
+
+### 3.4 Lifecycle — MANDATORY once the first key exists
+
+`/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
+lifecycle is data on the one inventory `V1_ROUTES` (`server/api-v1/openapi.ts`):
+`active → deprecated (Deprecation + Link: rel="successor-version") → sunset (Sunset ≥ 90 days out)
+→ retired (410 endpoint_retired, hidden from spec, kept as tombstone)`. `validateLifecycle()` is
+asserted by tests and blocks a single-deploy `active → 410`. Additive changes don't fire the gate.
+Write `server/api-v1/VERSION-LIFECYCLE.md` when slice 8 is built (copy keyholder's).
+
+### 3.5 The page
+
+`/o/:orgId/coach/api`: mint (label, scopes preset "Full access" or custom checkboxes, optional
+expiry), list (label, prefix, scopes, creator, last used — never hashes), revoke, and the two
+copy buttons (key once, prompt always). Swedish UI via `t()`.
+
+---
+
+## 4. Tests required (Definition of Done for slice 8)
+
+- Auth branch: valid / revoked / expired / wrong-org / membership-lost keys.
+- Confinement: `tr_live_` on `/api/exercises` (in-app route) → 401/403.
+- Scope: read key on POST → 403 `scope_denied`; granular scope enforced per resource.
+- Cross-org: key of org A cannot read/write org B resources by id (404 uniform).
+- Athlete key: cannot read another athlete's sessions.
+- OpenAPI ↔ `V1_ROUTES` parity test; lifecycle validator test.
+- Idempotency replay test.

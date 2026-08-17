@@ -1,0 +1,132 @@
+# Frontend Architecture
+
+Complete guide to the React frontend at `app/`. Read this before touching any frontend code. It is
+keyholder's `app/FRONTEND.md` shape applied to this project — but **without keyholder's documented
+"direct Supabase reads" exceptions**: here every business read goes through `/api/*` from day one.
+
+## Tech Stack
+
+- **React 19** + TypeScript strict
+- **Vite** (root `app/`, config at repo root) + **`@cloudflare/vite-plugin`** — `npx vite --port 5190`
+  serves the SPA with HMR **and** runs the API Worker in workerd on the same origin. No proxy, no
+  API port, no `VITE_API_*`. Frontend calls relative `/api/...`
+- **TanStack Query 5** — all server state (no Redux/Zustand)
+- **React Router 7**
+- **Supabase JS** — auth (+ Realtime) only
+- **Tailwind 3** with design tokens (see `DESIGN_SYSTEM.md`)
+- **i18next / react-i18next** — Swedish source, English parity, from the first page
+
+## Provider stack (boot order)
+
+```
+StrictMode
+  └─ QueryClientProvider (staleTime 60s, retry 1)
+      └─ AuthProvider (Supabase session; logs login/logout events to /api/user)
+          └─ BrowserRouter
+              └─ App (routes)
+                  ├─ public: /login /signup /forgot-password /accept-invite
+                  ├─ ProtectedRoute → /konto (user-scoped, no org)
+                  ├─ ProtectedRoute → / (OrgPickerPage — explicit choice, never auto-jump)
+                  └─ ProtectedRoute → /o/:orgId/*
+                       └─ OrgProvider (org from URL param; membership + role loaded via /api)
+                            ├─ /o/:orgId/coach/*  → RoleGate(owner|coach) → CoachLayout (sidebar) → page
+                            └─ /o/:orgId/train/*  → TrainLayout (bottom bar, mobile-first) → page
+```
+
+**Key rules:** `OrgProvider` reads `orgId` from the URL — never from localStorage as truth (a
+"last org" hint may pre-select in the picker, nothing more). Coach pages are role-gated in the UI
+for UX only; the server enforces.
+
+## Data flow
+
+```
+Frontend (SPA)                 Worker (Hono, workerd, same origin)  Supabase (:54621)
+authFetch('/api/...') ──────►  auth middleware (JWT | tr_live_)
+  adds Bearer JWT              requireMembership / requireRole
+                               requireSelfOrCoach / assertBelongsToOrg
+                               engine (business logic) ───────────► Postgres (service role)
+  ◄──── JSON ─────────────────
+supabase.auth.*  ──────────────────────────────────────────────────► Supabase Auth (direct)
+supabase.channel() (onOrgTableChange) ─────────────────────────────► Realtime (direct, invalidation only)
+```
+
+**Rule:** the ONLY direct Supabase calls from the frontend are `supabase.auth.*` and Realtime
+subscriptions used to invalidate TanStack caches. No `supabase.from(...)`, no `supabase.rpc(...)`
+for business data. If you think you need one, add an endpoint.
+
+## Lib files
+
+| File | Exports | Purpose |
+|---|---|---|
+| `lib/supabase.ts` | `supabase` | Singleton client (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) |
+| `lib/api-client.ts` | `authFetch(input, init?)` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`) |
+| `lib/query-client.ts` | `queryClient` | staleTime 60 s, gcTime 10 min, retry 1, no refetch on focus |
+| `lib/query-keys.ts` | `queryKeys` | Central factory — `orgId` in every org-scoped key |
+| `lib/auth.tsx` | `AuthProvider`, `useAuth()` | `session`, `user`, `loading`, `signIn`, `signUp`, `signOut` |
+| `lib/org-context.tsx` | `OrgProvider`, `useActiveOrg()` | `{ orgId, org, role, loading }` from URL + `/api/organizations/:orgId/me` |
+| `lib/org-href.ts` | `useOrgHref()` | `href('/coach/programs')` → `/o/<orgId>/coach/programs` |
+| `lib/realtime.ts` | `onOrgTableChange()` | filtered INSERT/UPDATE + unfiltered DELETE (see CLAUDE.md) |
+| `lib/i18n.ts` | i18n init | sv default, en, `t()` everywhere |
+| `lib/password-change.ts` + `hooks/useChangePassword.ts` | | the reauth-aware password flow shared by all surfaces |
+
+## Hooks (planned)
+
+| Hook | Endpoint | Notes |
+|---|---|---|
+| `useOrganizations()` | `GET /api/organizations` | my orgs + role |
+| `useOrgMembers(orgId)` / `useInvitations(orgId)` | `/api/organizations/:orgId/members`, `/api/invitations/:orgId` | coach |
+| `useExercises(orgId, filters)` + mutations | `/api/exercises/:orgId` | coach |
+| `useWorkouts(orgId)` / `useWorkout(orgId, id)` + mutations | `/api/workouts/:orgId` | rows inline |
+| `usePrograms(orgId)` / `useProgram(orgId, id)` + `useProgramDays` | `/api/programs/:orgId` | mode-aware editors |
+| `useAssignments(orgId, {athleteUserId?})` + mutations | `/api/assignments/:orgId` | coach: all; athlete: mine |
+| `useToday(orgId)` | `GET /api/athlete/:orgId/today` | the athlete home |
+| `useSession(orgId, sessionId)` + `useStartSession`, `useLogSet`, `useCompleteSession` | `/api/sessions/:orgId/...` | optimistic set logging with rollback |
+| `useSessionHistory(orgId, {athleteUserId?})` | `/api/sessions/:orgId?...` | |
+| `useApiKeys(orgId)` + mint/revoke | `/api/api-keys/:orgId` | key shown once |
+
+Every hook: `enabled: !!orgId`, keys from `query-keys.ts`, `authFetch` only.
+
+## Query keys
+
+Pattern `queryKeys.<domain>.<method>(orgId, ...)`, e.g. `['org', orgId, 'programs', 'list']`.
+Invalidate by prefix after mutations. Athlete-scoped keys include the athlete user id.
+
+## Adding a new page
+
+1. Create `app/src/features/<surface>/<name>/<Name>Page.tsx` (`coach/` or `train/`).
+2. Register the route in `App.tsx` under `/o/:orgId/coach/*` or `/o/:orgId/train/*`.
+3. Nav: `CoachLayout` sidebar or `TrainLayout` bottom bar.
+4. `useActiveOrg()` for `orgId`; `useOrgHref()` for links.
+5. Hook in `hooks/` with a key in `query-keys.ts`; `authFetch` only.
+6. All text via `t('feature.x.y')` in `locales/sv/*.json` + `en/*.json`.
+7. Follow `DESIGN_SYSTEM.md`; update `ARCHITECTURE_PRD.md` §4.
+
+## New-user flows
+
+**Coach:** signup → login → `/` picker is empty → "Skapa organisation" → `POST
+/api/organizations` → owner membership → redirected to `/o/<id>/coach` → create exercises →
+workouts → programs → invite athletes → assign.
+
+**Athlete:** receives invite email → `/accept-invite?token=` → creates account (or logs in) →
+accept → member → `/o/<id>/train` shows "Idag" once a program is assigned; otherwise a calm empty
+state ("Din coach har inte tilldelat ett program än").
+
+## Environment
+
+| File | Var | Value |
+|---|---|---|
+| `app/.env` | `VITE_SUPABASE_URL` | `http://127.0.0.1:54621` |
+| `app/.env` | `VITE_SUPABASE_ANON_KEY` | local publishable key |
+| `app/.env.production` / `.env.staging` | same | hosted values (build time; `CLOUDFLARE_ENV=staging` selects staging) |
+
+No `VITE_API_*` — the API is on the same origin. Server-side values live in `.dev.vars` at the
+repo root (never `VITE_`-prefixed, never in the bundle).
+
+## Commands (from the repo root — one package root)
+
+```bash
+npx vite --port 5190                # dev: SPA (HMR) + Worker in workerd
+npx tsc --noEmit -p app             # app typecheck — NEVER a bare `npx tsc`
+npm run test:app                    # app unit tests (jsdom)
+npx vite build                      # builds SPA + Worker into one deployable artifact
+```

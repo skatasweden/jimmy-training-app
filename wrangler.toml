@@ -1,0 +1,78 @@
+# THE runtime config for the Jimmy Training App (finsksisu.app) — ONE Cloudflare Worker that
+# serves the API (/api/*, /public/*) AND the React SPA (Workers Static Assets), on one origin,
+# locally (via @cloudflare/vite-plugin inside `vite dev`) and in production. There is no
+# separate API worker, no Cloudflare Pages project, no Node server. Rationale, design and the
+# rules that keep it true: docs/RUNTIME-PARITY.md. Decision 2026-08-17.
+#
+# Deploys go through .claude/skills/deploy-to-production/SKILL.md ONLY — never `wrangler deploy`
+# ad hoc, always `vite build` first, always staging before prod, always `--tag "$SHA"` (a worker
+# version cannot be read back; the tag is the only provenance that survives).
+#
+# After ANY change to this file: `npx wrangler types` (regenerates worker-configuration.d.ts —
+# the Env type is derived from here, never hand-written) and mirror bindings into [env.staging]
+# (named environments do NOT inherit top-level bindings/triggers/queues).
+
+name = "finsksisu-app"
+main = "worker/src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Custom domains (not routes): Cloudflare creates the DNS records + certificates on first deploy,
+# so no DNS write access is needed from the deploying machine. Zone finsksisu.app
+# (0e14c9362a38279ba0d8280f85b4ef41), Cloudflare account 45af2311a70027564480297f7f36250f
+# (Erik's, shared with keyholder). The SPA and the API answer on the SAME hostname.
+routes = [
+  { pattern = "finsksisu.app", custom_domain = true },
+  { pattern = "www.finsksisu.app", custom_domain = true }
+]
+
+# No workers.dev hostname in production — the app answers on the custom domain only.
+workers_dev = false
+
+# The built SPA. `vite build` (root: app/) emits the client bundle; the Cloudflare Vite plugin
+# points this binding at it, so no `directory` is set here.
+#   not_found_handling: unknown paths serve index.html (react-router owns the URL)
+#   run_worker_first:   API + public paths ALWAYS reach the Worker, even if a static file would match
+[assets]
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/public/*"]
+
+# Scheduled / background work: none in Phase 1. When one is added: [triggers] crons here (AND in
+# [env.staging]) + a scheduled() export in worker/src/index.ts. Locally cron does not auto-fire —
+# trigger it explicitly (`--test-scheduled` / /__scheduled) and verify it in staging. Never a Node
+# setInterval twin (docs/RUNTIME-PARITY.md §2.5).
+# [triggers]
+# crons = []
+
+# Workers Logs — built-in observability (Workers & Pages → finsksisu-app → Logs).
+# head_sampling_rate = 1 captures every request; lower it if volume becomes a cost issue.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# Secrets — production (set via `npx wrangler secret put <NAME>` from the repo root; see the deploy
+# skill). Locally the same names live in .dev.vars (gitignored), read by wrangler, the Vite plugin
+# and vitest-pool-workers alike:
+#   SUPABASE_URL          https://vttihgjpwlotrjwrxrfo.supabase.co   (local: http://127.0.0.1:54621)
+#   SUPABASE_SERVICE_KEY  service_role key (server-only; the local-only bearer bypass returns 403 in prod)
+#   PUBLIC_APP_URL        https://finsksisu.app — builds the /accept-invite link in invitation emails.
+#                         MUST be set on a fresh worker or the link renders as `undefined/accept-invite`.
+#   RESEND_API_KEY        transactional email (invitations) — only once a Resend domain for
+#                         finsksisu.app exists; see the deploy skill "Credentials".
+
+# ── Staging — the cloud mirror (docs/RUNTIME-PARITY.md §2.4) ────────────────────────────────
+# Same code, same file, different vars. Deployed with `CLOUDFLARE_ENV=staging vite build` +
+# `npx wrangler deploy --env staging`; reachable on finsksisu-app-staging.<subdomain>.workers.dev.
+# Secrets are set with `--env staging` and point at a Supabase PREVIEW BRANCH built from the same
+# migrations — never at the production project. Re-declare here every binding/trigger/queue you add
+# at top level; review both blocks in the same diff.
+[env.staging]
+workers_dev = true
+
+[env.staging.assets]
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/public/*"]
+
+[env.staging.observability]
+enabled = true
+head_sampling_rate = 1

@@ -1,0 +1,47 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.production
+.DS_Store
+*.log
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# IDE
+.vscode/
+.idea/
+.obsidian/
+
+# Personal Claude Code settings (deny rules live here — recreate from SETUP.md §7)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
+# TypeScript build output (shadow .js files break Vite resolution — never run tsc in app/)
+app/src/**/*.js
+app/tsconfig.tsbuildinfo
+server/**/*.js
+worker/src/**/*.js
+
+# Worktrees
+.worktrees/
+
+# Local scratch / private data (athlete data is personal data — never commit exports)
+gitignored/
+tmp/
+
+# Partial downloads
+*.crdownload
+
+# Business folder: real athlete/client data + Bilder (photos, 1.4 GB zip)
+Bussines-finsksisu/kunden/real/
+Bilder/
+
+# Cloudflare local dev / test secrets (server-side; read by wrangler, the Vite plugin, vitest-pool-workers)
+.dev.vars
+.dev.vars.*
+
+# Cloudflare Vite plugin / wrangler build + redirect config
+.wrangler/

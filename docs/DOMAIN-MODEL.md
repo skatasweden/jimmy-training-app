@@ -1,0 +1,261 @@
+# Domain Model — exercises, workouts, programs, logs
+
+The canonical description of WHAT the system stores and the invariants that protect it. The
+schema in `supabase/migrations/` and the engines in `server/` implement this file; when they
+disagree, this file is reconciled first, then code follows.
+
+---
+
+## 1. The accounting ↔ training concept map (why this project is "keyholder for training")
+
+The owner's framing: bookkeeping and coaching are the same machine — a **chart** of coded
+things, **structured logging** against that chart, and **reports** computed from the log. This
+table is the one-to-one map. Use it whenever you wonder "how did keyholder solve this?" — the
+answer usually transfers.
+
+| keyholder (accounting) | this project (training) | notes |
+|---|---|---|
+| `company_info` (tenant) | `organizations` (tenant) | Jimmy's coaching business = one org. Roles differ (below). |
+| `company_memberships` owner/admin/accountant/auditor/member | `organization_memberships` owner/coach/athlete | Athlete is a *second boundary inside the tenant* (self-scope). |
+| Kontoplan / BAS chart (`accounts`, `bas_chart`) | Exercise library (`exercises`) → **Phase 2 exercise chart** (`exercise_chart`) | Phase 1: flat library. Phase 2: coded hierarchy so logs roll up. |
+| Konteringsmall (booking template) | `workouts` (a pass) — a reusable prescription | Rows = `workout_exercises` (ordered) |
+| Räkenskapsår + period | `programs` + `program_days` (`sequence` or `weekly`) | The "calendar" logs are placed on |
+| Engagement/uppdrag (customer ↔ service) | `program_assignments` (athlete ↔ program) | Start date, status, progress pointer |
+| Verifikat (voucher) — immutable once posted | `workout_sessions` — snapshot at start, soft-delete only | The athlete's ledger entry |
+| Verifikationsrad (voucher row) | `set_logs` — one row per performed set | Always references `exercise_id` (like `account_id`) |
+| Balans/resultat-rapport | Progress / volume / PR reports (Phase 2) | Computed in `server/reports/`, never stored |
+| SIE import/export | Program import/export (later) | Same "structured file → engine" rule |
+| `api_keys` + `/api/v1` + prompt kit | Same, `tr_live_` keys | Coach hands a key + prompt to any AI/tool |
+
+---
+
+## 2. Tenancy and roles
+
+> **Decision 2026-08-17 (Erik):** the app is **Jimmy's internal tool** — one organization, Jimmy
+> as owner/coach, his athletes as members. No payments, no external customers, no multi-coach
+> product for now. The tenancy model below is kept as designed so that decision can change later
+> without a rewrite, but nothing beyond the single-org case is built or tested for in the MVP.
+
+- **Organization** (`organizations`): the tenant. Every business row carries `org_id`. Created by
+  a coach; the creator becomes `owner`.
+- **Membership** (`organization_memberships`): `(org_id, user_id)` UNIQUE, `role IN
+  ('owner','coach','athlete')`.
+  - `owner` — everything, incl. billing later, transferring ownership, deleting the org.
+  - `coach` — create/edit exercises, workouts, programs; assign programs; invite athletes; read
+    all athletes' logs in the org.
+  - `athlete` — read own assignments; start sessions; log sets; edit own body metrics/notes.
+    Reads NOTHING about other athletes.
+- **Invitations** (`invitations`): token-based, 7-day expiry, role fixed at invite time,
+  session email must match on accept. Same flow as keyholder (public summary GET, authenticated
+  accept POST, `create-account` mints an account without membership).
+- Multi-org: a user may be an athlete in one org and a coach in another. The URL owns the active
+  org (`/o/:orgId/*`); nothing is inferred from "last used".
+
+---
+
+## 3. Phase 1 entities
+
+All tables: `id uuid PK default gen_random_uuid()`, `org_id uuid NOT NULL REFERENCES
+organizations(id)`, `created_at`, `updated_at`, `created_by uuid` (auth user), and `deleted_at`
+where soft-delete applies. Natural keys are UNIQUE. FKs are bare single-column `REFERENCES` — the
+TypeScript `assertBelongsToOrg()` bind is the only tenant control (see the gate).
+
+### 3.1 `exercises` — the library
+
+| column | type | notes |
+|---|---|---|
+| `slug` | text | UNIQUE per `(org_id, slug)`; generated from name |
+| `name` | text | Swedish display name; `name_en` optional |
+| `description` | text | coaching cues |
+| `movement_pattern` | text | enum-like (`squat`, `hinge`, `push_h`, `push_v`, `pull_h`, `pull_v`, `carry`, `core`, `locomotion`, `other`) — the seed of the Phase 2 chart |
+| `primary_muscles` / `secondary_muscles` | text[] | free tags Phase 1; enum in Phase 2 |
+| `equipment` | text[] | `barbell`, `dumbbell`, `kettlebell`, `bodyweight`, `machine`, `band`, … |
+| `load_type` | text | `weight` / `bodyweight` / `time` / `distance` / `reps_only` — decides which fields a `set_log` uses |
+| `media` | jsonb | `{video_url, image_url}` — Storage paths, never external hot-links |
+| `is_global` | boolean | `true` + `org_id IS NULL` = platform library (G9, Phase 2); Phase 1 = org-owned only |
+| `code` | text NULL | **Phase 2** chart code; nullable in Phase 1 so adding the chart is additive |
+| `deleted_at` | timestamptz | soft-delete; a deleted exercise stays referenceable by history |
+
+Invariant: an exercise referenced by any `set_log` can be soft-deleted but never hard-deleted
+(FK + trigger).
+
+### 3.2 `workouts` — a pass (reusable prescription)
+
+| column | notes |
+|---|---|
+| `name`, `description`, `slug` | UNIQUE `(org_id, slug)` |
+| `est_duration_min` | int, optional |
+| `tags` | text[] |
+| `deleted_at` | soft |
+
+`workout_exercises` (ordered rows, the "template rows"):
+
+| column | notes |
+|---|---|
+| `workout_id`, `exercise_id` | FKs |
+| `position` | int, UNIQUE `(workout_id, position)` |
+| `superset_group` | text NULL — rows sharing a group are performed alternating (A1/A2) |
+| `prescription` | jsonb — **typed schema validated in `server/workout/prescription.ts`**: `{ sets: [{reps|reps_range|time_s|distance_m, load: {kind:'kg'|'percent_1rm'|'rpe'|'bodyweight'|'free', value?}, tempo?, rest_s?}], notes? }` |
+
+Rule: prescriptions are structured, never a free-text blob. Free text lives in `notes`.
+
+### 3.3 `programs` + `program_days` — the schedule
+
+`programs`: `name`, `description`, `slug` UNIQUE `(org_id, slug)`, **`schedule_mode text NOT NULL
+CHECK (schedule_mode IN ('sequence','weekly'))`**, `length_weeks int NULL` (weekly only),
+`is_template boolean` (reusable vs one-off), `deleted_at`.
+
+`program_days` — one row per planned workout slot:
+
+| column | notes |
+|---|---|
+| `program_id`, `workout_id` | FKs (workout may be NULL for a rest day marker) |
+| `sequence_index` | int — `sequence` mode: 1..N ordering. UNIQUE `(program_id, sequence_index)` |
+| `week_number`, `weekday` | int — `weekly` mode: week 1..length_weeks × weekday 1..7. UNIQUE `(program_id, week_number, weekday, slot)` |
+| `slot` | int default 1 — allows two workouts on one day |
+| `label` | text — "Day 3 — Lower A" |
+| `notes` | text |
+
+**Invariant (DB CHECK + server validation):** in a `sequence` program every day has
+`sequence_index` and NULL week/weekday; in a `weekly` program the reverse. A program never mixes
+modes. Changing `schedule_mode` on a program that has days or assignments is rejected in `server/`.
+
+### 3.4 `program_assignments` — athlete ↔ program
+
+| column | notes |
+|---|---|
+| `program_id`, `athlete_user_id` | FKs; `athlete_user_id` must be an `athlete`/`coach` member of the org (checked in TS, G3+G6) |
+| `start_date` | date — anchors weekly mode to calendar weeks |
+| `status` | `active` / `paused` / `completed` / `cancelled` |
+| `cursor_sequence_index` | int — sequence mode: last completed day (server-advanced) |
+| `assigned_by` | uuid coach |
+
+**Invariant:** at most one `active` assignment per `(athlete_user_id, program_id)` (partial UNIQUE
+index). "Next workout" is computed by `server/program-schedule/next.ts` from mode + cursor/dates +
+completed sessions — never by the client, never stored as truth.
+
+### 3.5 `workout_sessions` — the athlete's ledger entry (verifikatet)
+
+| column | notes |
+|---|---|
+| `athlete_user_id` | owner of the row (self-scope boundary) |
+| `assignment_id`, `program_day_id`, `workout_id` | nullable FKs — a session may be ad hoc (no program) |
+| `prescription_snapshot` | jsonb NOT NULL — **the workout + rows as they were at start** |
+| `started_at`, `completed_at` | timestamptz |
+| `status` | `in_progress` / `completed` / `abandoned` |
+| `athlete_notes`, `rpe_session` | optional |
+| `deleted_at` | soft |
+
+`set_logs` — one row per performed set:
+
+| column | notes |
+|---|---|
+| `session_id`, `exercise_id` | FKs — `exercise_id` NOT NULL always |
+| `position`, `set_number` | ordering |
+| `reps`, `weight_kg`, `time_s`, `distance_m`, `rpe`, `is_completed`, `is_pr` | typed; which are used follows `exercises.load_type` |
+| `outcome` | text NOT NULL CHECK IN (`done`, `adjusted`, `skipped`) — **the athlete's verdict per set/exercise** (Erik 2026-08-17: "markera att den har gjort, justera om annat utförande, eller inte gjorde den"). `adjusted` = performed but not as prescribed — the actual values live in the typed columns, the plan in `prescribed`; `adjustment_note` text NULL carries the athlete's "what I did instead" |
+| `prescribed` | jsonb — the planned set (copied from snapshot) so "planned vs done" survives program edits |
+| `logged_at` | timestamptz |
+
+**MVP shortcut (2-day cut, see `ROADMAP.md`):** the athlete marks the *exercise* done / adjusted /
+skipped in one tap; the server writes one `set_log` per prescribed set with that `outcome` and the
+prescribed values copied into the actual columns (adjusted → athlete edits the values). Set-by-set
+logging with a rest timer is the same table, later.
+
+**Invariants (trigger-protected):**
+- A `completed` session's `set_logs` are immutable: no UPDATE/DELETE after `completed_at` is set;
+  corrections create a new session row with `corrects_session_id` and soft-delete the old (BFL 5:5
+  spirit — the athlete's history is a record).
+- Hard DELETE on `workout_sessions` / `set_logs` is blocked by trigger except via the
+  test-only truncate RPC.
+- Editing a workout/program NEVER touches existing sessions (the snapshot guarantees it).
+
+### 3.6 Supporting tables
+
+- `user_profiles` (display name, avatar, locale, units `kg`/`lb`, body weight history in
+  `athlete_metrics` later)
+- `user_events` (audit: login/logout, membership, GDPR)
+- `invitations`
+- `api_keys` (Phase 1, slice 8 — see `docs/EXTERNAL-API.md`)
+- `workout_favorites` — `(org_id, workout_id, athlete_user_id)` UNIQUE, `created_at`. An athlete's
+  own list of favourite workouts (Erik 2026-08-17): the athlete has a page that shows only
+  favourites and can start any of them as an ad hoc session (`workout_sessions` with
+  `assignment_id IS NULL`). Athlete-owned rows → self-scope (G6); a coach may read them.
+
+---
+
+## 4. Stored vs calculated
+
+- **Stored:** exercises, workouts, programs, days, assignments, sessions, set logs, snapshots.
+- **Calculated (server, never stored as truth):** next workout for an athlete; program progress %;
+  estimated 1RM (Epley/Brzycki) per exercise; weekly volume; PRs (a `is_pr` flag on `set_logs`
+  is a *cache* set by the server at log time and re-derivable); adherence.
+- If a stored number can be recomputed from logs, it is a cache and must be marked as such in
+  `ARCHITECTURE_PRD.md`.
+
+---
+
+## 5. Phase 2 — the chart of exercises (designed now, built later)
+
+The BAS chart of accounts idea applied to exercises: a **coded, hierarchical taxonomy** where every
+exercise has a code and codes roll up, so `set_logs` can be aggregated into report pages the same
+way `voucher_rows` roll into balans/resultat.
+
+Sketch (numbers illustrative — the real chart is authored with Jimmy):
+
+```
+1xxx  Lower body — squat pattern        11xx back squat family, 12xx front squat, 13xx unilateral…
+2xxx  Lower body — hinge pattern        21xx deadlift family, 22xx RDL/hip hinge, 23xx Olympic pulls…
+3xxx  Upper push (horizontal/vertical)
+4xxx  Upper pull (horizontal/vertical)
+5xxx  Core / anti-movement
+6xxx  Locomotion / conditioning
+7xxx  Carries / grip
+8xxx  Mobility / prehab
+9xxx  Sport-specific / other
+```
+
+Design decisions already taken so Phase 1 stays additive:
+
+- `exercises.code text NULL` exists from day one; Phase 2 adds `exercise_chart(code PK, parent_code,
+  name, level)` as global reference data (G9-gated writes) and a NOT NULL constraint on org
+  exercises via a backfill migration.
+- Every `set_log` carries `exercise_id`, so mapping is a JOIN, never a rewrite.
+- `movement_pattern` on `exercises` is the Phase 1 stand-in for the top level of the chart; the
+  Phase 2 migration derives initial codes from it.
+- Reports (`server/reports/`) will read `set_logs` × `exercise_chart` exactly like
+  `voucher_rows` × `accounts`: IB-style "starting level" is a computed baseline (first logged
+  block), movements are logs, "UB" is current estimated max/volume. Nothing is stored.
+- Org-custom exercises map onto the global chart via `code` the way keyholder maps custom accounts
+  onto BAS — a coach can add "Jimmy's split squat variant" under `13xx`.
+
+Not decided (leave open until Phase 1 is live): global vs org-owned chart editing rights, whether
+codes are numeric or dotted (`1.1.3`), and unit handling for mixed load types in roll-ups.
+
+---
+
+## 6. Evidence from the real programs — what the schema must absorb before slices 3–5
+
+Jimmy and Erik's ski-program workbook (transcribed in
+[`Bussines-finsksisu/referens/skidprogram/README.md`](../Bussines-finsksisu/referens/skidprogram/README.md),
+esp. its §5) is the ground truth for *how advanced* prescriptions get. §3 above is the Phase 1
+skeleton; these deltas are **required** and must be designed into slices 3–5, not bolted on:
+
+| Delta | Where it lands |
+|---|---|
+| **Blocks** — reusable named ordered groups of exercises ("Uppvärmning A/B/C", "Disco Core", "Slackline pass") referenced by many workouts | New table `blocks` + `block_exercises`; a `workout_exercises` row may originate from a block (copy-on-insert with `source_block_id`, so later block edits don't silently rewrite workouts — same integrity stance as the session snapshot). Erik+Jimmy's own sketch calls this layer "Magic Sauce" (Blad8). |
+| **Session-indexed progression** — "Pass 1: 6x2, Pass 2: 6x4 … Pass 8: test 3RM"; A/B variant per nth performance | `workout_exercises.progression jsonb` — an ordered list keyed by nth performance of *that workout by that athlete*; the server resolves `n = completed_sessions_of_workout + 1`. Orthogonal to `programs.schedule_mode` (which orders workouts); both coexist. |
+| **Load kinds** beyond kg | `load.kind ∈ {'kg','percent_rm','percent_top_set','rpe','rir','bodyweight','percent_max_hr','free'}` with `rm_reps` (1RM/3RM) for `percent_rm`; athlete reference values table `athlete_reference_values (athlete_user_id, exercise_id, kind, reps, value, measured_at)` so % resolves to a number on the phone. |
+| **RIR/RPE per set and per round** ("RIR för varje varv 2,2,1"; "1x6 @ RPE 8") and **rep ranges** (6-8) | Per-set target object: `{reps|reps_range|time_s|distance_m, rpe?, rir?, load}`; rounds/circuits with per-round overrides. |
+| **Top set + back-off relative to the top set** | `percent_top_set` load kind — resolved from the set just logged in the same session. |
+| **Nested interval sets** ("3 sets of (2 x 25 s @ 90 %) w/ 90 s between reps, 5 min between sets") | Time-based sets with `work_s`, `rest_s`, `intensity` and an optional nesting level. |
+| **Athlete's choice of modality** ("valfritt sätt — cykling/löpning/rodd/…") | Category exercises with `load_type='time'` and a `modality_choice` list; the log records the chosen modality. |
+| **Test sessions that write reference values** ("Pass 8: utför ett test på 3RM") | A set flagged `is_test` → on completion the server upserts `athlete_reference_values`. |
+| **Per-athlete override inside an assignment** ("Det Hilma ska köra FRONT SQUATS") | `assignment_overrides (assignment_id, workout_exercise_id, exercise_id)` — no forking of the program. |
+| **Weekly wave tables** (12-week top-set/back-off; two 6-week conditioning phases) | Weekly mode gets `program_phases` (name, week range, notes) and a per-week parameter table on a `program_day` — the workout is constant, the parameters vary by week. |
+| **Optional workouts** ("Bonus pass", core pass, "TRX innan eller efter") | `program_days.is_optional` + `placement_hint`. |
+| **Notes at every level** | `notes` on program, day, workout, row and set — rendered inline on the athlete surface. |
+
+Rule of thumb from the workbook: **design the schema for the freerider program, ship the generic
+program first.** The taxonomy in Blad3 (Styrka / Kroppskontroll / Kondition / Aktiv vila) is the
+seed of the Phase 2 chart's top level alongside `movement_pattern`.

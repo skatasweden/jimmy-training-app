@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "_comment": "Team-wide config, committed. Personal permissions and deny rules go in .claude/settings.local.json (gitignored) — recreate from SETUP.md section 7. Hooks are added here as the project grows (keyholder runs a Stop hook that checks security-docs sync; add the equivalent once scripts/check-docs-sync.ts exists).",
+  "hooks": {}
+}
