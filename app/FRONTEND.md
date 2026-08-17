@@ -101,6 +101,12 @@ Invalidate by prefix after mutations. Athlete-scoped keys include the athlete us
 6. All text via `t('feature.x.y')` in `locales/sv/*.json` + `en/*.json`.
 7. Follow `DESIGN_SYSTEM.md`; update `ARCHITECTURE_PRD.md` §4.
 
+**The one page outside this recipe:** the public start page at `/` (`features/start/`) is a
+marketing landing, not an app surface. It ports the TUR reference design 1:1 (`start.css`, every
+rule scoped under `.start-page`, own fonts) and deliberately does not use `DESIGN_SYSTEM.md`
+tokens. Change its copy in `locales/*/common.json` under `start.*`; change its look in `start.css`
+only. Never import `start.css` anywhere else.
+
 ## New-user flows
 
 **Coach:** signup → login → `/` picker is empty → "Skapa organisation" → `POST
