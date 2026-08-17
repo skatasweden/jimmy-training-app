@@ -37,6 +37,11 @@ _(empty)_
 - [ ] 🚨 **2-day MVP, target 2026-08-19:** Jimmy creates programs, athlete sees + performs + logs; simplest possible athlete flow — cut defined in app `docs/ROADMAP.md` "The 2-day MVP cut" (added 2026-08-17)
 - [ ] 🚨 Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign (added 2026-08-17)
 - [ ] 🚨 Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in (added 2026-08-17)
+- [ ] 🟡 **OpenDNS flag follow-up (~2026-08-20):** verify the malware flag is gone from home Wi-Fi
+      (`dig +short @192.168.1.1 finsksisu.app` → `188.114.x.x`, not `146.112.x.x`); Content Category
+      ticket #11474311 RESOLVED/FIXED 2026-08-17 16:00 UTC, Web Reputation ticket ("Questionable" →
+      Not Malicious) submitted 2026-08-17 16:39 UTC — check it at https://talosintelligence.com/tickets;
+      Umbrella DNS still returned the block IP at 16:45 UTC (added 2026-08-17)
 - [ ] Fill remaining TBDs in `team/jimmy.md` after the interview (added 2026-08-17)
 - [ ] Fold `referens/skidprogram/README.md` §5 requirements into app `docs/DOMAIN-MODEL.md` (blocks, session-indexed progression, load kinds, per-athlete override) — done for the summary; schema details when slice 3–5 start (added 2026-08-17)
 
@@ -66,6 +71,10 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **OpenDNS false positive reported:** root cause = Telenor's Umbrella-based DNS resolving `finsksisu.app`
+      to `hit-malware.opendns.com` (prod itself healthy); Cisco Talos Content Category ticket submitted
+      2026-08-17 15:59 UTC (Sports and Recreation) → RESOLVED/FIXED 16:00 UTC; Web Reputation ticket submitted
+      16:39 UTC (pending) — follow-up item in §1 (added 2026-08-17, done 2026-08-17)
 - [x] ✅ Decide "who is the app for" → Jimmy's internal tool, athletes get access, no payments; `README.md` §1 + app `docs/DOMAIN-MODEL.md` §2 + `docs/ROADMAP.md` updated (added 2026-08-17, done 2026-08-17)
 - [x] ✅ First interview list §9 q1–4 answered by Erik (q3 unknown → kept structured); recorded in `team/jimmy.md` "Confirmed" (added 2026-08-17, done 2026-08-17)
 - [x] ✅ Decide locale priority → fully translatable from day one, Swedish first, fi/en later (added 2026-08-17, done 2026-08-17)
