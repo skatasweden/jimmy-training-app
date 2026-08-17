@@ -44,9 +44,9 @@ gh pr checks <nr> --watch
 gh pr merge <nr> --merge --delete-branch
 cd .. && git worktree remove jt-<label> && git branch -D work/<label>
 
-# 6. Sync the user's folder (the user, or Claude with read-only intent): git pull in the primary folder,
-#    npm install if the lockfile changed, npx supabase migration up, npx wrangler types if
-#    wrangler.toml changed, restart the dev server on 5190.
+# 6. Sync the user's folder: run the `sync-local` skill (/sync-local) in the primary folder — it does
+#    git pull --ff-only, npm ci if the lockfile changed, npx supabase migration up, npm run types if
+#    wrangler.toml changed, and restarts the dev server on 5190, with safety gates for un-merged work.
 ```
 
 Commit messages end with `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>` when Claude

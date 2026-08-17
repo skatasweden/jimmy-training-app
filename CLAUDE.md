@@ -47,7 +47,7 @@ Deep references (read on demand, not every session):
 - **Security hub — [`PENDING-SECURITY-REVIEW.md`](PENDING-SECURITY-REVIEW.md)** is the single always-current map of the project's security state (review queue, open findings, manual checks). Reconcile it whenever ANY security-relevant work runs. The access-control gate lives in [`docs/security/ACCESS-CONTROL-GATE.md`](docs/security/ACCESS-CONTROL-GATE.md).
 - External API (coach/integrator keys, `/api/v1`, the "one key + one prompt" kit) → [`docs/EXTERNAL-API.md`](docs/EXTERNAL-API.md)
 - Local setup from zero → [`SETUP.md`](SETUP.md)
-- **The business behind the app** (Jimmy, Finsk Sisu, products, athletes, team, budget) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) — read it before any product/pricing/positioning decision; its `TODO.md` is the business-side daily list
+- **The business behind the app** (Jimmy, Finsk Sisu, products, athletes, team, budget) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) — read it before any product/pricing/positioning decision; its `TODO.md` is the business-side daily list (maintained via the `todo-update` skill, read via `todo-planera`)
 - Production deploy → `.claude/skills/deploy-to-production/SKILL.md` (to be created before the first deploy; until then there IS no production)
 
 ## Tech Stack (identical to keyholder — except the runtime, see `docs/RUNTIME-PARITY.md`)
