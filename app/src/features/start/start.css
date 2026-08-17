@@ -360,7 +360,7 @@
 @media (width <= 820px) {
   .start-page .band--desktop { display: none; }
   .start-page .band--mobile { display: block; }
-  .start-page .band--mobile .band__img { object-position: 62% 30%; height: clamp(300px, 90vw, 420px); }
+  .start-page .band--mobile .band__img { object-position: 22% 30%; height: clamp(260px, 85vw, 400px); } /* 85vw ≈ the full image height at phone width — the phone in his hand and his face both fit */
   .start-page .band--mobile + .varden { padding-top: var(--section); }
   .start-page .salj__grid { grid-template-columns: 1fr; }
   .start-page .varden__grid { grid-template-columns: 1fr; gap: 2.5rem; }
