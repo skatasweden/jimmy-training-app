@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8" />
+<title>Bekräfta lösenordsbytet</title>
+</head>
+<body style="font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background:#f0e9df; padding:32px; color:#1a0f09;">
+  <div style="max-width:480px; margin:0 auto; background:#ffffff; border:1.5px solid #d9cec4; border-radius:18px; padding:32px;">
+    <h1 style="font-size:20px; margin:0 0 12px 0;">Bekräfta lösenordsbytet</h1>
+    <p style="font-size:14px; line-height:1.6; color:#62493e; margin:0 0 24px 0;">
+      Någon håller på att byta lösenord på ditt Finsk Sisu-konto. Ange koden nedan i appen för att
+      slutföra bytet.
+    </p>
+    <div style="text-align:center; margin:24px 0;">
+      <div style="display:inline-block; background:#fce0dd; color:#c93526; font-size:32px; font-weight:700; letter-spacing:8px; padding:16px 28px; border-radius:12px; font-family: 'SFMono-Regular', Menlo, monospace;">
+        {{ .Token }}
+      </div>
+    </div>
+    <p style="font-size:13px; line-height:1.6; color:#7a6358; margin:0 0 16px 0;">
+      Koden gäller i 1 timme.
+    </p>
+    <p style="font-size:11px; color:#7a6358; margin:24px 0 0 0;">
+      Var det inte du? Då försöker någon som redan kommit åt ditt konto låsa ut dig. Logga in och
+      byt lösenord direkt, och hör av dig till oss.
+    </p>
+  </div>
+</body>
+</html>

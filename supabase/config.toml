@@ -248,6 +248,26 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Swedish auth mails (same four as keyholder, brand "Finsk Sisu"). LOCAL ONLY — hosted Supabase
+# serves templates from the platform; the same files are pushed to prod via the Management API
+# (mailer_templates_*_content + mailer_subjects_*), see the deploy skill Step 3 / bootstrap E.
+[auth.email.template.confirmation]
+subject = "Bekräfta din e-post"
+content_path = "./supabase/templates/signup-confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "Din inloggningskod"
+content_path = "./supabase/templates/login-otp.html"
+
+[auth.email.template.recovery]
+subject = "Återställ ditt lösenord"
+content_path = "./supabase/templates/password-reset.html"
+
+# The code that confirms a password change from a session older than 24 h (keyholder AUTH-1).
+[auth.email.template.reauthentication]
+subject = "Bekräfta lösenordsbytet"
+content_path = "./supabase/templates/reauthentication.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true
