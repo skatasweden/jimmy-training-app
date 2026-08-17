@@ -113,13 +113,16 @@ guard is live.
 
 ## 6. GitHub
 
+**Done 2026-08-17:** `https://github.com/skatasweden/jimmy-training-app` (private, default
+branch `main`, initial commit `1abba73`) with the `protect-main` ruleset (require PR, block
+force-push + deletion, no bypass actors). The blocking status-check contexts from
+`docs/WORKFLOW.md` §3 are added to the ruleset the moment `.github/workflows/ci.yml` lands
+(slice 0) — MC1 in `PENDING-SECURITY-REVIEW.md`. Recipe, for a re-create:
+
 ```bash
 gh repo create <owner>/jimmy-training-app --private --source . --push
+gh api -X POST repos/<owner>/jimmy-training-app/rulesets --input .github/protect-main.ruleset.json
 ```
-
-Then the `protect-main` ruleset (require PR, the blocking checks in `docs/WORKFLOW.md` §3 as
-required contexts, no bypass) — MC1 in
-`PENDING-SECURITY-REVIEW.md`. Add `.github/workflows/ci.yml` per `docs/WORKFLOW.md` §3.
 
 ## 7. Claude Code guardrails (personal, NOT committed)
 

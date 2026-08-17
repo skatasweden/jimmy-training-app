@@ -15,7 +15,7 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 
 | Component | Local | Production (target) | Notes |
 |---|---|---|---|
-| Postgres + Auth + Storage + Realtime | Supabase local, ports 54621–54629 | Supabase project (Stockholm); staging = Supabase preview branch | Migrations in `supabase/migrations/` — same in every env |
+| Postgres + Auth + Storage + Realtime | Supabase local, ports 54621–54629 | Supabase project `vttihgjpwlotrjwrxrfo` (EU, Frankfurt `eu-central-1`); staging = Supabase preview branch | Migrations in `supabase/migrations/` — same in every env |
 | API **and** frontend | **one process**: `npx vite --port 5190` = SPA (HMR) + Worker in **workerd** (`@cloudflare/vite-plugin`), same origin | **one Cloudflare Worker** `finsksisu-app` (`worker/src/index.ts` + Workers Static Assets for the SPA) at `finsksisu.app`; `[env.staging]` on `workers.dev` | ONE entry (`worker/src/index.ts`), ONE route list (`server/mountRoutes.ts`), ONE config (`wrangler.toml`). No Node server, no Pages, no CORS. See `docs/RUNTIME-PARITY.md` |
 | Email | Mailpit :54624 (auth) + Resend (app mail) | Resend | Invitations, password reset |
 | Scheduled / background work | none in Phase 1 (cron would be `scheduled()` triggered via `/__scheduled`; queues emulated by Miniflare) | `[triggers] crons` / Cloudflare Queues in `wrangler.toml` | Never a `setInterval` twin |

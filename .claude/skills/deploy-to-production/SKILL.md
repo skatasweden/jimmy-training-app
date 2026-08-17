@@ -19,8 +19,8 @@ sections back only when the feature exists in this repo.
 
 The production stack:
 - **Database**: Supabase project `Jimmy-Training-app`, ref **`vttihgjpwlotrjwrxrfo`**
-  (`https://vttihgjpwlotrjwrxrfo.supabase.co`, region `eu-central-1`, org `dfkhsppeeoczanuvjadq`
-  "Skata Sweden" — the same org and plan (`pro`) as keyholder)
+  (`https://vttihgjpwlotrjwrxrfo.supabase.co`, EU/Frankfurt `eu-central-1` — decided 2026-08-17,
+  org `dfkhsppeeoczanuvjadq` "Skata Sweden" — the same org and plan (`pro`) as keyholder)
 - **Staging database**: a Supabase **preview branch** of the same project (name `staging`, built
   from the same `supabase/migrations/`) — bootstrap step A
 - **App + API**: Cloudflare Worker **`finsksisu-app`** — `https://finsksisu.app` +
@@ -209,19 +209,22 @@ Both environments carry the same NAMES with different VALUES. Staging points at 
 branch, never at prod. Run from the repo root (`wrangler.toml` lives there):
 
 ```bash
+# Always pass --name explicitly: after a `vite build`, `.wrangler/deploy/config.json` redirects
+# wrangler to the LAST built (flattened) config, so a bare `secret put` could target whichever
+# environment was built most recently. --name makes it deterministic.
 # production
-printf '%s' "https://vttihgjpwlotrjwrxrfo.supabase.co" | npx wrangler secret put SUPABASE_URL
-printf '%s' "<SERVICE_ROLE_KEY>"                          | npx wrangler secret put SUPABASE_SERVICE_KEY
-printf '%s' "https://finsksisu.app"                       | npx wrangler secret put PUBLIC_APP_URL
-# printf '%s' "<RESEND_API_KEY>"                          | npx wrangler secret put RESEND_API_KEY   # once Resend exists
+printf '%s' "https://vttihgjpwlotrjwrxrfo.supabase.co" | npx wrangler secret put SUPABASE_URL         --name finsksisu-app
+printf '%s' "<SERVICE_ROLE_KEY>"                          | npx wrangler secret put SUPABASE_SERVICE_KEY --name finsksisu-app
+printf '%s' "https://finsksisu.app"                       | npx wrangler secret put PUBLIC_APP_URL       --name finsksisu-app
+# printf '%s' "<RESEND_API_KEY>"                          | npx wrangler secret put RESEND_API_KEY       --name finsksisu-app   # once Resend exists
 
-# staging (values from `npx supabase branches get staging -o json`: api url + branch service key)
-printf '%s' "<STAGING_BRANCH_API_URL>"      | npx wrangler secret put SUPABASE_URL --env staging
-printf '%s' "<STAGING_BRANCH_SERVICE_KEY>"  | npx wrangler secret put SUPABASE_SERVICE_KEY --env staging
-printf '%s' "https://finsksisu-app-staging.<subdomain>.workers.dev" | npx wrangler secret put PUBLIC_APP_URL --env staging
+# staging (values from `npx supabase branches get staging -o json`: branch API url + branch service key)
+printf '%s' "<STAGING_BRANCH_API_URL>"      | npx wrangler secret put SUPABASE_URL         --name finsksisu-app-staging
+printf '%s' "<STAGING_BRANCH_SERVICE_KEY>"  | npx wrangler secret put SUPABASE_SERVICE_KEY --name finsksisu-app-staging
+printf '%s' "https://finsksisu-app-staging.<subdomain>.workers.dev" | npx wrangler secret put PUBLIC_APP_URL --name finsksisu-app-staging
 ```
 
-**Required secrets** (verify: `npx wrangler secret list` and `npx wrangler secret list --env staging`):
+**Required secrets** (verify: `npx wrangler secret list --name finsksisu-app` and `--name finsksisu-app-staging`):
 `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL` (+ `RESEND_API_KEY` once invitations
 send email). **`PUBLIC_APP_URL` must be `https://finsksisu.app` in prod** — it builds the
 `/accept-invite` link; unset, the link renders as `undefined/accept-invite`.
@@ -230,7 +233,7 @@ Get the prod service-role key without pasting it through chat:
 ```bash
 npx supabase projects api-keys --project-ref vttihgjpwlotrjwrxrfo -o json \
   | python3 -c "import json,sys; print(next(k['api_key'] for k in json.load(sys.stdin) if k['name']=='service_role'))" \
-  | npx wrangler secret put SUPABASE_SERVICE_KEY
+  | npx wrangler secret put SUPABASE_SERVICE_KEY --name finsksisu-app
 ```
 
 The build-time frontend values come from **`app/.env.production`** (gitignored — see
@@ -261,8 +264,11 @@ CLOUDFLARE_ENV=staging npx vite build --mode staging 2>&1
 python3 -c "import json;print(json.load(open('dist/finsksisu-app/wrangler.json'))['name'])"   # finsksisu-app-staging
 npx wrangler deploy --tag "$SHA" --message "$SHA — $SUBJ (staging)" 2>&1
 ```
-(If the flattened name is not `finsksisu-app-staging`, stop — the env was not baked in; do not
-"fix" it with `--env` on the deploy line, that flag is inert here.)
+(If the flattened name is not `finsksisu-app-staging`, stop — the env was not baked in. Per the
+Cloudflare Vite-plugin docs the deploy command is a bare `wrangler deploy` (it follows
+`.wrangler/deploy/config.json` to the flattened output); if the installed wrangler version
+nonetheless demands `--env staging` here, add it and record that fact in this file after the
+first run — the docs in `docs/RUNTIME-PARITY.md` §2.4 write the command with `--env staging`.)
 
 Staging smoke (the branch DB is disposable, so this may create data):
 
@@ -441,8 +447,8 @@ a token that has `Zone.Cache Purge` (wrangler's OAuth token does not).
 
 - **Database**: migrations can't be auto-rolled back. Write a new forward migration that reverts.
   **Never `supabase db reset --linked`** — banned project-wide.
-- **Worker (prod)**: `npx wrangler rollback` (pick the previous version — check its `Tag:`), or
-  redeploy a known commit with `--tag`. Staging: same with `--env staging`.
+- **Worker (prod)**: `npx wrangler rollback --name finsksisu-app` (pick the previous version — check
+  its `Tag:`), or redeploy a known commit with `--tag`. Staging: `--name finsksisu-app-staging`.
 - A rollback that crosses a migration boundary needs the reverting migration FIRST if the old
   code cannot read the new schema. Decide per diff.
 
@@ -491,11 +497,8 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
 - ✅ Prod project `vttihgjpwlotrjwrxrfo` exists (`eu-central-1`, created 2026-08-17), linked
   locally, auth config set 2026-08-17: `site_url`, `uri_allow_list`, reauth gate ON,
   `password_min_length` 12, otp 8, secure email change ON (verified via Step 3).
-  ⚠️ **Region is Frankfurt, not Stockholm as `CLAUDE.md` intended.** The project is empty, so
-  recreating it in `eu-north-1` costs five minutes now and is impossible later. If it is
-  recreated the ref changes in: this file, `wrangler.toml` comments, `app/.env.production`,
-  `supabase/.temp/project-ref` (re-link), `SETUP.md`, `CLAUDE.md`, and the Worker secrets.
-  Decision owner: Erik.
+  Region: EU, Frankfurt `eu-central-1` (Erik's decision 2026-08-17 — the requirement is EU
+  residency, not Stockholm; no recreate).
 - ⬜ Staging preview branch `staging` (persistent) — `npx supabase branches create staging
   --persistent` (or MCP `create_branch`; branching is on the `pro` plan, billed per branch-hour).
   Verify: `npx supabase branches list` shows it `ACTIVE`; write its URL/anon key to
@@ -515,9 +518,9 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
 **C. Cloudflare Worker `finsksisu-app`** (needs slice 0: `worker/src/index.ts`, `vite.config.ts`)
 - ⬜ Secrets, prod: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL` (Step 2 commands).
   The first `wrangler secret put` offers to create the Worker — accept. Verify:
-  `npx wrangler secret list` shows all three names.
-- ⬜ Secrets, staging: the same three with `--env staging`, pointing at the branch. Verify:
-  `npx wrangler secret list --env staging`.
+  `npx wrangler secret list --name finsksisu-app` shows all three names.
+- ⬜ Secrets, staging: the same three with `--name finsksisu-app-staging`, pointing at the branch.
+  Verify: `npx wrangler secret list --name finsksisu-app-staging`.
 - ⬜ First staging deploy (Step 2a) — verify the `workers.dev` URL answers `/` 200 and
   `/api/health` 200; record the URL in this file (replace `<subdomain>`).
 - ⬜ First prod deploy (Step 2b) — creates the custom domains `finsksisu.app` + `www.finsksisu.app`

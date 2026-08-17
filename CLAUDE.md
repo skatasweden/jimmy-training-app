@@ -431,12 +431,16 @@ Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/
 
 ## Deployment
 
-Nothing is deployed yet. Production target: a Supabase project (Stockholm) + **one Cloudflare
-Worker** (`finsksisu-app`, API + static SPA, custom domains `finsksisu.app` + `www`) + `[env.staging]` (own
-`workers.dev` URL, Supabase preview branch). Deploy = `vite build` → `wrangler deploy --env
-staging` → smoke test → build + `wrangler deploy` for prod from the same commit. The first deploy creates
-`.claude/skills/deploy-to-production/SKILL.md` (copy keyholder's and adapt — minus Pages, minus the
-route-sync/two-entry checks); after that, every deploy goes through the skill. Never write
+Nothing is deployed yet. Production target: the Supabase project `vttihgjpwlotrjwrxrfo`
+(EU, Frankfurt `eu-central-1` — decided 2026-08-17: the requirement is EU residency, not
+Stockholm) + **one Cloudflare Worker**
+(`finsksisu-app`, API + static SPA, custom domains `finsksisu.app` + `www`) + `[env.staging]` (own
+`workers.dev` URL, Supabase preview branch). Deploy = `CLOUDFLARE_ENV=staging vite build` →
+`wrangler deploy` → smoke test → `vite build` + `wrangler deploy` for prod from the same commit.
+**The deploy skill exists: `.claude/skills/deploy-to-production/SKILL.md`** (keyholder's, adapted
+— minus Pages, minus the route-sync/two-entry checks; its "First deploy (bootstrap)" section is
+the live provisioning checklist and its "Credentials" table says which keys live where). Every
+deploy, every secret change and every prod auth-config change goes through the skill. Never write
 "deployed" into a doc from memory — verify against prod first.
 
 ## Product phases (see `docs/ROADMAP.md`)
