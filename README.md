@@ -11,4 +11,4 @@ gate, same external-API model.
 build, in order) → [`docs/DOMAIN-MODEL.md`](docs/DOMAIN-MODEL.md) (what the data is) →
 [`SETUP.md`](SETUP.md) (get it running) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) (the business: Jimmy, products, athletes).
 
-Status: documentation + rules only — no code yet (Phase 1 slice 0 is next).
+Status: slice 0 (bootstrap) on `main` — one Worker + SPA skeleton, `/api/health`, fail-closed auth wall, CI with 8 blocking checks, `protect-main` enforced. Slice 1 (auth + organizations) is next.
