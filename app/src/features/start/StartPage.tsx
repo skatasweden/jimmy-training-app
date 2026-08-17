@@ -2,6 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import './start.css'
+import {
+  INSTAGRAM_HANDLE,
+  INSTAGRAM_POSTS,
+  instagramPermalink,
+  instagramThumb,
+  type InstagramPost,
+} from './instagram-posts'
 
 /**
  * Public start page (marketing landing) at `/`. Visual design is a 1:1 port of the TUR Second Hand
@@ -13,6 +20,28 @@ import './start.css'
  * The page carries no app state — login lands on `/login` (slice 1). Photos live in
  * app/public/foton/ (exported from Bilder/, EXIF orientation baked in).
  */
+const INSTAGRAM_SCRIPT_ID = 'instagram-embed-js'
+type Instgrm = { Embeds: { process: () => void } }
+type InstagramWindow = Window & { instgrm?: Instgrm }
+
+/** Loads https://www.instagram.com/embed.js once and resolves with `window.instgrm` (null if blocked). */
+function loadInstagramEmbeds(): Promise<Instgrm | null> {
+  const w = window as InstagramWindow
+  if (w.instgrm?.Embeds) return Promise.resolve(w.instgrm)
+  return new Promise((resolve) => {
+    const existing = document.getElementById(INSTAGRAM_SCRIPT_ID) as HTMLScriptElement | null
+    const script = existing ?? document.createElement('script')
+    const done = () => resolve((window as InstagramWindow).instgrm ?? null)
+    script.addEventListener('load', done, { once: true })
+    script.addEventListener('error', () => resolve(null), { once: true })
+    if (existing) return
+    script.id = INSTAGRAM_SCRIPT_ID
+    script.src = 'https://www.instagram.com/embed.js'
+    script.async = true
+    document.body.appendChild(script)
+  })
+}
+
 /** Inline custom property the reveal transition reads (`--reveal-delay`). */
 const delay = (seconds: number): CSSProperties => ({ '--reveal-delay': `${seconds}s` } as CSSProperties)
 
@@ -67,6 +96,26 @@ export function StartPage() {
     }
   }, [])
 
+  // 4. Instagram player: a <dialog> on top of the page. Meta's embed.js is loaded the first time a
+  //    post is opened (never on plain page view — no third-party script/cookies until the visitor
+  //    asks for it), then it upgrades the blockquote inside the dialog into the playable embed.
+  const [openPost, setOpenPost] = useState<InstagramPost | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (!openPost) {
+      if (dialog.open) dialog.close()
+      return
+    }
+    if (!dialog.open) (dialog.showModal ?? dialog.show)?.call(dialog)
+    document.body.style.overflow = 'hidden'
+    void loadInstagramEmbeds().then((instgrm) => instgrm?.Embeds.process())
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [openPost])
+
   const closeMenu = () => setMenuOpen(false)
 
   return (
@@ -91,9 +140,6 @@ export function StartPage() {
           >
             <a href="#sa-funkar-det" onClick={closeMenu}>
               {t('start.nav.how')}
-            </a>
-            <a href="#programmet" onClick={closeMenu}>
-              {t('start.nav.program')}
             </a>
             <a href="#coachen" onClick={closeMenu}>
               {t('start.nav.coach')}
@@ -135,7 +181,9 @@ export function StartPage() {
               {t('start.hero.titleLine2')}
             </h1>
             <p className="hero__lead reveal" style={delay(0.16)}>
-              {t('start.hero.lead')}
+              {t('start.hero.leadLine1')}
+              <br />
+              {t('start.hero.leadLine2')}
             </p>
             <div className="hero__cta reveal" style={delay(0.24)}>
               <Link className="btn btn--light" to="/login">
@@ -152,7 +200,6 @@ export function StartPage() {
         <section className="section intro">
           <div className="wrap wrap--narrow">
             <p className="intro__statement reveal">
-              {t('start.intro.before')}
               <em>{t('start.intro.emphasis')}</em>
               {t('start.intro.after')}
             </p>
@@ -160,7 +207,7 @@ export function StartPage() {
         </section>
 
         {/* Three values */}
-        <section className="section varden">
+        <section className="section varden" id="sa-funkar-det">
           <div className="wrap">
             <div className="varden__grid">
               {(['1', '2', '3'] as const).map((n, i) => (
@@ -172,49 +219,18 @@ export function StartPage() {
                   <span className="varde__nr">{t(`start.values.nr${n}`)}</span>
                   <h3 className="varde__titel">{t(`start.values.title${n}`)}</h3>
                   <p className="varde__text">{t(`start.values.text${n}`)}</p>
+                  <p className="varde__meta">{t(`start.values.meta${n}`)}</p>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        {/* How it works + numbers */}
-        <section className="section salj" id="sa-funkar-det">
-          <div className="wrap salj__grid">
-            <div className="salj__text reveal">
-              <p className="eyebrow">{t('start.how.eyebrow')}</p>
-              <h2>
-                {t('start.how.titleLine1')}
-                <br />
-                {t('start.how.titleLine2')}
-              </h2>
-              <p className="lead">{t('start.how.lead')}</p>
-              <a className="link-arrow" href="#programmet">
-                {t('start.how.link')} <span className="arrow">→</span>
-              </a>
-            </div>
-            <div className="salj__siffror reveal" style={delay(0.12)}>
-              <div className="siffra">
-                <span className="siffra__num">
-                  {t('start.how.num1')}
-                  <span className="siffra__pct">{t('start.how.num1Unit')}</span>
-                </span>
-                <span className="siffra__label">{t('start.how.num1Label')}</span>
-              </div>
-              <hr className="hairline" />
-              <div className="siffra">
-                <span className="siffra__num">
-                  {t('start.how.num2')}
-                  <span className="siffra__pct">{t('start.how.num2Unit')}</span>
-                </span>
-                <span className="siffra__label">{t('start.how.num2Label')}</span>
-              </div>
-            </div>
-          </div>
-        </section>
 
-        {/* Photo band */}
-        <section className="band reveal">
+
+
+        {/* Photo band — desktop only (hidden ≤ 820px, see start.css) */}
+        <section className="band band--desktop reveal">
           <img
             className="band__img"
             src="/foton/band-telefon.jpg"
@@ -224,37 +240,6 @@ export function StartPage() {
           />
           <div className="band__caption wrap">
             <p className="eyebrow eyebrow--light">{t('start.band.caption')}</p>
-          </div>
-        </section>
-
-        {/* The program */}
-        <section className="section event" id="programmet">
-          <div className="wrap">
-            <div className="event__head reveal">
-              <p className="eyebrow">{t('start.program.eyebrow')}</p>
-              <h2>{t('start.program.title')}</h2>
-              <p className="lead">{t('start.program.lead')}</p>
-            </div>
-            <ul className="event__logg">
-              {(['1', '2', '3'] as const).map((n, i) => (
-                <li
-                  className="event__rad reveal"
-                  key={n}
-                  style={delay(i * 0.06)}
-                >
-                  <span className="event__datum">{t(`start.program.row${n}Label`)}</span>
-                  <span className="event__info">
-                    <span className="event__titel">{t(`start.program.row${n}Title`)}</span>
-                    <span className="event__meta">{t(`start.program.row${n}Meta`)}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="event__foot reveal">
-              <Link className="link-arrow" to="/login">
-                {t('start.program.link')} <span className="arrow">→</span>
-              </Link>
-            </div>
           </div>
         </section>
 
@@ -291,29 +276,80 @@ export function StartPage() {
           </div>
         </section>
 
-        {/* Three steps (reference: reviews) */}
-        <section className="section recensioner">
+        {/* Instagram — the newest posts as tiles in the site's design; click → player on top of the page */}
+        <section className="section insta" id="instagram">
           <div className="wrap">
-            <div className="recensioner__head reveal">
-              <p className="eyebrow">{t('start.steps.eyebrow')}</p>
-              <h2>{t('start.steps.title')}</h2>
-              <p className="lead">{t('start.steps.lead')}</p>
+            <div className="insta__head reveal">
+              <p className="eyebrow">{t('start.instagram.eyebrow')}</p>
+              <h2>{t('start.instagram.title')}</h2>
+              <p className="lead">{t('start.instagram.lead')}</p>
             </div>
-            <div className="reviews__grid">
-              {(['1', '2', '3'] as const).map((n, i) => (
-                <blockquote
-                  className="review reveal"
-                  key={n}
-                  style={delay(i * 0.08)}
+            <div className="insta__grid">
+              {INSTAGRAM_POSTS.map((post, i) => (
+                <button
+                  type="button"
+                  className="insta__tile reveal"
+                  key={post.code}
+                  style={delay((i % 3) * 0.08)}
+                  onClick={() => setOpenPost(post)}
+                  aria-label={`${t('start.instagram.openLabel')}: ${post.alt}`}
                 >
-                  <p className="review__stars">{t(`start.steps.step${n}Label`)}</p>
-                  <p className="review__quote">{t(`start.steps.step${n}Text`)}</p>
-                  <footer className="review__name">{t(`start.steps.step${n}Meta`)}</footer>
-                </blockquote>
+                  <img src={instagramThumb(post)} alt="" loading="lazy" />
+                  {post.kind === 'reel' && (
+                    <span className="insta__badge" aria-hidden="true">
+                      <span className="insta__play" /> {t('start.instagram.reelBadge')}
+                    </span>
+                  )}
+                </button>
               ))}
+            </div>
+            <div className="insta__foot reveal">
+              <a
+                className="link-arrow"
+                href={`https://www.instagram.com/${INSTAGRAM_HANDLE}/`}
+                target="_blank"
+                rel="noopener"
+              >
+                {t('start.instagram.link')} <span className="arrow">→</span>
+              </a>
             </div>
           </div>
         </section>
+
+        {/* The player. Native <dialog>: Esc closes, backdrop click closes (see onClick). */}
+        <dialog
+          className="insta__dialog"
+          ref={dialogRef}
+          aria-label={openPost?.alt}
+          onClose={() => setOpenPost(null)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpenPost(null)
+          }}
+        >
+          {openPost && (
+            <div className="insta__player">
+              <div className="insta__player-bar">
+                <span className="eyebrow eyebrow--light">@{INSTAGRAM_HANDLE}</span>
+                <button
+                  type="button"
+                  className="insta__close"
+                  onClick={() => setOpenPost(null)}
+                  aria-label={t('start.instagram.closeLabel')}
+                >
+                  ×
+                </button>
+              </div>
+              <blockquote
+                key={openPost.code}
+                className="instagram-media"
+                data-instgrm-permalink={instagramPermalink(openPost)}
+                data-instgrm-version="14"
+              >
+                <p className="insta__loading">{t('start.instagram.loading')}</p>
+              </blockquote>
+            </div>
+          )}
+        </dialog>
       </main>
 
       <footer className="site-footer">
@@ -358,11 +394,6 @@ export function StartPage() {
             <p>
               <a className="site-footer__link" href="#sa-funkar-det">
                 {t('start.nav.how')}
-              </a>
-            </p>
-            <p>
-              <a className="site-footer__link" href="#programmet">
-                {t('start.nav.program')}
               </a>
             </p>
             <p>

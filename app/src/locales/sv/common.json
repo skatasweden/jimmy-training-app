@@ -39,26 +39,23 @@
       "ctaSecondary": "Så funkar det",
       "eyebrow": "Styrketräning · Program · Finsk Sisu",
       "imageAlt": "Jimmy hjälper en atlet att stretcha på löparbanan i en inomhushall",
-      "lead": "Ett träningsprogram från Jimmy, pass för pass. Öppna dagens pass, gör det och skriv upp vad du gjorde.",
+      "leadLine1": "Träningsprogram och pass från Jimmy Taivaloja.",
+      "leadLine2": "Styrkecoach och manuell terapeut",
       "titleLine1": "Träna med en plan.",
       "titleLine2": "Logga varje pass."
     },
-    "how": {
-      "eyebrow": "Så funkar det",
-      "lead": "Du får ett program av Jimmy, ser vilket pass som är nästa och loggar när det är gjort. Enkelt, tydligt och i din takt.",
-      "link": "Läs mer om programmet",
-      "num1": "4",
-      "num1Label": "pass i programmet — hopp, styrka, bål och intervaller",
-      "num1Unit": "pass",
-      "num2": "8",
-      "num2Label": "gånger gör du varje pass innan övningarna byts ut",
-      "num2Unit": "ggr",
-      "titleLine1": "Jimmy bygger programmet",
-      "titleLine2": "— du följer det, pass för pass."
+    "instagram": {
+      "closeLabel": "Stäng",
+      "eyebrow": "Instagram",
+      "lead": "Det senaste från Jimmy — träning, teknik och atleter i vardagen. Klicka på ett inlägg för att se det här på sidan.",
+      "link": "Följ @finsksisu.se",
+      "loading": "Hämtar inlägget från Instagram …",
+      "openLabel": "Öppna inlägget",
+      "reelBadge": "Reel",
+      "title": "@finsksisu.se"
     },
     "intro": {
-      "after": " — en coach lika mycket som en app. Han bygger övningar, pass och program, och du följer dem i din takt istället för att gissa. Öppna dagens pass, gör det och logga vad du gjorde.",
-      "before": "Finsk Sisu är ",
+      "after": " bygger träningen. Du gör jobbet. Pass, övningar och program finns samlade i appen. Följ planen och logga efter varje pass.",
       "emphasis": "Jimmy"
     },
     "menu": {
@@ -69,49 +66,22 @@
     "nav": {
       "coach": "Jimmy",
       "how": "Så funkar det",
-      "login": "Logga in",
-      "program": "Programmet"
-    },
-    "program": {
-      "eyebrow": "Programmet",
-      "lead": "Fyra pass som återkommer och byggs på. Uppvärmning, styrka, bål och intervaller — på en nivå du kan hålla i.",
-      "link": "Logga in och se hela programmet",
-      "row1Label": "Pass 1",
-      "row1Meta": "Uppvärmning A · Hopp · Intervaller på valfri maskin",
-      "row1Title": "Plyometrik och intervaller",
-      "row2Label": "Pass 2",
-      "row2Meta": "Uppvärmning B · 85–87 % av 3RM · Test på pass 8",
-      "row2Title": "Knäböj i våg mot ett 3RM-test",
-      "row3Label": "Pass 3",
-      "row3Meta": "Bålrutin · 7 × 30 sekunder hårt · Valfri maskin",
-      "row3Title": "Bål och korta intervaller",
-      "title": "Ett skidprogram att följa hela försäsongen."
+      "login": "Logga in"
     },
     "skip": "Hoppa till innehåll",
-    "steps": {
-      "eyebrow": "Ett pass",
-      "lead": "Tre steg, varje gång. Inget mer än så.",
-      "step1Label": "01 · Öppna",
-      "step1Meta": "Steg 1 av 3",
-      "step1Text": "Du ser dagens pass — övningar, sets och reps precis som Jimmy skrivit dem.",
-      "step2Label": "02 · Gör",
-      "step2Meta": "Steg 2 av 3",
-      "step2Text": "Gör passet i din takt. Tryck på en övning för video och beskrivning när du behöver.",
-      "step3Label": "03 · Logga",
-      "step3Meta": "Steg 3 av 3",
-      "step3Text": "Markera gjort, justerat eller inte gjort. Loggen är din — och Jimmy ser den.",
-      "title": "Öppna. Gör. Logga."
-    },
     "values": {
+      "meta1": "Steg 1 av 3",
+      "meta2": "Steg 2 av 3",
+      "meta3": "Steg 3 av 3",
       "nr1": "01",
       "nr2": "02",
       "nr3": "03",
-      "text1": "Ett pass i taget. Du ser övningarna, sets och reps — och inget mer än det du behöver just nu.",
-      "text2": "Sets, reps, vikt och vila är riktiga siffror, inte fritext. Därför går det att följa hur du utvecklas.",
-      "text3": "Jimmy ser din logg och du ser hans program. Nästa samtal blir tydligare för er båda.",
-      "title1": "Enkelt",
-      "title2": "Strukturerat",
-      "title3": "Nära"
+      "text1": "Du ser dagens pass eller dina favoritpass — övningar, sets och reps precis som Jimmy skrivit dem.",
+      "text2": "Gör passet i din takt. Tryck på en övning för video och beskrivning när du behöver.",
+      "text3": "Markera gjort, justerat eller inte gjort. Loggen är din — och Jimmy ser den.",
+      "title1": "Öppna",
+      "title2": "Gör",
+      "title3": "Logga"
     },
     "wordmarkLabel": "Finsk Sisu — startsida"
   }

@@ -55,7 +55,7 @@ from keyholder; Erik decides product trade-offs a finding forces)._
 
 | ID | Severity | Attacker position | Where | Summary | Status | Owner / date |
 |---|---|---|---|---|---|---|
-| _(none yet)_ | | | | | | |
+| JT-F001 | Low (privacy/GDPR) | n/a — third-party script | `app/src/features/start/StartPage.tsx` (public `/`) | The start page's Instagram player loads Meta's `https://www.instagram.com/embed.js` (third-party script + cookies) — only after the visitor clicks a post tile, never on plain page view. Before public launch decide: consent notice in the player, or self-hosted media (Jimmy's own files) instead of the embed. Also the first external script on the origin: when a full resource CSP is written, `script-src`/`frame-src` must allow `www.instagram.com`. | Open | Erik / 2026-08-17 |
 
 IDs: `JT-F001`, `JT-F002`, … (JT = jimmy-training).
 
