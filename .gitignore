@@ -45,3 +45,6 @@ Bilder/
 
 # Cloudflare Vite plugin / wrangler build + redirect config
 .wrangler/
+
+# The example is documentation, not a secret
+!.dev.vars.example

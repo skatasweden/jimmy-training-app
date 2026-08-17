@@ -1,0 +1,59 @@
+{
+  "name": "jimmy-training-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jimmy Training App (finsksisu.app) — ONE package root, ONE Cloudflare Worker (API + SPA). See docs/RUNTIME-PARITY.md.",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite --port 5190",
+    "build": "vite build",
+    "build:staging": "CLOUDFLARE_ENV=staging vite build --mode staging",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p app",
+    "typecheck:server": "tsc --noEmit -p .",
+    "typecheck:app": "tsc --noEmit -p app",
+    "check:node-guard": "sh scripts/check-node-guard.sh",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:security": "vitest run --config vitest.security.config.ts",
+    "test:app": "vitest run --config app/vitest.config.ts",
+    "lint:locales": "eslint --no-config-lookup -c app/eslint.locales.config.mjs 'app/src/locales/**/*.json'",
+    "types": "wrangler types --include-runtime=false",
+    "deploy": "echo 'Deploys go through .claude/skills/deploy-to-production/SKILL.md (build → staging → prod, --tag SHA). Not from npm scripts.' && exit 1",
+    "deploy:staging": "echo 'Deploys go through .claude/skills/deploy-to-production/SKILL.md (build → staging → prod, --tag SHA). Not from npm scripts.' && exit 1"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.112.3",
+    "@tanstack/react-query": "^5.101.4",
+    "hono": "^4.13.2",
+    "i18next": "^26.3.6",
+    "i18next-browser-languagedetector": "^8.2.1",
+    "jose": "^6.2.9",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-i18next": "^17.0.11",
+    "react-router-dom": "^7.18.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.52.1",
+    "@cloudflare/vitest-pool-workers": "^0.21.3",
+    "@cloudflare/workers-types": "^5.20260817.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.5",
+    "autoprefixer": "^10.4.21",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsonc": "^3.3.0",
+    "jsdom": "^25.0.1",
+    "jsonc-eslint-parser": "^3.1.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.3",
+    "vite": "^8.2.1",
+    "vitest": "^4.1.10",
+    "wrangler": "^4.123.0"
+  }
+}

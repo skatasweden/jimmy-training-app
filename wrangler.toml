@@ -61,13 +61,20 @@ head_sampling_rate = 1
 #                         finsksisu.app exists; see the deploy skill "Credentials".
 
 # ── Staging — the cloud mirror (docs/RUNTIME-PARITY.md §2.4) ────────────────────────────────
-# Same code, same file, different vars. Deployed with `CLOUDFLARE_ENV=staging vite build` +
-# `npx wrangler deploy --env staging`; reachable on finsksisu-app-staging.<subdomain>.workers.dev.
+# Same code, same file, different vars. Deployed with `CLOUDFLARE_ENV=staging vite build --mode staging`
+# + `npx wrangler deploy --config dist/finsksisu_app/wrangler.json` (the environment is baked in at
+# BUILD time by the Vite plugin; the flattened output names the worker finsksisu-app-staging).
+# Reachable on finsksisu-app-staging.<subdomain>.workers.dev.
 # Secrets are set with `--env staging` and point at a Supabase PREVIEW BRANCH built from the same
 # migrations — never at the production project. Re-declare here every binding/trigger/queue you add
 # at top level; review both blocks in the same diff.
 [env.staging]
 workers_dev = true
+# MEASURED 2026-08-17: `routes` is an INHERITABLE key. Without this explicit empty list the
+# flattened staging config inherited the production custom domains (finsksisu.app + www) and a
+# staging deploy would have taken over the live hostname. Keep this line; CI's `build` job asserts
+# the staging output has no routes.
+routes = []
 
 [env.staging.assets]
 not_found_handling = "single-page-application"

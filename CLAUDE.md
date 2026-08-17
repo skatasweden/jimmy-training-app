@@ -86,7 +86,7 @@ npx vitest run                        # server/integration/security tests — in
 npm run test:app                      # app tests (jsdom)
 npm run typecheck                     # tsc --noEmit -p . (server/worker/tests, workers-types) + -p app
 npx vite build                        # bundles SPA + Worker (what CI's `build` check runs)
-npx wrangler types                    # regenerate worker-configuration.d.ts after any wrangler.toml change
+npm run types                         # regenerate worker-configuration.d.ts after any wrangler.toml / .dev.vars change
 ```
 
 ## After Making Changes — MANDATORY
@@ -101,7 +101,7 @@ lsof -ti :5190 | xargs kill -9 2>/dev/null
 #    `npm run typecheck`. Emitted .js files SHADOW .ts/.tsx sources and break Vite/wrangler.
 
 # 3. If migrations changed: npx supabase migration up   (never db reset once real data exists — see below)
-#    If wrangler.toml changed: npx wrangler types
+#    If wrangler.toml changed: npm run types
 
 # 4. Start the dev server
 nohup npx vite --port 5190 > /tmp/jimmy-dev.log 2>&1 &
@@ -435,8 +435,9 @@ Nothing is deployed yet. Production target: the Supabase project `vttihgjpwlotrj
 (EU, Frankfurt `eu-central-1` — decided 2026-08-17: the requirement is EU residency, not
 Stockholm) + **one Cloudflare Worker**
 (`finsksisu-app`, API + static SPA, custom domains `finsksisu.app` + `www`) + `[env.staging]` (own
-`workers.dev` URL, Supabase preview branch). Deploy = `CLOUDFLARE_ENV=staging vite build` →
-`wrangler deploy` → smoke test → `vite build` + `wrangler deploy` for prod from the same commit.
+`workers.dev` URL, Supabase preview branch). Deploy = `CLOUDFLARE_ENV=staging vite build --mode staging` →
+`wrangler deploy --config dist/finsksisu_app/wrangler.json` → smoke test → `vite build` + the same
+`wrangler deploy --config …` for prod from the same commit (the env is baked in at build time).
 **The deploy skill exists: `.claude/skills/deploy-to-production/SKILL.md`** (keyholder's, adapted
 — minus Pages, minus the route-sync/two-entry checks; its "First deploy (bootstrap)" section is
 the live provisioning checklist and its "Credentials" table says which keys live where). Every

@@ -194,14 +194,17 @@ SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version
 ### How the build works (read once)
 
 `vite.config.ts` (root `app/`) + `@cloudflare/vite-plugin` bundle **both** the SPA and the Worker.
-`vite build` writes `dist/client/` (assets) and `dist/finsksisu-app/` (Worker +
-a **flattened `wrangler.json`** with `assets.directory` filled in) and a redirect file
-`.wrangler/deploy/config.json`, which `npx wrangler deploy` follows automatically from the repo
-root. **The Cloudflare environment is chosen at BUILD time** — `CLOUDFLARE_ENV=staging vite build`
-flattens `[env.staging]` into the output; `--env`/`CLOUDFLARE_ENV` at deploy time have no effect
-(Cloudflare docs). So "promote the same build" means: **same worktree HEAD, same source, two
-builds** — one with the staging config, one with the production config. Never build prod from a
-different commit than the one that passed staging.
+`vite build` writes `dist/client/` (assets) and `dist/finsksisu_app/` (Worker bundle + a
+**flattened `wrangler.json`** with `assets.directory` filled in). MEASURED 2026-08-17 (slice 0):
+the plugin's redirect file lands at `app/.wrangler/deploy/config.json` (relative to the Vite root,
+not the repo root), so a bare `wrangler deploy` from the repo root reads the SOURCE `wrangler.toml`
+and fails with "assets … missing directory". **Always deploy the flattened output explicitly:**
+`npx wrangler deploy --config dist/finsksisu_app/wrangler.json`. **The Cloudflare environment is
+chosen at BUILD time** — `CLOUDFLARE_ENV=staging vite build --mode staging` flattens `[env.staging]`
+into the output (name `finsksisu-app-staging`, `routes: []`, `workers_dev: true`);
+`--env`/`CLOUDFLARE_ENV` at deploy time have no effect. So "promote the same build" means: **same
+worktree HEAD, same source, two builds** — one with the staging config, one with the production
+config. Never build prod from a different commit than the one that passed staging.
 
 ### Secrets (only when they change — and once, at first deploy)
 
@@ -209,9 +212,8 @@ Both environments carry the same NAMES with different VALUES. Staging points at 
 branch, never at prod. Run from the repo root (`wrangler.toml` lives there):
 
 ```bash
-# Always pass --name explicitly: after a `vite build`, `.wrangler/deploy/config.json` redirects
-# wrangler to the LAST built (flattened) config, so a bare `secret put` could target whichever
-# environment was built most recently. --name makes it deterministic.
+# Always pass --name explicitly so the target worker never depends on which environment was
+# built last (the flattened output config is what deploys; secrets are per worker name).
 # production
 printf '%s' "https://vttihgjpwlotrjwrxrfo.supabase.co" | npx wrangler secret put SUPABASE_URL         --name finsksisu-app
 printf '%s' "<SERVICE_ROLE_KEY>"                          | npx wrangler secret put SUPABASE_SERVICE_KEY --name finsksisu-app
@@ -261,14 +263,14 @@ npm ci
 
 CLOUDFLARE_ENV=staging npx vite build --mode staging 2>&1
 # The output wrangler.json must name the STAGING worker — check before deploying:
-python3 -c "import json;print(json.load(open('dist/finsksisu-app/wrangler.json'))['name'])"   # finsksisu-app-staging
-npx wrangler deploy --tag "$SHA" --message "$SHA — $SUBJ (staging)" 2>&1
+python3 -c "import json;c=json.load(open('dist/finsksisu_app/wrangler.json'));print(c['name'], c.get('routes'), c.get('workers_dev'))"
+# MUST print: finsksisu-app-staging [] True   — a non-empty routes list here would take over
+# finsksisu.app (routes are inheritable; [env.staging] sets routes = [] on purpose). Stop if not.
+npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)" 2>&1
 ```
-(If the flattened name is not `finsksisu-app-staging`, stop — the env was not baked in. Per the
-Cloudflare Vite-plugin docs the deploy command is a bare `wrangler deploy` (it follows
-`.wrangler/deploy/config.json` to the flattened output); if the installed wrangler version
-nonetheless demands `--env staging` here, add it and record that fact in this file after the
-first run — the docs in `docs/RUNTIME-PARITY.md` §2.4 write the command with `--env staging`.)
+(Measured 2026-08-17: `--config` on the flattened output is the deploy command; `--env staging` is
+NOT used at deploy time — the environment was baked in at build time. CI's `build` job runs the same
+two builds + dry-runs and asserts the names/routes above on every PR.)
 
 Staging smoke (the branch DB is disposable, so this may create data):
 
@@ -293,8 +295,9 @@ a real user does.
 ```bash
 cd /tmp/finsksisu-deploy            # SAME worktree, SAME $SHA
 npx vite build 2>&1                 # top-level (production) config
-python3 -c "import json;print(json.load(open('dist/finsksisu-app/wrangler.json'))['name'])"   # finsksisu-app
-npx wrangler deploy --tag "$SHA" --message "$SHA — $SUBJ" 2>&1
+python3 -c "import json;c=json.load(open('dist/finsksisu_app/wrangler.json'));print(c['name'], len(c.get('routes') or []), c.get('workers_dev'))"
+# MUST print: finsksisu-app 2 False
+npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ" 2>&1
 ```
 
 `wrangler deploy` prints a **Version ID** (Cloudflare's own id) — record BOTH the version id and
@@ -460,8 +463,8 @@ a token that has `Zone.Cache Purge` (wrangler's OAuth token does not).
 |---|---|---|
 | DB migrations (staging) | `echo "y" \| npx supabase db push --db-url "$STAGING_DB_URL"` | ledger tail on the branch |
 | DB migrations (prod) | `echo "y" \| npx supabase db push` (working dir; `git status supabase/migrations/` first) | ledger tail + health query |
-| Worker staging | `CLOUDFLARE_ENV=staging npx vite build --mode staging && npx wrangler deploy --tag "$SHA" --message "$SHA — $SUBJ (staging)"` | `$STG/`, `/api/health`, 401/403 |
-| Worker prod | `npx vite build && npx wrangler deploy --tag "$SHA" --message "$SHA — $SUBJ"` (same worktree HEAD) | Step 4 + `Tag:` = `$SHA` |
+| Worker staging | `CLOUDFLARE_ENV=staging npx vite build --mode staging && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)"` | `$STG/`, `/api/health`, 401/403 |
+| Worker prod | `npx vite build && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ"` (same worktree HEAD) | Step 4 + `Tag:` = `$SHA` |
 | Auth config | Management API check (Step 3) | all OK |
 
 ## Credentials — what deploys need, and where they live on Erik's Mac
@@ -515,7 +518,7 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   Worker is one artifact and every deploy is this skill, staging first. Do not connect Workers
   Builds / Pages to the repo — an auto-deploy on merge would bypass the staging gate.
 
-**C. Cloudflare Worker `finsksisu-app`** (needs slice 0: `worker/src/index.ts`, `vite.config.ts`)
+**C. Cloudflare Worker `finsksisu-app`** (slice 0 ✅ 2026-08-17: `worker/src/index.ts`, `vite.config.ts`, CI `build` dry-runs both envs)
 - ✅ Secrets, prod: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL` set 2026-08-17
   (`wrangler secret put … --name finsksisu-app` created the Worker as a placeholder — the first
   real `wrangler deploy` overwrites it). Verified: `npx wrangler secret list --name finsksisu-app`
@@ -528,9 +531,9 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   (DNS + certs). Verify: `dig +short finsksisu.app` answers, Step 4 all green.
 
 **D. Frontend files that must exist before the first build**
-- ⬜ `app/public/_headers` (security headers + immutable `/assets/*` caching — copy keyholder's;
-  Workers Static Assets honour `_headers`; there is no `_redirects` — `not_found_handling`
-  covers the SPA fallback).
+- ✅ `app/public/_headers` (security headers + immutable `/assets/*` caching; Workers Static Assets
+  honour `_headers`; there is no `_redirects` — `not_found_handling` covers the SPA fallback).
+  Slice 0, 2026-08-17 — ships in `dist/client/_headers` (CI asserts the file exists).
 - ⬜ `app/.env.production` ✅ exists; `app/.env.staging` ⬜ after bootstrap A.
 
 **E. Email — ✅ DONE 2026-08-17 (kept as the record + re-provisioning recipe)**

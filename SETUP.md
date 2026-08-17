@@ -25,7 +25,7 @@ package.json          ONE package root: hono, @supabase/supabase-js, jose, react
 wrangler.toml         ONE runtime config: name "finsksisu-app", main = "worker/src/index.ts",
                       compatibility_flags ["nodejs_compat"], [assets] not_found_handling = "single-page-application"
                       + run_worker_first = ["/api/*", "/public/*"], [observability], [env.staging], secrets as comments
-worker-configuration.d.ts   generated: `npx wrangler types` (Env from wrangler.toml) — committed
+worker-configuration.d.ts   generated: `npm run types` (= wrangler types --include-runtime=false; Env from wrangler.toml + .dev.vars) — committed
 vite.config.ts        root: "app", plugins [react(), cloudflare()], inspectorPort off unless VITE_INSPECTOR_PORT
 tsconfig.json         include ["server","worker","tests"], types ["@cloudflare/workers-types"], NO @types/node, noEmit
 vitest.config.ts      defineWorkersConfig — tests/** run INSIDE workerd against local Supabase (.dev.vars)
@@ -97,19 +97,36 @@ Author per `supabase/MIGRATIONS.md` "Planned baseline"; apply with `npx supabase
 ## 5. The dev server (one process = SPA + Worker in workerd)
 
 ```bash
-npx wrangler types                                       # once, and after every wrangler.toml change
-npx vite --port 5190                                     # SPA (HMR) + /api/* + /public/* in workerd
+npm run types                                            # = wrangler types --include-runtime=false; once, and after every wrangler.toml OR .dev.vars change
+npm run dev                                              # = vite --port 5190: SPA (HMR) + /api/* + /public/* in workerd, ONE process
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5190/            # 200 = SPA
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5190/api/health  # 200 = Worker (workerd)
-npm run typecheck && npx vitest run                      # 0 errors; server tests green inside workerd
-npx vite build && npx wrangler deploy --dry-run          # bundles for Workers, validates config
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5190/api/organizations  # 401 = auth wall (fail-closed stub until slice 1)
+npm run typecheck                                        # tsc -p . (server/worker/tests, workers-types) + tsc -p app — 0 errors
+npm run check:node-guard                                 # negative control: a node:fs import MUST fail tsc -p .
+npm test                                                 # tests/** inside workerd (reads wrangler.toml + .dev.vars)
+npm run test:security                                    # the tests/security subset (CI security-unit)
+npm run test:app && npm run lint:locales                 # app tests (jsdom) + canonical locale JSON
+npm run build && npx wrangler deploy --dry-run --config dist/finsksisu_app/wrangler.json   # bundles + validates
 ```
 
-The first session that runs slice 0 confirms the exact plugin/wrangler invocations (the plugin's
-build output + `wrangler deploy` redirect config) and corrects this section if a flag differs.
-Add the negative guard test too: a `tests/unit/no-node-imports.test.ts` that imports `node:fs`
-must FAIL `npm run typecheck` (then delete the import, keep a comment) — proves the workers-types
-guard is live.
+**Measured in slice 0 (2026-08-17) — the invocations that turned out to differ from the plan:**
+
+- `wrangler types` reads **`.dev.vars`** to type the secrets in `Env`, so `.dev.vars` must exist
+  BEFORE `npm run types` (§3 before §5). `--include-runtime=false` keeps the runtime types coming
+  from `@cloudflare/workers-types` (root `tsconfig.json` `types`), which is what makes a
+  `node:*` import a type error.
+- `vite build` writes `dist/client/` (assets, incl. `_headers`) and **`dist/finsksisu_app/`**
+  (underscore — the plugin sanitises the name) with the flattened `wrangler.json`; the plugin's
+  redirect file lands under `app/.wrangler/deploy/` (Vite root), so `wrangler deploy` from the repo
+  root MUST be given `--config dist/finsksisu_app/wrangler.json`. `CLOUDFLARE_ENV=staging vite build
+  --mode staging` produces the staging flavour (`finsksisu-app-staging`, `routes: []`).
+- Server tests use the vitest-4 API of the pool: `plugins: [cloudflareTest({ wrangler: { configPath }
+  })]` in `vitest.config.ts` (not `defineWorkersConfig`); `cloudflare:test` types come from
+  `@cloudflare/vitest-pool-workers/types` in the root `tsconfig.json`.
+- The negative guard is a script, not a test that must be edited by hand:
+  `scripts/check-node-guard.sh` drops a `node:fs` import into `tests/unit/`, asserts `tsc -p .`
+  fails, and cleans up. CI's `tsc (server+worker)` job runs it on every PR.
 
 ## 6. GitHub
 
@@ -164,7 +181,7 @@ git checkout main && git pull            # in the user's folder; Claude sessions
 npm install                              # only if the (single) lockfile changed
 npx supabase start                       # if not running
 npx supabase migration up
-npx wrangler types                       # only if wrangler.toml changed
+npm run types                            # only if wrangler.toml or .dev.vars changed
 # restart the dev server on 5190 as in CLAUDE.md "After Making Changes"
 ```
 

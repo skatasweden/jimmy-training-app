@@ -1,0 +1,20 @@
+{
+  // Server + Worker + tests: type-checked against the WORKERS runtime only. There is deliberately
+  // NO @types/node here — a `node:*` import is a type error, which is the structural guard that
+  // keeps this code workerd-compatible (docs/RUNTIME-PARITY.md §2.3). scripts/check-node-guard.sh
+  // proves the guard is live (CI: tsc (server+worker)).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types"]
+  },
+  "include": ["server", "worker", "tests", "worker-configuration.d.ts"]
+}

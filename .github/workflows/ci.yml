@@ -1,0 +1,316 @@
+name: CI
+
+# Jimmy Training App CI — keyholder's workflow shape (docs/WORKFLOW.md §3), adapted to the
+# one-Worker layout (docs/RUNTIME-PARITY.md): ONE package root, ONE lockfile, server tests run in
+# workerd, no route-sync job (there is one route list), no Node API server to boot.
+#
+# Eight BLOCKING jobs — all required by the `protect-main` ruleset (.github/protect-main.ruleset.json;
+# the job `name:` strings below MUST match those contexts character for character):
+#   tsc (app) · tsc (server+worker) · build · vitest (app) · vitest (server) · security-unit ·
+#   duplicate-migration · supabase db lint
+# This repo starts at 0 errors and stays there — nothing is advisory.
+#
+# Hardening carried over from keyholder: every action pinned to a full commit SHA, top-level
+# `permissions: contents: read`, Supabase CLI pinned to an exact version, `db lint --fail-on error`.
+#
+# Docs-only short-circuit (`changes` job): a PR that touches nothing but *.md makes the expensive
+# jobs skip their steps and report green in ~20 s. Blocking jobs always RUN (only steps are
+# conditional — a job-level `if:` reports `skipped`, and whether the ruleset counts that as a pass is
+# version-dependent GitHub behaviour). Every error path resolves to docs_only=false (full CI).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - name: Is this pull request docs-only?
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          EXPECTED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # `run:` steps execute under `bash -eo pipefail`; `grep -v` exits 1 when it filters
+          # everything away (a genuinely docs-only diff), so every grep below is guarded.
+          set -uo pipefail
+          full_ci() {
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "→ running the FULL suite: $1"
+            exit 0
+          }
+          [ "$EVENT" = "pull_request" ] || full_ci "event is '$EVENT', not pull_request"
+          [ -n "${PR:-}" ]              || full_ci "no pull request number in the payload"
+          [ -n "${EXPECTED:-}" ]        || full_ci "the payload carries no changed_files count"
+          [ "$EXPECTED" -le 3000 ]      || full_ci "PR reports $EXPECTED changed files, above the 3000-file API cap"
+          raw=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+                  --jq '.[] | "N:" + .filename, (.previous_filename // empty | "P:" + .)' 2>&1) \
+            || full_ci "could not read the PR file list: $raw"
+          [ -n "$raw" ] || full_ci "the PR file list came back empty"
+          files=$(printf '%s\n' "$raw" | cut -d: -f2- | sort -u)
+          newcount=$(printf '%s\n' "$raw" | grep '^N:' | cut -d: -f2- | sort -u | grep -c . || true)
+          if [ "$newcount" -ne "$EXPECTED" ]; then
+            full_ci "read $newcount changed paths but the PR reports $EXPECTED — the list is incomplete"
+          fi
+          other=$(printf '%s\n' "$files" | grep -vE '\.md$' || true)
+          if [ -n "$other" ]; then
+            echo "Non-markdown paths in this PR:"; printf '%s\n' "$other" | sed 's/^/  /'
+            full_ci "the diff is not markdown-only"
+          fi
+          echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          echo "→ docs-only PR ($newcount markdown path(s)) — the expensive blocking jobs report green without rebuilding."
+          printf '%s\n' "$files" | sed 's/^/  /'
+
+  tsc-app:
+    name: tsc (app) — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      - run: npm run typecheck:app
+        if: needs.changes.outputs.docs_only != 'true'
+
+  # server/ + worker/ + tests/ against @cloudflare/workers-types ONLY (no @types/node) — a Node-only
+  # import fails here. The second step is the negative control: it drops a `node:fs` import into the
+  # tree and asserts tsc FAILS, so the guard cannot silently rot (scripts/check-node-guard.sh).
+  tsc-server-worker:
+    name: tsc (server+worker) — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      - run: npm run typecheck:server
+        if: needs.changes.outputs.docs_only != 'true'
+      - name: Negative control — a node:fs import must FAIL the type-check
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npm run check:node-guard
+
+  # `vite build` bundles the SPA + the Worker for workerd and emits the flattened wrangler.json;
+  # `wrangler deploy --dry-run` validates it (bindings, assets, routes) WITHOUT deploying. Both
+  # environments are built: production, and staging (which MUST carry no routes — measured
+  # 2026-08-17: `routes` is inheritable and an undeclared staging would take over finsksisu.app).
+  build:
+    name: build — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      # Build-time frontend env: CI has no app/.env; the bundle only needs the vars to EXIST for
+      # the supabase client module to boot. Real values are baked in by the deploy skill.
+      - name: Production build + dry-run deploy
+        if: needs.changes.outputs.docs_only != 'true'
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54621
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+        run: |
+          npx vite build
+          test -f dist/finsksisu_app/wrangler.json
+          test -f dist/client/index.html
+          test -f dist/client/_headers
+          npx wrangler deploy --dry-run --config dist/finsksisu_app/wrangler.json
+          node -e "const c=require('./dist/finsksisu_app/wrangler.json'); if(c.name!=='finsksisu-app') throw new Error('prod name '+c.name); if(!Array.isArray(c.routes)||c.routes.length!==2) throw new Error('prod must carry the two custom domains, got '+JSON.stringify(c.routes)); if(c.workers_dev!==false) throw new Error('prod must not expose workers.dev')"
+      - name: Staging build + dry-run deploy (no routes, workers.dev on)
+        if: needs.changes.outputs.docs_only != 'true'
+        env:
+          CLOUDFLARE_ENV: staging
+          VITE_SUPABASE_URL: http://127.0.0.1:54621
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+        run: |
+          npx vite build --mode staging
+          npx wrangler deploy --dry-run --config dist/finsksisu_app/wrangler.json
+          node -e "const c=require('./dist/finsksisu_app/wrangler.json'); if(c.name!=='finsksisu-app-staging') throw new Error('staging name '+c.name); if((c.routes||[]).length!==0) throw new Error('STAGING MUST NOT CARRY ROUTES — it would take over finsksisu.app: '+JSON.stringify(c.routes)); if(c.workers_dev!==true) throw new Error('staging must expose workers.dev')"
+
+  vitest-app:
+    name: vitest (app) — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      # Locale JSON is machine-canonical (sorted keys, no dupes). Lives INSIDE this job so it
+      # shares the required status-check context.
+      - run: npm run lint:locales
+        if: needs.changes.outputs.docs_only != 'true'
+      - run: npm run test:app
+        if: needs.changes.outputs.docs_only != 'true'
+
+  # tests/** inside workerd (@cloudflare/vitest-pool-workers) against a booted local Supabase.
+  # .dev.vars is written from the running stack — the SAME file the dev server and wrangler read.
+  vitest-server:
+    name: vitest (server) — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          # Pinned, never `latest` (a live api.github.com call inside a blocking job).
+          version: 2.114.0
+      - name: Start local Supabase + apply migrations
+        if: needs.changes.outputs.docs_only != 'true'
+        run: supabase start -x vector,logflare,imgproxy,studio
+      - name: Write .dev.vars from the running stack
+        if: needs.changes.outputs.docs_only != 'true'
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
+          {
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "PUBLIC_APP_URL=http://127.0.0.1:5190"
+            echo "RESEND_API_KEY=dev-unused"
+          } > .dev.vars
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      - run: npm test
+        if: needs.changes.outputs.docs_only != 'true'
+      - name: Stop Supabase
+        if: always() && needs.changes.outputs.docs_only != 'true'
+        run: supabase stop
+
+  # The access-control gate's regression subset (tests/security/**), same workerd pool. Kept as its
+  # own required context so a red here is unmistakably a SECURITY red.
+  security-unit:
+    name: security-unit — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          version: 2.114.0
+      - name: Start local Supabase + apply migrations
+        if: needs.changes.outputs.docs_only != 'true'
+        run: supabase start -x vector,logflare,imgproxy,studio
+      - name: Write .dev.vars from the running stack
+        if: needs.changes.outputs.docs_only != 'true'
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
+          {
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "PUBLIC_APP_URL=http://127.0.0.1:5190"
+            echo "RESEND_API_KEY=dev-unused"
+          } > .dev.vars
+      - run: npm ci
+        if: needs.changes.outputs.docs_only != 'true'
+      - run: npm run test:security
+        if: needs.changes.outputs.docs_only != 'true'
+      - name: Stop Supabase
+        if: always() && needs.changes.outputs.docs_only != 'true'
+        run: supabase stop
+
+  # Two migrations sharing a version prefix: Supabase applies one and SILENTLY skips the other.
+  # Runs on pull_request because the collision only exists in the MERGED tree.
+  duplicate-migration:
+    name: duplicate-migration — BLOCKING
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: No two migrations may share a version prefix
+        run: |
+          set -euo pipefail
+          MIG_DIR=supabase/migrations
+          if [ ! -d "$MIG_DIR" ] || [ -z "$(ls -1 "$MIG_DIR"/*.sql 2>/dev/null)" ]; then
+            echo "OK — no migrations yet."; exit 0
+          fi
+          bad=$(ls -1 "$MIG_DIR"/*.sql | xargs -n1 basename | grep -vE '^[0-9]{14}_.+\.sql$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Migration filenames must be <14-digit version>_<name>.sql:"; echo "$bad"; exit 1
+          fi
+          dupes=$(ls -1 "$MIG_DIR"/*.sql | xargs -n1 basename | sed -E 's/^([0-9]+)_.*/\1/' | sort | uniq -d)
+          if [ -n "$dupes" ]; then
+            echo "::error::Duplicate migration version prefix(es) — Supabase applies only one; the other is silently skipped:"
+            for v in $dupes; do echo "  version $v:"; ls -1 "$MIG_DIR"/${v}_*.sql | sed 's/^/    /'; done
+            exit 1
+          fi
+          echo "OK — $(ls -1 "$MIG_DIR"/*.sql | wc -l) migrations, no duplicate version prefixes."
+
+  supabase-db-lint:
+    name: supabase db lint — BLOCKING
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        if: needs.changes.outputs.docs_only != 'true'
+        with:
+          version: 2.114.0
+      - name: Start local Supabase + apply migrations
+        if: needs.changes.outputs.docs_only != 'true'
+        run: supabase start -x vector,logflare,imgproxy,studio
+      # --fail-on error is the entire point: without it the CLI reports errors and still exits 0.
+      - name: Lint migrations + schema
+        if: needs.changes.outputs.docs_only != 'true'
+        run: supabase db lint --fail-on error
+      - name: Stop Supabase
+        if: always() && needs.changes.outputs.docs_only != 'true'
+        run: supabase stop
