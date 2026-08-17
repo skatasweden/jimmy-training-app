@@ -480,7 +480,7 @@ invite + personal access token; own GitHub access).
 | Supabase — service_role key (prod) | Worker secret `SUPABASE_SERVICE_KEY` only | same command; never in a file | ✅ set as Worker secret 2026-08-17 (bootstrap C) |
 | Supabase — staging branch keys | `app/.env.staging` (anon) + Worker `--env staging` secrets | `npx supabase branches get staging -o json` | ⬜ after bootstrap A |
 | GitHub — `gh` CLI (`skatasweden`, scopes repo/workflow/read:org) | PRs, CI gate, rulesets, repo admin | `gh auth status` | ✅ logged in |
-| Resend — API key + verified sending domain `finsksisu.app` | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Worker secret + Supabase auth config (`smtp_*`) | 🟨 domain `finsksisu.app` added in Resend 2026-08-17 (region `eu-west-1`, sending + receiving enabled), DNS verification **pending** — the four records were NOT in the Cloudflare zone at 13:55; add them (bootstrap E) then mint an API key |
+| Resend — API key + verified sending domain `finsksisu.app` (Resend team owned by `instagramskataerik@gmail.com`, a separate account) | invitation email (Worker `RESEND_API_KEY`) + Supabase custom SMTP | Keychain `resend-finsksisu` → Worker secret + Supabase auth config (`smtp_*`) | 🟨 domain `finsksisu.app` added in Resend 2026-08-17 (region `eu-west-1`, sending + receiving enabled), DNS verification **pending** — the four records were NOT in the Cloudflare zone at 13:55; add them (bootstrap E) then mint an API key |
 
 Legacy JWT keys (`anon`/`service_role`) vs the new `sb_publishable_…`/`sb_secret_…` keys: both
 exist on the project. This project uses the legacy pair for parity with keyholder's auth
@@ -551,9 +551,20 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
   Verify: `dig +short @robert.ns.cloudflare.com resend._domainkey.finsksisu.app TXT` answers, then
   Resend shows the domain **verified**. Copy the exact values from the Resend dashboard if they
   differ from this table — the dashboard is the source, this table is the record.
+- **Resend account ≠ the Cloudflare/Supabase account.** The Resend team that owns
+  `finsksisu.app` belongs to `instagramskataerik@gmail.com` (Erik's second account), NOT
+  `erikwennbergare@gmail.com`. Consequences: (1) Resend's "Cloudflare provider" auto-DNS cannot
+  reach the zone (different Cloudflare login) — the records are added by hand or via a Cloudflare
+  DNS-edit API token; (2) Claude never logs in to Resend — Erik mints the API key in that account
+  and hands over ONLY the key, via the Keychain, never through chat:
+  ```bash
+  # Erik, in his own Terminal (the key never enters a transcript):
+  security add-generic-password -a resend -s resend-finsksisu -w '<re_…>' -U
+  # Claude then pipes it straight into the secret store:
+  security find-generic-password -s resend-finsksisu -w | npx wrangler secret put RESEND_API_KEY --name finsksisu-app
+  ```
 - ⬜ Resend API key (name it `finsksisu-app-prod`, sending access, domain `finsksisu.app`) →
-  `printf '%s' "<key>" | npx wrangler secret put RESEND_API_KEY --name finsksisu-app`.
-  Staging: same key or a second one, `--name finsksisu-app-staging`.
+  Worker secret as above. Staging: same key or a second one, `--name finsksisu-app-staging`.
 - ⬜ Supabase custom SMTP on `vttihgjpwlotrjwrxrfo` (Management API PATCH, Step 3 rules):
   `smtp_host smtp.resend.com`, `smtp_port 465`, `smtp_user resend`, `smtp_pass <the API key>`,
   `smtp_admin_email noreply@finsksisu.app`, `smtp_sender_name "Finsk Sisu"` + Swedish
