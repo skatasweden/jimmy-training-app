@@ -59,7 +59,8 @@ export async function addMember(orgId: string, userId: string, role: MemberRole)
 }
 
 export async function deleteOrg(orgId: string): Promise<void> {
-  await admin.from('organizations').delete().eq('id', orgId) // memberships cascade
+  const { error } = await admin.from('organizations').delete().eq('id', orgId) // memberships cascade
+  if (error) throw new Error(`deleteOrg: ${error.message}`)
 }
 
 export async function api(

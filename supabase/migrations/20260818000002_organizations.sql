@@ -87,16 +87,16 @@ CREATE POLICY organization_memberships_select_member ON public.organization_memb
 -- Same gap as 20260818000001_auth_core.sql: tables created by the migration role (`postgres`)
 -- default to Dxtm-only for anon/authenticated/service_role, so the SELECT policies above are
 -- inert without a matching GRANT. `authenticated` gets SELECT to match them. `service_role`
--- (the Worker) gets SELECT, INSERT, UPDATE, DELETE on both tables: Task 6's
--- server/organization/{update,members}.ts UPDATE organizations.name, UPDATE/DELETE
--- organization_memberships (role change / remove), and the test seam in tests/helpers/users.ts
--- INSERTs memberships and DELETEs organizations directly with the service-role `admin` client.
--- (Org creation itself still only flows through the SECURITY DEFINER
--- `create_organization_with_owner` RPC — the INSERT grant here is base-privilege plumbing for
--- the DEFINER function and the test seam, not a second write path.) `anon` gets nothing on
--- either table.
+-- (the Worker) gets what its direct queries need: SELECT on organizations for reads,
+-- UPDATE for server/organization/update.ts (org rename), DELETE for the hard-delete test seam
+-- `deleteOrg` in tests/helpers/users.ts — org CREATE never needs a base grant here, it only ever
+-- flows through the SECURITY DEFINER `create_organization_with_owner` RPC, which runs as its
+-- owner and needs no table grant of its own. `organization_memberships` keeps
+-- SELECT/INSERT/UPDATE/DELETE for service_role: server/organization/{update,members}.ts
+-- UPDATE/DELETE memberships (role change / remove), and the test seam `addMember` INSERTs
+-- directly with the service-role `admin` client. `anon` gets nothing on either table.
 GRANT SELECT                         ON public.organizations            TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.organizations            TO service_role;
+GRANT SELECT, UPDATE, DELETE         ON public.organizations            TO service_role;
 GRANT SELECT                         ON public.organization_memberships TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.organization_memberships TO service_role;
 
