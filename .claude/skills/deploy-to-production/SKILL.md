@@ -118,14 +118,18 @@ there first, then smoke-test in Step 2 before prod ever sees them:
 
 ```bash
 npx supabase branches list 2>&1                       # branch "staging" must exist (bootstrap A)
+# MEASURED 2026-08-19: use the POOLER url (`POSTGRES_URL`, aws-0-eu-central-1.pooler.supabase.com:6543).
+# `POSTGRES_URL_NON_POOLING` (db.<ref>.supabase.co) is IPv6-only and does NOT resolve from Erik's
+# network → "LegacyDbConnectError … getaddrinfo ENOTFOUND".
 STAGING_DB_URL=$(npx supabase branches get staging -o json 2>/dev/null \
-  | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('db_url') or d.get('postgres_url') or '')")
-# Read the branch's connection details, then push the SAME migration files:
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['POSTGRES_URL'])")
 echo "y" | npx supabase db push --db-url "$STAGING_DB_URL" 2>&1
 ```
-(Exact field name / flag confirmed on the first run — a preview branch also picks up migrations
-automatically if the Supabase GitHub integration is enabled; until it is, push by `--db-url`. If
-the branch drifted beyond repair, delete and recreate it — it is disposable; prod is not.)
+(A preview branch also picks up migrations automatically if the Supabase GitHub integration is
+enabled; until it is, push by `--db-url`. If the branch drifted beyond repair, delete and recreate
+it — it is disposable; prod is not.) The prod push (1b) needs the project link (`supabase/.temp`);
+when deploying from the clean worktree, run `npx supabase link --project-ref vttihgjpwlotrjwrxrfo --yes`
+inside it first (2026-08-19: this is how slices 3–4 shipped without pulling the user's main folder).
 
 ### 1b. Production
 
