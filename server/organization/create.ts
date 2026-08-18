@@ -55,15 +55,24 @@ export async function createOrganization(
       orgId = data
       break
     }
-    if (error?.code !== UNIQUE_VIOLATION) {
-      console.error('[organization] create RPC failed', error?.message)
+    if (!error) {
+      // RPC returned ok but the payload is not the uuid string we expect — a schema/contract
+      // drift, not a retryable slug collision. Fail loudly rather than silently retrying.
+      console.error('[organization] create RPC returned ok but non-string data', typeof data)
+      return { ok: false, status: 500, error: 'create_failed' }
+    }
+    if (error.code !== UNIQUE_VIOLATION) {
+      console.error('[organization] create RPC failed', error.message)
       return { ok: false, status: 500, error: 'create_failed' }
     }
   }
   if (!orgId) return { ok: false, status: 500, error: 'slug_conflict' }
 
   const { data: org, error: readErr } = await supabase.from('organizations').select(ORG_COLUMNS).eq('id', orgId).single()
-  if (readErr || !org) return { ok: false, status: 500, error: 'create_failed' }
+  if (readErr || !org) {
+    console.error('[organization] read-back after create failed', readErr?.message)
+    return { ok: false, status: 500, error: 'create_failed' }
+  }
 
   await logUserEvent(supabase, c, {
     userId,

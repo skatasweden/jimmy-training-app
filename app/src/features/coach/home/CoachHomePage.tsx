@@ -9,9 +9,10 @@ export function CoachHomePage() {
   const { t } = useTranslation('org')
   const { org } = useActiveOrg()
   const profile = useProfile()
+  const title = profile.data ? t('coachHome.greeting', { name: profile.data.display_name }) : org.name
   return (
     <>
-      <PageHeader eyebrow={org.name} title={t('coachHome.greeting', { name: profile.data?.display_name ?? '' })} />
+      <PageHeader eyebrow={org.name} title={title} />
       <Card className="max-w-[560px] animate-fade-up-100">
         <p className="text-sm font-medium text-text-body leading-[1.62]">{t('coachHome.comingNext')}</p>
       </Card>

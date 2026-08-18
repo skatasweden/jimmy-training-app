@@ -101,12 +101,16 @@ export async function checkMembership(
   orgId: string,
 ): Promise<MemberRole | null> {
   if (userId === null) return 'owner'
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('organization_memberships')
     .select('role')
     .eq('org_id', orgId)
     .eq('user_id', userId)
     .maybeSingle()
+  if (error) {
+    console.warn('[org-access] checkMembership query failed', error.message)
+    return null
+  }
   return data && isMemberRole(data.role) ? data.role : null
 }
 
@@ -130,7 +134,11 @@ export async function assertBelongsToOrg(
   expectedOrgId: string,
 ): Promise<boolean> {
   const spec = OBJECT_REGISTRY[kind]
-  const { data } = await supabase.from(spec.table).select(spec.orgColumn).eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from(spec.table).select(spec.orgColumn).eq('id', id).maybeSingle()
+  if (error) {
+    console.warn('[org-access] assertBelongsToOrg query failed', error.message)
+    return false
+  }
   return !!data && (data as unknown as Record<string, unknown>)[spec.orgColumn] === expectedOrgId
 }
 
