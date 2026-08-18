@@ -75,7 +75,7 @@ IDs: `JT-F001`, `JT-F002`, `JT-F003`, `JT-F004`, `JT-F005`, … (JT = jimmy-trai
 
 | Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer |
 |---|---|---|---|---|---|
-| work/slice-1-auth-org (PR: pending — opened after Erik's local OK) | 2026-08-18 | `supabase/migrations/20260818000001_auth_core.sql`, `20260818000002_organizations.sql`, `20260818000003_rls_grants_hardening.sql`, `server/middleware/{auth,org-access,platform-admin}.ts`, `server/user/*`, `server/organization/*`, `app/src/lib/{auth,org-context,LocaleSync}.tsx` | 🔴 auth, tenant, migration, RLS, trigger | Waiting (PR pending; not deployed) | – |
+| work/slice-1-auth-org (PR #22) | 2026-08-18 | `supabase/migrations/20260818000001_auth_core.sql`, `20260818000002_organizations.sql`, `20260818000003_rls_grants_hardening.sql`, `server/middleware/{auth,org-access,platform-admin}.ts`, `server/user/*`, `server/organization/*`, `app/src/lib/{auth,org-context,LocaleSync}.tsx` | 🔴 auth, tenant, migration, RLS, trigger | Waiting (PR #22 open; not deployed) | – |
 
 Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `trigger` · `session-log`
 · `upload` · `api-v1` · `frontend` · `other`. Level: 🔴 high · 🟡 medium · 🟢 low.
