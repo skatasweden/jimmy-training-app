@@ -38,18 +38,30 @@ move old files to `_archive/` → `db reset` clean.
 - Check for an equivalent index before adding one.
 - CI `duplicate-migration` fails on two files with the same timestamp; `supabase db lint
   --fail-on error` is blocking.
+- **Explicit table grants.** This stack's default privileges for tables created by the migration
+  role (`postgres`) are `Dxtm` only (TRUNCATE/REFERENCES/TRIGGER/MAINTAIN) for `anon` /
+  `authenticated` / `service_role` — RLS policies are inert without a matching `GRANT`, and
+  `service_role` (which bypasses RLS) still needs the base `GRANT` to touch the table at all. Every
+  migration that adds a table ends with a `-- table grants` section granting exactly what the RLS
+  policies and the server's direct queries need — `authenticated` gets `SELECT` to match
+  `auth.uid()`-scoped policies, `service_role` gets the verbs `server/` actually calls. SECURITY
+  DEFINER RPCs need no table grant of their own (they run as the function owner).
 
-## Planned baseline (slice 1) — one concern per file
+## Baseline (slice 1) — one concern per file
 
 ```
-2026XXXX000001_organizations.sql
-2026XXXX000002_organization_memberships.sql
-2026XXXX000003_user_profiles_and_events.sql
-2026XXXX000004_invitations.sql
-2026XXXX000005_rls_baseline.sql
-2026XXXX000006_is_org_member_rpc.sql          -- client-callable, SECURITY DEFINER, pinned search_path
-…
+20260818000001_auth_core.sql       user_profiles, user_events (append-only trigger), RLS read-own,
+                                    insert_user_event (SECURITY DEFINER), revoke_user_sessions,
+                                    auth.users triggers (handle_new_user, handle_user_updated),
+                                    trg_user_event_profile_updated (diff → user_events)
+20260818000002_organizations.sql   organizations, organization_memberships, RLS member-read,
+                                    is_org_member (client-callable, SECURITY DEFINER),
+                                    create_organization_with_owner (SECURITY DEFINER,
+                                    service_role only), active_organizations view
 ```
+
+Still dev mode — nothing pushed to prod yet (Supabase prod project `vttihgjpwlotrjwrxrfo` has an
+empty migration ledger as of this PR).
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

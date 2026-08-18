@@ -7,7 +7,7 @@
 > change, a new or closed finding. It must never fall behind reality — keyholder once lost a
 > Critical account-takeover finding off every tracker; the lesson is this file.
 
-Nothing is built yet, so the queue and register are empty. Fill them from slice 1 on.
+Slice 1 (auth + organizations + memberships) is the first entry in the queue and register below.
 
 ---
 
@@ -56,8 +56,10 @@ from keyholder; Erik decides product trade-offs a finding forces)._
 | ID | Severity | Attacker position | Where | Summary | Status | Owner / date |
 |---|---|---|---|---|---|---|
 | JT-F001 | Low (privacy/GDPR) | n/a — third-party script | `app/src/features/start/StartPage.tsx` (public `/`) | The start page's Instagram player loads Meta's `https://www.instagram.com/embed.js` (third-party script + cookies) — only after the visitor clicks a post tile, never on plain page view. Before public launch decide: consent notice in the player, or self-hosted media (Jimmy's own files) instead of the embed. Also the first external script on the origin: when a full resource CSP is written, `script-src`/`frame-src` must allow `www.instagram.com`. | Open | Erik / 2026-08-17 |
+| JT-F002 | Low | coach/owner in the same org | `server/organization/members.ts` (`changeMemberRole`, `removeMember` — last-owner guard) | The last-owner guard is count-then-mutate (TOCTOU): two concurrent owner demote/leave/remove requests in a two-owner org can both pass the `count(owner) <= 1` check before either write lands, stranding the org without an owner. Spec D7 deliberately keeps the guard in TypeScript (not a DB constraint) for slice 1. Follow-up: an orchestration RPC that mutates with a `count(owner) > 1` predicate in the same statement; if it ever fires it is repairable by SQL (re-add an owner row). | Open | Erik / 2026-08-18 |
+| JT-F003 | Low | n/a — affects the removed member, not an attacker | `server/organization/members.ts` (`removeMember` → RPC `revoke_user_sessions`), `supabase/migrations/20260818000001_auth_core.sql` | `revoke_user_sessions` on membership removal logs the removed user out of ALL orgs and devices, not only the org they were removed from — acceptable while every user is single-org (current product shape), but over-broad once multi-org membership is real. Narrow to a per-org/per-session revoke when multi-org ships. | Open | Erik / 2026-08-18 |
 
-IDs: `JT-F001`, `JT-F002`, … (JT = jimmy-training).
+IDs: `JT-F001`, `JT-F002`, `JT-F003`, … (JT = jimmy-training).
 
 ### Exceptions register
 
@@ -71,10 +73,29 @@ IDs: `JT-F001`, `JT-F002`, … (JT = jimmy-training).
 
 | Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer |
 |---|---|---|---|---|---|
-| _(empty)_ | | | | | |
+| work/slice-1-auth-org (PR: pending — opened after Erik's local OK) | 2026-08-18 | `supabase/migrations/20260818000001_auth_core.sql`, `20260818000002_organizations.sql`, `server/middleware/{auth,org-access,platform-admin}.ts`, `server/user/*`, `server/organization/*`, `app/src/lib/{auth,org-context}.tsx` | 🔴 auth, tenant, migration, RLS, trigger | Waiting (PR pending; not deployed) | – |
 
 Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `trigger` · `session-log`
 · `upload` · `api-v1` · `frontend` · `other`. Level: 🔴 high · 🟡 medium · 🟢 low.
+
+### Gate report — slice 1 (work/slice-1-auth-org)
+
+```
+Gate report — slice 1
+G1 ✅ authMiddleware verifies GoTrue JWTs; service bearer local-only (403 non-local, tested); timing-safe compare; /api/health + /public/* stay in front.
+G2 ✅ requireMembership on every /:orgId route; GET / and POST / are user-scoped (membership rows of the caller only).
+G3 ✅ members/:userId bound to the org via targetRole() → uniform 404; OBJECT_REGISTRY {organization, membership} + assertBelongsToOrg/assertAllBelongToOrg ready (unit-tested); no other client ids in slice 1.
+G4 ✅ PATCH org → owner; GET members → owner|coach (D6); PATCH members → owner; DELETE members → owner OR self (in-handler); last-owner guard on demote/leave/remove (TOCTOU caveat — JT-F002).
+G5 ✅ WRITABLE_FIELDS=['name'] (org), PROFILE_WRITABLE_FIELDS=['display_name','locale'] via pickAllowed; server-owned columns unreachable (tested).
+G6 ✅ requireSelfOrCoach built + unit-tested; N/A on slice-1 routes (no athlete-owned rows yet) — athlete-scope test covers members/roles instead.
+G7 ✅ password change = own session (updateUser + reauth nonce); no admin.updateUserById anywhere; membership removal → revoke_user_sessions (tested: refresh fails).
+G8 ✅ fixed error strings only; onError uniform 500; GDPR export forced attachment + no-store; no uploads in slice 1.
+G9 ✅ requirePlatformAdmin fail-closed incl. userId null (tested); no platform routes yet.
+DoD tests: happy-path (organizations/user), authorization (coach PATCH → 403), cross-org (cross-org.test.ts), athlete-cannot-see-others (athlete-scope.test.ts), invariants (last-owner 409, append-only events trigger, allow-lists).
+Known non-findings, recorded: removal revocation is immediate — revoke_user_sessions makes GoTrue reject the removed member's OLD access token right away (getUser validates the session row), so the API answers 401 and refresh also fails (tested); local service bypass sets userId=null and is treated as owner by requireMembership (keyholder parity; prod refuses the bearer with 403).
+Recorded findings (not release-blocking, Low severity): JT-F002 (last-owner guard TOCTOU), JT-F003 (removal revokes sessions org-wide, not just the removed org) — see Open findings above.
+Rulings taken this slice: uniform `unauthorized` (lowercase) body; session revoke via RPC not admin.signOut; window.location.origin for mail redirects + local port pool in config.toml; membership_removed event lives on the removed user's own timeline.
+```
 
 ## In progress
 
@@ -89,6 +110,7 @@ Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `tri
 | MC1 | Create the GitHub repo + `protect-main` ruleset (require PR, the blocking checks as required contexts, no bypass actors) | repo admin rights | ✅ 2026-08-17: repo `skatasweden/jimmy-training-app` (private); ruleset `protect-main` (id 20940418) enforced with require-PR / no force-push / no deletion / no bypass actors AND the 8 required CI contexts (`.github/protect-main.ruleset.json`), applied after `.github/workflows/ci.yml` merged in slice 0 (PR #6, 8/8 green) |
 | MC2 | Create the Supabase prod project (+ a staging preview branch) + the ONE Cloudflare Worker `finsksisu-app` (API + SPA, custom domains, `[env.staging]`) + secrets (prod and staging) before slice 9 — no Pages project (`docs/RUNTIME-PARITY.md`) | account owner | ✅ 2026-08-17: Supabase prod `vttihgjpwlotrjwrxrfo` (eu-central-1, ledger empty — no migrations yet) + persistent preview branch `staging` (`oharxgwazczhxfaidbia`); Worker secrets set on both `finsksisu-app` and `finsksisu-app-staging` (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PUBLIC_APP_URL`, `RESEND_API_KEY`); first staging deploy (version `8bdd4b83…`, tag `e9958f0`) → smoke → first prod deploy (version `4de6e475…`, tag `e9958f0`) which created the custom domains `finsksisu.app` + `www`; Step 3 auth config all OK; Step 4 smoke green (200/200/401, security headers, chunks). Known external issue: Cisco OpenDNS/Umbrella resolvers currently classify `finsksisu.app` as malware (`malware.opendns.com`) — networks using OpenDNS see a block page; false-positive report to be filed by Erik (Google/Cloudflare DNS resolve fine). |
 | MC3 | Decide the security owner + reviewer for this project | people decision | ⬜ |
+| MC4 | Apply prod auth e-mail templates (recovery must carry `{{ .ConfirmationURL }}` — link flow, matching the local fix in `supabase/templates/password-reset.html` on this branch) and confirm the prod redirect allow-list includes `https://finsksisu.app/reset-password` | Supabase Auth dashboard config, applied + verified via the `deploy-to-production` skill, never written up from memory | ⬜ due at/before the first slice-1 deploy — this PR does not deploy |
 
 ## 🚀 Deploy log (prod = `finsksisu-app`, staging = `finsksisu-app-staging`)
 

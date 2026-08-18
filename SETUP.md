@@ -65,6 +65,11 @@ enable_confirmations = true
 otp_length = 8            # never hardcode this in the UI
 ```
 
+`additional_redirect_urls` also carries the parallel-session port pool (`http://127.0.0.1:5195`,
+`5196`, `5197` — CLAUDE.md "Parallel Sessions & Worktree Isolation") so a worktree session's login/
+signup/reset-password redirect works against the same local Supabase without editing
+`config.toml` per session.
+
 `npx supabase start` → note the `anon key` / `service_role key` (deterministic per config).
 
 ## 3. Environment files (gitignored)
