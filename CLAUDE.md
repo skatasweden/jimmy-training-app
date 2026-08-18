@@ -435,7 +435,7 @@ Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/
 
 ## Deployment
 
-**Live since 2026-08-17** (first deploy = commit `e9958f0`, the public start page + `/api/health`; slice 1+
+**Live since 2026-08-17** (first deploy = commit `e9958f0`, the public start page + `/api/health`; slice 1 live 2026-08-18, tag `7b2ddf9`; slice 2+
 follow through the same skill). Production: the Supabase project `vttihgjpwlotrjwrxrfo`
 (EU, Frankfurt `eu-central-1` — decided 2026-08-17: the requirement is EU residency, not
 Stockholm) + **one Cloudflare Worker**
