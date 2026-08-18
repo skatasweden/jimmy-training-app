@@ -80,10 +80,11 @@ TypeScript `assertBelongsToOrg()` bind is the only tenant control (see the gate)
 | `description` | text | coaching cues |
 | `movement_pattern` | text | enum-like (`squat`, `hinge`, `push_h`, `push_v`, `pull_h`, `pull_v`, `carry`, `core`, `locomotion`, `other`) — the seed of the Phase 2 chart |
 | `primary_muscles` / `secondary_muscles` | text[] | free tags Phase 1; enum in Phase 2 |
-| `equipment` | text[] | `barbell`, `dumbbell`, `kettlebell`, `bodyweight`, `machine`, `band`, … |
+| `equipment` | text[] | closed list (DB CHECK + `server/exercise/validate.ts`): `barbell`, `dumbbell`, `kettlebell`, `bodyweight`, `machine`, `cable`, `band`, `sled`, `bike`, `rower`, `ski_erg`, `trx`, `box`, `medicine_ball`, `other` |
 | `load_type` | text | `weight` / `bodyweight` / `time` / `distance` / `reps_only` — decides which fields a `set_log` uses |
-| `media` | jsonb | `{video_url, image_url}` — Storage paths, never external hot-links |
-| `is_global` | boolean | `true` + `org_id IS NULL` = platform library (G9, Phase 2); Phase 1 = org-owned only |
+| `video_url` | text NULL | external https link (YouTube/Vimeo…) — its own column (slice 3) so a PATCH never races an upload's jsonb write |
+| `media` | jsonb | `{ image?: {path,mime,size_bytes}, video?: {path,mime,size_bytes} }` — **uploaded** objects in the private Storage bucket `exercise-media`, written only by `server/exercise/media.ts` (magic-byte validated) via the atomic RPC `exercise_set_media`; clients get signed URLs |
+| `is_global` | boolean | `true` + `org_id IS NULL` = platform library (G9, Phase 2); `CHECK (is_global = (org_id IS NULL))`; Phase 1 = org-owned only (`org_id` nullable in the schema, always set by the server) |
 | `code` | text NULL | **Phase 2** chart code; nullable in Phase 1 so adding the chart is additive |
 | `deleted_at` | timestamptz | soft-delete; a deleted exercise stays referenceable by history |
 

@@ -1,0 +1,100 @@
+{
+  "editor": {
+    "delete": "Delete",
+    "deleteConfirm": "Remove {{name}} from the library? It disappears from the list, but history that points to it is kept.",
+    "deleted": "The exercise has been removed.",
+    "newTitle": "New exercise",
+    "saved": "Saved.",
+    "sectionBasics": "Basics",
+    "sectionMedia": "Media",
+    "sectionMuscles": "Muscles",
+    "submitCreate": "Create exercise",
+    "submitSave": "Save"
+  },
+  "equipment": {
+    "band": "Band",
+    "barbell": "Barbell",
+    "bike": "Bike",
+    "bodyweight": "Bodyweight",
+    "box": "Box",
+    "cable": "Cable",
+    "dumbbell": "Dumbbell",
+    "kettlebell": "Kettlebell",
+    "machine": "Machine",
+    "medicine_ball": "Medicine ball",
+    "other": "Other",
+    "rower": "Rower",
+    "ski_erg": "Ski Erg",
+    "sled": "Sled",
+    "trx": "TRX"
+  },
+  "errors": {
+    "invalidName": "Give the exercise a name (max 120 characters).",
+    "invalidVideoUrl": "The link must start with https://",
+    "notFound": "The exercise does not exist, or it has been removed.",
+    "payloadTooLarge": "The file is too large. Images max 8 MB, video max 50 MB.",
+    "unsupportedMediaType": "File type not supported. Image: JPEG, PNG or WebP. Video: MP4, MOV or WebM."
+  },
+  "fields": {
+    "description": "Description",
+    "descriptionHint": "Coaching cues, tempo, what the athlete should think about.",
+    "equipment": "Equipment",
+    "loadType": "Load",
+    "movementPattern": "Movement pattern",
+    "name": "Name",
+    "nameEn": "English name",
+    "primaryMuscles": "Primary muscles",
+    "secondaryMuscles": "Secondary muscles",
+    "tagsHint": "Separate with commas.",
+    "videoUrl": "Video link",
+    "videoUrlHint": "https link to YouTube, Vimeo or similar. An alternative to an uploaded video."
+  },
+  "list": {
+    "clearFilters": "Clear filters",
+    "count_one": "{{count}} exercise",
+    "count_other": "{{count}} exercises",
+    "empty": "No exercises yet. Create the first one so it can be used in workouts.",
+    "emptyFiltered": "No exercises match the search.",
+    "filterEquipment": "Equipment",
+    "filterLoad": "Load",
+    "filterMovement": "Movement pattern",
+    "hasImage": "Image",
+    "hasVideo": "Video",
+    "new": "New exercise",
+    "open": "Open",
+    "search": "Search exercises",
+    "searchPlaceholder": "Search by name …",
+    "title": "Exercises"
+  },
+  "loadType": {
+    "bodyweight": "Bodyweight",
+    "distance": "Distance",
+    "reps_only": "Reps only",
+    "time": "Time",
+    "weight": "Weight"
+  },
+  "media": {
+    "choose": "Choose file",
+    "compressing": "Preparing the image …",
+    "image": "Image",
+    "imageHint": "JPEG, PNG or WebP. The image is downsized in the browser before upload (max 8 MB).",
+    "remove": "Remove",
+    "replace": "Replace",
+    "uploading": "Uploading …",
+    "video": "Video",
+    "videoHint": "MP4, MOV or WebM, max 50 MB. Longer clips: use the video link.",
+    "videoUnsupported": "Your browser cannot play the video here."
+  },
+  "movement": {
+    "carry": "Carry",
+    "core": "Core",
+    "hinge": "Hinge",
+    "locomotion": "Locomotion",
+    "other": "Other",
+    "pull_h": "Horizontal pull",
+    "pull_v": "Vertical pull",
+    "push_h": "Horizontal push",
+    "push_v": "Vertical push",
+    "squat": "Squat"
+  }
+}

@@ -54,6 +54,11 @@ supabase.channel() (onOrgTableChange) ──────────────
 subscriptions used to invalidate TanStack caches. No `supabase.from(...)`, no `supabase.rpc(...)`
 for business data. If you think you need one, add an endpoint.
 
+**Exercise media (slice 3):** `<img>`/`<video>` cannot send a Bearer header, so the page loads
+media from a **signed Storage URL** minted by `GET /api/exercises/:orgId/:id/media-urls` (1 h,
+after `requireMembership`). The frontend never holds Storage credentials, never lists a bucket, and
+uploads go through the Worker (`PUT …/media/:kind`), never straight to Storage.
+
 ## Lib files
 
 | File | Exports | Purpose |
@@ -79,6 +84,7 @@ Built in slice 1:
 |---|---|---|
 | `useOrganizations()`, `useCreateOrganization()`, `useOrganization(orgId)`, `useMyRole(orgId)`, `useUpdateOrganization(orgId)` | `/api/organizations*` | picker, create, org detail/role, settings |
 | `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach |
+| `useExercises(orgId, filters)`, `useExercise(orgId, id)`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (raw `PUT …/media/:kind`), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (signed URLs, staleTime 50 min) | `/api/exercises/:orgId*` | slice 3 ✅ — coach edits, any member reads; closed lists (`MOVEMENT_PATTERNS`, `LOAD_TYPES`, `EQUIPMENT`, `MEDIA_LIMITS`) mirror `server/exercise/*` |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 
 Planned (later slices):
@@ -88,7 +94,6 @@ Planned (later slices):
 | `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 ✅ — any signed-in user; picker shows "Följ"; join invalidates `['orgs']` (own list + open list) |
 | `useSelfAssign(orgId)` | `POST /api/assignments/self` | slice 6 — `/train/programs` "Följ program" |
 | `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
-| `useExercises(orgId, filters)` + mutations | `/api/exercises/:orgId` | coach |
 | `useWorkouts(orgId)` / `useWorkout(orgId, id)` + mutations | `/api/workouts/:orgId` | rows inline |
 | `usePrograms(orgId)` / `useProgram(orgId, id)` + `useProgramDays` | `/api/programs/:orgId` | mode-aware editors |
 | `useAssignments(orgId, {athleteUserId?})` + mutations | `/api/assignments/:orgId` | coach: all; athlete: mine |
@@ -98,7 +103,9 @@ Planned (later slices):
 | `useApiKeys(orgId)` + mint/revoke | `/api/api-keys/:orgId` | key shown once |
 
 `components/ui/` first set: `Badge`, `Button`, `Card`, `EmptyState`, `Field`, `Input`,
-`PageHeader`. Plus `components/ProtectedRoute.tsx`, `components/RoleGate.tsx`,
+`PageHeader`, `Rows`/`Row`, `Segmented`, `AppHeader`/`Wrap`; slice 3 added `ChipGroup` /
+`ChipMultiGroup` (toggle chips for >4 options) and `Textarea`. `lib/image-compress.ts`
+(`compressImage(file)` — canvas ≤1600 px JPEG before upload, falls back to the original file). Plus `components/ProtectedRoute.tsx`, `components/RoleGate.tsx`,
 `components/NotFoundPage.tsx` (uniform denial rendering — see CLAUDE.md URL-scoped org routing).
 
 Every hook: `enabled: !!orgId`, keys from `query-keys.ts`, `authFetch` only.

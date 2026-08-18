@@ -1,0 +1,100 @@
+{
+  "editor": {
+    "delete": "Ta bort",
+    "deleteConfirm": "Ta bort {{name}} ur biblioteket? Den försvinner från listan men historik som pekar på den finns kvar.",
+    "deleted": "Övningen är borttagen.",
+    "newTitle": "Ny övning",
+    "saved": "Sparat.",
+    "sectionBasics": "Grund",
+    "sectionMedia": "Media",
+    "sectionMuscles": "Muskler",
+    "submitCreate": "Skapa övning",
+    "submitSave": "Spara"
+  },
+  "equipment": {
+    "band": "Gummiband",
+    "barbell": "Skivstång",
+    "bike": "Cykel",
+    "bodyweight": "Kroppsvikt",
+    "box": "Låda",
+    "cable": "Kabel",
+    "dumbbell": "Hantel",
+    "kettlebell": "Kettlebell",
+    "machine": "Maskin",
+    "medicine_ball": "Medicinboll",
+    "other": "Annat",
+    "rower": "Roddmaskin",
+    "ski_erg": "Ski Erg",
+    "sled": "Släde",
+    "trx": "TRX"
+  },
+  "errors": {
+    "invalidName": "Skriv ett namn på övningen (max 120 tecken).",
+    "invalidVideoUrl": "Länken måste börja med https://",
+    "notFound": "Övningen finns inte, eller så har den tagits bort.",
+    "payloadTooLarge": "Filen är för stor. Bilder max 8 MB, video max 50 MB.",
+    "unsupportedMediaType": "Filtypen stöds inte. Bild: JPEG, PNG eller WebP. Video: MP4, MOV eller WebM."
+  },
+  "fields": {
+    "description": "Beskrivning",
+    "descriptionHint": "Coachingcues, tempo, vad atleten ska tänka på.",
+    "equipment": "Utrustning",
+    "loadType": "Belastning",
+    "movementPattern": "Rörelsemönster",
+    "name": "Namn",
+    "nameEn": "Engelskt namn",
+    "primaryMuscles": "Primära muskler",
+    "secondaryMuscles": "Sekundära muskler",
+    "tagsHint": "Separera med komma.",
+    "videoUrl": "Videolänk",
+    "videoUrlHint": "https-länk till YouTube, Vimeo eller liknande. Alternativ till en uppladdad video."
+  },
+  "list": {
+    "clearFilters": "Rensa filter",
+    "count_one": "{{count}} övning",
+    "count_other": "{{count}} övningar",
+    "empty": "Inga övningar ännu. Skapa den första så kan den användas i pass.",
+    "emptyFiltered": "Inga övningar matchar sökningen.",
+    "filterEquipment": "Utrustning",
+    "filterLoad": "Belastning",
+    "filterMovement": "Rörelsemönster",
+    "hasImage": "Bild",
+    "hasVideo": "Video",
+    "new": "Ny övning",
+    "open": "Öppna",
+    "search": "Sök övning",
+    "searchPlaceholder": "Sök på namn …",
+    "title": "Övningar"
+  },
+  "loadType": {
+    "bodyweight": "Kroppsvikt",
+    "distance": "Distans",
+    "reps_only": "Endast reps",
+    "time": "Tid",
+    "weight": "Vikt"
+  },
+  "media": {
+    "choose": "Välj fil",
+    "compressing": "Förbereder bilden …",
+    "image": "Bild",
+    "imageHint": "JPEG, PNG eller WebP. Bilden förminskas i webbläsaren innan den laddas upp (max 8 MB).",
+    "remove": "Ta bort",
+    "replace": "Byt",
+    "uploading": "Laddar upp …",
+    "video": "Video",
+    "videoHint": "MP4, MOV eller WebM, max 50 MB. Längre klipp: använd videolänken.",
+    "videoUnsupported": "Din webbläsare kan inte spela upp videon här."
+  },
+  "movement": {
+    "carry": "Bära",
+    "core": "Bål",
+    "hinge": "Höftfällning",
+    "locomotion": "Förflyttning",
+    "other": "Annat",
+    "pull_h": "Drag horisontellt",
+    "pull_v": "Drag vertikalt",
+    "push_h": "Press horisontellt",
+    "push_v": "Press vertikalt",
+    "squat": "Knäböj"
+  }
+}

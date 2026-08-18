@@ -48,17 +48,21 @@ server/                       Hono route modules + engines — ALL business logi
   middleware/
     auth.ts                   JWT auth via GoTrue → c.get('userId'), authVia; local-only service-role bypass
     org-access.ts             requireMembership, requireRole, requireSelfOrCoach, checkMembership,
-                              assertBelongsToOrg/assertAllBelongToOrg + OBJECT_REGISTRY{organization,membership},
-                              pickAllowed, isSelfCredentialChange
+                              assertBelongsToOrg/assertAllBelongToOrg/requireBoundObject +
+                              OBJECT_REGISTRY{organization,membership,exercise}, pickAllowed, isSelfCredentialChange
+  lib/
+    slug.ts                   slugify(name, fallback) + slugSuffix — shared by organizations, exercises, later workouts/programs
     platform-admin.ts         requirePlatformAdmin / isPlatformAdmin (G9, fail-closed stub)
-  organization/               create.ts (slug + create_organization_with_owner RPC), slug.ts, update.ts
+  organization/               create.ts (slug + create_organization_with_owner RPC), update.ts
                               (WRITABLE_FIELDS=['name']), members.ts (list/role-change/remove/leave +
                               last-owner guard + revoke_user_sessions), routes.ts
                               + slice 2: membership.ts (addMembership — the ONE engine), join.ts
   invitations/                create.ts, accept.ts, routes.ts, public-routes.ts (slice 2b — deferred)
   user/                       events.ts (logUserEvent), routes.ts (profile GET/PATCH, login/logout/
                               password-changed events, events, gdpr-export)
-  exercise/                   create.ts, update.ts, media.ts, routes.ts
+  exercise/                   validate.ts (closed lists, WRITABLE_FIELDS, normaliser), shared.ts (row/DTO),
+                              create.ts, read.ts (list + filters), update.ts (patch + soft delete),
+                              media.ts (G8 upload engine: sniff, caps, bucket exercise-media, signed URLs), routes.ts
   workout/                    prescription.ts (schema+validate), create.ts, update.ts, routes.ts
   program/                    create.ts, days.ts, mode-rules.ts, routes.ts
   program-schedule/           next.ts (pure), calendar.ts, load.ts

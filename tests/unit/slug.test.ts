@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { slugify } from '../../server/organization/slug'
+import { slugify } from '../../server/lib/slug'
 
 describe('slugify', () => {
   it('lowercases, folds å/ä/ö, collapses separators, trims dashes', () => {

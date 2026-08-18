@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { api, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
+import { api, apiUpload, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
+import { PNG_1X1 } from '../helpers/media'
 
 /** G4/G6 inside the tenant: an athlete cannot reach coach actions or read other members. */
 describe('athlete scope', () => {
@@ -19,6 +20,18 @@ describe('athlete scope', () => {
     expect((await api('PATCH', `/api/organizations/${orgId}`, ath1.token, { name: 'x' })).status).toBe(403)
     expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath1.id}`, ath1.token, { role: 'owner' })).status).toBe(403)
     expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token, { role: 'coach' })).status).toBe(403)
+  })
+
+  it('athlete reads the exercise catalog but cannot create / edit / delete / upload (G4, slice 3)', async () => {
+    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Scope lift' })).json()) as { id: string }
+    expect((await api('GET', `/api/exercises/${orgId}`, ath1.token)).status).toBe(200)
+    expect((await api('GET', `/api/exercises/${orgId}/${ex.id}`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/exercises/${orgId}`, ath1.token, { name: 'Mine' })).status).toBe(403)
+    expect((await api('PATCH', `/api/exercises/${orgId}/${ex.id}`, ath1.token, { name: 'Renamed' })).status).toBe(403)
+    expect((await api('DELETE', `/api/exercises/${orgId}/${ex.id}`, ath1.token)).status).toBe(403)
+    expect((await apiUpload(`/api/exercises/${orgId}/${ex.id}/media/image`, ath1.token, PNG_1X1)).status).toBe(403)
+    expect((await api('DELETE', `/api/exercises/${orgId}/${ex.id}/media/image`, ath1.token)).status).toBe(403)
+    expect(((await (await api('GET', `/api/exercises/${orgId}/${ex.id}`, owner.token)).json()) as { name: string }).name).toBe('Scope lift')
   })
 
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {

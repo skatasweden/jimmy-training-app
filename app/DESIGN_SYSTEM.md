@@ -80,6 +80,9 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 | Primary button (athlete) | `size="athlete"`: `min-h-[52px] w-full text-[16px] active:scale-[0.99]` — the ONE green per screen |
 | Secondary button (athlete) | `variant="ghost" size="athlete"` (≥52px, hairline) |
 | Segmented (`Segmented`) | `inline-flex rounded border border-line p-[2px]`, active `bg-ink text-paper rounded-sm` — **the replacement for native `<select>` up to 4 options** |
+| Chips (`ChipGroup` single / `ChipMultiGroup` multi) | **the replacement for `<select>` / multi-select ABOVE 4 options** (movement pattern, equipment, list filters): `inline-flex rounded border px-[0.85em] py-[0.45em] text-[0.85rem] font-medium min-h-[36px]`, off `text-muted border-line hover:text-ink hover:border-ink`, on `bg-ink text-paper border-ink`, `aria-pressed`, wraps in `flex flex-wrap gap-2` — reference `features/coach/exercises/ExercisesPage.tsx` (filters) + `ExerciseForm.tsx` |
+| Textarea (`Textarea`) | the `Input` recipe as a textarea: `text-[16px] leading-[1.55]`, `resize-y`, invalid `border-danger` |
+| Media slot (`features/coach/exercises/MediaSlot.tsx`) | `aspect-[4/3]` preview framed `rounded border border-line bg-paper-3` (`object-cover` image / `object-contain` video on `bg-ink`) + mono meta (`mime · size`) + ghost "Välj fil / Byt" + ghost "Ta bort" + one hint/error line; the `<input type=file>` is `sr-only`, triggered by the button |
 | Tag (`Badge`) | `font-mono text-[0.68rem] uppercase tracking-[0.14em] rounded border px-[0.8em] py-[0.45em]`; `accent` / `ink` / `faint` |
 | Field (`Field`) | `.eyebrow .eyebrow--faint` label; error `text-[0.85rem] text-danger` with `role="alert"` |
 | Input (`Input`) | `text-[16px] bg-paper border border-line rounded px-[14px] py-[11px] focus:border-ink`; invalid `border-danger` |
@@ -92,7 +95,7 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 ## Rules — both surfaces
 
 - Ground is `paper`; no white surfaces, no shadows, no rounded-18px cards, no dark sidebar. Data = rows, forms = hairline panel.
-- No native `<select>`; `Segmented` for ≤4 options, otherwise a paper panel with rows.
+- No native `<select>`; `Segmented` for ≤4 options, `ChipGroup`/`ChipMultiGroup` above that.
 - Focus = the global 2px green outline (`:focus-visible` in globals.css); inputs turn their hairline ink. Never a coloured border, never a glow.
 - One green per screen (`primary`); never two primary buttons side by side, never green as decoration; errors are `text-danger`, never a red button.
 - Headings in Bricolage 600; emphasis inside a heading = `text-accent not-italic`.
@@ -126,7 +129,7 @@ Each of these was earned by a real complaint in an earlier product — none is n
 ## Rules — coach dashboard (`/o/:orgId/coach/*`)
 
 - Navigation is the start page header (`AppHeader`): wordmark left, section links (Hem,
-  Medlemmar, Inställningar) + user links (Träna, Konto, Logga ut) right as `.nav-link`, active
+  Övningar, Medlemmar, Inställningar) + user links (Träna, Konto, Logga ut) right as `.nav-link`, active
   link keeps its underline via `aria-current`. Content in `Wrap`, org name as `.eyebrow
   .eyebrow--faint` above the `PageHeader`. No sidebar, no dark surface.
 - Builders (workout rows, program days) are drag-to-reorder `Rows` with inline prescription
@@ -141,7 +144,9 @@ Each of these was earned by a real complaint in an earlier product — none is n
 - **The start page:** `features/start/StartPage.tsx` + `start.css` — header, eyebrows, section
   heads, program-log rows, footer.
 - **Coach:** `features/coach/CoachLayout.tsx` (AppHeader + Wrap) + `features/coach/members/MembersPage.tsx`
-  (rows + `Segmented` role control + ghost/danger confirm).
+  (rows + `Segmented` role control + ghost/danger confirm) + `features/coach/exercises/*` (search +
+  chip filters + rows with meta and media marks; the ONE editor form with sections as eyebrows,
+  media slots, inline delete confirm in the page header).
 - **Athlete:** `features/train/TrainLayout.tsx` + `features/train/today/TrainHomePage.tsx`.
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
   `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).

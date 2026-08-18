@@ -5,6 +5,11 @@ export const qk = {
   org: (orgId: string) => ['org', orgId] as const,
   myRole: (orgId: string) => ['org', orgId, 'my-role'] as const,
   members: (orgId: string) => ['org', orgId, 'members'] as const,
+  /** Without filters = the list PREFIX (invalidate after any mutation); with filters = one cached list. */
+  exercises: (orgId: string, filters?: Record<string, string | undefined>) =>
+    filters ? (['org', orgId, 'exercises', 'list', filters] as const) : (['org', orgId, 'exercises', 'list'] as const),
+  exercise: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'one', exerciseId] as const,
+  exerciseMedia: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'media', exerciseId] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }
