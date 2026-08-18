@@ -71,6 +71,17 @@ describe('/api/organizations', () => {
     expect((await api('GET', `/api/organizations/${orgId}/members`, athlete.token)).status).toBe(403)
   })
 
+  it('a coach cannot rename the org (G4 — owner only)', async () => {
+    expect((await api('PATCH', `/api/organizations/${orgId}`, coach.token, { name: 'Coach Renamed It' })).status).toBe(403)
+  })
+
+  it('the owner lists members and sees their own owner row', async () => {
+    const res = await api('GET', `/api/organizations/${orgId}/members`, owner.token)
+    expect(res.status).toBe(200)
+    const list = (await res.json()) as Array<{ user_id: string; role: string }>
+    expect(list.find((m) => m.user_id === owner.id)?.role).toBe('owner')
+  })
+
   it('role change: owner only; invalid role 400; unknown member 404; logs membership_updated', async () => {
     expect((await api('PATCH', `/api/organizations/${orgId}/members/${athlete.id}`, coach.token, { role: 'coach' })).status).toBe(403)
     expect((await api('PATCH', `/api/organizations/${orgId}/members/${athlete.id}`, owner.token, { role: 'boss' })).status).toBe(400)
