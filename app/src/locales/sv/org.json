@@ -1,6 +1,6 @@
 {
   "coachHome": {
-    "comingNext": "Nästa steg: övningsbibliotek, pass och program.",
+    "comingNext": "Nästa steg: pass och program. Övningsbiblioteket är igång.",
     "greeting": "Hej {{name}}."
   },
   "errors": {

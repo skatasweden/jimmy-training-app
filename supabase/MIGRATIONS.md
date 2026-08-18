@@ -62,10 +62,19 @@ move old files to `_archive/` → `db reset` clean.
                                     own row (D6), revokes TRUNCATE on the four slice-1 tables from
                                     anon/authenticated + a statement-level guard trigger, grants
                                     SELECT on active_organizations (JT-F004/JT-F005)
+20260818000004_join_mode.sql       organizations.join_mode ('invite'|'open'), active_organizations
+                                    recreated, user_events event_type += membership_joined (slice 2)
+20260818000005_exercises.sql       exercises (closed-list CHECKs, video_url, media jsonb, UNIQUE
+                                    (org_id, slug), is_global ⇔ org_id IS NULL), updated_at trigger,
+                                    partial index, RPC exercise_set_media (atomic media-key merge,
+                                    service_role), RLS member SELECT, grants, active_exercises (slice 3)
+20260818000006_exercise_media_bucket.sql   private Storage bucket exercise-media (50 MiB, six
+                                    whitelisted mime types), idempotent upsert; no client policies
 ```
 
-Still dev mode — nothing pushed to prod yet (Supabase prod project `vttihgjpwlotrjwrxrfo` has an
-empty migration ledger as of this PR).
+**Post-deploy mode since 2026-08-18** for `0001`–`0004` (pushed to the `staging` branch and prod —
+see the deploy log in `PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. `0005`–`0006`
+(slice 3) are new files not yet pushed; they follow the same rule the moment they are.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

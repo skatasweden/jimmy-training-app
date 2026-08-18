@@ -1,6 +1,6 @@
 {
   "coachHome": {
-    "comingNext": "Next up: exercise library, workouts and programs.",
+    "comingNext": "Next: workouts and programs. The exercise library is live.",
     "greeting": "Hi {{name}}."
   },
   "errors": {

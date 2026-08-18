@@ -6,7 +6,7 @@
 import type { Context } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logUserEvent } from '../user/events.js'
-import { slugify, slugSuffix, SLUG_MAX } from './slug.js'
+import { slugify, slugSuffix, SLUG_MAX } from '../lib/slug.js'
 
 export const ORG_COLUMNS = 'id, name, slug, join_mode, created_by, created_at, updated_at'
 

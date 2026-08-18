@@ -168,6 +168,11 @@ The frontend must not access business data directly from Supabase.
 - Direct frontend queries to `organizations`, `exercises`, `workouts`, `programs`,
   `program_assignments`, `workout_sessions`, `set_logs`, etc. are not allowed unless this file
   explicitly documents an exception.
+- **Documented exception — exercise media:** the browser renders images/videos from a short-lived
+  **signed Storage URL** returned by `GET /api/exercises/:orgId/:id/media-urls` (server-minted after
+  `requireMembership`, 1 h). Uploads still go through the Worker (`PUT …/media/:kind`, magic-byte
+  validated in `server/exercise/media.ts`). The frontend never talks to Storage with its own
+  credentials and never lists a bucket.
 
 ## Authentication
 

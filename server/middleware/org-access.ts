@@ -119,11 +119,12 @@ export async function checkMembership(
  * (exercise, workout, program, assignment, session, …). `organization` binds an org id to itself
  * so a body-supplied org id can be checked with the same primitive.
  */
-export type ObjectKind = 'organization' | 'membership'
+export type ObjectKind = 'organization' | 'membership' | 'exercise'
 
 export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string }> = {
   organization: { table: 'organizations', orgColumn: 'id' },
   membership: { table: 'organization_memberships', orgColumn: 'org_id' },
+  exercise: { table: 'exercises', orgColumn: 'org_id' },
 }
 
 /** True iff the row exists AND belongs to `expectedOrgId`. Query error → false (fail closed). */
@@ -140,6 +141,21 @@ export async function assertBelongsToOrg(
     return false
   }
   return !!data && (data as unknown as Record<string, unknown>)[spec.orgColumn] === expectedOrgId
+}
+
+/**
+ * G3 as middleware: chain after requireMembership on routes with an object-id path param. The id
+ * is bound to the membership-checked org through assertBelongsToOrg; a foreign or missing id gets
+ * the uniform OBJECT denial (404) before any engine runs. Engines still re-filter by org_id — the
+ * bind is the first lock, the query filter the second.
+ */
+export function requireBoundObject(supabase: SupabaseClient, kind: ObjectKind, paramName: string): MiddlewareHandler<Env> {
+  return async (c, next) => {
+    const id = c.req.param(paramName)
+    const orgId = c.get('orgId')
+    if (!id || !orgId || !(await assertBelongsToOrg(supabase, kind, id, orgId))) return objectDenied(c)
+    await next()
+  }
 }
 
 /** Batch bind in ONE query. All-or-nothing; empty list is false (nothing proven). */

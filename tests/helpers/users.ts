@@ -78,3 +78,38 @@ export async function api(
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
+
+/**
+ * Storage cleanup for exercise media (slice 3): removes every object under orgs/<orgId>/ in the
+ * private bucket. Storage `list()` is one folder level at a time, so walk exercises → files.
+ */
+export async function purgeOrgMedia(orgId: string): Promise<void> {
+  const bucket = admin.storage.from('exercise-media')
+  const root = `orgs/${orgId}/exercises`
+  const { data: dirs } = await bucket.list(root)
+  const paths: string[] = []
+  for (const d of dirs ?? []) {
+    const { data: files } = await bucket.list(`${root}/${d.name}`)
+    for (const f of files ?? []) paths.push(`${root}/${d.name}/${f.name}`)
+  }
+  if (paths.length > 0) await bucket.remove(paths)
+}
+
+/** Object names currently stored for one exercise (test assertions on replace/remove). */
+export async function listExerciseObjects(orgId: string, exerciseId: string): Promise<string[]> {
+  const { data } = await admin.storage.from('exercise-media').list(`orgs/${orgId}/exercises/${exerciseId}`)
+  return (data ?? []).map((f) => f.name)
+}
+
+/** Raw-body request (media uploads): PUT bytes with an arbitrary Content-Type / Content-Length. */
+export async function apiUpload(
+  path: string,
+  token: string | null,
+  body: BodyInit | null,
+  headers: Record<string, string> = {},
+  method: 'PUT' | 'POST' = 'PUT',
+): Promise<Response> {
+  const h: Record<string, string> = { ...headers }
+  if (token) h.Authorization = `Bearer ${token}`
+  return SELF.fetch(`http://app.local${path}`, { method, headers: h, body })
+}

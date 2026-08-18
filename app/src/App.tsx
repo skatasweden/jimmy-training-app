@@ -16,6 +16,8 @@ import { CoachLayout } from './features/coach/CoachLayout'
 import { CoachHomePage } from './features/coach/home/CoachHomePage'
 import { MembersPage } from './features/coach/members/MembersPage'
 import { OrgSettingsPage } from './features/coach/settings/OrgSettingsPage'
+import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
+import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
 import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
 
@@ -38,6 +40,9 @@ function OrgRoutes() {
       <Route index element={<OrgIndexRedirect />} />
       <Route path="coach" element={<RoleGate roles={['owner', 'coach']}><CoachLayout /></RoleGate>}>
         <Route index element={<CoachHomePage />} />
+        <Route path="exercises" element={<ExercisesPage />} />
+        <Route path="exercises/new" element={<ExerciseEditorPage />} />
+        <Route path="exercises/:exerciseId" element={<ExerciseEditorPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
