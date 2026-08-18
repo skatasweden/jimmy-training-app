@@ -24,6 +24,8 @@ export const COACH_ROLES: readonly MemberRole[] = ['owner', 'coach']
 export interface OrgVariables {
   orgId: string
   memberRole: MemberRole
+  /** Set by requireBoundOwnedObject: the owner (athlete_user_id) of the bound row. */
+  objectOwnerId?: string
 }
 
 type Env = { Variables: AuthVariables & OrgVariables }
@@ -119,14 +121,19 @@ export async function checkMembership(
  * (exercise, workout, program, assignment, session, …). `organization` binds an org id to itself
  * so a body-supplied org id can be checked with the same primitive.
  */
-export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' | 'program'
+export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' | 'program' | 'assignment'
 
-export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string }> = {
+/**
+ * `ownerColumn` marks athlete-owned kinds (G6): the user id column that must equal the caller for
+ * a non-coach to see/act on the row (assignment now; session, favorite in slice 7).
+ */
+export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string; ownerColumn?: string }> = {
   organization: { table: 'organizations', orgColumn: 'id' },
   membership: { table: 'organization_memberships', orgColumn: 'org_id' },
   exercise: { table: 'exercises', orgColumn: 'org_id' },
   workout: { table: 'workouts', orgColumn: 'org_id' },
   program: { table: 'programs', orgColumn: 'org_id' },
+  assignment: { table: 'program_assignments', orgColumn: 'org_id', ownerColumn: 'athlete_user_id' },
 }
 
 /** True iff the row exists AND belongs to `expectedOrgId`. Query error → false (fail closed). */
@@ -156,6 +163,39 @@ export function requireBoundObject(supabase: SupabaseClient, kind: ObjectKind, p
     const id = c.req.param(paramName)
     const orgId = c.get('orgId')
     if (!id || !orgId || !(await assertBelongsToOrg(supabase, kind, id, orgId))) return objectDenied(c)
+    await next()
+  }
+}
+
+/**
+ * G3 + G6 as ONE middleware for athlete-owned kinds (those with `ownerColumn` in the registry):
+ * chain after requireMembership on routes with an object-id path param. The row must exist INSIDE
+ * the membership-checked org (G3) AND the caller must be owner/coach OR the row's owner (G6);
+ * anything else gets the uniform OBJECT denial (404) — another athlete's row does not exist from
+ * your point of view. Sets `c.get('objectOwnerId')` for the handler. Local service bypass
+ * (userId null) counts as coach.
+ */
+export function requireBoundOwnedObject(supabase: SupabaseClient, kind: ObjectKind, paramName: string): MiddlewareHandler<Env> {
+  const spec = OBJECT_REGISTRY[kind]
+  if (!spec.ownerColumn) throw new Error(`requireBoundOwnedObject: ${kind} has no ownerColumn`)
+  const ownerColumn = spec.ownerColumn
+  return async (c, next) => {
+    const id = c.req.param(paramName)
+    const orgId = c.get('orgId')
+    if (!id || !orgId) return objectDenied(c)
+    const { data, error } = await supabase.from(spec.table).select(`${spec.orgColumn}, ${ownerColumn}`).eq('id', id).maybeSingle()
+    if (error) {
+      console.warn('[org-access] requireBoundOwnedObject query failed', error.message)
+      return objectDenied(c)
+    }
+    const row = data as unknown as Record<string, unknown> | null
+    if (!row || row[spec.orgColumn] !== orgId) return objectDenied(c)
+    const owner = String(row[ownerColumn] ?? '')
+    const userId = c.get('userId')
+    const role = c.get('memberRole')
+    const isCoach = role === 'owner' || role === 'coach' || userId === null
+    if (!isCoach && !(userId && owner.toLowerCase() === userId.toLowerCase())) return objectDenied(c)
+    c.set('objectOwnerId', owner)
     await next()
   }
 }

@@ -4,7 +4,7 @@ import { PNG_1X1 } from '../helpers/media'
 
 /** Cross-org denial (Definition of Done): a full member of org A must get uniform 403/404 on org B. */
 describe('cross-org denial', () => {
-  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string
+  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string, asB: string
   const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
   beforeAll(async () => {
     ;[a, b] = await Promise.all([createTestUser('xa'), createTestUser('xb')])
@@ -22,6 +22,8 @@ describe('cross-org denial', () => {
     prB = pb.id
     dayB = pb.days[0].id
     prA = ((await (await api('POST', `/api/programs/${orgA}`, a.token, { name: 'A program' })).json()) as { id: string }).id
+    // slice 6 — B follows B's program
+    asB = ((await (await api('POST', `/api/assignments/${orgB}/self`, b.token, { program_id: prB })).json()) as { id: string }).id
   })
   afterAll(async () => { await deleteOrg(orgA); await deleteOrg(orgB); await deleteTestUser(a.id); await deleteTestUser(b.id) })
 
@@ -57,6 +59,18 @@ describe('cross-org denial', () => {
       ['PUT', `/api/programs/${orgB}/${prB}/days`, { days: [] }],
       ['DELETE', `/api/programs/${orgB}/${prB}`],
       ['POST', `/api/programs/${orgB}/${prB}/duplicate`],
+      // slice 6 — assignments
+      ['GET', `/api/assignments/${orgB}`],
+      ['GET', `/api/assignments/${orgB}/mine`],
+      ['POST', `/api/assignments/${orgB}`, { program_id: prB, athlete_user_id: b.id }],
+      ['POST', `/api/assignments/${orgB}/self`, { program_id: prB }],
+      ['GET', `/api/assignments/${orgB}/${asB}`],
+      ['PATCH', `/api/assignments/${orgB}/${asB}`, { notes: 'pwned' }],
+      ['POST', `/api/assignments/${orgB}/${asB}/pause`],
+      ['POST', `/api/assignments/${orgB}/${asB}/resume`],
+      ['POST', `/api/assignments/${orgB}/${asB}/complete`],
+      ['POST', `/api/assignments/${orgB}/${asB}/cancel`],
+      ['POST', `/api/assignments/${orgB}/${asB}/advance`, { program_day_id: dayB }],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
@@ -166,6 +180,42 @@ describe('cross-org denial', () => {
     expect(stillA.days).toEqual([])
     const listA = (await (await api('GET', `/api/programs/${orgA}`, a.token)).json()) as Array<{ id: string }>
     expect(listA.find((p) => p.id === prB)).toBeUndefined()
+  })
+
+  it("an owner of A cannot address B's assignment inside A on any verb (G3 bind → 404), nor assign B's program / B's user inside A (400)", async () => {
+    const probes: Array<['GET' | 'POST' | 'PATCH', string, unknown?]> = [
+      ['GET', `/api/assignments/${orgA}/${asB}`],
+      ['PATCH', `/api/assignments/${orgA}/${asB}`, { notes: 'pwned' }],
+      ['POST', `/api/assignments/${orgA}/${asB}/pause`],
+      ['POST', `/api/assignments/${orgA}/${asB}/complete`],
+      ['POST', `/api/assignments/${orgA}/${asB}/cancel`],
+      ['POST', `/api/assignments/${orgA}/${asB}/advance`, { program_day_id: dayB }],
+    ]
+    for (const [m, p, body] of probes) {
+      const res = await api(m, p, a.token, body)
+      expect(res.status, `${m} ${p}`).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    // B's program planted in A's assign body → 400 invalid_program (bound to A, live)
+    const plantProgram = await api('POST', `/api/assignments/${orgA}`, a.token, { program_id: prB, athlete_user_id: a.id })
+    expect(plantProgram.status).toBe(400)
+    expect(((await plantProgram.json()) as { error: string }).error).toBe('invalid_program')
+    const plantSelf = await api('POST', `/api/assignments/${orgA}/self`, a.token, { program_id: prB })
+    expect(plantSelf.status).toBe(400)
+    // B's user (not a member of A) as athlete → 400 invalid_athlete
+    const plantUser = await api('POST', `/api/assignments/${orgA}`, a.token, { program_id: prA, athlete_user_id: b.id })
+    expect(plantUser.status).toBe(400)
+    expect(((await plantUser.json()) as { error: string }).error).toBe('invalid_athlete')
+    // filtering A's list by B's user id / program id yields nothing
+    const byUser = (await (await api('GET', `/api/assignments/${orgA}?athlete_user_id=${b.id}`, a.token)).json()) as unknown[]
+    expect(byUser).toEqual([])
+    const byProgram = (await (await api('GET', `/api/assignments/${orgA}?program_id=${prB}`, a.token)).json()) as unknown[]
+    expect(byProgram).toEqual([])
+    // B's assignment is untouched
+    const still = (await (await api('GET', `/api/assignments/${orgB}/${asB}`, b.token)).json()) as { status: string; notes: string | null; cursor_sequence_index: number }
+    expect(still.status).toBe('active')
+    expect(still.notes).toBeNull()
+    expect(still.cursor_sequence_index).toBe(0)
   })
 
   it('a non-existent org id answers exactly like a foreign one (no existence oracle)', async () => {

@@ -65,6 +65,49 @@ describe('athlete scope', () => {
     expect(still.days).toHaveLength(1)
   })
 
+  it('athlete owns their assignment: self-assign, read/pause/advance own; another athlete\'s row is 404 on every verb; cannot assign others (403) or PATCH (403) (G6, slice 6)', async () => {
+    const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope assign pass' })).json()) as { id: string }
+    const p = (await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Scope assign', days: [{ workout_id: w.id }, { workout_id: w.id }] })).json()) as { id: string; days: Array<{ id: string }> }
+    // ath1 follows; ath2 gets a coach assignment
+    const mine = await api('POST', `/api/assignments/${orgId}/self`, ath1.token, { program_id: p.id })
+    expect(mine.status).toBe(201)
+    const a1 = ((await mine.json()) as { id: string; athlete_user_id: string }).id
+    const a2 = ((await (await api('POST', `/api/assignments/${orgId}`, owner.token, { program_id: p.id, athlete_user_id: ath2.id })).json()) as { id: string }).id
+    // own: read, pause, resume, advance
+    expect((await api('GET', `/api/assignments/${orgId}/${a1}`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/assignments/${orgId}/${a1}/pause`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/assignments/${orgId}/${a1}/resume`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/assignments/${orgId}/${a1}/advance`, ath1.token, { program_day_id: p.days[0].id })).status).toBe(200)
+    // list + mine show only own rows
+    const list = (await (await api('GET', `/api/assignments/${orgId}`, ath1.token)).json()) as Array<{ athlete_user_id: string }>
+    expect(list.length).toBeGreaterThan(0)
+    expect(list.every((x) => x.athlete_user_id === ath1.id)).toBe(true)
+    const mineList = (await (await api('GET', `/api/assignments/${orgId}/mine`, ath1.token)).json()) as Array<{ id: string }>
+    expect(mineList.map((x) => x.id)).toEqual([a1])
+    // ath2's row: does not exist for ath1
+    for (const [m, path, body] of [
+      ['GET', `/api/assignments/${orgId}/${a2}`],
+      ['POST', `/api/assignments/${orgId}/${a2}/pause`],
+      ['POST', `/api/assignments/${orgId}/${a2}/complete`],
+      ['POST', `/api/assignments/${orgId}/${a2}/cancel`],
+      ['POST', `/api/assignments/${orgId}/${a2}/advance`, { program_day_id: p.days[0].id }],
+    ] as Array<['GET' | 'POST', string, unknown?]>) {
+      const res = await api(m, path, ath1.token, body)
+      expect(res.status, `${m} ${path}`).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    expect((await api('GET', `/api/assignments/${orgId}?athlete_user_id=${ath2.id}`, ath1.token)).status).toBe(404)
+    // role gates: assign others / PATCH are coach verbs
+    expect((await api('POST', `/api/assignments/${orgId}`, ath1.token, { program_id: p.id, athlete_user_id: ath2.id })).status).toBe(403)
+    expect((await api('POST', `/api/assignments/${orgId}`, ath1.token, { program_id: p.id, athlete_user_id: ath1.id })).status).toBe(403)
+    expect((await api('PATCH', `/api/assignments/${orgId}/${a1}`, ath1.token, { notes: 'x' })).status).toBe(403)
+    expect((await api('PATCH', `/api/assignments/${orgId}/${a2}`, ath1.token, { notes: 'x' })).status).toBe(403)
+    // ath2's row untouched
+    const still = (await (await api('GET', `/api/assignments/${orgId}/${a2}`, ath2.token)).json()) as { status: string; cursor_sequence_index: number }
+    expect(still.status).toBe('active')
+    expect(still.cursor_sequence_index).toBe(0)
+  })
+
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
     expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')

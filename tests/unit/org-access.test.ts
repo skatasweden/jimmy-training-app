@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Hono } from 'hono'
 import { fakeSupabase } from '../helpers/fake-supabase'
 import {
-  requireMembership, requireRole, requireSelfOrCoach, checkMembership,
+  requireMembership, requireRole, requireSelfOrCoach, requireBoundOwnedObject, checkMembership,
   assertBelongsToOrg, assertAllBelongToOrg, pickAllowed, isSelfCredentialChange,
   OBJECT_DENIED_BODY, MEMBERSHIP_DENIED_BODY, type OrgVariables,
 } from '../../server/middleware/org-access'
@@ -20,6 +20,11 @@ const db = fakeSupabase({
     { id: 'm2', org_id: ORG_A, user_id: ATHLETE, role: 'athlete' },
   ],
   organizations: [{ id: ORG_A }, { id: ORG_B }],
+  program_assignments: [
+    { id: 'as-own', org_id: ORG_A, athlete_user_id: ATHLETE },
+    { id: 'as-owner', org_id: ORG_A, athlete_user_id: OWNER },
+    { id: 'as-b', org_id: ORG_B, athlete_user_id: ATHLETE },
+  ],
 })
 
 type Env = { Variables: AuthVariables & OrgVariables }
@@ -31,6 +36,7 @@ function appAs(userId: string | null) {
   app.get('/o/:orgId/any', requireMembership(db), (c) => c.json({ role: c.get('memberRole'), orgId: c.get('orgId') }))
   app.get('/o/:orgId/coach-only', requireMembership(db), requireRole('owner', 'coach'), (c) => c.json({ ok: true }))
   app.get('/o/:orgId/athletes/:athleteUserId', requireMembership(db), requireSelfOrCoach('athleteUserId'), (c) => c.json({ ok: true }))
+  app.get('/o/:orgId/assignments/:assignmentId', requireMembership(db), requireBoundOwnedObject(db, 'assignment', 'assignmentId'), (c) => c.json({ owner: c.get('objectOwnerId') }))
   return app
 }
 
@@ -76,6 +82,28 @@ describe('requireSelfOrCoach (G6)', () => {
   })
   it('the self comparison is case-insensitive (uuid semantics)', async () => {
     expect((await appAs(ATHLETE).request(`/o/${ORG_A}/athletes/${ATHLETE.toUpperCase()}`)).status).toBe(200)
+  })
+})
+
+describe('requireBoundOwnedObject (G3 + G6, slice 6)', () => {
+  it('athlete reaches own row (owner id on context), another athlete\'s row and a foreign-org row are 404 uniform', async () => {
+    const own = await appAs(ATHLETE).request(`/o/${ORG_A}/assignments/as-own`)
+    expect(own.status).toBe(200)
+    expect(await own.json()).toEqual({ owner: ATHLETE })
+    const other = await appAs(ATHLETE).request(`/o/${ORG_A}/assignments/as-owner`)
+    expect(other.status).toBe(404)
+    expect(await other.json()).toEqual(OBJECT_DENIED_BODY)
+    // the athlete's OWN row in org B addressed inside org A: G3 bind fails first
+    expect((await appAs(ATHLETE).request(`/o/${ORG_A}/assignments/as-b`)).status).toBe(404)
+    expect((await appAs(ATHLETE).request(`/o/${ORG_A}/assignments/missing`)).status).toBe(404)
+  })
+  it('owner/coach reaches every row of the org but not a foreign one; local bypass counts as coach', async () => {
+    expect((await appAs(OWNER).request(`/o/${ORG_A}/assignments/as-own`)).status).toBe(200)
+    expect((await appAs(OWNER).request(`/o/${ORG_A}/assignments/as-b`)).status).toBe(404)
+    expect((await appAs(null).request(`/o/${ORG_A}/assignments/as-own`)).status).toBe(200)
+  })
+  it('refuses to be built for a kind without an owner column', () => {
+    expect(() => requireBoundOwnedObject(db, 'exercise', 'exerciseId')).toThrow()
   })
 })
 
