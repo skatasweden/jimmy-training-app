@@ -61,8 +61,8 @@ for business data. If you think you need one, add an endpoint.
 | `lib/supabase.ts` | `supabase` | Singleton client (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) |
 | `lib/api-client.ts` | `authFetch(input, init?)`, `apiJson<T>(path, init?)`, `ApiError` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`) |
 | `lib/query-client.ts` | `queryClient` | staleTime 60 s, gcTime 10 min, retry 1, no refetch on focus |
-| `lib/query-keys.ts` | `qk` | Central key factory — `orgId` in every org-scoped key |
 | `lib/auth.tsx` | `AuthProvider`, `useAuth()`, `roleLanding` | `session`, `user`, `loading`, `signIn`, `signUp`, `signOut`; `roleLanding(orgId, role)` picks the surface for `/o/:orgId` index and the org picker |
+| `lib/LocaleSync.tsx` | `LocaleSync` | Mounted once in `main.tsx` inside `AuthProvider`; applies `profile.locale` to i18next after login — the profile is the source of truth across devices |
 | `lib/auth-errors.ts` | `loginErrorText`, `signupErrorText`, `passwordErrorText`, `PASSWORD_MIN_LENGTH` | Swedish-facing error text from Supabase auth errors |
 | `lib/safe-redirect.ts` | `safeRedirectPath()` | validates a `?redirect=` value against open-redirect before navigating |
 | `lib/password-change.ts` | `changePassword()`, `requestReauthCode()` | the reauth-aware (GoTrue nonce) password flow shared by all surfaces |

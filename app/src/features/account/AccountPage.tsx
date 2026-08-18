@@ -50,8 +50,14 @@ function ProfileCard() {
     try { await update.mutateAsync({ display_name: name.trim() }); setSaved(true) } catch { setError(t('common:error.generic')) }
   }
   async function onLocale(locale: 'sv' | 'en') {
+    const previous = i18next.resolvedLanguage
     await i18next.changeLanguage(locale)
-    try { await update.mutateAsync({ locale }) } catch { setError(t('common:error.generic')) }
+    try {
+      await update.mutateAsync({ locale })
+    } catch {
+      if (previous) await i18next.changeLanguage(previous)
+      setError(t('common:error.generic'))
+    }
   }
 
   const locale = profile.data?.locale ?? 'sv'
