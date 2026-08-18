@@ -7,6 +7,9 @@ describe('/api/organizations', () => {
   let owner: TestUser, coach: TestUser, athlete: TestUser
   let orgId: string
   const created: string[] = []
+  const stamp = crypto.randomUUID().slice(0, 8)
+  const baseName = `Testorg ${stamp}`
+  const baseSlug = `testorg-${stamp}`
   beforeAll(async () => {
     ;[owner, coach, athlete] = await Promise.all([createTestUser('owner', 'Jimmy'), createTestUser('coach', 'Coach C'), createTestUser('athlete', 'Alva')])
   })
@@ -16,12 +19,12 @@ describe('/api/organizations', () => {
   })
 
   it('POST creates the org with an owner membership atomically and logs org_created', async () => {
-    const res = await api('POST', '/api/organizations', owner.token, { name: '  Finsk Sisu ' })
+    const res = await api('POST', '/api/organizations', owner.token, { name: `  ${baseName} ` })
     expect(res.status).toBe(201)
     const body = (await res.json()) as { org: { id: string; name: string; slug: string }; role: string }
     expect(body.role).toBe('owner')
-    expect(body.org.name).toBe('Finsk Sisu')
-    expect(body.org.slug).toBe('finsk-sisu')
+    expect(body.org.name).toBe(baseName)
+    expect(body.org.slug).toBe(baseSlug)
     orgId = body.org.id
     created.push(orgId)
     const role = (await (await api('GET', `/api/organizations/${orgId}/my-role`, owner.token)).json()) as { role: string }
@@ -31,9 +34,9 @@ describe('/api/organizations', () => {
   })
 
   it('a second org with the same name gets a suffixed unique slug', async () => {
-    const second = await createOrgAs(owner, 'Finsk Sisu')
+    const second = await createOrgAs(owner, baseName)
     created.push(second.id)
-    expect(second.slug).toMatch(/^finsk-sisu-[0-9a-f]{4}$/)
+    expect(second.slug).toMatch(new RegExp(`^${baseSlug}-[0-9a-f]{4}$`))
   })
 
   it('POST validates the name (empty / too long / missing → 400)', async () => {
@@ -50,11 +53,11 @@ describe('/api/organizations', () => {
   })
 
   it('PATCH /:orgId updates name only (slug/created_by ignored — G5) and logs org_updated', async () => {
-    const res = await api('PATCH', `/api/organizations/${orgId}`, owner.token, { name: 'Finsk Sisu AB', slug: 'hacked', created_by: athlete.id })
+    const res = await api('PATCH', `/api/organizations/${orgId}`, owner.token, { name: `${baseName} AB`, slug: 'hacked', created_by: athlete.id })
     expect(res.status).toBe(200)
     const org = (await res.json()) as { name: string; slug: string; created_by: string }
-    expect(org.name).toBe('Finsk Sisu AB')
-    expect(org.slug).toBe('finsk-sisu')
+    expect(org.name).toBe(`${baseName} AB`)
+    expect(org.slug).toBe(baseSlug)
     expect(org.created_by).toBe(owner.id)
     expect((await api('PATCH', `/api/organizations/${orgId}`, owner.token, { slug: 'x' })).status).toBe(400)
   })
