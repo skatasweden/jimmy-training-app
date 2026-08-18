@@ -1,0 +1,247 @@
+/**
+ * The typed prescription schema — THE definition of what a workout row prescribes (docs/DOMAIN-
+ * MODEL.md §3.2 + the freerider evidence in §6). Stored as jsonb on workout_exercises.prescription;
+ * the DB only checks "is an object", every rule lives here. Designed for the freerider program,
+ * shipped with the generic UI: per-set targets, eight load kinds, RPE/RIR per set, rep ranges,
+ * time and distance sets. Free text lives ONLY in `notes`.
+ *
+ *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes? }
+ *   SetTarget    = { reps | reps_range{min,max} | time_s | distance_m   (exactly one)
+ *                    load: { kind, value?, rm_reps? (percent_rm), text? (free) }
+ *                    rpe?, rir?, rest_s? }
+ *
+ * normalizePrescription() is the ONE validator (create, replace-rows, duplicate, later /api/v1).
+ * Unknown keys are dropped; numbers are coerced from finite JSON numbers only (never strings).
+ */
+
+export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'free'] as const
+export type LoadKind = (typeof LOAD_KINDS)[number]
+
+/** Load kinds that carry a numeric value. bodyweight has none; free carries text. */
+export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr']
+
+export const PRESCRIPTION_LIMITS = {
+  setsMax: 50,
+  repsMax: 999,
+  timeSMax: 36_000,
+  distanceMMax: 1_000_000,
+  restSMax: 1_800,
+  kgMax: 1_000,
+  percentMax: 200,
+  rmRepsMax: 20,
+  rpeMin: 1,
+  rpeMax: 10,
+  rirMax: 10,
+  tempoMax: 12,
+  notesMax: 1_000,
+  freeTextMax: 80,
+} as const
+
+export interface Load {
+  kind: LoadKind
+  /** kg / % / rpe / rir value — absent for bodyweight and free. */
+  value?: number
+  /** percent_rm only: which RM the percentage refers to (1 = 1RM, 3 = 3RM). Default 1. */
+  rm_reps?: number
+  /** free only: what the athlete reads ("tungt", "valfri vikt"). */
+  text?: string
+}
+
+export interface SetTarget {
+  reps?: number
+  reps_range?: { min: number; max: number }
+  time_s?: number
+  distance_m?: number
+  load: Load
+  rpe?: number
+  rir?: number
+  rest_s?: number
+}
+
+export interface Prescription {
+  sets: SetTarget[]
+  rest_s?: number
+  tempo?: string
+  notes?: string
+}
+
+export type PrescriptionResult = { ok: true; value: Prescription } | { ok: false; error: string }
+
+const TEMPO_RE = /^[0-9xX-]{1,12}$/
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+/** A finite JSON number (never a numeric string) — the client sends numbers. */
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function intIn(v: unknown, min: number, max: number): number | null {
+  const n = num(v)
+  if (n === null || !Number.isInteger(n) || n < min || n > max) return null
+  return n
+}
+
+/** Non-negative decimal with at most 2 decimals, within [min, max]. */
+function dec(v: unknown, min: number, max: number): number | null {
+  const n = num(v)
+  if (n === null || n < min || n > max) return null
+  return Math.round(n * 100) / 100
+}
+
+function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; error: string } {
+  if (!isObj(v)) return { ok: false, error: 'invalid_load' }
+  const kind = v.kind
+  if (typeof kind !== 'string' || !(LOAD_KINDS as readonly string[]).includes(kind)) return { ok: false, error: 'invalid_load' }
+  const k = kind as LoadKind
+  const out: Load = { kind: k }
+  switch (k) {
+    case 'kg': {
+      if (v.value !== undefined && v.value !== null) {
+        const n = dec(v.value, 0, PRESCRIPTION_LIMITS.kgMax)
+        if (n === null) return { ok: false, error: 'invalid_load' }
+        out.value = n
+      }
+      break
+    }
+    case 'percent_rm':
+    case 'percent_top_set':
+    case 'percent_max_hr': {
+      if (v.value !== undefined && v.value !== null) {
+        const n = dec(v.value, 0, PRESCRIPTION_LIMITS.percentMax)
+        if (n === null) return { ok: false, error: 'invalid_load' }
+        out.value = n
+      }
+      if (k === 'percent_rm') {
+        const rm = v.rm_reps === undefined || v.rm_reps === null ? 1 : intIn(v.rm_reps, 1, PRESCRIPTION_LIMITS.rmRepsMax)
+        if (rm === null) return { ok: false, error: 'invalid_load' }
+        out.rm_reps = rm
+      }
+      break
+    }
+    case 'rpe': {
+      if (v.value !== undefined && v.value !== null) {
+        const n = rpe(v.value)
+        if (n === null) return { ok: false, error: 'invalid_load' }
+        out.value = n
+      }
+      break
+    }
+    case 'rir': {
+      if (v.value !== undefined && v.value !== null) {
+        const n = intIn(v.value, 0, PRESCRIPTION_LIMITS.rirMax)
+        if (n === null) return { ok: false, error: 'invalid_load' }
+        out.value = n
+      }
+      break
+    }
+    case 'bodyweight':
+      break
+    case 'free': {
+      if (v.text !== undefined && v.text !== null) {
+        if (typeof v.text !== 'string') return { ok: false, error: 'invalid_load' }
+        const t = v.text.trim()
+        if (t.length > PRESCRIPTION_LIMITS.freeTextMax) return { ok: false, error: 'invalid_load' }
+        if (t.length > 0) out.text = t
+      }
+      break
+    }
+  }
+  return { ok: true, value: out }
+}
+
+/** RPE 1–10 in halves (6, 6.5, 7 …). */
+function rpe(v: unknown): number | null {
+  const n = num(v)
+  if (n === null || n < PRESCRIPTION_LIMITS.rpeMin || n > PRESCRIPTION_LIMITS.rpeMax) return null
+  return Number.isInteger(n * 2) ? n : null
+}
+
+function normalizeSet(v: unknown): { ok: true; value: SetTarget } | { ok: false; error: string } {
+  if (!isObj(v)) return { ok: false, error: 'invalid_set_target' }
+  const present = (['reps', 'reps_range', 'time_s', 'distance_m'] as const).filter((k) => v[k] !== undefined && v[k] !== null)
+  if (present.length !== 1) return { ok: false, error: 'invalid_set_target' }
+  const load = normalizeLoad(v.load ?? { kind: 'free' })
+  if (!load.ok) return load
+  const out: SetTarget = { load: load.value }
+  switch (present[0]) {
+    case 'reps': {
+      const n = intIn(v.reps, 1, PRESCRIPTION_LIMITS.repsMax)
+      if (n === null) return { ok: false, error: 'invalid_set_target' }
+      out.reps = n
+      break
+    }
+    case 'reps_range': {
+      const r = v.reps_range
+      if (!isObj(r)) return { ok: false, error: 'invalid_set_target' }
+      const min = intIn(r.min, 1, PRESCRIPTION_LIMITS.repsMax)
+      const max = intIn(r.max, 1, PRESCRIPTION_LIMITS.repsMax)
+      if (min === null || max === null || min > max) return { ok: false, error: 'invalid_set_target' }
+      out.reps_range = { min, max }
+      break
+    }
+    case 'time_s': {
+      const n = intIn(v.time_s, 1, PRESCRIPTION_LIMITS.timeSMax)
+      if (n === null) return { ok: false, error: 'invalid_set_target' }
+      out.time_s = n
+      break
+    }
+    case 'distance_m': {
+      const n = intIn(v.distance_m, 1, PRESCRIPTION_LIMITS.distanceMMax)
+      if (n === null) return { ok: false, error: 'invalid_set_target' }
+      out.distance_m = n
+      break
+    }
+  }
+  if (v.rpe !== undefined && v.rpe !== null) {
+    const n = rpe(v.rpe)
+    if (n === null) return { ok: false, error: 'invalid_rpe' }
+    out.rpe = n
+  }
+  if (v.rir !== undefined && v.rir !== null) {
+    const n = intIn(v.rir, 0, PRESCRIPTION_LIMITS.rirMax)
+    if (n === null) return { ok: false, error: 'invalid_rir' }
+    out.rir = n
+  }
+  if (v.rest_s !== undefined && v.rest_s !== null) {
+    const n = intIn(v.rest_s, 0, PRESCRIPTION_LIMITS.restSMax)
+    if (n === null) return { ok: false, error: 'invalid_rest' }
+    out.rest_s = n
+  }
+  return { ok: true, value: out }
+}
+
+/** The ONE prescription validator. A prescription without at least one set is refused. */
+export function normalizePrescription(v: unknown): PrescriptionResult {
+  if (!isObj(v)) return { ok: false, error: 'invalid_sets' }
+  if (!Array.isArray(v.sets) || v.sets.length === 0 || v.sets.length > PRESCRIPTION_LIMITS.setsMax) return { ok: false, error: 'invalid_sets' }
+  const sets: SetTarget[] = []
+  for (const s of v.sets) {
+    const r = normalizeSet(s)
+    if (!r.ok) return r
+    sets.push(r.value)
+  }
+  const out: Prescription = { sets }
+  if (v.rest_s !== undefined && v.rest_s !== null) {
+    const n = intIn(v.rest_s, 0, PRESCRIPTION_LIMITS.restSMax)
+    if (n === null) return { ok: false, error: 'invalid_rest' }
+    out.rest_s = n
+  }
+  if (v.tempo !== undefined && v.tempo !== null) {
+    if (typeof v.tempo !== 'string') return { ok: false, error: 'invalid_tempo' }
+    const t = v.tempo.trim()
+    if (t.length > 0) {
+      if (!TEMPO_RE.test(t)) return { ok: false, error: 'invalid_tempo' }
+      out.tempo = t
+    }
+  }
+  if (v.notes !== undefined && v.notes !== null) {
+    if (typeof v.notes !== 'string') return { ok: false, error: 'invalid_notes' }
+    const t = v.notes.trim()
+    if (t.length > PRESCRIPTION_LIMITS.notesMax) return { ok: false, error: 'invalid_notes' }
+    if (t.length > 0) out.notes = t
+  }
+  return { ok: true, value: out }
+}

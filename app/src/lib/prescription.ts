@@ -1,0 +1,263 @@
+/**
+ * Prescription helpers for the builder (frontend only — the server's `normalizePrescription` is
+ * the authority). The builder edits a `RowDraft`: ONE target kind and ONE load kind per row, N
+ * sets that are either uniform (one template set) or varied per set (values only). `rowFromDraft`
+ * expands that into the API's per-set schema; `draftFromRow` folds an API row back — a
+ * prescription the UI cannot express (mixed kinds per set) still round-trips: it is shown as
+ * varied with the first set's kinds and re-saved from the values the coach sees.
+ */
+import type { LoadType } from '@/hooks/useExercises'
+import type { LoadKind, Prescription, SetTarget, WorkoutRow, WorkoutRowInput } from '@/hooks/useWorkouts'
+
+export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m'
+export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m']
+
+/** Load kinds that carry a numeric value in the editor. */
+export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr']
+
+/** One set as edited: strings so inputs can be empty while typing. */
+export interface SetDraft {
+  value: string
+  /** reps_range only: the upper bound (value = lower). */
+  max: string
+  load: string
+  rpe: string
+  rir: string
+}
+
+export interface RowDraft {
+  /** Local list key: the server row id, or a temporary key for new rows. */
+  key: string
+  id?: string
+  exercise_id: string
+  exercise: { name: string; load_type: LoadType; deleted: boolean } | null
+  superset_group: string
+  target_kind: TargetKind
+  load_kind: LoadKind
+  rm_reps: string
+  load_text: string
+  set_count: number
+  uniform: boolean
+  /** Always `set_count` long; when `uniform`, index 0 is the template. */
+  sets: SetDraft[]
+  rest_s: string
+  tempo: string
+  notes: string
+}
+
+const emptySet = (): SetDraft => ({ value: '', max: '', load: '', rpe: '', rir: '' })
+
+let tempSeq = 0
+export const tempKey = () => `new-${++tempSeq}-${Math.random().toString(36).slice(2, 8)}`
+
+/** Sensible defaults per exercise load type. */
+export function defaultsFor(loadType: LoadType): { target_kind: TargetKind; load_kind: LoadKind } {
+  switch (loadType) {
+    case 'weight': return { target_kind: 'reps', load_kind: 'kg' }
+    case 'bodyweight': return { target_kind: 'reps', load_kind: 'bodyweight' }
+    case 'time': return { target_kind: 'time_s', load_kind: 'free' }
+    case 'distance': return { target_kind: 'distance_m', load_kind: 'free' }
+    case 'reps_only': return { target_kind: 'reps', load_kind: 'bodyweight' }
+  }
+}
+
+export function newDraft(exercise: { id: string; name: string; load_type: LoadType }): RowDraft {
+  const d = defaultsFor(exercise.load_type)
+  return {
+    key: tempKey(),
+    exercise_id: exercise.id,
+    exercise: { name: exercise.name, load_type: exercise.load_type, deleted: false },
+    superset_group: '',
+    target_kind: d.target_kind,
+    load_kind: d.load_kind,
+    rm_reps: '1',
+    load_text: '',
+    set_count: 3,
+    uniform: true,
+    sets: [emptySet(), emptySet(), emptySet()],
+    rest_s: '',
+    tempo: '',
+    notes: '',
+  }
+}
+
+const str = (n: number | undefined) => (n === undefined || n === null ? '' : String(n))
+
+function targetOf(s: SetTarget): { kind: TargetKind; value: string; max: string } {
+  if (s.reps !== undefined) return { kind: 'reps', value: str(s.reps), max: '' }
+  if (s.reps_range) return { kind: 'reps_range', value: str(s.reps_range.min), max: str(s.reps_range.max) }
+  if (s.time_s !== undefined) return { kind: 'time_s', value: str(s.time_s), max: '' }
+  return { kind: 'distance_m', value: str(s.distance_m), max: '' }
+}
+
+function setDraftOf(s: SetTarget): SetDraft {
+  const t = targetOf(s)
+  return { value: t.value, max: t.max, load: str(s.load?.value), rpe: str(s.rpe), rir: str(s.rir) }
+}
+
+const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b.max && a.load === b.load && a.rpe === b.rpe && a.rir === b.rir
+
+export function draftFromRow(row: WorkoutRow): RowDraft {
+  const p = row.prescription
+  const first = p.sets[0]
+  const t = targetOf(first)
+  const sets = p.sets.map(setDraftOf)
+  const uniform = sets.every((s) => sameSet(s, sets[0]))
+  return {
+    key: row.id,
+    id: row.id,
+    exercise_id: row.exercise_id,
+    exercise: row.exercise ? { name: row.exercise.name, load_type: row.exercise.load_type, deleted: row.exercise.deleted } : null,
+    superset_group: row.superset_group ?? '',
+    target_kind: t.kind,
+    load_kind: first.load?.kind ?? 'free',
+    rm_reps: str(first.load?.rm_reps ?? (first.load?.kind === 'percent_rm' ? 1 : undefined)) || '1',
+    load_text: first.load?.text ?? '',
+    set_count: sets.length,
+    uniform,
+    sets,
+    rest_s: str(p.rest_s),
+    tempo: p.tempo ?? '',
+    notes: p.notes ?? '',
+  }
+}
+
+/** Parses a decimal typed with comma or dot; NaN → undefined. */
+function num(s: string): number | undefined {
+  const t = s.trim().replace(',', '.')
+  if (!t) return undefined
+  const n = Number(t)
+  return Number.isFinite(n) ? n : undefined
+}
+function int(s: string): number | undefined {
+  const n = num(s)
+  return n === undefined ? undefined : Math.round(n)
+}
+
+/** Sets used for saving: the template N times when uniform, else the per-set list. */
+export function effectiveSets(d: RowDraft): SetDraft[] {
+  if (d.uniform) return Array.from({ length: d.set_count }, () => d.sets[0] ?? emptySet())
+  return d.sets.slice(0, d.set_count)
+}
+
+/** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min. */
+export function validateDraft(d: RowDraft): string | null {
+  if (d.set_count < 1) return 'setsRequired'
+  for (const s of effectiveSets(d)) {
+    const v = int(s.value)
+    if (v === undefined || v < 1) return 'targetRequired'
+    if (d.target_kind === 'reps_range') {
+      const m = int(s.max)
+      if (m === undefined || m < v) return 'rangeInvalid'
+    }
+  }
+  return null
+}
+
+function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
+  const load: SetTarget['load'] = { kind: d.load_kind }
+  if (VALUE_LOAD_KINDS.includes(d.load_kind)) {
+    const v = num(s.load)
+    if (v !== undefined) load.value = v
+  }
+  if (d.load_kind === 'percent_rm') load.rm_reps = int(d.rm_reps) ?? 1
+  if (d.load_kind === 'free' && d.load_text.trim()) load.text = d.load_text.trim()
+  return load
+}
+
+export function prescriptionFromDraft(d: RowDraft): Prescription {
+  const sets: SetTarget[] = effectiveSets(d).map((s) => {
+    const set: SetTarget = { load: loadOf(d, s) }
+    const v = int(s.value) ?? 1
+    switch (d.target_kind) {
+      case 'reps': set.reps = v; break
+      case 'reps_range': set.reps_range = { min: v, max: int(s.max) ?? v }; break
+      case 'time_s': set.time_s = v; break
+      case 'distance_m': set.distance_m = v; break
+    }
+    const rpe = num(s.rpe)
+    if (rpe !== undefined) set.rpe = rpe
+    const rir = int(s.rir)
+    if (rir !== undefined) set.rir = rir
+    return set
+  })
+  const p: Prescription = { sets }
+  const rest = int(d.rest_s)
+  if (rest !== undefined) p.rest_s = rest
+  if (d.tempo.trim()) p.tempo = d.tempo.trim()
+  if (d.notes.trim()) p.notes = d.notes.trim()
+  return p
+}
+
+export function rowFromDraft(d: RowDraft): WorkoutRowInput {
+  const row: WorkoutRowInput = { exercise_id: d.exercise_id, superset_group: d.superset_group.trim() || null, prescription: prescriptionFromDraft(d) }
+  if (d.id) row.id = d.id
+  return row
+}
+
+/** Superset labels per row: rows sharing a group get "A1", "A2", …; others get null. Same order as the list. */
+export function supersetLabels(groups: Array<string | null | undefined>): Array<string | null> {
+  const seen = new Map<string, number>()
+  return groups.map((g) => {
+    const key = (g ?? '').trim().toUpperCase()
+    if (!key) return null
+    const n = (seen.get(key) ?? 0) + 1
+    seen.set(key, n)
+    return `${key}${n}`
+  })
+}
+
+type T = (key: string, opts?: Record<string, unknown>) => string
+
+function fmtTarget(s: SetTarget, t: T): string {
+  if (s.reps !== undefined) return String(s.reps)
+  if (s.reps_range) return `${s.reps_range.min}–${s.reps_range.max}`
+  if (s.time_s !== undefined) return t('workouts:summary.seconds', { n: s.time_s })
+  if (s.distance_m !== undefined) return t('workouts:summary.meters', { n: s.distance_m })
+  return '?'
+}
+
+function fmtLoad(l: SetTarget['load'], t: T): string | null {
+  switch (l.kind) {
+    case 'kg': return l.value !== undefined ? `${l.value} kg` : null
+    case 'percent_rm': return l.value !== undefined ? t('workouts:summary.percentRm', { n: l.value, rm: l.rm_reps ?? 1 }) : null
+    case 'percent_top_set': return l.value !== undefined ? t('workouts:summary.percentTopSet', { n: l.value }) : null
+    case 'percent_max_hr': return l.value !== undefined ? t('workouts:summary.percentMaxHr', { n: l.value }) : null
+    case 'rpe': return l.value !== undefined ? `RPE ${l.value}` : 'RPE'
+    case 'rir': return l.value !== undefined ? `RIR ${l.value}` : 'RIR'
+    case 'bodyweight': return t('workouts:load.bodyweight')
+    case 'free': return l.text ?? null
+  }
+}
+
+/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg". */
+export function summarizePrescription(p: Prescription, t: T): string {
+  if (!p.sets || p.sets.length === 0) return ''
+  const targets = p.sets.map((s) => fmtTarget(s, t))
+  const loads = p.sets.map((s) => fmtLoad(s.load, t))
+  const uniformTargets = targets.every((x) => x === targets[0])
+  const uniformLoads = loads.every((x) => x === loads[0])
+  const parts: string[] = []
+  parts.push(uniformTargets ? `${p.sets.length} × ${targets[0]}` : targets.join('/'))
+  if (uniformLoads) {
+    if (loads[0]) parts[0] += ` @ ${loads[0]}`
+  } else {
+    // same kind, different values → print the kind once ("80/80/85 kg", "RIR 2/2/1", "70/75 % av 3RM")
+    const first = p.sets[0].load
+    const sameKind = p.sets.every((s) => s.load.kind === first.kind && s.load.rm_reps === first.rm_reps)
+    const values = p.sets.map((s) => (s.load.value !== undefined ? String(s.load.value) : '–'))
+    if (sameKind && VALUE_LOAD_KINDS.includes(first.kind)) {
+      const joined = values.join('/')
+      const asOne = fmtLoad({ ...first, value: 0 }, t) ?? ''
+      // replace the leading/trailing "0" of the single-value format with the joined values
+      parts[0] += ` @ ${asOne.includes('0') ? asOne.replace('0', joined) : `${joined} ${asOne}`}`
+    } else parts[0] += ` @ ${loads.map((l) => l ?? '–').join('/')}`
+  }
+  const rpes = p.sets.map((s) => s.rpe).filter((x): x is number => x !== undefined)
+  const rirs = p.sets.map((s) => s.rir).filter((x): x is number => x !== undefined)
+  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${rpes[0]}` : `RPE ${rpes.join('/')}`)
+  if (rirs.length > 0 && p.sets[0].load.kind !== 'rir') parts.push(rirs.every((x) => x === rirs[0]) ? `RIR ${rirs[0]}` : `RIR ${rirs.join('/')}`)
+  if (p.tempo) parts.push(t('workouts:summary.tempo', { tempo: p.tempo }))
+  if (p.rest_s !== undefined) parts.push(t('workouts:summary.rest', { n: p.rest_s }))
+  return parts.join(' · ')
+}

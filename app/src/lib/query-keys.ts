@@ -10,6 +10,9 @@ export const qk = {
     filters ? (['org', orgId, 'exercises', 'list', filters] as const) : (['org', orgId, 'exercises', 'list'] as const),
   exercise: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'one', exerciseId] as const,
   exerciseMedia: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'media', exerciseId] as const,
+  workouts: (orgId: string, filters?: Record<string, string | undefined>) =>
+    filters ? (['org', orgId, 'workouts', 'list', filters] as const) : (['org', orgId, 'workouts', 'list'] as const),
+  workout: (orgId: string, workoutId: string) => ['org', orgId, 'workouts', 'one', workoutId] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }

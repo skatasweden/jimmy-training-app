@@ -70,11 +70,17 @@ move old files to `_archive/` → `db reset` clean.
                                     service_role), RLS member SELECT, grants, active_exercises (slice 3)
 20260818000006_exercise_media_bucket.sql   private Storage bucket exercise-media (50 MiB, six
                                     whitelisted mime types), idempotent upsert; no client policies
+20260818000007_workouts.sql        workouts (slug UNIQUE per org, duration CHECK, soft delete) +
+                                    workout_exercises (position UNIQUE DEFERRABLE, superset regex,
+                                    prescription jsonb object CHECK, progression NULL, FK → exercises
+                                    NO ACTION DEFERRABLE), updated_at triggers, indexes, RPC
+                                    workout_replace_rows (atomic whole-list upsert, service_role),
+                                    RLS member SELECT (rows via workout), grants, active_workouts (slice 4)
 ```
 
 **Post-deploy mode since 2026-08-18** for `0001`–`0004` (pushed to the `staging` branch and prod —
-see the deploy log in `PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. `0005`–`0006`
-(slice 3) are new files not yet pushed; they follow the same rule the moment they are.
+see the deploy log in `PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. `0005`–`0007`
+(slices 3–4) are new files not yet pushed; they follow the same rule the moment they are.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

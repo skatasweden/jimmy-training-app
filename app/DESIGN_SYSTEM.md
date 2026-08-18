@@ -82,6 +82,8 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 | Segmented (`Segmented`) | `inline-flex rounded border border-line p-[2px]`, active `bg-ink text-paper rounded-sm` — **the replacement for native `<select>` up to 4 options** |
 | Chips (`ChipGroup` single / `ChipMultiGroup` multi) | **the replacement for `<select>` / multi-select ABOVE 4 options** (movement pattern, equipment, list filters): `inline-flex rounded border px-[0.85em] py-[0.45em] text-[0.85rem] font-medium min-h-[36px]`, off `text-muted border-line hover:text-ink hover:border-ink`, on `bg-ink text-paper border-ink`, `aria-pressed`, wraps in `flex flex-wrap gap-2` — reference `features/coach/exercises/ExercisesPage.tsx` (filters) + `ExerciseForm.tsx` |
 | Textarea (`Textarea`) | the `Input` recipe as a textarea: `text-[16px] leading-[1.55]`, `resize-y`, invalid `border-danger` |
+| Number input (`NumberInput`) | the `Input` recipe for numbers: `type="text"` + `inputMode="numeric"\|"decimal"` (right keypad, no spinner, comma accepted, never zooms), `tabular-nums text-right`; `widthClass="w-[88px]"` boxes short numbers — reference `features/coach/workouts/PrescriptionEditor.tsx` |
+| Builder row (`features/coach/workouts/WorkoutRowsBuilder.tsx`) | an `<ol>` of hairline rows: `⋮⋮` drag handle (native HTML5 DnD) + mono index left, name (`font-display text-[1.15rem]`) + superset `Badge` ("A1") + one-line mono summary, right: ghost "Redigera/Klar" + `min-h-[36px] min-w-[36px]` hairline ↑ ↓ × buttons; expanded = the inline `PrescriptionEditor` (`Segmented` target kind, `ChipGroup` load kind, `Segmented` "Samma alla set / Variera per set", `NumberInput`s) — no modal, ONE primary "Spara" for the whole page |
 | Media slot (`features/coach/exercises/MediaSlot.tsx`) | `aspect-[4/3]` preview framed `rounded border border-line bg-paper-3` (`object-cover` image / `object-contain` video on `bg-ink`) + mono meta (`mime · size`) + ghost "Välj fil / Byt" + ghost "Ta bort" + one hint/error line; the `<input type=file>` is `sr-only`, triggered by the button |
 | Tag (`Badge`) | `font-mono text-[0.68rem] uppercase tracking-[0.14em] rounded border px-[0.8em] py-[0.45em]`; `accent` / `ink` / `faint` |
 | Field (`Field`) | `.eyebrow .eyebrow--faint` label; error `text-[0.85rem] text-danger` with `role="alert"` |
@@ -146,7 +148,9 @@ Each of these was earned by a real complaint in an earlier product — none is n
 - **Coach:** `features/coach/CoachLayout.tsx` (AppHeader + Wrap) + `features/coach/members/MembersPage.tsx`
   (rows + `Segmented` role control + ghost/danger confirm) + `features/coach/exercises/*` (search +
   chip filters + rows with meta and media marks; the ONE editor form with sections as eyebrows,
-  media slots, inline delete confirm in the page header).
+  media slots, inline delete confirm in the page header) + `features/coach/workouts/*` (the
+  builder: `WorkoutRowsBuilder` drag/↑↓ rows with inline `PrescriptionEditor`, `ExercisePicker`
+  inline over the library, meta + rows saved by ONE primary button, Duplicera/Ta bort in the header).
 - **Athlete:** `features/train/TrainLayout.tsx` + `features/train/today/TrainHomePage.tsx`.
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
   `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).

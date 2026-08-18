@@ -106,10 +106,14 @@ Invariant: an exercise referenced by any `set_log` can be soft-deleted but never
 |---|---|
 | `workout_id`, `exercise_id` | FKs |
 | `position` | int, UNIQUE `(workout_id, position)` |
-| `superset_group` | text NULL — rows sharing a group are performed alternating (A1/A2) |
-| `prescription` | jsonb — **typed schema validated in `server/workout/prescription.ts`**: `{ sets: [{reps|reps_range|time_s|distance_m, load: {kind:'kg'|'percent_1rm'|'rpe'|'bodyweight'|'free', value?}, tempo?, rest_s?}], notes? }` |
+| `superset_group` | text NULL (`^[A-Z0-9]{1,8}$`) — rows sharing a group are performed alternating (A1/A2) |
+| `prescription` | jsonb — **typed schema validated in `server/workout/prescription.ts`** (slice 4): `{ sets: [{reps|reps_range{min,max}|time_s|distance_m (exactly one), load: {kind:'kg'|'percent_rm'|'percent_top_set'|'rpe'|'rir'|'bodyweight'|'percent_max_hr'|'free', value?, rm_reps? (percent_rm), text? (free)}, rpe?, rir?, rest_s?}], rest_s?, tempo?, notes? }` — the §6 load kinds from day one |
+| `progression` | jsonb NULL — the session-indexed "Pass 1–8" table (§6); present since slice 4, unused until the progression slice |
 
-Rule: prescriptions are structured, never a free-text blob. Free text lives in `notes`.
+Rows are written ONLY through the RPC `workout_replace_rows` (whole-list upsert: ids of surviving
+rows are stable, so later `assignment_overrides(workout_exercise_id)` and session snapshots can
+reference them; a soft-deleted exercise already in a workout stays and is flagged, never silently
+removed). Rule: prescriptions are structured, never a free-text blob. Free text lives in `notes`.
 
 ### 3.3 `programs` + `program_days` — the schedule
 

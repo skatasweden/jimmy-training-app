@@ -34,6 +34,22 @@ describe('athlete scope', () => {
     expect(((await (await api('GET', `/api/exercises/${orgId}/${ex.id}`, owner.token)).json()) as { name: string }).name).toBe('Scope lift')
   })
 
+  it('athlete reads workouts but cannot create / patch / replace rows / delete / duplicate (G4, slice 4)', async () => {
+    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Scope row lift' })).json()) as { id: string }
+    const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
+    const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope pass', rows: [{ exercise_id: ex.id, prescription: P }] })).json()) as { id: string }
+    expect((await api('GET', `/api/workouts/${orgId}`, ath1.token)).status).toBe(200)
+    expect((await api('GET', `/api/workouts/${orgId}/${w.id}`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/workouts/${orgId}`, ath1.token, { name: 'Mitt pass' })).status).toBe(403)
+    expect((await api('PATCH', `/api/workouts/${orgId}/${w.id}`, ath1.token, { name: 'Renamed' })).status).toBe(403)
+    expect((await api('PUT', `/api/workouts/${orgId}/${w.id}/rows`, ath1.token, { rows: [] })).status).toBe(403)
+    expect((await api('DELETE', `/api/workouts/${orgId}/${w.id}`, ath1.token)).status).toBe(403)
+    expect((await api('POST', `/api/workouts/${orgId}/${w.id}/duplicate`, ath1.token)).status).toBe(403)
+    const still = (await (await api('GET', `/api/workouts/${orgId}/${w.id}`, owner.token)).json()) as { name: string; rows: unknown[] }
+    expect(still.name).toBe('Scope pass')
+    expect(still.rows).toHaveLength(1)
+  })
+
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
     expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')
