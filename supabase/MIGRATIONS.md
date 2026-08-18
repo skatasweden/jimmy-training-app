@@ -58,6 +58,10 @@ move old files to `_archive/` → `db reset` clean.
                                     is_org_member (client-callable, SECURITY DEFINER),
                                     create_organization_with_owner (SECURITY DEFINER,
                                     service_role only), active_organizations view
+20260818000003_rls_grants_hardening.sql   narrows organization_memberships SELECT to the caller's
+                                    own row (D6), revokes TRUNCATE on the four slice-1 tables from
+                                    anon/authenticated + a statement-level guard trigger, grants
+                                    SELECT on active_organizations (JT-F004/JT-F005)
 ```
 
 Still dev mode — nothing pushed to prod yet (Supabase prod project `vttihgjpwlotrjwrxrfo` has an
