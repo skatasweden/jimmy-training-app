@@ -78,9 +78,9 @@ move old files to `_archive/` → `db reset` clean.
                                     RLS member SELECT (rows via workout), grants, active_workouts (slice 4)
 ```
 
-**Post-deploy mode since 2026-08-18** for `0001`–`0004` (pushed to the `staging` branch and prod —
-see the deploy log in `PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. `0005`–`0007`
-(slices 3–4) are new files not yet pushed; they follow the same rule the moment they are.
+**Post-deploy mode** for `0001`–`0007` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` pushed
+2026-08-19 — to the `staging` branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`):
+append-only, fix-forward. Every new schema change from here is a new forward migration.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global
