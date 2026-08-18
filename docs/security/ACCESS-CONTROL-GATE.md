@@ -103,8 +103,8 @@ never skip silently.
 
 - Primitives (to build in slice 1, copying keyholder's `server/middleware/company-access.ts` shape):
   `server/middleware/org-access.ts`, `auth.ts`, `platform-admin.ts`.
-- Reference implementations once they exist: `server/organization/update.ts` (G5),
-  `server/organization/join.ts` (fail-closed `join_mode`), `server/session/routes.ts` (G6),
+- Reference implementations: `server/organization/update.ts` (G5), `server/organization/join.ts`
+  (fail-closed `join_mode`, slice 2); once they exist: `server/session/routes.ts` (G6),
   `server/exercise/media.ts` (G8).
 - Standards: OWASP Access Control, OWASP API Security Top 10 2023 (API1 BOLA / API3 BOPLA /
   API5 BFLA), OWASP ASVS 5.0 L2 (V8 Authorization).

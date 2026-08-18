@@ -30,7 +30,7 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 |---|---|---|---|
 | `middleware/` | `auth.ts` (JWT via GoTrue, local-only service bypass), `org-access.ts` (`requireMembership`/`requireRole`/`requireSelfOrCoach`/`checkMembership`/`assertBelongsToOrg`/`OBJECT_REGISTRY`{organization,membership}/`pickAllowed`/`isSelfCredentialChange`), `platform-admin.ts` (fail-closed stub) | — | 🚀 slice 1 |
 | `organization/` | `create.ts` (slug + RPC `create_organization_with_owner` + `org_created`), `update.ts` (`WRITABLE_FIELDS=['name']` — G5 reference), `members.ts` (list owner/coach · role change owner · remove/leave · last-owner guard in TS · `revoke_user_sessions` on removal), `routes.ts` | `/api/organizations` | 🚀 slice 1 |
-| `organization/` (slice 2) | `membership.ts` (`addMembership()` — the ONE membership engine: join now, invitation accept later), `join.ts` (`join_mode` check fail-closed, idempotent, `membership_joined` event), `GET /organizations/open`, `POST /organizations/:orgId/join`; `update.ts` `WRITABLE_FIELDS += 'join_mode'` (owner) | `/api/organizations` | ⬜ slice 2 |
+| `organization/` (slice 2) | `membership.ts` (`addMembership()` — the ONE membership engine: join now, invitation accept later), `join.ts` (`join_mode` check fail-closed, idempotent, `membership_joined` event), `GET /organizations/open`, `POST /organizations/:orgId/join`; `update.ts` `WRITABLE_FIELDS += 'join_mode'` (owner) | `/api/organizations` | ✅ slice 2 (2026-08-18) |
 | `invitations/` | create/list/revoke invitations, public by-token, accept (→ `addMembership()`), create-account | `/api/invitations`, `/public/invitations` | ⏸ slice 2b deferred |
 | `user/` | `events.ts` (`logUserEvent`) + `routes.ts` (profile GET/PATCH, login/logout/password-changed events, events, gdpr-export) — delete account ⬜ (later slice) | `/api/user` | 🚀 slice 1 |
 | `exercise/` | library CRUD, soft-delete, media upload/download (magic bytes, attachment) | `/api/exercises` | ⬜ |
@@ -57,7 +57,7 @@ check (`docs/RUNTIME-PARITY.md`).
 
 | Table | Tenant col | Soft-delete | Protection | Used by | Status |
 |---|---|---|---|---|---|
-| `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`); `join_mode` CHECK (`invite`\|`open`, slice 2 ⬜) | organization/* | 🚀 (+ `join_mode` ⬜) |
+| `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`); `join_mode` CHECK (`invite`\|`open`, migration 0004) | organization/* | 🚀 (+ `join_mode` ✅ slice 2, not yet deployed) |
 | `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS, RLS: SELECT own row only (D6) | all | 🚀 |
 | `user_profiles` | — (user) | — | trigger → `user_events` (`profile_updated` diff) | user/* | 🚀 |
 | `user_events` | — | — | append-only (BEFORE UPDATE/DELETE trigger) | user/* | 🚀 |
@@ -97,7 +97,7 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/konto` | profile, password, GDPR export | `useProfile/useUpdateProfile/useUserEvents/downloadGdprExport` → `/api/user/*`; password via `lib/password-change.ts` | 🚀 |
 | `/konto` — delete account | ⬜ later slice | — | ⬜ |
 | `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band → coach/app cards (on mobile ≤ 820px the photo band sits directly under the intro, before the three steps) → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
-| `/` (signed in) | org picker / redirect to last org **only via explicit choice**; below your own orgs: **open orgs you are not in, each with "Följ"** → `join` → `/o/:orgId/train` (slice 2) | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump; `useOpenOrganizations` → `GET /api/organizations/open`, `useJoinOrganization` → `POST /api/organizations/:orgId/join` (⬜ slice 2) | 🚀 (+ Följ ⬜) |
+| `/` (signed in) | org picker / redirect to last org **only via explicit choice**; below your own orgs: **open orgs you are not in, each with "Följ"** → `join` → `/o/:orgId/train` (slice 2) | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump; `useOpenOrganizations` → `GET /api/organizations/open`, `useJoinOrganization` → `POST /api/organizations/:orgId/join` (slice 2) | 🚀 (+ Följ ✅ slice 2, not yet deployed) |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)
 
@@ -110,7 +110,7 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/coach/athletes`, `/coach/athletes/:userId` | athletes, assign program, view logs | `/api/assignments`, `/api/sessions` | ⬜ |
 | `/coach/members` | members (invitations ⏸ slice 2b) | `useMembers/useChangeMemberRole/useRemoveMember` | 🚀 |
 | `/coach/api` | API keys + prompt kit | `/api/api-keys` | ⬜ |
-| `/coach/settings` | org settings; **"Öppen för alla med konto"** toggle (`join_mode`, owner only, ⬜ slice 2) | `useUpdateOrganization` | 🚀 (+ toggle ⬜) |
+| `/coach/settings` | org settings; **"Öppen för alla med konto"** toggle (`join_mode`, owner only, slice 2) | `useUpdateOrganization` (`{ name? , join_mode? }`) | 🚀 (+ toggle ✅ slice 2, not yet deployed) |
 
 ### 4.3 Athlete surface `/o/:orgId/train/*` (any member; athlete sees only self)
 

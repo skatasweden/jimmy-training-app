@@ -2,9 +2,12 @@
  * /api/organizations — the tenant surface. Gate per route (docs/security/ACCESS-CONTROL-GATE.md):
  *   POST /                       G1 (person)                       create.ts
  *   GET  /                       G1                                my orgs + role (org picker)
+ *   GET  /open                   G1 (registered BEFORE /:orgId)    join.ts — open orgs I am not in
+ *   POST /:orgId/join            G1 + join_mode gate (NOT requireMembership — the caller is
+ *                                becoming a member; org bound live+open in join.ts, else 404/403)
  *   GET  /:orgId                 G2                                org detail
  *   GET  /:orgId/my-role         G2
- *   PATCH /:orgId                G2 + G4 owner + G5 allow-list     update.ts
+ *   PATCH /:orgId                G2 + G4 owner + G5 allow-list     update.ts (name, join_mode)
  *   GET  /:orgId/members         G2 + G4 owner|coach (D6)
  *   PATCH /:orgId/members/:userId  G2 + G4 owner + G3 (member of this org) + last-owner
  *   DELETE /:orgId/members/:userId G2 + (owner OR self) + G3 + last-owner + G7 revoke
@@ -17,6 +20,7 @@ import { MEMBERSHIP_DENIED_BODY, requireMembership, requireRole } from '../middl
 import { createOrganization, ORG_COLUMNS } from './create.js'
 import { updateOrganization } from './update.js'
 import { changeMemberRole, listMembers, removeMember } from './members.js'
+import { joinOrganization, listOpenOrganizations } from './join.js'
 
 export function createOrganizationRoutes(deps: AppDeps): Hono<AppEnv> {
   const { supabase } = deps
@@ -47,6 +51,25 @@ export function createOrganizationRoutes(deps: AppDeps): Hono<AppEnv> {
       .order('name')
     if (orgErr) return c.json({ error: 'list_failed' }, 500)
     return c.json((orgs ?? []).map((o) => ({ ...o, role: roleByOrg.get(o.id as string) })))
+  })
+
+  // Static segment first — Hono matches in registration order, and `/:orgId` + requireMembership
+  // would otherwise turn "open" into a (non-member) 404.
+  app.get('/open', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json(UNAUTHORIZED_BODY, 401)
+    const list = await listOpenOrganizations(supabase, userId)
+    if (!list) return c.json({ error: 'list_failed' }, 500)
+    return c.json(list)
+  })
+
+  app.post('/:orgId/join', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json(UNAUTHORIZED_BODY, 401)
+    const orgId = c.req.param('orgId')
+    const r = await joinOrganization(supabase, c, orgId, userId)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json({ org_id: orgId, role: r.role, created: r.created }, r.created ? 201 : 200)
   })
 
   app.get('/:orgId', m, async (c) => {

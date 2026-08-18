@@ -9,7 +9,7 @@
   },
   "members": {
     "confirmRemove": "Ta bort {{name}} från organisationen?",
-    "empty": "Inga medlemmar ännu. Inbjudningar kommer i nästa steg.",
+    "empty": "Inga medlemmar ännu. Öppna organisationen under Inställningar så kan atleter följa den från startsidan.",
     "leave": "Lämna",
     "remove": "Ta bort",
     "roleLabel": "Roll",
@@ -25,6 +25,11 @@
     },
     "newOrg": "Ny organisation",
     "open": "Öppna",
+    "openOrgs": {
+      "follow": "Följ",
+      "text": "Organisationer som är öppna för alla med konto. Följ en för att se dess träning.",
+      "title": "Öppna organisationer"
+    },
     "title": "Dina organisationer"
   },
   "roles": {
@@ -33,6 +38,12 @@
     "owner": "Ägare"
   },
   "settings": {
+    "joinMode": {
+      "hint": "Öppen: alla som skapar ett konto kan trycka \"Följ\" på startsidan och blir atlet här. Inbjudna: bara de du lägger till.",
+      "invite": "Endast inbjudna",
+      "label": "Vem kan gå med",
+      "open": "Öppen för alla med konto"
+    },
     "name": "Namn",
     "saved": "Sparat.",
     "title": "Inställningar"

@@ -11,6 +11,7 @@ export type UserEventType =
   | 'profile_updated'
   | 'password_changed'
   | 'membership_created'
+  | 'membership_joined'
   | 'membership_updated'
   | 'membership_removed'
   | 'org_created'
