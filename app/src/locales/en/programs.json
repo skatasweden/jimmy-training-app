@@ -1,0 +1,112 @@
+{
+  "days": {
+    "add": "Add workout",
+    "addRest": "Add rest day",
+    "addToCell": "Add to {{cell}}",
+    "collapse": "Done",
+    "dayN": "Day {{n}}",
+    "deletedWorkout": "Workout deleted",
+    "drag": "Drag to reorder",
+    "edit": "Edit",
+    "empty": "No days yet. Add the first workout or a rest day.",
+    "exercises_one": "{{count}} exercise",
+    "exercises_other": "{{count}} exercises",
+    "label": "Label",
+    "labelHint": "Optional — e.g. “Legs — heavy”. Without a label the workout name is shown.",
+    "libraryEmpty": "No workouts yet — create workouts first.",
+    "minutes": "{{n}} min",
+    "moveDown": "Move down",
+    "moveUp": "Move up",
+    "noMatch": "No workout matches.",
+    "notes": "Note",
+    "notesHint": "Shown to the athlete on the day.",
+    "optional": "Optional workout",
+    "optionalBadge": "Optional",
+    "remove": "Remove day",
+    "rest": "Rest",
+    "restBadge": "Rest",
+    "search": "Search workouts …",
+    "unsaved": "Unsaved changes",
+    "week": "Week",
+    "weekday": "Weekday"
+  },
+  "editor": {
+    "createHint": "Name and layout first — then add the workouts.",
+    "delete": "Delete",
+    "deleteConfirm": "Delete {{name}}? The program disappears from the list, but assignments and history that point to it stay.",
+    "duplicate": "Duplicate",
+    "modeLocked": "The layout cannot change once the program has days. Remove the days first, or create a new program.",
+    "newTitle": "New program",
+    "saved": "Saved.",
+    "sectionBasics": "Basics",
+    "sectionDays": "Days in the program",
+    "sectionWeeks": "Weekly schedule",
+    "submitCreate": "Create program",
+    "submitSave": "Save"
+  },
+  "errors": {
+    "dayNeedsContent": "A day needs a workout or a label.",
+    "invalidLengthWeeks": "Weeks must be 1–52 and hold every planned day.",
+    "invalidName": "Give the program a name (max 120 characters).",
+    "invalidWorkout": "A workout in this program no longer exists.",
+    "modeLocked": "The layout cannot change once the program has days.",
+    "notFound": "The program does not exist, or it has been deleted."
+  },
+  "fields": {
+    "description": "Description",
+    "descriptionHint": "Purpose, audience, what the athlete should keep in mind.",
+    "isTemplate": "Template",
+    "isTemplateHint": "A reusable layout, not a one-off program.",
+    "lengthWeeks": "Number of weeks",
+    "mode": "Layout",
+    "modeHint": "Sequence: day 1, 2, 3 … at the athlete's pace. Weeks: workouts per weekday in a schedule.",
+    "name": "Name"
+  },
+  "list": {
+    "clearFilters": "Clear search",
+    "count_one": "{{count}} program",
+    "count_other": "{{count}} programs",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "empty": "No programs yet. Create the first one and build it from your workouts.",
+    "emptyFiltered": "No programs match the search.",
+    "new": "New program",
+    "open": "Open",
+    "search": "Search programs",
+    "searchPlaceholder": "Search by name …",
+    "template": "Template",
+    "title": "Programs",
+    "weeks_one": "{{count}} week",
+    "weeks_other": "{{count}} weeks"
+  },
+  "mode": {
+    "sequence": "Sequence",
+    "weekly": "Weeks"
+  },
+  "week": {
+    "add": "Add week",
+    "cell": "week {{week}}, {{weekday}}",
+    "empty": "—",
+    "removeLast": "Remove last week",
+    "removeLastHint": "The last week has planned days — remove them first.",
+    "title": "Week {{n}}"
+  },
+  "weekday": {
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday",
+    "7": "Sunday"
+  },
+  "weekdayShort": {
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat",
+    "7": "Sun"
+  }
+}

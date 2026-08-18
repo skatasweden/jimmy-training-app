@@ -50,6 +50,21 @@ describe('athlete scope', () => {
     expect(still.rows).toHaveLength(1)
   })
 
+  it('athlete reads programs but cannot create / patch / replace days / delete / duplicate (G4, slice 5)', async () => {
+    const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope program pass' })).json()) as { id: string }
+    const p = (await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Scope program', days: [{ workout_id: w.id }] })).json()) as { id: string }
+    expect((await api('GET', `/api/programs/${orgId}`, ath1.token)).status).toBe(200)
+    expect((await api('GET', `/api/programs/${orgId}/${p.id}`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/programs/${orgId}`, ath1.token, { name: 'Mitt program' })).status).toBe(403)
+    expect((await api('PATCH', `/api/programs/${orgId}/${p.id}`, ath1.token, { name: 'Renamed' })).status).toBe(403)
+    expect((await api('PUT', `/api/programs/${orgId}/${p.id}/days`, ath1.token, { days: [] })).status).toBe(403)
+    expect((await api('DELETE', `/api/programs/${orgId}/${p.id}`, ath1.token)).status).toBe(403)
+    expect((await api('POST', `/api/programs/${orgId}/${p.id}/duplicate`, ath1.token)).status).toBe(403)
+    const still = (await (await api('GET', `/api/programs/${orgId}/${p.id}`, owner.token)).json()) as { name: string; days: unknown[] }
+    expect(still.name).toBe('Scope program')
+    expect(still.days).toHaveLength(1)
+  })
+
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
     expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')

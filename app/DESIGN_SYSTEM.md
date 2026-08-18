@@ -84,6 +84,8 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 | Textarea (`Textarea`) | the `Input` recipe as a textarea: `text-[16px] leading-[1.55]`, `resize-y`, invalid `border-danger` |
 | Number input (`NumberInput`) | the `Input` recipe for numbers: `type="text"` + `inputMode="numeric"\|"decimal"` (right keypad, no spinner, comma accepted, never zooms), `tabular-nums text-right`; `widthClass="w-[88px]"` boxes short numbers — reference `features/coach/workouts/PrescriptionEditor.tsx` |
 | Builder row (`features/coach/workouts/WorkoutRowsBuilder.tsx`) | an `<ol>` of hairline rows: `⋮⋮` drag handle (native HTML5 DnD) + mono index left, name (`font-display text-[1.15rem]`) + superset `Badge` ("A1") + one-line mono summary, right: ghost "Redigera/Klar" + `min-h-[36px] min-w-[36px]` hairline ↑ ↓ × buttons; expanded = the inline `PrescriptionEditor` (`Segmented` target kind, `ChipGroup` load kind, `Segmented` "Samma alla set / Variera per set", `NumberInput`s) — no modal, ONE primary "Spara" for the whole page |
+| Weekly grid (`features/coach/programs/WeeklyGridEditor.tsx`) | `grid md:grid-cols-[88px_repeat(7,minmax(0,1fr))]` hairline cells (`md:border-l border-line`, `md:min-h-[96px]`), mono weekday header from `md`, each week stacks as weekday rows below `md` (never a horizontal page scroll); day chips are hairline buttons (`aria-pressed`, selected = `bg-ink text-paper`, rest = `border-line-soft text-muted`), a dashed `+` (32px) per cell opens the inline `WorkoutPicker` under that week; the selected day's editor (`DayFields` + week `NumberInput` + weekday `ChipGroup` + ↑ ↓ ×) renders under its week — no modal, ONE primary "Spara" |
+| Sequence builder (`features/coach/programs/SequenceDaysBuilder.tsx`) | the workout builder-row recipe with a mono "DAG N" index, `Badge`s for Vila / Valfritt, inline `DayFields` — the reference for any other ordered-days list |
 | Media slot (`features/coach/exercises/MediaSlot.tsx`) | `aspect-[4/3]` preview framed `rounded border border-line bg-paper-3` (`object-cover` image / `object-contain` video on `bg-ink`) + mono meta (`mime · size`) + ghost "Välj fil / Byt" + ghost "Ta bort" + one hint/error line; the `<input type=file>` is `sr-only`, triggered by the button |
 | Tag (`Badge`) | `font-mono text-[0.68rem] uppercase tracking-[0.14em] rounded border px-[0.8em] py-[0.45em]`; `accent` / `ink` / `faint` |
 | Field (`Field`) | `.eyebrow .eyebrow--faint` label; error `text-[0.85rem] text-danger` with `role="alert"` |
@@ -150,7 +152,9 @@ Each of these was earned by a real complaint in an earlier product — none is n
   chip filters + rows with meta and media marks; the ONE editor form with sections as eyebrows,
   media slots, inline delete confirm in the page header) + `features/coach/workouts/*` (the
   builder: `WorkoutRowsBuilder` drag/↑↓ rows with inline `PrescriptionEditor`, `ExercisePicker`
-  inline over the library, meta + rows saved by ONE primary button, Duplicera/Ta bort in the header).
+  inline over the library, meta + rows saved by ONE primary button, Duplicera/Ta bort in the header)
+  + `features/coach/programs/*` (the two mode editors: `SequenceDaysBuilder` rows and the
+  `WeeklyGridEditor` week × weekday grid — never both at once, mode locked once days exist).
 - **Athlete:** `features/train/TrainLayout.tsx` + `features/train/today/TrainHomePage.tsx`.
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
   `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).

@@ -49,9 +49,9 @@ server/                       Hono route modules + engines — ALL business logi
     auth.ts                   JWT auth via GoTrue → c.get('userId'), authVia; local-only service-role bypass
     org-access.ts             requireMembership, requireRole, requireSelfOrCoach, checkMembership,
                               assertBelongsToOrg/assertAllBelongToOrg/requireBoundObject +
-                              OBJECT_REGISTRY{organization,membership,exercise,workout}, pickAllowed, isSelfCredentialChange
+                              OBJECT_REGISTRY{organization,membership,exercise,workout,program}, pickAllowed, isSelfCredentialChange
   lib/
-    slug.ts                   slugify(name, fallback) + slugSuffix — shared by organizations, exercises, workouts, later programs
+    slug.ts                   slugify(name, fallback) + slugSuffix — shared by organizations, exercises, workouts, programs
     platform-admin.ts         requirePlatformAdmin / isPlatformAdmin (G9, fail-closed stub)
   organization/               create.ts (slug + create_organization_with_owner RPC), update.ts
                               (WRITABLE_FIELDS=['name']), members.ts (list/role-change/remove/leave +
@@ -67,7 +67,9 @@ server/                       Hono route modules + engines — ALL business logi
                               (meta + rows normalisers, allow-lists), shared.ts (DTOs, ROW_SELECT), create.ts, read.ts,
                               update.ts (patch + soft delete), rows.ts (row engine → RPC workout_replace_rows),
                               duplicate.ts (→ createWorkout), routes.ts
-  program/                    create.ts, days.ts, mode-rules.ts, routes.ts
+  program/                    validate.ts (SCHEDULE_MODES, meta + days normalisers, allow-lists), shared.ts (DTOs, DAY_SELECT),
+                              create.ts, read.ts (list + q/mode filters), update.ts (patch + mode lock + soft delete),
+                              days.ts (day engine → RPC program_replace_days), duplicate.ts (→ createProgram), routes.ts
   program-schedule/           next.ts (pure), calendar.ts, load.ts
   assignment/                 assign.ts, lifecycle.ts, routes.ts
   session/                    start.ts (snapshot), log-set.ts, complete.ts, correct.ts, routes.ts
@@ -112,12 +114,12 @@ app/                          React SPA (Vite root; served by the same Worker; c
       index.ts                i18next init (sv source, en) — there is no lib/i18n.ts
       languages.ts            DEFAULT_LANGUAGE, SUPPORTED_LANGUAGE_CODES
       GLOSSARY.md             sv↔en term list (set/rep/load/pass/program…)
-      sv/{common,auth,org,account,exercises,workouts}.json  en/{…same…}.json
+      sv/{common,auth,org,account,exercises,workouts,programs}.json  en/{…same…}.json
     hooks/                    useOrganizations/useCreateOrganization/useOrganization/useMyRole/
                               useUpdateOrganization, useMembers/useChangeMemberRole/useRemoveMember,
                               useProfile/useUpdateProfile/useUserEvents (+ downloadGdprExport) — built;
-                              useExercises (slice 3), useWorkouts (slice 4), useOpenOrganizations/
-                              useJoinOrganization (slice 2) — built; usePrograms, useAssignments, useSessions,
+                              useExercises (slice 3), useWorkouts (slice 4), usePrograms (slice 5), useOpenOrganizations/
+                              useJoinOrganization (slice 2) — built; useAssignments, useSessions,
                               useToday, useSelfAssign (slice 6), useApiKeys — planned; useInvitations (slice 2b, deferred)
     components/
       ProtectedRoute.tsx      (+ .test.tsx)
@@ -139,7 +141,9 @@ app/                          React SPA (Vite root; served by the same Worker; c
         exercises/ (ExercisesPage, ExerciseEditorPage, ExerciseForm, MediaSlot — slice 3)
         workouts/ (WorkoutsPage, WorkoutEditorPage, WorkoutForm (WorkoutMetaFields), WorkoutRowsBuilder,
                    ExercisePicker, PrescriptionEditor — slice 4)
-        (programs/  athletes/  api/ — later slices)
+        programs/ (ProgramsPage, ProgramEditorPage, ProgramForm (ProgramMetaFields), SequenceDaysBuilder,
+                   WeeklyGridEditor, DayFields, WorkoutPicker — slice 5)
+        (athletes/  api/ — later slices)
       train/
         TrainLayout.tsx, today/TrainHomePage.tsx (session/  program/  history/  favorites/ — later slices)
 
@@ -152,7 +156,8 @@ supabase/
                               (organizations, organization_memberships, is_org_member,
                               create_organization_with_owner, active_organizations view); 0003 RLS/grants
                               hardening, 0004 join_mode (slice 2), 0005 exercises + 0006 media bucket (slice 3),
-                              0007 workouts + workout_exercises + RPC workout_replace_rows (slice 4)
+                              0007 workouts + workout_exercises + RPC workout_replace_rows (slice 4),
+                              0008 programs + program_days + mode triggers + RPC program_replace_days (slice 5)
 
 tests/
   env.d.ts                    typed bindings for tests run inside workerd

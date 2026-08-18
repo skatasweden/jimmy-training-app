@@ -76,11 +76,21 @@ move old files to `_archive/` → `db reset` clean.
                                     NO ACTION DEFERRABLE), updated_at triggers, indexes, RPC
                                     workout_replace_rows (atomic whole-list upsert, service_role),
                                     RLS member SELECT (rows via workout), grants, active_workouts (slice 4)
+20260818000008_programs.sql        programs (schedule_mode CHECK sequence|weekly, length_weeks CHECK by
+                                    mode, is_template, slug UNIQUE per org, soft delete, protection trigger
+                                    programs_mode_lock) + program_days (one-shape CHECK, weekday 1–7 ISO,
+                                    slot, label/notes/is_optional, UNIQUE (program_id, sequence_index) and
+                                    UNIQUE (program_id, week_number, weekday, slot) both DEFERRABLE,
+                                    FK → workouts NO ACTION DEFERRABLE, protection trigger
+                                    program_days_mode_guard), updated_at triggers, indexes, RPC
+                                    program_replace_days (atomic whole-list upsert, service_role),
+                                    RLS member SELECT (days via program), grants, active_programs (slice 5)
 ```
 
 **Post-deploy mode** for `0001`–`0007` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` pushed
 2026-08-19 — to the `staging` branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`):
 append-only, fix-forward. Every new schema change from here is a new forward migration.
+`0008` (slice 5, programs) is still **dev mode** until its first push.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

@@ -125,16 +125,26 @@ CHECK (schedule_mode IN ('sequence','weekly'))`**, `length_weeks int NULL` (week
 
 | column | notes |
 |---|---|
-| `program_id`, `workout_id` | FKs (workout may be NULL for a rest day marker) |
-| `sequence_index` | int — `sequence` mode: 1..N ordering. UNIQUE `(program_id, sequence_index)` |
-| `week_number`, `weekday` | int — `weekly` mode: week 1..length_weeks × weekday 1..7. UNIQUE `(program_id, week_number, weekday, slot)` |
-| `slot` | int default 1 — allows two workouts on one day |
-| `label` | text — "Day 3 — Lower A" |
-| `notes` | text |
+| `program_id`, `workout_id` | FKs (workout NULL = a rest-day marker, which then needs a `label`; FK → workouts is NO ACTION DEFERRABLE, slice 4 rationale) |
+| `sequence_index` | int — `sequence` mode: 1..N ordering (server-owned = array index + 1). UNIQUE `(program_id, sequence_index)` DEFERRABLE INITIALLY DEFERRED |
+| `week_number`, `weekday` | int — `weekly` mode: week 1..length_weeks × **ISO weekday 1 = Monday … 7 = Sunday**. UNIQUE `(program_id, week_number, weekday, slot)` DEFERRABLE INITIALLY DEFERRED |
+| `slot` | int default 1 — allows two workouts on one day; server-owned = the day's ordinal within its (week, weekday) cell in the coach's list order |
+| `label` | text ≤ 80 — "Day 3 — Lower A"; shown instead of the workout name when set |
+| `notes` | text ≤ 1000 — rendered inline on the athlete surface |
+| `is_optional` | boolean — "Bonus pass" (§6), present since slice 5 |
 
-**Invariant (DB CHECK + server validation):** in a `sequence` program every day has
-`sequence_index` and NULL week/weekday; in a `weekly` program the reverse. A program never mixes
-modes. Changing `schedule_mode` on a program that has days or assignments is rejected in `server/`.
+Days are written ONLY through the RPC `program_replace_days` (whole-list upsert: ids of surviving
+days are stable, so `program_assignments` cursors and `workout_sessions.program_day_id` can
+reference them; a soft-deleted workout already planned stays on its day and is flagged, never
+silently removed — duplicate skips it).
+
+**Invariant (DB CHECK + protection triggers + server validation, slice 5):** in a `sequence`
+program every day has `sequence_index` and NULL week/weekday; in a `weekly` program the reverse
+(CHECK `program_days_one_shape`; trigger `program_days_mode_guard` binds the shape to the parent's
+mode). A program never mixes modes. Changing `schedule_mode` on a program that has days is rejected
+in `server/` (409 `mode_locked`) AND by the trigger `programs_mode_lock`; slice 6 extends the server
+rule to "or has assignments". `length_weeks` is weekly-only (CHECK by mode) and can never shrink
+below the highest planned week (400 `invalid_length_weeks`).
 
 ### 3.4 `program_assignments` — athlete ↔ program
 
