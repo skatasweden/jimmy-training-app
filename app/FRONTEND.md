@@ -85,6 +85,7 @@ Built in slice 1:
 | `useOrganizations()`, `useCreateOrganization()`, `useOrganization(orgId)`, `useMyRole(orgId)`, `useUpdateOrganization(orgId)` | `/api/organizations*` | picker, create, org detail/role, settings |
 | `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach |
 | `useExercises(orgId, filters)`, `useExercise(orgId, id)`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (raw `PUT …/media/:kind`), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (signed URLs, staleTime 50 min) | `/api/exercises/:orgId*` | slice 3 ✅ — coach edits, any member reads; closed lists (`MOVEMENT_PATTERNS`, `LOAD_TYPES`, `EQUIPMENT`, `MEDIA_LIMITS`) mirror `server/exercise/*` |
+| `useWorkouts(orgId, {q, tag})`, `useWorkout(orgId, id)`, `useCreateWorkout`, `useUpdateWorkout` (meta PATCH), `useReplaceWorkoutRows` (`PUT …/rows` — the whole ordered list, ids kept), `useDeleteWorkout`, `useDuplicateWorkout` | `/api/workouts/:orgId*` | slice 4 ✅ — `LOAD_KINDS`, `WORKOUT_LIMITS` and the `Prescription` types mirror `server/workout/*`; the builder edits a `RowDraft` (`lib/prescription.ts`) and expands it to per-set targets on save |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 
 Planned (later slices):

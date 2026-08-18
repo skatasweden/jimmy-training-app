@@ -25,6 +25,7 @@ export function CoachLayout() {
           <>
             <NavLink to={href('/coach')} end className={navClass}>{t('nav.home')}</NavLink>
             <NavLink to={href('/coach/exercises')} className={navClass}>{t('nav.exercises')}</NavLink>
+            <NavLink to={href('/coach/workouts')} className={navClass}>{t('nav.workouts')}</NavLink>
             <NavLink to={href('/coach/members')} className={navClass}>{t('nav.members')}</NavLink>
             <NavLink to={href('/coach/settings')} className={navClass}>{t('nav.settings')}</NavLink>
           </>

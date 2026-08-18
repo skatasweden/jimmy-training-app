@@ -28,14 +28,14 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 
 | Folder | Responsibility | Routes mounted at | Status |
 |---|---|---|---|
-| `middleware/` | `auth.ts` (JWT via GoTrue, local-only service bypass), `org-access.ts` (`requireMembership`/`requireRole`/`requireSelfOrCoach`/`checkMembership`/`assertBelongsToOrg`/**`requireBoundObject`** (G3 as middleware, slice 3)/`OBJECT_REGISTRY`{organization,membership,exercise}/`pickAllowed`/`isSelfCredentialChange`), `platform-admin.ts` (fail-closed stub) | — | 🚀 slice 1 (+ slice 3 additions ✅) |
-| `lib/` | `slug.ts` — the ONE slugify (+ `slugSuffix`) shared by organizations and exercises (later workouts/programs) | — | ✅ (moved from `organization/slug.ts` in slice 3) |
+| `middleware/` | `auth.ts` (JWT via GoTrue, local-only service bypass), `org-access.ts` (`requireMembership`/`requireRole`/`requireSelfOrCoach`/`checkMembership`/`assertBelongsToOrg`/**`requireBoundObject`** (G3 as middleware, slice 3)/`OBJECT_REGISTRY`{organization,membership,exercise,workout}/`pickAllowed`/`isSelfCredentialChange`), `platform-admin.ts` (fail-closed stub) | — | 🚀 slice 1 (+ slice 3/4 additions ✅) |
+| `lib/` | `slug.ts` — the ONE slugify (+ `slugSuffix`) shared by organizations, exercises and workouts (later programs) | — | ✅ (moved from `organization/slug.ts` in slice 3) |
 | `organization/` | `create.ts` (slug + RPC `create_organization_with_owner` + `org_created`), `update.ts` (`WRITABLE_FIELDS=['name']` — G5 reference), `members.ts` (list owner/coach · role change owner · remove/leave · last-owner guard in TS · `revoke_user_sessions` on removal), `routes.ts` | `/api/organizations` | 🚀 slice 1 |
 | `organization/` (slice 2) | `membership.ts` (`addMembership()` — the ONE membership engine: join now, invitation accept later), `join.ts` (`join_mode` check fail-closed, idempotent, `membership_joined` event), `GET /organizations/open`, `POST /organizations/:orgId/join`; `update.ts` `WRITABLE_FIELDS += 'join_mode'` (owner) | `/api/organizations` | 🚀 slice 2 (deployed 2026-08-18, tag `6e7ebf1`) |
 | `invitations/` | create/list/revoke invitations, public by-token, accept (→ `addMembership()`), create-account | `/api/invitations`, `/public/invitations` | ⏸ slice 2b deferred |
 | `user/` | `events.ts` (`logUserEvent`) + `routes.ts` (profile GET/PATCH, login/logout/password-changed events, events, gdpr-export) — delete account ⬜ (later slice) | `/api/user` | 🚀 slice 1 |
 | `exercise/` | `validate.ts` (closed lists + the ONE normaliser, `WRITABLE_FIELDS`), `create.ts` (slug via `server/lib/slug.ts`), `read.ts` (list + filters, org-filtered read), `update.ts` (PATCH allow-list, soft delete), `media.ts` (G8 reference: magic-byte sniff, caps 8/50 MB, private bucket `exercise-media`, atomic merge via RPC `exercise_set_media`, signed URLs 1 h), `routes.ts` (`GET/POST /:orgId`, `GET/PATCH/DELETE /:orgId/:exerciseId`, `PUT/DELETE …/media/:kind`, `GET …/media-urls`); athletes read, owner/coach mutate; `requireBoundObject('exercise')` on every id route | `/api/exercises` | ✅ slice 3 (2026-08-18) |
-| `workout/` | workouts + rows, `prescription.ts` schema + validation, duplicate | `/api/workouts` | ⬜ |
+| `workout/` | `prescription.ts` (THE typed prescription schema + `normalizePrescription()`: sets 1–50 with exactly one target `reps`/`reps_range`/`time_s`/`distance_m`, `load {kind ∈ 8 kinds, value?, rm_reps?, text?}`, `rpe`/`rir`/`rest_s` per set; `rest_s`/`tempo`/`notes` per row), `validate.ts` (`WRITABLE_FIELDS`, `ROW_WRITABLE_FIELDS`, `normalizeRows()` — position = index, ≤60 rows), `shared.ts` (DTOs, `ROW_SELECT` with embedded exercise summary), `create.ts` (slug + optional rows via the row engine), `read.ts` (list with `exercise_count`, one with ordered rows), `update.ts` (PATCH allow-list, soft delete), `rows.ts` (THE row engine: binds every `exercise_id` to a live org exercise + every row id to this workout, then RPC `workout_replace_rows` — atomic whole-list upsert, ids stable), `duplicate.ts` (→ `createWorkout`, "(kopia)", live rows only), `routes.ts` (`GET/POST /:orgId`, `GET/PATCH/DELETE /:orgId/:workoutId`, `PUT …/rows`, `POST …/duplicate`); athletes read, owner/coach mutate; `requireBoundObject('workout')` on every id route | `/api/workouts` | ✅ slice 4 (2026-08-19) |
 | `program/` | programs + days, mode rules, duplicate, template flag | `/api/programs` | ⬜ |
 | `program-schedule/` | `next.ts` — today/next per assignment (pure function + loader), calendar view | (used by assignment/athlete routes) | ⬜ |
 | `assignment/` | assign (coach) + self-assign (`POST /assignments/self`, member follows a program), pause/resume/complete, list per athlete / per program | `/api/assignments` | ⬜ |
@@ -65,8 +65,8 @@ check (`docs/RUNTIME-PARITY.md`).
 | `invitations` | `org_id` | — | token UNIQUE, expiry | invitations/* | ⏸ slice 2b deferred |
 | `exercises` | `org_id` (NULLABLE, `CHECK (is_global = (org_id IS NULL))` — NULL = global, Phase 2/G9; Phase 1 always org-owned) | `deleted_at` | closed-list CHECKs (`movement_pattern`, `load_type`, `equipment <@ list`), `video_url` https CHECK, `media` jsonb object CHECK, UNIQUE `(org_id, slug)`, `updated_at` trigger, RLS member SELECT, `active_exercises` view; RPC `exercise_set_media` (atomic media-key merge, service_role only); hard-delete guard arrives with `set_logs` (slice 7 FK) | exercise/*, workout/*, session/* | ✅ slice 3 (migration `20260818000005`) |
 | Storage bucket `exercise-media` | path `orgs/<orgId>/exercises/<exerciseId>/<kind>-<uuid>.<ext>` | objects removed on replace/remove; kept on soft delete | private, 50 MiB, six whitelisted mime types (migration `20260818000006`); NO client policies — Worker-only I/O, clients get 1 h signed URLs | exercise/media.ts | ✅ slice 3 |
-| `workouts` | `org_id` | `deleted_at` | — | workout/*, program/* | ⬜ |
-| `workout_exercises` | via workout | hard (template rows) | UNIQUE (workout, position) | workout/* | ⬜ |
+| `workouts` | `org_id` | `deleted_at` | name/description/`est_duration_min` (1–600) CHECKs, UNIQUE `(org_id, slug)`, `updated_at` trigger, partial live-name index, RLS member SELECT, `active_workouts` view | workout/*, program/* | ✅ slice 4 (migration `20260818000007`) |
+| `workout_exercises` | via workout (`ON DELETE CASCADE`) | hard (template rows; ids STABLE across saves) | UNIQUE `(workout_id, position)` DEFERRABLE INITIALLY DEFERRED, `position >= 0`, `superset_group ~ ^[A-Z0-9]{1,8}$`, `prescription` jsonb object CHECK (schema enforced in TS), `progression` jsonb NULL (present, unused — DOMAIN-MODEL §6), FK → `exercises` NO ACTION DEFERRABLE (never hard-delete a referenced exercise; org cascade still works), FK-side index, RLS via workout membership; written ONLY through RPC `workout_replace_rows` (service_role) | workout/*, session/* | ✅ slice 4 |
 | `programs` | `org_id` | `deleted_at` | `schedule_mode` CHECK | program/* | ⬜ |
 | `program_days` | via program | hard | mode-consistency CHECK, UNIQUEs | program/*, program-schedule/* | ⬜ |
 | `program_assignments` | `org_id` | — (status) | partial UNIQUE one-active | assignment/*, athlete/* | ⬜ |
@@ -81,8 +81,9 @@ Views: `active_exercises`, `active_workouts`, `active_programs`, `active_session
 `deleted_at IS NULL`).
 
 RPCs: `insert_user_event`, `revoke_user_sessions`, `create_organization_with_owner`,
-`exercise_set_media` (service_role only), `is_org_member` (authenticated). Views:
-`active_organizations`, `active_exercises`.
+`exercise_set_media` (service_role only), `workout_replace_rows` (service_role only, atomic
+whole-list row upsert), `is_org_member` (authenticated). Views: `active_organizations`,
+`active_exercises`, `active_workouts`.
 
 ---
 
@@ -109,7 +110,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/coach` | overview: athletes, active programs, recent sessions | `/api/athlete/overview` | 🟨 slice 1 shell (`CoachHomePage` greeting + "coming next"); nav has Hem · Övningar · Medlemmar · Inställningar |
 | `/coach/exercises` | library list: search + chip filters (movement / load / equipment), hairline rows with media marks, "Ny övning" | `useExercises(orgId, filters)` → `GET /api/exercises/:orgId?q&movement_pattern&load_type&equipment` | ✅ slice 3 |
 | `/coach/exercises/new`, `/coach/exercises/:exerciseId` | ONE editor (`ExerciseEditorPage` → `ExerciseForm` + two `MediaSlot`s): create → lands on the edit URL; edit → PATCH; image (client-compressed) / video upload, remove, soft delete with inline confirm | `useExercise`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (`PUT …/media/:kind`, raw body), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (`GET …/media-urls`, signed 1 h) | ✅ slice 3 |
-| `/coach/workouts`, `/coach/workouts/:id` | workout builder | `useWorkouts` → `/api/workouts` | ⬜ |
+| `/coach/workouts` | workout list: search, hairline rows (name · N övningar · min · tags), "Nytt pass" | `useWorkouts(orgId, {q})` → `GET /api/workouts/:orgId?q&tag` | ✅ slice 4 |
+| `/coach/workouts/new`, `/coach/workouts/:workoutId` | `WorkoutEditorPage`: create = name → POST → lands on the builder; builder = `WorkoutMetaFields` + `WorkoutRowsBuilder` (rows: drag handle / ↑↓, superset letters → A1/A2 badges, one-line summary, inline `PrescriptionEditor`; `ExercisePicker` inline over the library) with ONE "Spara" (PATCH meta + PUT rows), Duplicera → new copy, soft delete with inline confirm | `useWorkout`, `useCreateWorkout`, `useUpdateWorkout`, `useReplaceWorkoutRows` (`PUT …/rows`), `useDeleteWorkout`, `useDuplicateWorkout` (`POST …/duplicate`); `lib/prescription.ts` (`RowDraft` ⇄ API, `summarizePrescription`, `supersetLabels`) | ✅ slice 4 |
 | `/coach/programs`, `/coach/programs/:id` | program builder (sequence list / weekly grid) | `usePrograms` → `/api/programs` | ⬜ |
 | `/coach/athletes`, `/coach/athletes/:userId` | athletes, assign program, view logs | `/api/assignments`, `/api/sessions` | ⬜ |
 | `/coach/members` | members (invitations ⏸ slice 2b) | `useMembers/useChangeMemberRole/useRemoveMember` | 🚀 |
@@ -133,7 +135,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 
 - Query keys: `qk.orgs()` / `qk.org(orgId)` / `qk.myRole(orgId)` / `qk.members(orgId)` /
   `qk.exercises(orgId[, filters])` / `qk.exercise(orgId, id)` / `qk.exerciseMedia(orgId, id)` /
-  `qk.profile()` / `qk.events()` (`app/src/lib/query-keys.ts`).
+  `qk.workouts(orgId[, filters])` / `qk.workout(orgId, id)` / `qk.profile()` / `qk.events()`
+  (`app/src/lib/query-keys.ts`).
 - Exercise media: the ONLY thing the browser loads from Supabase Storage directly is a signed URL
   minted by `GET /api/exercises/:orgId/:id/media-urls` after `requireMembership` (1 h, refreshed at
   50 min by the hook). No Storage credentials, no bucket listing, no client policies.

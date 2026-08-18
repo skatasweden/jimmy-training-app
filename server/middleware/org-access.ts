@@ -119,12 +119,13 @@ export async function checkMembership(
  * (exercise, workout, program, assignment, session, …). `organization` binds an org id to itself
  * so a body-supplied org id can be checked with the same primitive.
  */
-export type ObjectKind = 'organization' | 'membership' | 'exercise'
+export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout'
 
 export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string }> = {
   organization: { table: 'organizations', orgColumn: 'id' },
   membership: { table: 'organization_memberships', orgColumn: 'org_id' },
   exercise: { table: 'exercises', orgColumn: 'org_id' },
+  workout: { table: 'workouts', orgColumn: 'org_id' },
 }
 
 /** True iff the row exists AND belongs to `expectedOrgId`. Query error → false (fail closed). */

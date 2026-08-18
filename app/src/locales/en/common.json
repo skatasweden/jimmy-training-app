@@ -23,7 +23,8 @@
     "members": "Members",
     "settings": "Settings",
     "today": "Today",
-    "train": "Train"
+    "train": "Train",
+    "workouts": "Workouts"
   },
   "notFound": {
     "back": "To the start page",

@@ -18,6 +18,8 @@ import { MembersPage } from './features/coach/members/MembersPage'
 import { OrgSettingsPage } from './features/coach/settings/OrgSettingsPage'
 import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
 import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
+import { WorkoutsPage } from './features/coach/workouts/WorkoutsPage'
+import { WorkoutEditorPage } from './features/coach/workouts/WorkoutEditorPage'
 import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
 
@@ -43,6 +45,9 @@ function OrgRoutes() {
         <Route path="exercises" element={<ExercisesPage />} />
         <Route path="exercises/new" element={<ExerciseEditorPage />} />
         <Route path="exercises/:exerciseId" element={<ExerciseEditorPage />} />
+        <Route path="workouts" element={<WorkoutsPage />} />
+        <Route path="workouts/new" element={<WorkoutEditorPage />} />
+        <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
