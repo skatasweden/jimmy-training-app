@@ -18,6 +18,7 @@ Copied from the spec / CLAUDE.md — every task's requirements implicitly includ
 - **Server code is workerd code:** no `node:*` imports, no `process.env` (config comes from `AppConfig`), no `fs`. `npm run typecheck` (never bare `tsc`).
 - **RLS does not protect routes** — every route enforces tenant/role/self-scope in TS via the primitives in `server/middleware/org-access.ts`. Gate G1–G9 (`docs/security/ACCESS-CONTROL-GATE.md`) applies to every route.
 - **Uniform denial bodies:** `401 {"error":"unauthorized"}` · `403 {"error":"forbidden"}` (membership/role) · `404 {"error":"not_found"}` (object bind / non-member org / unknown route). Never `String(err)` to the client (G8). Note: the spec writes `'Unauthorized'`; the slice-0 test and `mountRoutes` already use snake-case codes (`internal_error`, `not_found`) — keep **`unauthorized`** (existing test `tests/security/auth-wall.test.ts` stays green).
+- **Hand SQL locally:** there is no host `psql` — use `docker exec -i supabase_db_jimmy-training psql -U postgres -d postgres` (the local stack's DB container).
 - **Migrations:** `supabase/migrations/YYYYMMDDHHMMSS_name.sql`, `SET search_path = public, pg_temp` on every function, `(select auth.uid())` in policies, separate policies per verb, SECURITY DEFINER RPCs `REVOKE … FROM PUBLIC, anon, authenticated; GRANT … TO service_role` in the same file, `extensions.` schema for extension functions, `supabase db lint --fail-on error` at zero.
 - **Frontend:** UI text via `t()` — Swedish source in `app/src/locales/sv/*.json`, English in `en/*.json` in the same task; locale JSON has **sorted keys** (`npm run lint:locales`). Every org page lives under `/o/:orgId/*`, reads `useActiveOrg()`, links via `useOrgHref()`, `orgId` in every query key, hooks `enabled: !!orgId`. Frontend calls relative `/api/...` through `authFetch()` only. Design tokens/classes exactly as `DESIGN.md` (Fraunces + DM Sans, beige desk, white cards `rounded-[18px]`, one `accent` per screen). Auth pages never import `start.css`.
 - **Roles:** `owner` / `coach` / `athlete`. Owner/coach land on `/o/:orgId/coach`, athlete on `/o/:orgId/train`. Athletes cannot list members (D6). Last-owner protection in TS (D7). No auto-jump on `/` (D9).
@@ -405,7 +406,7 @@ Expected: `Applying migration 20260818000001_auth_core.sql...` then lint prints 
 - [ ] **Step 3: Smoke the trigger by hand (psql via the CLI)**
 
 ```bash
-npx supabase db query "select count(*) from public.user_profiles" 2>/dev/null || psql postgresql://postgres:postgres@127.0.0.1:54622/postgres -c "select count(*) from public.user_profiles; select proname from pg_proc where proname in ('insert_user_event','revoke_user_sessions','handle_new_user');"
+docker exec supabase_db_jimmy-training psql -U postgres -d postgres -c "select count(*) from public.user_profiles; select proname from pg_proc where proname in ('insert_user_event','revoke_user_sessions','handle_new_user');"
 ```
 
 Expected: 0 profiles (fresh DB) and the three function names.
@@ -534,7 +535,7 @@ Expected: migration applied; lint clean.
 - [ ] **Step 3: Prove atomicity by hand — a slug clash must leave no orphan org**
 
 ```bash
-psql postgresql://postgres:postgres@127.0.0.1:54622/postgres <<'SQL'
+docker exec -i supabase_db_jimmy-training psql -U postgres -d postgres <<'SQL'
 -- a throwaway auth user for the RPC's FK
 INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-00000000aa01', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rpc-smoke@test.local', '', now(), '{}', '{"display_name":"RPC Smoke"}', now(), now())
@@ -4481,7 +4482,7 @@ Walk spec §1 by hand (and take screenshots for Erik — memory: show visual cha
 3. `/forgot-password` → mail → `/reset-password` → new password → login works.
 4. Reload `/o/<id>/coach/members` → stays on that org. Open `/o/00000000-0000-0000-0000-000000000000/coach` → NotFound page.
 5. Second account (athlete) — add the membership by hand (slice 2 brings invitations):
-   `psql postgresql://postgres:postgres@127.0.0.1:54622/postgres -c "insert into organization_memberships (org_id, user_id, role) values ('<orgId>', (select id from auth.users where email='<athlete-mail>'), 'athlete')"`
+   `docker exec supabase_db_jimmy-training psql -U postgres -d postgres -c "insert into organization_memberships (org_id, user_id, role) values ('<orgId>', (select id from auth.users where email='<athlete-mail>'), 'athlete')"`
    → login as athlete → picker shows the org with badge "Atlet" → Öppna → `/o/<id>/train` with "Jimmy har inte tilldelat ett program än." Visiting `/o/<id>/coach` bounces to `/train`.
 6. As owner: Members shows both; change the athlete to coach and back; the last-owner guard blocks demoting yourself ("Organisationen måste ha minst en ägare.").
 
