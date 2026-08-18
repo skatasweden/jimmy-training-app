@@ -84,10 +84,11 @@ app/                          React SPA (Vite root; served by the same Worker; c
   vitest.config.ts            app unit tests (jsdom)
   .env                        VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY (gitignored)
   src/
-    main.tsx                  StrictMode → QueryClientProvider → AuthProvider → BrowserRouter → App
+    main.tsx                  StrictMode → QueryClientProvider → AuthProvider → LocaleSync → BrowserRouter → App
     App.tsx                   Routes: public, /konto, /o/:orgId/coach/*, /o/:orgId/train/*
     lib/
-      auth.tsx                AuthProvider + useAuth() + roleLanding(orgId, role) (+ auth.test.tsx)
+      auth.tsx                AuthProvider + useAuth() + roleLanding(orgId, role)
+      LocaleSync.tsx           applies profile.locale to i18next after login (profile is the cross-device source of truth)
       auth-errors.ts          loginErrorText/signupErrorText/passwordErrorText, PASSWORD_MIN_LENGTH
       safe-redirect.ts        safeRedirectPath() — open-redirect guard (+ .test.ts)
       password-change.ts      changePassword()/requestReauthCode() — shared reauth-aware flow (+ .test.ts)

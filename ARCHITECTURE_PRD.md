@@ -57,7 +57,7 @@ check (`docs/RUNTIME-PARITY.md`).
 | Table | Tenant col | Soft-delete | Protection | Used by | Status |
 |---|---|---|---|---|---|
 | `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`) | organization/* | ✅ |
-| `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS | all | ✅ |
+| `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS, RLS: SELECT own row only (D6) | all | ✅ |
 | `user_profiles` | — (user) | — | trigger → `user_events` (`profile_updated` diff) | user/* | ✅ |
 | `user_events` | — | — | append-only (BEFORE UPDATE/DELETE trigger) | user/* | ✅ |
 | `invitations` | `org_id` | — | token UNIQUE, expiry | invitations/* | ⬜ |
