@@ -15,5 +15,9 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     globals: false,
     setupFiles: ['./vitest.setup.ts'],
+    env: {
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54621',
+      VITE_SUPABASE_ANON_KEY: 'test-anon-key',
+    },
   },
 })

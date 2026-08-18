@@ -1,0 +1,44 @@
+{
+  "coachHome": {
+    "comingNext": "Next up: exercise library, workouts and programs.",
+    "greeting": "Hi {{name}}."
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "lastOwner": "The organization must have at least one owner."
+  },
+  "members": {
+    "confirmRemove": "Remove {{name}} from the organization?",
+    "empty": "No members yet. Invitations arrive in the next step.",
+    "leave": "Leave",
+    "remove": "Remove",
+    "roleLabel": "Role",
+    "title": "Members",
+    "you": "you"
+  },
+  "picker": {
+    "create": {
+      "name": "Organization name",
+      "submit": "Create organization",
+      "text": "You are not a member of any organization yet. Create one and you become its owner.",
+      "title": "Create organization"
+    },
+    "newOrg": "New organization",
+    "open": "Open",
+    "title": "Your organizations"
+  },
+  "roles": {
+    "athlete": "Athlete",
+    "coach": "Coach",
+    "owner": "Owner"
+  },
+  "settings": {
+    "name": "Name",
+    "saved": "Saved.",
+    "title": "Settings"
+  },
+  "train": {
+    "empty": "Jimmy has not assigned a program yet.",
+    "title": "Today"
+  }
+}

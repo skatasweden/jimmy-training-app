@@ -15,3 +15,26 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   return fetch(input, { ...init, headers })
 }
+
+/** Thrown by apiJson on a non-2xx answer. `code` is the server's fixed error string (G8: never prose). */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+  ) {
+    super(`API ${status}: ${code}`)
+    this.name = 'ApiError'
+  }
+}
+
+/** authFetch + JSON body + uniform error. 204 resolves to undefined. */
+export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await authFetch(path, init)
+  if (res.status === 204) return undefined as T
+  const body = (await res.json().catch(() => null)) as unknown
+  if (!res.ok) {
+    const code = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : 'unknown_error'
+    throw new ApiError(res.status, code)
+  }
+  return body as T
+}

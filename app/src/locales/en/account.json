@@ -1,0 +1,51 @@
+{
+  "activity": {
+    "empty": "No activity yet.",
+    "title": "Recent activity",
+    "types": {
+      "gdpr_data_exported": "Data exported",
+      "login": "Login",
+      "logout": "Logout",
+      "membership_created": "Membership created",
+      "membership_removed": "Membership removed",
+      "membership_updated": "Role changed",
+      "org_created": "Organization created",
+      "org_updated": "Organization updated",
+      "password_changed": "Password changed",
+      "profile_updated": "Profile updated"
+    }
+  },
+  "gdpr": {
+    "download": "Download my data",
+    "text": "A JSON file with your profile, memberships and activity.",
+    "title": "My data"
+  },
+  "password": {
+    "code": "Code from the email",
+    "codeSent": "We have sent a code to your email. Enter it here to confirm the change.",
+    "done": "Your password has been changed.",
+    "errors": {
+      "badCode": "Wrong or expired code.",
+      "generic": "Could not change the password. Please try again.",
+      "samePassword": "The new password must differ from the old one.",
+      "sessionExpired": "The session has expired. Log in again.",
+      "tooManyEmails": "Too many emails. Wait a moment.",
+      "weakPassword": "The password is too weak."
+    },
+    "resend": "Send a new code",
+    "submit": "Change password",
+    "title": "Change password"
+  },
+  "profile": {
+    "displayName": "Name",
+    "email": "Email",
+    "language": "Language",
+    "languages": {
+      "en": "English",
+      "sv": "Swedish"
+    },
+    "saved": "Saved.",
+    "title": "Profile"
+  },
+  "title": "Account"
+}

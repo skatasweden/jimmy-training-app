@@ -9,4 +9,19 @@
   h1, h2, h3 {
     @apply font-display text-brown;
   }
+  /* Fraunces' WONK axis defaults to on (curled J/g/y). Off for display text. */
+  .font-display {
+    font-variation-settings: "WONK" 0;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up, [class*='animate-fade-up-'] {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
