@@ -1,6 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useAuth } from './lib/auth'
-import { roleLanding } from './lib/auth'
+import { useAuth, roleLanding } from './lib/auth'
 import { StartPage } from './features/start/StartPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { SignupPage } from './features/auth/SignupPage'
