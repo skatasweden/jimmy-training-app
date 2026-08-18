@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import i18n from '../../locales'
 
 const orgs: Array<{ id: string; name: string; slug: string; role: string; created_at: string }> = []
+const openOrgs: Array<{ id: string; name: string; slug: string }> = []
+const joinMutate = vi.fn()
 vi.mock('@/hooks/useOrganizations', () => ({
   useOrganizations: () => ({ data: orgs, isLoading: false, isError: false }),
   useCreateOrganization: () => ({ mutateAsync: vi.fn(), isPending: false, error: null }),
+  useOpenOrganizations: () => ({ data: openOrgs, isLoading: false, isError: false }),
+  useJoinOrganization: () => ({ mutateAsync: joinMutate, isPending: false, variables: undefined }),
 }))
 vi.mock('@/lib/auth', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut: vi.fn() }),
@@ -30,7 +34,7 @@ function renderPicker() {
 }
 
 describe('OrgPickerPage (D9: explicit choice, never auto-jump)', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); orgs.length = 0 })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); orgs.length = 0; openOrgs.length = 0; joinMutate.mockReset() })
 
   it('with exactly one org it still shows the list and stays on / (no auto-navigate)', () => {
     // Not "Finsk Sisu" — the wordmark in the top bar carries that text too (getByText must be unique).
@@ -49,6 +53,30 @@ describe('OrgPickerPage (D9: explicit choice, never auto-jump)', () => {
   it('with zero orgs it shows the inline create form', () => {
     renderPicker()
     expect(screen.getByRole('heading', { name: 'Skapa organisation' })).toBeTruthy()
+    expect(screen.getByLabelText('Organisationens namn')).toBeTruthy()
+  })
+
+  it('with zero orgs and no open orgs there is no "Öppna organisationer" section', () => {
+    renderPicker()
+    expect(screen.queryByRole('heading', { name: 'Öppna organisationer' })).toBeNull()
+  })
+  it('open orgs I am not in are listed with a "Följ" button; joining navigates to /train', async () => {
+    orgs.push({ id: 'o1', name: 'Skidklubben', slug: 'skidklubben', role: 'owner', created_at: '2026-08-18' })
+    openOrgs.push({ id: 'fs', name: 'Sisu Ski', slug: 'sisu-ski' })
+    joinMutate.mockResolvedValue({ org_id: 'fs', role: 'athlete', created: true })
+    renderPicker()
+    expect(screen.getByRole('heading', { name: 'Öppna organisationer' })).toBeTruthy()
+    expect(screen.getByText('Sisu Ski')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Följ' }))
+    expect(joinMutate).toHaveBeenCalledWith('fs')
+    await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/o/fs/train'))
+  })
+  it('with zero orgs but an open org, "Följ" comes first and the create form is behind a button', () => {
+    openOrgs.push({ id: 'fs', name: 'Sisu Ski', slug: 'sisu-ski' })
+    renderPicker()
+    expect(screen.getByRole('button', { name: 'Följ' })).toBeTruthy()
+    expect(screen.queryByLabelText('Organisationens namn')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ny organisation' }))
     expect(screen.getByLabelText('Organisationens namn')).toBeTruthy()
   })
 })

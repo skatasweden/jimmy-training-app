@@ -9,7 +9,7 @@
   },
   "members": {
     "confirmRemove": "Remove {{name}} from the organization?",
-    "empty": "No members yet. Invitations arrive in the next step.",
+    "empty": "No members yet. Open the organization under Settings so athletes can follow it from the start page.",
     "leave": "Leave",
     "remove": "Remove",
     "roleLabel": "Role",
@@ -25,6 +25,11 @@
     },
     "newOrg": "New organization",
     "open": "Open",
+    "openOrgs": {
+      "follow": "Follow",
+      "text": "Organizations open to anyone with an account. Follow one to see its training.",
+      "title": "Open organizations"
+    },
     "title": "Your organizations"
   },
   "roles": {
@@ -33,6 +38,12 @@
     "owner": "Owner"
   },
   "settings": {
+    "joinMode": {
+      "hint": "Open: anyone who creates an account can tap \"Follow\" on the start page and becomes an athlete here. Invited: only the people you add.",
+      "invite": "Invited only",
+      "label": "Who can join",
+      "open": "Open to anyone with an account"
+    },
     "name": "Name",
     "saved": "Saved.",
     "title": "Settings"

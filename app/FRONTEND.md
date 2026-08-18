@@ -85,7 +85,7 @@ Planned (later slices):
 
 | Hook | Endpoint | Notes |
 |---|---|---|
-| `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 — any signed-in user; picker shows "Följ" |
+| `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 ✅ — any signed-in user; picker shows "Följ"; join invalidates `['orgs']` (own list + open list) |
 | `useSelfAssign(orgId)` | `POST /api/assignments/self` | slice 6 — `/train/programs` "Följ program" |
 | `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
 | `useExercises(orgId, filters)` + mutations | `/api/exercises/:orgId` | coach |

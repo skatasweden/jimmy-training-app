@@ -77,6 +77,7 @@ IDs: `JT-F001`, `JT-F002`, `JT-F003`, `JT-F004`, `JT-F005`, … (JT = jimmy-trai
 | Branch / PR | Date | Files / areas | Risk / type | Status | Reviewer |
 |---|---|---|---|---|---|
 | work/slice-1-auth-org (PR #22) | 2026-08-18 | `supabase/migrations/20260818000001_auth_core.sql`, `20260818000002_organizations.sql`, `20260818000003_rls_grants_hardening.sql`, `server/middleware/{auth,org-access,platform-admin}.ts`, `server/user/*`, `server/organization/*`, `app/src/lib/{auth,org-context,LocaleSync}.tsx` | 🔴 auth, tenant, migration, RLS, trigger | Waiting (PR #22 merged 2026-08-18; deployed 2026-08-18 tag `7b2ddf9`) | – |
+| work/slice-2-open-org | 2026-08-18 | `supabase/migrations/20260818000004_join_mode.sql`, `server/organization/{membership,join,update,routes}.ts`, `app/src/features/orgs/OrgPickerPage.tsx`, `app/src/features/coach/settings/OrgSettingsPage.tsx`, `app/src/hooks/useOrganizations.ts` | 🟡 tenant (self-join gate), migration | Waiting (not yet deployed) | – |
 
 Risk tags: `auth` · `tenant` · `athlete-scope` · `migration` · `RLS` · `trigger` · `session-log`
 · `upload` · `api-v1` · `frontend` · `other`. Level: 🔴 high · 🟡 medium · 🟢 low.
@@ -98,6 +99,24 @@ DoD tests: happy-path (organizations/user), authorization (coach PATCH → 403),
 Known non-findings, recorded: removal revocation is immediate — revoke_user_sessions makes GoTrue reject the removed member's OLD access token right away (getUser validates the session row), so the API answers 401 and refresh also fails (tested); local service bypass sets userId=null and is treated as owner by requireMembership (keyholder parity; prod refuses the bearer with 403).
 Recorded findings (not release-blocking, Low severity): JT-F002 (last-owner guard TOCTOU), JT-F003 (removal revokes sessions org-wide, not just the removed org) — see Open findings above.
 Rulings taken this slice: uniform `unauthorized` (lowercase) body; session revoke via RPC not admin.signOut; window.location.origin for mail redirects + local port pool in config.toml; membership_removed event lives on the removed user's own timeline.
+```
+
+### Gate report — slice 2 (work/slice-2-open-org)
+
+```
+Gate report — slice 2 — open organization + "Följ"
+G1 ✅ GET /api/organizations/open and POST /api/organizations/:orgId/join sit behind authMiddleware; both answer 401 without a JWT (tested).
+G2 N/A-by-design on POST /:orgId/join — the caller is BECOMING a member; the gate is organizations.join_mode = 'open' checked in TS (join.ts), fail-closed: 'invite' → 403, unknown/soft-deleted org → 404 (tested). GET /open returns id/name/slug only for open, live orgs the caller is NOT in — the single non-member read, kept minimal.
+G3 ✅ orgId bound to a live org row (`deleted_at IS NULL`) before any write; membership row keyed (org_id, user_id) UNIQUE.
+G4 ✅ join_mode is written only through PATCH /:orgId (requireRole('owner')); coach → 403 (tested). Self-join creates 'athlete' ONLY — never a role from the client body (no body is read at all).
+G5 ✅ WRITABLE_FIELDS = ['name','join_mode'] with a closed value check (isJoinMode: 'invite'|'open', else 400) — unit + integration tested; slug/created_by/deleted_at unreachable.
+G6 N/A — no athlete-owned rows yet; D6 re-verified: a self-joined athlete reads the org, cannot list members (403), cannot PATCH (403).
+G7 N/A — no credential change; a join does not touch sessions.
+G8 ✅ fixed error strings (forbidden / not_found / invalid_join_mode / join_failed / list_failed); DB errors logged server-side only.
+G9 N/A — no platform authority.
+Invariant: ONE membership-creating engine — addMembership() (idempotent: existing role kept, a coach "joining" is not downgraded, one row on a re-join race via 23505 → re-read; membership_joined event with performed_by = self). Owner-on-create stays inside the create_organization_with_owner RPC (atomic with the org).
+DoD tests: tests/integration/join.test.ts (9: default invite, 403 fail-closed, owner toggle + coach 403 + invalid 400 + org_updated diff, open list scoping, 201 join + event, idempotent 200, D6 after join, 404 unknown/soft-deleted + 401, close-again keeps members), tests/unit/join-mode.test.ts (3), app tests for the Följ section (3) and the settings toggle (4).
+Rulings: join_mode default 'invite' (an org is closed until its owner opens it — Finsk Sisu is opened by hand in /coach/settings after deploy, no seed); membership_joined is a distinct event type from membership_created (coach/invite) so the audit trail says WHO acted; GET /open registered before /:orgId in the router (Hono matches in order).
 ```
 
 ## In progress
