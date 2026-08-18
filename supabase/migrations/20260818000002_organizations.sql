@@ -86,12 +86,19 @@ CREATE POLICY organization_memberships_select_member ON public.organization_memb
 -- ── table grants ────────────────────────────────────────────────────────────────────────────
 -- Same gap as 20260818000001_auth_core.sql: tables created by the migration role (`postgres`)
 -- default to Dxtm-only for anon/authenticated/service_role, so the SELECT policies above are
--- inert without a matching GRANT. `authenticated` gets SELECT to match them; `service_role`
--- (the Worker) gets SELECT for reads (e.g. GDPR export org-name lookups) — writes go through
--- the SECURITY DEFINER `create_organization_with_owner` RPC (owner-privileged). Write grants for
--- direct service_role mutation are added by the migration that first needs them.
-GRANT SELECT ON public.organizations            TO authenticated, service_role;
-GRANT SELECT ON public.organization_memberships TO authenticated, service_role;
+-- inert without a matching GRANT. `authenticated` gets SELECT to match them. `service_role`
+-- (the Worker) gets SELECT, INSERT, UPDATE, DELETE on both tables: Task 6's
+-- server/organization/{update,members}.ts UPDATE organizations.name, UPDATE/DELETE
+-- organization_memberships (role change / remove), and the test seam in tests/helpers/users.ts
+-- INSERTs memberships and DELETEs organizations directly with the service-role `admin` client.
+-- (Org creation itself still only flows through the SECURITY DEFINER
+-- `create_organization_with_owner` RPC — the INSERT grant here is base-privilege plumbing for
+-- the DEFINER function and the test seam, not a second write path.) `anon` gets nothing on
+-- either table.
+GRANT SELECT                         ON public.organizations            TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.organizations            TO service_role;
+GRANT SELECT                         ON public.organization_memberships TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.organization_memberships TO service_role;
 
 -- ── active view (security_invoker so RLS of the caller applies, not the view owner's) ──────
 CREATE VIEW public.active_organizations

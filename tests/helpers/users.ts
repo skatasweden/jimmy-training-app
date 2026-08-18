@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { MemberRole } from '../../server/middleware/org-access'
 
 /**
  * Integration fixtures against the SAME local Supabase the Worker uses (.dev.vars). Users are
@@ -16,6 +17,7 @@ export interface TestUser {
   id: string
   email: string
   token: string
+  refreshToken: string
 }
 
 const PASSWORD = 'testpass-123456!'
@@ -31,11 +33,33 @@ export async function createTestUser(tag: string, displayName = tag): Promise<Te
   if (created.error || !created.data.user) throw new Error(`createTestUser(${tag}): ${created.error?.message}`)
   const signIn = await createClient(SUPABASE_URL, SERVICE_KEY, opts).auth.signInWithPassword({ email, password: PASSWORD })
   if (signIn.error || !signIn.data.session) throw new Error(`signIn(${tag}): ${signIn.error?.message}`)
-  return { id: created.data.user.id, email, token: signIn.data.session.access_token }
+  return {
+    id: created.data.user.id,
+    email,
+    token: signIn.data.session.access_token,
+    refreshToken: signIn.data.session.refresh_token,
+  }
 }
 
 export async function deleteTestUser(id: string): Promise<void> {
   await admin.auth.admin.deleteUser(id)
+}
+
+export async function createOrgAs(user: TestUser, name: string): Promise<{ id: string; slug: string }> {
+  const res = await api('POST', '/api/organizations', user.token, { name })
+  if (res.status !== 201) throw new Error(`createOrgAs(${name}): ${res.status} ${await res.text()}`)
+  const body = (await res.json()) as { org: { id: string; slug: string } }
+  return { id: body.org.id, slug: body.org.slug }
+}
+
+/** Test seam until invitations (slice 2): insert a membership directly with the service role. */
+export async function addMember(orgId: string, userId: string, role: MemberRole): Promise<void> {
+  const { error } = await admin.from('organization_memberships').insert({ org_id: orgId, user_id: userId, role })
+  if (error) throw new Error(`addMember: ${error.message}`)
+}
+
+export async function deleteOrg(orgId: string): Promise<void> {
+  await admin.from('organizations').delete().eq('id', orgId) // memberships cascade
 }
 
 export async function api(
