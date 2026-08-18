@@ -18,7 +18,7 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 |---|---|---|---|
 | Postgres + Auth + Storage + Realtime | Supabase local, ports 54621–54629 | Supabase project `vttihgjpwlotrjwrxrfo` (EU, Frankfurt `eu-central-1`); staging = Supabase preview branch | Migrations in `supabase/migrations/` — same in every env |
 | API **and** frontend | **one process**: `npx vite --port 5190` = SPA (HMR) + Worker in **workerd** (`@cloudflare/vite-plugin`), same origin | **one Cloudflare Worker** `finsksisu-app` (`worker/src/index.ts` + Workers Static Assets for the SPA) at `finsksisu.app`; `[env.staging]` on `workers.dev` | ONE entry (`worker/src/index.ts`), ONE route list (`server/mountRoutes.ts`), ONE config (`wrangler.toml`). No Node server, no Pages, no CORS. See `docs/RUNTIME-PARITY.md` |
-| Email | Mailpit :54624 (auth) + Resend (app mail) | Resend | Invitations, password reset |
+| Email | Mailpit :54624 (auth) + Resend (app mail) | Resend | Password reset; invitations (slice 2b, deferred) |
 | Scheduled / background work | none in Phase 1 (cron would be `scheduled()` triggered via `/__scheduled`; queues emulated by Miniflare) | `[triggers] crons` / Cloudflare Queues in `wrangler.toml` | Never a `setInterval` twin |
 | Config | `.dev.vars` (server-side, gitignored) + `app/.env` (`VITE_*`) | `wrangler secret put` (+ `--env staging`) | `worker-configuration.d.ts` generated from `wrangler.toml` |
 
@@ -30,13 +30,14 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 |---|---|---|---|
 | `middleware/` | `auth.ts` (JWT via GoTrue, local-only service bypass), `org-access.ts` (`requireMembership`/`requireRole`/`requireSelfOrCoach`/`checkMembership`/`assertBelongsToOrg`/`OBJECT_REGISTRY`{organization,membership}/`pickAllowed`/`isSelfCredentialChange`), `platform-admin.ts` (fail-closed stub) | — | ✅ slice 1 |
 | `organization/` | `create.ts` (slug + RPC `create_organization_with_owner` + `org_created`), `update.ts` (`WRITABLE_FIELDS=['name']` — G5 reference), `members.ts` (list owner/coach · role change owner · remove/leave · last-owner guard in TS · `revoke_user_sessions` on removal), `routes.ts` | `/api/organizations` | ✅ slice 1 |
-| `invitations/` | create/list/revoke invitations, public by-token, accept, create-account | `/api/invitations`, `/public/invitations` | ⬜ |
+| `organization/` (slice 2) | `membership.ts` (`addMembership()` — the ONE membership engine: join now, invitation accept later), `join.ts` (`join_mode` check fail-closed, idempotent, `membership_joined` event), `GET /organizations/open`, `POST /organizations/:orgId/join`; `update.ts` `WRITABLE_FIELDS += 'join_mode'` (owner) | `/api/organizations` | ⬜ slice 2 |
+| `invitations/` | create/list/revoke invitations, public by-token, accept (→ `addMembership()`), create-account | `/api/invitations`, `/public/invitations` | ⏸ slice 2b deferred |
 | `user/` | `events.ts` (`logUserEvent`) + `routes.ts` (profile GET/PATCH, login/logout/password-changed events, events, gdpr-export) — delete account ⬜ (later slice) | `/api/user` | ✅ slice 1 |
 | `exercise/` | library CRUD, soft-delete, media upload/download (magic bytes, attachment) | `/api/exercises` | ⬜ |
 | `workout/` | workouts + rows, `prescription.ts` schema + validation, duplicate | `/api/workouts` | ⬜ |
 | `program/` | programs + days, mode rules, duplicate, template flag | `/api/programs` | ⬜ |
 | `program-schedule/` | `next.ts` — today/next per assignment (pure function + loader), calendar view | (used by assignment/athlete routes) | ⬜ |
-| `assignment/` | assign, pause/resume/complete, list per athlete / per program | `/api/assignments` | ⬜ |
+| `assignment/` | assign (coach) + self-assign (`POST /assignments/self`, member follows a program), pause/resume/complete, list per athlete / per program | `/api/assignments` | ⬜ |
 | `session/` | start (snapshot), log set, complete (advance cursor atomically), correct, history | `/api/sessions` | ⬜ |
 | `athlete/` | athlete-facing read models: today, upcoming, history summary | `/api/athlete` | ⬜ |
 | `favorites/` | athlete's favourite workouts: toggle, list mine (self-scope), start-ad-hoc delegates to `session/` | `/api/favorites` | ⬜ |
@@ -56,11 +57,11 @@ check (`docs/RUNTIME-PARITY.md`).
 
 | Table | Tenant col | Soft-delete | Protection | Used by | Status |
 |---|---|---|---|---|---|
-| `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`) | organization/* | ✅ |
+| `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`); `join_mode` CHECK (`invite`\|`open`, slice 2 ⬜) | organization/* | ✅ (+ `join_mode` ⬜) |
 | `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS, RLS: SELECT own row only (D6) | all | ✅ |
 | `user_profiles` | — (user) | — | trigger → `user_events` (`profile_updated` diff) | user/* | ✅ |
 | `user_events` | — | — | append-only (BEFORE UPDATE/DELETE trigger) | user/* | ✅ |
-| `invitations` | `org_id` | — | token UNIQUE, expiry | invitations/* | ⬜ |
+| `invitations` | `org_id` | — | token UNIQUE, expiry | invitations/* | ⏸ slice 2b deferred |
 | `exercises` | `org_id` (NULL = global, Phase 2) | `deleted_at` | no hard delete when referenced | exercise/*, workout/*, session/* | ⬜ |
 | `workouts` | `org_id` | `deleted_at` | — | workout/*, program/* | ⬜ |
 | `workout_exercises` | via workout | hard (template rows) | UNIQUE (workout, position) | workout/* | ⬜ |
@@ -92,11 +93,11 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | Route | Page | Hooks → endpoints | Status |
 |---|---|---|---|
 | `/login`, `/signup`, `/forgot-password`, `/reset-password` | auth pages | Supabase auth | ✅ (`features/auth/*`, `AuthShell`) |
-| `/accept-invite?token=` | public accept | `GET /public/invitations/by-token/:t`, `POST /api/invitations/accept` | ⬜ |
+| `/accept-invite?token=` | public accept | `GET /public/invitations/by-token/:t`, `POST /api/invitations/accept` | ⏸ slice 2b deferred |
 | `/konto` | profile, password, GDPR export | `useProfile/useUpdateProfile/useUserEvents/downloadGdprExport` → `/api/user/*`; password via `lib/password-change.ts` | ✅ |
 | `/konto` — delete account | ⬜ later slice | — | ⬜ |
 | `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band → coach/app cards (on mobile ≤ 820px the photo band sits directly under the intro, before the three steps) → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
-| `/` (signed in) | org picker / redirect to last org **only via explicit choice** | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump | ✅ |
+| `/` (signed in) | org picker / redirect to last org **only via explicit choice**; below your own orgs: **open orgs you are not in, each with "Följ"** → `join` → `/o/:orgId/train` (slice 2) | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump; `useOpenOrganizations` → `GET /api/organizations/open`, `useJoinOrganization` → `POST /api/organizations/:orgId/join` (⬜ slice 2) | ✅ (+ Följ ⬜) |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)
 
@@ -107,9 +108,9 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/coach/workouts`, `/coach/workouts/:id` | workout builder | `useWorkouts` → `/api/workouts` | ⬜ |
 | `/coach/programs`, `/coach/programs/:id` | program builder (sequence list / weekly grid) | `usePrograms` → `/api/programs` | ⬜ |
 | `/coach/athletes`, `/coach/athletes/:userId` | athletes, assign program, view logs | `/api/assignments`, `/api/sessions` | ⬜ |
-| `/coach/members` | members + invitations | `useMembers/useChangeMemberRole/useRemoveMember` (invitations ⬜ slice 2) | ✅ |
+| `/coach/members` | members (invitations ⏸ slice 2b) | `useMembers/useChangeMemberRole/useRemoveMember` | ✅ |
 | `/coach/api` | API keys + prompt kit | `/api/api-keys` | ⬜ |
-| `/coach/settings` | org settings | `useUpdateOrganization` | ✅ |
+| `/coach/settings` | org settings; **"Öppen för alla med konto"** toggle (`join_mode`, owner only, ⬜ slice 2) | `useUpdateOrganization` | ✅ (+ toggle ⬜) |
 
 ### 4.3 Athlete surface `/o/:orgId/train/*` (any member; athlete sees only self)
 
@@ -118,6 +119,7 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 | `/train` | Today / next workout, start button | `useToday` → `/api/athlete/today` | 🟨 slice 1 empty state (`TrainHomePage`) |
 | `/train/session/:sessionId` | set-by-set logging | `/api/sessions/:id/*` | ⬜ |
 | `/train/program` | my program overview + progress | `/api/assignments/mine` | ⬜ |
+| `/train/programs` | the org's programs, "Följ program" (self-assign) | `usePrograms` → `/api/programs`, `useSelfAssign` → `POST /api/assignments/self` | ⬜ slice 6 |
 | `/train/history`, `/train/history/:sessionId` | past sessions | `/api/sessions?mine=1` | ⬜ |
 | `/train/favorites` | my favourite workouts, start ad hoc | `useFavorites` → `/api/favorites` | ⬜ |
 

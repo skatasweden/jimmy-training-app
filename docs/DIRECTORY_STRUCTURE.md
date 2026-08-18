@@ -54,7 +54,8 @@ server/                       Hono route modules + engines — ALL business logi
   organization/               create.ts (slug + create_organization_with_owner RPC), slug.ts, update.ts
                               (WRITABLE_FIELDS=['name']), members.ts (list/role-change/remove/leave +
                               last-owner guard + revoke_user_sessions), routes.ts
-  invitations/                create.ts, accept.ts, routes.ts, public-routes.ts
+                              + slice 2: membership.ts (addMembership — the ONE engine), join.ts
+  invitations/                create.ts, accept.ts, routes.ts, public-routes.ts (slice 2b — deferred)
   user/                       events.ts (logUserEvent), routes.ts (profile GET/PATCH, login/logout/
                               password-changed events, events, gdpr-export)
   exercise/                   create.ts, update.ts, media.ts, routes.ts
@@ -108,7 +109,8 @@ app/                          React SPA (Vite root; served by the same Worker; c
                               useUpdateOrganization, useMembers/useChangeMemberRole/useRemoveMember,
                               useProfile/useUpdateProfile/useUserEvents (+ downloadGdprExport) — built;
                               useExercises, useWorkouts, usePrograms, useAssignments, useSessions,
-                              useToday, useInvitations, useApiKeys — planned (later slices)
+                              useToday, useOpenOrganizations/useJoinOrganization (slice 2), useSelfAssign
+                              (slice 6), useApiKeys — planned; useInvitations (slice 2b, deferred)
     components/
       ProtectedRoute.tsx      (+ .test.tsx)
       RoleGate.tsx            (+ .test.tsx)
@@ -121,7 +123,7 @@ app/                          React SPA (Vite root; served by the same Worker; c
                               under .start-page; NOT the app design system), instagram-posts.ts (curated
                               tiles + how to refresh them), StartPage.test.tsx
       auth/                   AuthShell.tsx, LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage
-                              (AcceptInvitePage — slice 2)
+                              (AcceptInvitePage — slice 2b, deferred)
       account/                AccountPage.tsx
       orgs/                   OrgPickerPage.tsx (+ .test.tsx)
       coach/
