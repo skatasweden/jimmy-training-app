@@ -24,7 +24,7 @@ StrictMode
       └─ AuthProvider (Supabase session; logs login/logout events to /api/user)
           └─ BrowserRouter
               └─ App (routes)
-                  ├─ public: /login /signup /forgot-password /accept-invite
+                  ├─ public: /login /signup /forgot-password /reset-password /accept-invite
                   ├─ ProtectedRoute → /konto (user-scoped, no org)
                   ├─ ProtectedRoute → / (OrgPickerPage — explicit choice, never auto-jump)
                   └─ ProtectedRoute → /o/:orgId/*
@@ -59,21 +59,32 @@ for business data. If you think you need one, add an endpoint.
 | File | Exports | Purpose |
 |---|---|---|
 | `lib/supabase.ts` | `supabase` | Singleton client (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) |
-| `lib/api-client.ts` | `authFetch(input, init?)` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`) |
+| `lib/api-client.ts` | `authFetch(input, init?)`, `apiJson<T>(path, init?)`, `ApiError` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`) |
 | `lib/query-client.ts` | `queryClient` | staleTime 60 s, gcTime 10 min, retry 1, no refetch on focus |
-| `lib/query-keys.ts` | `queryKeys` | Central factory — `orgId` in every org-scoped key |
-| `lib/auth.tsx` | `AuthProvider`, `useAuth()` | `session`, `user`, `loading`, `signIn`, `signUp`, `signOut` |
-| `lib/org-context.tsx` | `OrgProvider`, `useActiveOrg()` | `{ orgId, org, role, loading }` from URL + `/api/organizations/:orgId/me` |
+| `lib/auth.tsx` | `AuthProvider`, `useAuth()`, `roleLanding` | `session`, `user`, `loading`, `signIn`, `signUp`, `signOut`; `roleLanding(orgId, role)` picks the surface for `/o/:orgId` index and the org picker |
+| `lib/LocaleSync.tsx` | `LocaleSync` | Mounted once in `main.tsx` inside `AuthProvider`; applies `profile.locale` to i18next after login — the profile is the source of truth across devices |
+| `lib/auth-errors.ts` | `loginErrorText`, `signupErrorText`, `passwordErrorText`, `PASSWORD_MIN_LENGTH` | Swedish-facing error text from Supabase auth errors |
+| `lib/safe-redirect.ts` | `safeRedirectPath()` | validates a `?redirect=` value against open-redirect before navigating |
+| `lib/password-change.ts` | `changePassword()`, `requestReauthCode()` | the reauth-aware (GoTrue nonce) password flow shared by all surfaces |
+| `lib/org-context.tsx` | `OrgProvider`, `useActiveOrg()` | `{ orgId, org, role }` from the URL param + `GET /api/organizations/:orgId` and `/api/organizations/:orgId/my-role` (not `/me`) |
 | `lib/org-href.ts` | `useOrgHref()` | `href('/coach/programs')` → `/o/<orgId>/coach/programs` |
-| `lib/realtime.ts` | `onOrgTableChange()` | filtered INSERT/UPDATE + unfiltered DELETE (see CLAUDE.md) |
-| `lib/i18n.ts` | i18n init | sv default, en, `t()` everywhere |
-| `lib/password-change.ts` + `hooks/useChangePassword.ts` | | the reauth-aware password flow shared by all surfaces |
+| `lib/query-keys.ts` | `qk` | `qk.orgs()`, `qk.org(orgId)`, `qk.myRole(orgId)`, `qk.members(orgId)`, `qk.profile()`, `qk.events()` |
+| `locales/index.ts` | default export (i18next instance), `resources` | i18n init — sv default, en, `t()` everywhere (there is no `lib/i18n.ts`) |
 
-## Hooks (planned)
+## Hooks
+
+Built in slice 1:
 
 | Hook | Endpoint | Notes |
 |---|---|---|
-| `useOrganizations()` | `GET /api/organizations` | my orgs + role |
+| `useOrganizations()`, `useCreateOrganization()`, `useOrganization(orgId)`, `useMyRole(orgId)`, `useUpdateOrganization(orgId)` | `/api/organizations*` | picker, create, org detail/role, settings |
+| `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach; invitations ⬜ slice 2 |
+| `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
+
+Planned (later slices):
+
+| Hook | Endpoint | Notes |
+|---|---|---|
 | `useOrgMembers(orgId)` / `useInvitations(orgId)` | `/api/organizations/:orgId/members`, `/api/invitations/:orgId` | coach |
 | `useExercises(orgId, filters)` + mutations | `/api/exercises/:orgId` | coach |
 | `useWorkouts(orgId)` / `useWorkout(orgId, id)` + mutations | `/api/workouts/:orgId` | rows inline |
@@ -83,6 +94,10 @@ for business data. If you think you need one, add an endpoint.
 | `useSession(orgId, sessionId)` + `useStartSession`, `useLogSet`, `useCompleteSession` | `/api/sessions/:orgId/...` | optimistic set logging with rollback |
 | `useSessionHistory(orgId, {athleteUserId?})` | `/api/sessions/:orgId?...` | |
 | `useApiKeys(orgId)` + mint/revoke | `/api/api-keys/:orgId` | key shown once |
+
+`components/ui/` first set: `Badge`, `Button`, `Card`, `EmptyState`, `Field`, `Input`,
+`PageHeader`. Plus `components/ProtectedRoute.tsx`, `components/RoleGate.tsx`,
+`components/NotFoundPage.tsx` (uniform denial rendering — see CLAUDE.md URL-scoped org routing).
 
 Every hook: `enabled: !!orgId`, keys from `query-keys.ts`, `authFetch` only.
 

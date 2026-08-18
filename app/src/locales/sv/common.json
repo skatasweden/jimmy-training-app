@@ -1,7 +1,33 @@
 {
+  "actions": {
+    "back": "Tillbaka",
+    "cancel": "Avbryt",
+    "logout": "Logga ut",
+    "retry": "Försök igen",
+    "save": "Spara",
+    "saving": "Sparar …"
+  },
   "app": {
     "name": "Finsk Sisu",
     "tagline": "Träning som räknas."
+  },
+  "error": {
+    "generic": "Något gick fel. Försök igen."
+  },
+  "loading": "Laddar …",
+  "nav": {
+    "account": "Konto",
+    "coach": "Coach",
+    "home": "Hem",
+    "members": "Medlemmar",
+    "settings": "Inställningar",
+    "today": "Idag",
+    "train": "Träna"
+  },
+  "notFound": {
+    "back": "Till startsidan",
+    "text": "Sidan finns inte, eller så har du inte tillgång till den.",
+    "title": "Hittades inte"
   },
   "start": {
     "app": {

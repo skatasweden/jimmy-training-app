@@ -1,15 +1,73 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth, roleLanding } from './lib/auth'
 import { StartPage } from './features/start/StartPage'
+import { LoginPage } from './features/auth/LoginPage'
+import { SignupPage } from './features/auth/SignupPage'
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
+import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
+import { OrgPickerPage } from './features/orgs/OrgPickerPage'
+import { LoadingScreen } from './components/ProtectedRoute'
+import { NotFoundPage } from './components/NotFoundPage'
+import { ProtectedRoute } from './components/ProtectedRoute'
+import { RoleGate } from './components/RoleGate'
+import { OrgProvider, useActiveOrg } from './lib/org-context'
+import { AccountPage } from './features/account/AccountPage'
+import { CoachLayout } from './features/coach/CoachLayout'
+import { CoachHomePage } from './features/coach/home/CoachHomePage'
+import { MembersPage } from './features/coach/members/MembersPage'
+import { OrgSettingsPage } from './features/coach/settings/OrgSettingsPage'
+import { TrainLayout } from './features/train/TrainLayout'
+import { TrainHomePage } from './features/train/today/TrainHomePage'
+
+/** `/` — public start page signed out, the org picker signed in (explicit choice, D9). */
+function HomeRoute() {
+  const { user, loading } = useAuth()
+  if (loading) return <LoadingScreen />
+  return user ? <OrgPickerPage /> : <StartPage />
+}
+
+/** `/o/:orgId` with no surface → the caller's role landing (D8). */
+function OrgIndexRedirect() {
+  const { orgId, role } = useActiveOrg()
+  return <Navigate to={roleLanding(orgId, role)} replace />
+}
+
+function OrgRoutes() {
+  return (
+    <Routes>
+      <Route index element={<OrgIndexRedirect />} />
+      <Route path="coach" element={<RoleGate roles={['owner', 'coach']}><CoachLayout /></RoleGate>}>
+        <Route index element={<CoachHomePage />} />
+        <Route path="members" element={<MembersPage />} />
+        <Route path="settings" element={<OrgSettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route path="train" element={<TrainLayout />}>
+        <Route index element={<TrainHomePage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  )
+}
 
 /**
- * Route table. `/` is the public start page (features/start). Slice 1 adds: public /login /signup
- * /forgot-password, ProtectedRoute → /konto, the org picker for signed-in users and /o/:orgId/*
- * (coach + train surfaces) — see app/FRONTEND.md.
+ * Route table (app/FRONTEND.md). Public: /, /login, /signup, /forgot-password, /reset-password.
+ * Protected: /konto (user-scoped, the documented exception) and /o/:orgId/* — coach dashboard
+ * under /o/:orgId/coach/* (owner/coach only, RoleGate) and athlete surface under
+ * /o/:orgId/train/*. /o/:orgId with no surface redirects to the caller's role landing.
  */
 export function App() {
   return (
     <Routes>
-      <Route path="*" element={<StartPage />} />
+      <Route path="/" element={<HomeRoute />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/konto" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
+      <Route path="/o/:orgId/*" element={<ProtectedRoute><OrgProvider><OrgRoutes /></OrgProvider></ProtectedRoute>} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }

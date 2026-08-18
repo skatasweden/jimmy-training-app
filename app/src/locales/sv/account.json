@@ -1,0 +1,51 @@
+{
+  "activity": {
+    "empty": "Ingen aktivitet ännu.",
+    "title": "Senaste aktivitet",
+    "types": {
+      "gdpr_data_exported": "Data exporterad",
+      "login": "Inloggning",
+      "logout": "Utloggning",
+      "membership_created": "Medlemskap skapat",
+      "membership_removed": "Medlemskap borttaget",
+      "membership_updated": "Roll ändrad",
+      "org_created": "Organisation skapad",
+      "org_updated": "Organisation uppdaterad",
+      "password_changed": "Lösenord bytt",
+      "profile_updated": "Profil uppdaterad"
+    }
+  },
+  "gdpr": {
+    "download": "Ladda ner mina uppgifter",
+    "text": "En JSON-fil med din profil, dina medlemskap och din aktivitet.",
+    "title": "Mina uppgifter"
+  },
+  "password": {
+    "code": "Kod från mejlet",
+    "codeSent": "Vi har skickat en kod till din e-post. Skriv den här för att bekräfta bytet.",
+    "done": "Lösenordet är bytt.",
+    "errors": {
+      "badCode": "Fel eller utgången kod.",
+      "generic": "Kunde inte byta lösenord. Försök igen.",
+      "samePassword": "Det nya lösenordet måste skilja sig från det gamla.",
+      "sessionExpired": "Sessionen har gått ut. Logga in igen.",
+      "tooManyEmails": "För många mejl. Vänta en stund.",
+      "weakPassword": "Lösenordet är för svagt."
+    },
+    "resend": "Skicka ny kod",
+    "submit": "Byt lösenord",
+    "title": "Byt lösenord"
+  },
+  "profile": {
+    "displayName": "Namn",
+    "email": "E-post",
+    "language": "Språk",
+    "languages": {
+      "en": "Engelska",
+      "sv": "Svenska"
+    },
+    "saved": "Sparat.",
+    "title": "Profil"
+  },
+  "title": "Konto"
+}

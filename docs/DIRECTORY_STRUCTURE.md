@@ -44,14 +44,19 @@ docs/
 server/                       Hono route modules + engines — ALL business logic; workerd code (no fs/native/process.env)
   mountRoutes.ts              THE route list: onError, /api/health + /public/* before auth, auth on /api/*, every mount
   config.ts                   AppConfig (supabaseUrl, publicAppUrl, resendApiKey, isLocal…) — passed in, never process.env
+  app-env.ts                  Hono<AppEnv> Variables type (AuthVariables + OrgVariables) shared by every route module
   middleware/
-    auth.ts                   JWT + api-key auth → c.get('userId'), authVia; local service bypass
+    auth.ts                   JWT auth via GoTrue → c.get('userId'), authVia; local-only service-role bypass
     org-access.ts             requireMembership, requireRole, requireSelfOrCoach, checkMembership,
-                              assertBelongsToOrg + OBJECT_REGISTRY, pickAllowed
-    platform-admin.ts         requirePlatformAdmin / isPlatformAdmin (G9)
-  organization/               create.ts, update.ts (WRITABLE_FIELDS), members.ts, routes.ts
+                              assertBelongsToOrg/assertAllBelongToOrg + OBJECT_REGISTRY{organization,membership},
+                              pickAllowed, isSelfCredentialChange
+    platform-admin.ts         requirePlatformAdmin / isPlatformAdmin (G9, fail-closed stub)
+  organization/               create.ts (slug + create_organization_with_owner RPC), slug.ts, update.ts
+                              (WRITABLE_FIELDS=['name']), members.ts (list/role-change/remove/leave +
+                              last-owner guard + revoke_user_sessions), routes.ts
   invitations/                create.ts, accept.ts, routes.ts, public-routes.ts
-  user/                       profile.ts, events.ts, gdpr-export.ts, routes.ts
+  user/                       events.ts (logUserEvent), routes.ts (profile GET/PATCH, login/logout/
+                              password-changed events, events, gdpr-export)
   exercise/                   create.ts, update.ts, media.ts, routes.ts
   workout/                    prescription.ts (schema+validate), create.ts, update.ts, routes.ts
   program/                    create.ts, days.ts, mode-rules.ts, routes.ts
@@ -79,51 +84,72 @@ app/                          React SPA (Vite root; served by the same Worker; c
   vitest.config.ts            app unit tests (jsdom)
   .env                        VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY (gitignored)
   src/
-    main.tsx                  StrictMode → QueryClientProvider → AuthProvider → BrowserRouter → App
+    main.tsx                  StrictMode → QueryClientProvider → AuthProvider → LocaleSync → BrowserRouter → App
     App.tsx                   Routes: public, /konto, /o/:orgId/coach/*, /o/:orgId/train/*
     lib/
-      auth.tsx                AuthProvider + useAuth()
-      api-client.ts           authFetch() — relative /api/... only (same origin, no API base URL)
-      org-context.tsx         OrgProvider + useActiveOrg() (URL-owned)
+      auth.tsx                AuthProvider + useAuth() + roleLanding(orgId, role)
+      LocaleSync.tsx           applies profile.locale to i18next after login (profile is the cross-device source of truth)
+      auth-errors.ts          loginErrorText/signupErrorText/passwordErrorText, PASSWORD_MIN_LENGTH
+      safe-redirect.ts        safeRedirectPath() — open-redirect guard (+ .test.ts)
+      password-change.ts      changePassword()/requestReauthCode() — shared reauth-aware flow (+ .test.ts)
+      api-client.ts           authFetch()/apiJson()/ApiError — relative /api/... only (same origin, no API base URL)
+      org-context.tsx         OrgProvider + useActiveOrg() (URL-owned; GET /api/organizations/:orgId + /my-role, not /me) (+ .test.tsx)
       org-href.ts             useOrgHref()
-      query-keys.ts           key factory (orgId in every key)
+      query-keys.ts           qk — key factory (orgId in every org-scoped key)
       query-client.ts         QueryClient config
       supabase.ts             client singleton (auth only)
-      realtime.ts             onOrgTableChange()
-      i18n.ts                 i18next setup (sv source, en)
+      realtime.ts             onOrgTableChange() — planned, not built yet
+    locales/
+      index.ts                i18next init (sv source, en) — there is no lib/i18n.ts
+      languages.ts            DEFAULT_LANGUAGE, SUPPORTED_LANGUAGE_CODES
+      GLOSSARY.md             sv↔en term list (set/rep/load/pass/program…)
+      sv/{common,auth,org,account}.json  en/{common,auth,org,account}.json
+    hooks/                    useOrganizations/useCreateOrganization/useOrganization/useMyRole/
+                              useUpdateOrganization, useMembers/useChangeMemberRole/useRemoveMember,
+                              useProfile/useUpdateProfile/useUserEvents (+ downloadGdprExport) — built;
+                              useExercises, useWorkouts, usePrograms, useAssignments, useSessions,
+                              useToday, useInvitations, useApiKeys — planned (later slices)
+    components/
+      ProtectedRoute.tsx      (+ .test.tsx)
+      RoleGate.tsx            (+ .test.tsx)
+      NotFoundPage.tsx        uniform denial rendering (403/404/no-org)
+      layout/                 CoachLayout (sidebar), TrainLayout (bottom bar, mobile-first) — planned dir;
+                              built as features/coach/CoachLayout.tsx, features/train/TrainLayout.tsx
+      ui/                     Badge, Button, Card, EmptyState, Field, Input, PageHeader
     features/
       start/                  StartPage.tsx + start.css — public landing at / (TUR reference design, scoped
                               under .start-page; NOT the app design system), instagram-posts.ts (curated
                               tiles + how to refresh them), StartPage.test.tsx
-    locales/
-      GLOSSARY.md             sv↔en term list (set/rep/load/pass/program…)
-      sv/*.json  en/*.json
-    hooks/                    useOrganizations, useExercises, useWorkouts, usePrograms,
-                              useAssignments, useSessions, useToday, useInvitations, useApiKeys
-    components/
-      ProtectedRoute.tsx
-      layout/                 CoachLayout (sidebar), TrainLayout (bottom bar, mobile-first)
-      ui/                     Button, Card, InfoDot, Dropdown (custom, no <select>), NumberPad
-    features/
-      auth/                   LoginPage, SignupPage, ForgotPasswordPage, AcceptInvitePage
-      account/                KontoPage
-      organizations/          OrgPickerPage, CreateOrgDialog
+      auth/                   AuthShell.tsx, LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage
+                              (AcceptInvitePage — slice 2)
+      account/                AccountPage.tsx
+      orgs/                   OrgPickerPage.tsx (+ .test.tsx)
       coach/
-        overview/  exercises/  workouts/  programs/  athletes/  members/  api/  settings/
+        CoachLayout.tsx, home/CoachHomePage.tsx, members/MembersPage.tsx, settings/OrgSettingsPage.tsx
+        (exercises/  workouts/  programs/  athletes/  api/ — later slices)
       train/
-        today/  session/  program/  history/
+        TrainLayout.tsx, today/TrainHomePage.tsx (session/  program/  history/  favorites/ — later slices)
 
 supabase/
   config.toml                 project_id jimmy-training, ports 54620–54629
   MIGRATIONS.md               dev-mode vs post-deploy rules
-  migrations/                 timestamped, one concern each
+  migrations/                 timestamped, one concern each — slice 1: 20260818000001_auth_core.sql
+                              (user_profiles, user_events + append-only trigger, insert_user_event,
+                              revoke_user_sessions, auth.users triggers), 20260818000002_organizations.sql
+                              (organizations, organization_memberships, is_org_member,
+                              create_organization_with_owner, active_organizations view)
 
 tests/
-  unit/                       pure logic (prescription schema, next.ts, e1RM)
-  db/                         triggers, constraints, RLS
-  integration/                API routes: happy + authz + cross-org + athlete-scope
-  security/                   the vitest.security.config.ts subset run as `security-unit` in CI
-  helpers/                    test fixtures (createOrg, createAthlete, apiAs)
+  env.d.ts                    typed bindings for tests run inside workerd
+  unit/                       pure logic — slice 1: org-access.test.ts, platform-admin.test.ts,
+                              slug.test.ts (prescription schema, next.ts, e1RM — later slices)
+  db/                         triggers, constraints, RLS (later slices)
+  integration/                API routes: happy + authz + cross-org + athlete-scope — slice 1:
+                              organizations.test.ts, user.test.ts
+  security/                   the vitest.security.config.ts subset run as `security-unit` in CI —
+                              slice 1: auth-wall.test.ts, auth-jwt.test.ts, cross-org.test.ts,
+                              athlete-scope.test.ts
+  helpers/                    test fixtures — slice 1: users.ts, fake-supabase.ts
 
 scripts/                      check-docs-sync.ts (later) — no route-sync script: there is one route list
 .github/workflows/ci.yml      blocking checks (tsc app, tsc server+worker, build, vitest app, vitest server/workerd,

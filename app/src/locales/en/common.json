@@ -1,7 +1,33 @@
 {
+  "actions": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "logout": "Log out",
+    "retry": "Try again",
+    "save": "Save",
+    "saving": "Saving …"
+  },
   "app": {
     "name": "Finsk Sisu",
     "tagline": "Training that counts."
+  },
+  "error": {
+    "generic": "Something went wrong. Please try again."
+  },
+  "loading": "Loading …",
+  "nav": {
+    "account": "Account",
+    "coach": "Coach",
+    "home": "Home",
+    "members": "Members",
+    "settings": "Settings",
+    "today": "Today",
+    "train": "Train"
+  },
+  "notFound": {
+    "back": "To the start page",
+    "text": "The page does not exist, or you do not have access to it.",
+    "title": "Not found"
   },
   "start": {
     "app": {

@@ -28,10 +28,10 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 
 | Folder | Responsibility | Routes mounted at | Status |
 |---|---|---|---|
-| `middleware/` | `auth.ts` (JWT / api-key / local service bypass), `org-access.ts` (`requireMembership`, `requireRole`, `requireSelfOrCoach`, `checkMembership`, `assertBelongsToOrg`, `OBJECT_REGISTRY`, `pickAllowed`), `platform-admin.ts` | — | 🟨 slice 0: `auth.ts` is a fail-closed stub (uniform 401 on every `/api/*`; regression test `tests/security/auth-wall.test.ts`); JWT/api-key + org-access land in slice 1 |
-| `organization/` | create org (+owner membership), update (allow-list), list mine, members, role changes (ceiling + last-owner), leave | `/api/organizations` | ⬜ |
+| `middleware/` | `auth.ts` (JWT via GoTrue, local-only service bypass), `org-access.ts` (`requireMembership`/`requireRole`/`requireSelfOrCoach`/`checkMembership`/`assertBelongsToOrg`/`OBJECT_REGISTRY`{organization,membership}/`pickAllowed`/`isSelfCredentialChange`), `platform-admin.ts` (fail-closed stub) | — | ✅ slice 1 |
+| `organization/` | `create.ts` (slug + RPC `create_organization_with_owner` + `org_created`), `update.ts` (`WRITABLE_FIELDS=['name']` — G5 reference), `members.ts` (list owner/coach · role change owner · remove/leave · last-owner guard in TS · `revoke_user_sessions` on removal), `routes.ts` | `/api/organizations` | ✅ slice 1 |
 | `invitations/` | create/list/revoke invitations, public by-token, accept, create-account | `/api/invitations`, `/public/invitations` | ⬜ |
-| `user/` | profile, login/logout events, GDPR export, delete account | `/api/user` | ⬜ |
+| `user/` | `events.ts` (`logUserEvent`) + `routes.ts` (profile GET/PATCH, login/logout/password-changed events, events, gdpr-export) — delete account ⬜ (later slice) | `/api/user` | ✅ slice 1 |
 | `exercise/` | library CRUD, soft-delete, media upload/download (magic bytes, attachment) | `/api/exercises` | ⬜ |
 | `workout/` | workouts + rows, `prescription.ts` schema + validation, duplicate | `/api/workouts` | ⬜ |
 | `program/` | programs + days, mode rules, duplicate, template flag | `/api/programs` | ⬜ |
@@ -56,10 +56,10 @@ check (`docs/RUNTIME-PARITY.md`).
 
 | Table | Tenant col | Soft-delete | Protection | Used by | Status |
 |---|---|---|---|---|---|
-| `organizations` | (self) | `deleted_at` | audit trigger | organization/* | ⬜ |
-| `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS | all | ⬜ |
-| `user_profiles` | — (user) | — | trigger → `user_events` | user/* | ⬜ |
-| `user_events` | — | — | append-only | user/* | ⬜ |
+| `organizations` | (self) | `deleted_at` | events from TS (`org_created`/`org_updated` in `create.ts`/`update.ts`) | organization/* | ✅ |
+| `organization_memberships` | `org_id` | hard (membership removal revokes sessions) | UNIQUE (org,user), role CHECK, last-owner guard in TS, RLS: SELECT own row only (D6) | all | ✅ |
+| `user_profiles` | — (user) | — | trigger → `user_events` (`profile_updated` diff) | user/* | ✅ |
+| `user_events` | — | — | append-only (BEFORE UPDATE/DELETE trigger) | user/* | ✅ |
 | `invitations` | `org_id` | — | token UNIQUE, expiry | invitations/* | ⬜ |
 | `exercises` | `org_id` (NULL = global, Phase 2) | `deleted_at` | no hard delete when referenced | exercise/*, workout/*, session/* | ⬜ |
 | `workouts` | `org_id` | `deleted_at` | — | workout/*, program/* | ⬜ |
@@ -77,6 +77,9 @@ check (`docs/RUNTIME-PARITY.md`).
 Views: `active_exercises`, `active_workouts`, `active_programs`, `active_sessions` (filter
 `deleted_at IS NULL`).
 
+RPCs: `insert_user_event`, `revoke_user_sessions`, `create_organization_with_owner` (service_role
+only), `is_org_member` (authenticated). View: `active_organizations`.
+
 ---
 
 ## 4. Frontend pages
@@ -88,30 +91,31 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 
 | Route | Page | Hooks → endpoints | Status |
 |---|---|---|---|
-| `/login`, `/signup`, `/forgot-password` | auth pages | Supabase auth | ⬜ |
+| `/login`, `/signup`, `/forgot-password`, `/reset-password` | auth pages | Supabase auth | ✅ (`features/auth/*`, `AuthShell`) |
 | `/accept-invite?token=` | public accept | `GET /public/invitations/by-token/:t`, `POST /api/invitations/accept` | ⬜ |
-| `/konto` | profile, password, GDPR export | `/api/user/*` | ⬜ |
+| `/konto` | profile, password, GDPR export | `useProfile/useUpdateProfile/useUserEvents/downloadGdprExport` → `/api/user/*`; password via `lib/password-change.ts` | ✅ |
+| `/konto` — delete account | ⬜ later slice | — | ⬜ |
 | `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band → coach/app cards (on mobile ≤ 820px the photo band sits directly under the intro, before the three steps) → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
-| `/` (signed in) | org picker / redirect to last org **only via explicit choice** | `GET /api/organizations` | ⬜ |
+| `/` (signed in) | org picker / redirect to last org **only via explicit choice** | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump | ✅ |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)
 
 | Route | Page | Hooks → endpoints | Status |
 |---|---|---|---|
-| `/coach` | overview: athletes, active programs, recent sessions | `/api/athlete/overview` | ⬜ |
+| `/coach` | overview: athletes, active programs, recent sessions | `/api/athlete/overview` | 🟨 slice 1 shell (`CoachHomePage` greeting + "coming next") |
 | `/coach/exercises`, `/coach/exercises/:id` | library list + editor | `useExercises` → `/api/exercises` | ⬜ |
 | `/coach/workouts`, `/coach/workouts/:id` | workout builder | `useWorkouts` → `/api/workouts` | ⬜ |
 | `/coach/programs`, `/coach/programs/:id` | program builder (sequence list / weekly grid) | `usePrograms` → `/api/programs` | ⬜ |
 | `/coach/athletes`, `/coach/athletes/:userId` | athletes, assign program, view logs | `/api/assignments`, `/api/sessions` | ⬜ |
-| `/coach/members` | members + invitations | `/api/organizations/:orgId/members`, `/api/invitations` | ⬜ |
+| `/coach/members` | members + invitations | `useMembers/useChangeMemberRole/useRemoveMember` (invitations ⬜ slice 2) | ✅ |
 | `/coach/api` | API keys + prompt kit | `/api/api-keys` | ⬜ |
-| `/coach/settings` | org settings | `/api/organizations/:orgId` | ⬜ |
+| `/coach/settings` | org settings | `useUpdateOrganization` | ✅ |
 
 ### 4.3 Athlete surface `/o/:orgId/train/*` (any member; athlete sees only self)
 
 | Route | Page | Hooks → endpoints | Status |
 |---|---|---|---|
-| `/train` | Today / next workout, start button | `useToday` → `/api/athlete/today` | ⬜ |
+| `/train` | Today / next workout, start button | `useToday` → `/api/athlete/today` | 🟨 slice 1 empty state (`TrainHomePage`) |
 | `/train/session/:sessionId` | set-by-set logging | `/api/sessions/:id/*` | ⬜ |
 | `/train/program` | my program overview + progress | `/api/assignments/mine` | ⬜ |
 | `/train/history`, `/train/history/:sessionId` | past sessions | `/api/sessions?mine=1` | ⬜ |
@@ -121,8 +125,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 
 ## 5. Cross-cutting
 
-- Query keys: `['orgs']`, `['org', orgId, 'exercises', …]` etc. — `orgId` in every key
-  (`app/src/lib/query-keys.ts`).
+- Query keys: `qk.orgs()` / `qk.org(orgId)` / `qk.myRole(orgId)` / `qk.members(orgId)` /
+  `qk.profile()` / `qk.events()` (`app/src/lib/query-keys.ts`).
 - Realtime: `onOrgTableChange()` on `workout_sessions` so a coach watching an athlete sees live
   progress (nice-to-have; not Phase 1 critical).
 - i18n: `app/src/locales/sv/*.json` source, `en/*.json` parity-tested.

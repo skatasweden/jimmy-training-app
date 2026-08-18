@@ -1,0 +1,40 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiJson, authFetch } from '@/lib/api-client'
+import { qk } from '@/lib/query-keys'
+
+export interface Profile { id: string; display_name: string; email: string | null; locale: 'sv' | 'en'; is_active: boolean; created_at: string; updated_at: string }
+export interface UserEvent { id: string; event_type: string; occurred_at: string; org_id: string | null; details: Record<string, unknown>; performed_by_display_name: string | null }
+
+export function useProfile() {
+  return useQuery({ queryKey: qk.profile(), queryFn: () => apiJson<Profile>('/api/user/profile') })
+}
+
+export function useUpdateProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (p: Partial<Pick<Profile, 'display_name' | 'locale'>>) => apiJson<Profile>('/api/user/profile', { method: 'PATCH', body: JSON.stringify(p) }),
+    onSuccess: (profile) => {
+      qc.setQueryData(qk.profile(), profile)
+      void qc.invalidateQueries({ queryKey: qk.events() })
+    },
+  })
+}
+
+export function useUserEvents() {
+  return useQuery({ queryKey: qk.events(), queryFn: () => apiJson<UserEvent[]>('/api/user/events') })
+}
+
+/** Streams the export to a download; the server forces `Content-Disposition: attachment`. */
+export async function downloadGdprExport(): Promise<void> {
+  const res = await authFetch('/api/user/gdpr-export')
+  if (!res.ok) throw new Error('export_failed')
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'finsksisu-export.json'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}

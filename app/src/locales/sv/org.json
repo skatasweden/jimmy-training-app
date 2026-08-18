@@ -1,0 +1,44 @@
+{
+  "coachHome": {
+    "comingNext": "Nästa steg: övningsbibliotek, pass och program.",
+    "greeting": "Hej {{name}}."
+  },
+  "errors": {
+    "generic": "Något gick fel. Försök igen.",
+    "lastOwner": "Organisationen måste ha minst en ägare."
+  },
+  "members": {
+    "confirmRemove": "Ta bort {{name}} från organisationen?",
+    "empty": "Inga medlemmar ännu. Inbjudningar kommer i nästa steg.",
+    "leave": "Lämna",
+    "remove": "Ta bort",
+    "roleLabel": "Roll",
+    "title": "Medlemmar",
+    "you": "du"
+  },
+  "picker": {
+    "create": {
+      "name": "Organisationens namn",
+      "submit": "Skapa organisation",
+      "text": "Du är inte med i någon organisation ännu. Skapa en så blir du dess ägare.",
+      "title": "Skapa organisation"
+    },
+    "newOrg": "Ny organisation",
+    "open": "Öppna",
+    "title": "Dina organisationer"
+  },
+  "roles": {
+    "athlete": "Atlet",
+    "coach": "Coach",
+    "owner": "Ägare"
+  },
+  "settings": {
+    "name": "Namn",
+    "saved": "Sparat.",
+    "title": "Inställningar"
+  },
+  "train": {
+    "empty": "Jimmy har inte tilldelat ett program än.",
+    "title": "Idag"
+  }
+}

@@ -11,10 +11,16 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGE_CODES } from './languages'
 import svCommon from './sv/common.json'
 import enCommon from './en/common.json'
+import svAuth from './sv/auth.json'
+import enAuth from './en/auth.json'
+import svOrg from './sv/org.json'
+import enOrg from './en/org.json'
+import svAccount from './sv/account.json'
+import enAccount from './en/account.json'
 
 export const resources = {
-  sv: { common: svCommon },
-  en: { common: enCommon },
+  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount },
+  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount },
 } as const
 
 void i18next
@@ -25,7 +31,7 @@ void i18next
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
     defaultNS: 'common',
-    ns: ['common'],
+    ns: ['common', 'auth', 'org', 'account'],
     interpolation: { escapeValue: false }, // React escapes
     detection: {
       order: ['localStorage', 'navigator'],

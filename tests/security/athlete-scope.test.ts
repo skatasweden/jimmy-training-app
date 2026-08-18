@@ -1,0 +1,30 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { api, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
+
+/** G4/G6 inside the tenant: an athlete cannot reach coach actions or read other members. */
+describe('athlete scope', () => {
+  let owner: TestUser, ath1: TestUser, ath2: TestUser, orgId: string
+  beforeAll(async () => {
+    ;[owner, ath1, ath2] = await Promise.all([createTestUser('own'), createTestUser('ath1'), createTestUser('ath2')])
+    orgId = (await createOrgAs(owner, 'Scope Org')).id
+    await addMember(orgId, ath1.id, 'athlete')
+    await addMember(orgId, ath2.id, 'athlete')
+  })
+  afterAll(async () => { await deleteOrg(orgId); await Promise.all([owner, ath1, ath2].map((u) => deleteTestUser(u.id))) })
+
+  it('athlete reads the org + own role but not the member list, cannot rename, cannot change roles', async () => {
+    expect((await api('GET', `/api/organizations/${orgId}`, ath1.token)).status).toBe(200)
+    expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath1.token)).json()) as { role: string }).role).toBe('athlete')
+    expect((await api('GET', `/api/organizations/${orgId}/members`, ath1.token)).status).toBe(403)
+    expect((await api('PATCH', `/api/organizations/${orgId}`, ath1.token, { name: 'x' })).status).toBe(403)
+    expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath1.id}`, ath1.token, { role: 'owner' })).status).toBe(403)
+    expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token, { role: 'coach' })).status).toBe(403)
+  })
+
+  it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
+    expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
+    expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')
+    expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath1.id}`, ath1.token)).status).toBe(204)
+    expect((await api('GET', `/api/organizations/${orgId}`, ath1.token)).status).toBe(403)
+  })
+})

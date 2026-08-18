@@ -32,4 +32,26 @@ describe('auth wall (G1/G8)', () => {
     })
     expect(res.status).toBe(401)
   })
+
+  it('service-role bearer is 403 when SUPABASE_URL is not local (prod posture), 401 for junk', async () => {
+    const { buildApp } = await import('../../worker/src/index')
+    const prodLike = buildApp({
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_KEY: 'prod-service-key',
+      PUBLIC_APP_URL: 'https://finsksisu.app',
+    })
+    const res = await prodLike.app.request('/api/user/profile', {
+      headers: { Authorization: 'Bearer prod-service-key' },
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'forbidden' })
+  })
+
+  it('a bogus JWT is 401 uniform (GoTrue rejects, no detail leaks)', async () => {
+    const res = await SELF.fetch('http://app.local/api/user/profile', {
+      headers: { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.zzz' },
+    })
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'unauthorized' })
+  })
 })

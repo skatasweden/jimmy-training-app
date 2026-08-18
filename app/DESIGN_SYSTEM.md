@@ -132,5 +132,9 @@ Each of these was earned by a real complaint in an earlier product — none is n
 
 ## Reference implementations
 
-None yet. The first built page in each surface becomes the reference and is named here in the
-same PR (`train/today/TodayPage.tsx`, `coach/exercises/ExercisesPage.tsx`).
+- **Coach:** `features/coach/members/MembersPage.tsx` — sheet-style list + inline role control.
+- **Athlete:** `features/train/today/TrainHomePage.tsx`.
+- **Auth / user-scoped:** `features/auth/AuthShell.tsx` + `features/account/AccountPage.tsx`.
+
+Rule: segmented pill group instead of a native `<select>` for ≤4 options — reference
+`MembersPage`'s role control (`role="group"` of pill buttons, `aria-pressed` on the active role).
