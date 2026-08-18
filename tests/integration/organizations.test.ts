@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { env } from 'cloudflare:test'
-import { api, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
+import { admin, api, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
 describe('/api/organizations', () => {
   let owner: TestUser, coach: TestUser, athlete: TestUser
@@ -101,8 +101,15 @@ describe('/api/organizations', () => {
     const fresh = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
     const refreshed = await fresh.auth.refreshSession({ refresh_token: athlete.refreshToken })
     expect(refreshed.error).toBeTruthy()
-    const events = (await (await api('GET', '/api/user/events', owner.token)).json()) as Array<{ event_type: string }>
-    expect(events.some((e) => e.event_type === 'membership_removed')).toBe(true)
+    // The event lives on the REMOVED user's timeline (performed_by = owner); their session is gone, so read it with the service role.
+    const { data: removedEvents } = await admin
+      .from('user_events')
+      .select('event_type, performed_by, details')
+      .eq('user_id', athlete.id)
+      .eq('event_type', 'membership_removed')
+    expect(removedEvents?.length).toBe(1)
+    expect(removedEvents?.[0].performed_by).toBe(owner.id)
+    expect(removedEvents?.[0].details).toEqual({ role: 'athlete', left: false })
   })
 
   it('leave: a coach removes themself → 204 and no longer sees the org', async () => {
