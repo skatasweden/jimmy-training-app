@@ -13,6 +13,7 @@ import type { Hono } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AppConfig } from './config.js'
 import { authMiddleware } from './middleware/auth.js'
+import { createUserRoutes } from './user/routes.js'
 import type { AppEnv } from './app-env.js'
 export type { AppEnv } from './app-env.js'
 
@@ -47,8 +48,8 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.use('/api/*', authMiddleware(config, deps.supabase))
 
   // 4. Domain routers — one line per domain, added in the slice that builds it:
-  // app.route('/api/organizations', createOrganizationRoutes(deps))   // slice 1
+  app.route('/api/user', createUserRoutes(deps))
+  // app.route('/api/organizations', createOrganizationRoutes(deps))   // Task 6
   // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2
-  // …
   // app.route('/api/v1',            createApiV1Routes(deps))          // slice 8 (explicit)
 }

@@ -206,3 +206,18 @@ CREATE POLICY user_profiles_select_own ON public.user_profiles
 CREATE POLICY user_events_select_own ON public.user_events
   FOR SELECT TO authenticated
   USING ((select auth.uid()) = user_id);
+
+-- ── table grants ────────────────────────────────────────────────────────────────────────────
+-- Supabase's default privileges for tables created by the migration role (`postgres`) grant
+-- only TRUNCATE/REFERENCES/TRIGGER/MAINTAIN to anon/authenticated/service_role — NOT
+-- SELECT/INSERT/UPDATE/DELETE. RLS policies alone are inert without a matching GRANT (and
+-- service_role, which bypasses RLS, still needs the base GRANT to touch the table at all).
+-- `authenticated` gets SELECT to match the policies above; `service_role` (the Worker) gets
+-- what `server/user/routes.ts` needs directly. `insert_user_event` is SECURITY DEFINER (runs as
+-- the function owner, no grant needed for its own INSERT), but `trg_user_event_profile_updated`
+-- is a plain (invoker-rights) trigger fired by the service-role UPDATE on user_profiles, so
+-- service_role needs its own INSERT on user_events for that trigger's row to land.
+GRANT SELECT ON public.user_profiles TO authenticated, service_role;
+GRANT UPDATE ON public.user_profiles TO service_role;
+GRANT SELECT ON public.user_events   TO authenticated, service_role;
+GRANT INSERT ON public.user_events   TO service_role;

@@ -83,6 +83,16 @@ CREATE POLICY organization_memberships_select_member ON public.organization_memb
   FOR SELECT TO authenticated
   USING (public.is_org_member(org_id));
 
+-- ── table grants ────────────────────────────────────────────────────────────────────────────
+-- Same gap as 20260818000001_auth_core.sql: tables created by the migration role (`postgres`)
+-- default to Dxtm-only for anon/authenticated/service_role, so the SELECT policies above are
+-- inert without a matching GRANT. `authenticated` gets SELECT to match them; `service_role`
+-- (the Worker) gets SELECT for reads (e.g. GDPR export org-name lookups) — writes go through
+-- the SECURITY DEFINER `create_organization_with_owner` RPC (owner-privileged). Write grants for
+-- direct service_role mutation are added by the migration that first needs them.
+GRANT SELECT ON public.organizations            TO authenticated, service_role;
+GRANT SELECT ON public.organization_memberships TO authenticated, service_role;
+
 -- ── active view (security_invoker so RLS of the caller applies, not the view owner's) ──────
 CREATE VIEW public.active_organizations
 WITH (security_invoker = true) AS
