@@ -6,7 +6,7 @@ export function TrainHomePage() {
   const { t } = useTranslation('org')
   return (
     <>
-      <h1 className="font-display font-black text-[30px] tracking-[-0.04em] leading-[1.05] text-brown mt-3 mb-5">{t('train.title')}</h1>
+      <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('train.title')}</h1>
       <EmptyState text={t('train.empty')} />
     </>
   )

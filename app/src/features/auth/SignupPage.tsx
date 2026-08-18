@@ -33,12 +33,12 @@ export function SignupPage() {
     else navigate('/', { replace: true })
   }
 
-  const footer = <span>{t('signup.hasAccount')} <Link className="text-brown underline underline-offset-4" to="/login">{t('signup.login')}</Link></span>
+  const footer = <span>{t('signup.hasAccount')} <Link className="link" to="/login">{t('signup.login')}</Link></span>
 
   if (sent) {
     return (
       <AuthShell title={t('signup.title')} footer={footer}>
-        <p className="text-sm font-medium text-text-body leading-[1.62]">{t('signup.checkMail')}</p>
+        <p className="text-[0.95rem] text-muted leading-[1.65]">{t('signup.checkMail')}</p>
       </AuthShell>
     )
   }
@@ -59,7 +59,7 @@ export function SignupPage() {
           <Input id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} invalid={!!error} />
         </Field>
         <div className="flex justify-end pt-1">
-          <Button type="submit" variant="accent" loading={busy}>{t('signup.submit')}</Button>
+          <Button type="submit" variant="primary" loading={busy}>{t('signup.submit')}</Button>
         </div>
       </form>
     </AuthShell>

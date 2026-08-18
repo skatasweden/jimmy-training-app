@@ -11,27 +11,35 @@ import { Card } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Segmented } from '@/components/ui/Segmented'
+import { AppHeader, Wrap } from '@/components/ui/AppHeader'
 
 /** `/konto` — USER-scoped (the documented exception to /o/:orgId): profile, language, password, GDPR export, activity. */
 export function AccountPage() {
   const { t } = useTranslation(['account', 'common'])
   const { signOut } = useAuth()
   return (
-    <main className="min-h-[100dvh] bg-bg px-4 py-8 md:py-10">
-      <div className="mx-auto w-full max-w-[640px]">
-        <div className="mb-6 flex items-center justify-between text-sm font-medium text-text-body">
-          <Link to="/" className="hover:text-brown transition-colors duration-150">← {t('common:actions.back')}</Link>
-          <button type="button" onClick={() => void signOut()} className="hover:text-brown transition-colors duration-150 cursor-pointer">{t('common:actions.logout')}</button>
-        </div>
-        <PageHeader title={t('account:title')} />
-        <div className="space-y-5">
-          <ProfileCard />
-          <PasswordCard />
-          <GdprCard />
-          <ActivityCard />
-        </div>
-      </div>
-    </main>
+    <div className="min-h-[100dvh]">
+      <AppHeader
+        aside={
+          <>
+            <Link to="/" className="nav-link text-ink">← {t('common:actions.back')}</Link>
+            <button type="button" onClick={() => void signOut()} className="nav-link text-ink cursor-pointer">{t('common:actions.logout')}</button>
+          </>
+        }
+      />
+      <main className="py-10 md:py-14">
+        <Wrap className="max-w-[calc(760px+2*clamp(1.25rem,5vw,3.5rem))]">
+          <PageHeader title={t('account:title')} />
+          <div className="space-y-6">
+            <ProfileCard />
+            <PasswordCard />
+            <GdprCard />
+            <ActivityCard />
+          </div>
+        </Wrap>
+      </main>
+    </div>
   )
 }
 
@@ -63,7 +71,7 @@ function ProfileCard() {
   const locale = profile.data?.locale ?? 'sv'
   return (
     <Card>
-      <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em] mb-4">{t('account:profile.title')}</h2>
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:profile.title')}</h2>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label={t('account:profile.email')} htmlFor="email">
           <Input id="email" value={profile.data?.email ?? ''} disabled readOnly />
@@ -72,14 +80,14 @@ function ProfileCard() {
           <Input id="displayName" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <div>
-          <span className="mb-[6px] block text-[11px] font-bold uppercase tracking-[0.08em] text-text-muted/70">{t('account:profile.language')}</span>
-          <div role="group" aria-label={t('account:profile.language')} className="inline-flex rounded-pill border-[1.5px] border-border bg-bg-alt/40 p-[2px]">
-            {(['sv', 'en'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={locale === l} onClick={() => void onLocale(l)} className={`rounded-pill px-4 py-1 text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${locale === l ? 'bg-brown text-white' : 'text-text-body hover:text-brown'}`}>
-                {t(`account:profile.languages.${l}`)}
-              </button>
-            ))}
-          </div>
+          <span className="eyebrow eyebrow--faint mb-2 block">{t('account:profile.language')}</span>
+          <Segmented
+            options={['sv', 'en'] as const}
+            value={locale}
+            onChange={(l) => void onLocale(l)}
+            label={t('account:profile.language')}
+            render={(l) => t(`account:profile.languages.${l}`)}
+          />
         </div>
         <div className="flex justify-end">
           <Button type="submit" variant="primary" loading={update.isPending} disabled={name.trim().length === 0}>{t('common:actions.save')}</Button>
@@ -122,7 +130,7 @@ function PasswordCard() {
 
   return (
     <Card>
-      <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em] mb-4">{t('account:password.title')}</h2>
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:password.title')}</h2>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label={t('auth:fields.newPassword')} htmlFor="newPassword">
           <Input id="newPassword" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN_LENGTH} value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -136,10 +144,10 @@ function PasswordCard() {
           </Field>
         ) : null}
         {message ? (
-          <p role={message.kind === 'error' ? 'alert' : 'status'} className={`text-[13px] font-medium ${message.kind === 'error' ? 'text-accent-dark' : message.kind === 'ok' ? 'text-pass' : 'text-text-body'}`}>{message.text}</p>
+          <p role={message.kind === 'error' ? 'alert' : 'status'} className={`text-[0.85rem] ${message.kind === 'error' ? 'text-danger' : message.kind === 'ok' ? 'text-accent' : 'text-muted'}`}>{message.text}</p>
         ) : null}
         <div className="flex justify-end gap-3">
-          {needCode ? <Button type="button" variant="outline" onClick={() => void onResend()}>{t('account:password.resend')}</Button> : null}
+          {needCode ? <Button type="button" variant="ghost" onClick={() => void onResend()}>{t('account:password.resend')}</Button> : null}
           <Button type="submit" variant="primary" loading={busy}>{t('account:password.submit')}</Button>
         </div>
       </form>
@@ -157,10 +165,10 @@ function GdprCard() {
   }
   return (
     <Card>
-      <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em] mb-2">{t('account:gdpr.title')}</h2>
-      <p className="text-sm font-medium text-text-body leading-[1.62]">{t('account:gdpr.text')}</p>
-      {error ? <p role="alert" className="mt-2 text-[13px] font-medium text-accent-dark">{error}</p> : null}
-      <div className="mt-4"><Button variant="outline" onClick={() => void onDownload()} loading={busy}>{t('account:gdpr.download')}</Button></div>
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-3">{t('account:gdpr.title')}</h2>
+      <p className="text-[0.95rem] text-muted leading-[1.65]">{t('account:gdpr.text')}</p>
+      {error ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{error}</p> : null}
+      <div className="mt-4"><Button variant="ghost" onClick={() => void onDownload()} loading={busy}>{t('account:gdpr.download')}</Button></div>
     </Card>
   )
 }
@@ -172,13 +180,13 @@ function ActivityCard() {
   const fmt = new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
   return (
     <Card>
-      <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em] mb-4">{t('account:activity.title')}</h2>
-      {list.length === 0 ? <p className="text-sm font-medium text-text-body">{t('account:activity.empty')}</p> : (
-        <ul className="divide-y divide-[rgba(26,15,9,.13)]">
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:activity.title')}</h2>
+      {list.length === 0 ? <p className="text-[0.95rem] text-muted">{t('account:activity.empty')}</p> : (
+        <ul className="border-t border-line list-none p-0 m-0">
           {list.map((e) => (
-            <li key={e.id} className="flex items-center justify-between py-2 text-sm">
-              <span className="font-medium text-brown">{t(`account:activity.types.${e.event_type}`, { defaultValue: e.event_type })}</span>
-              <span className="text-[13px] font-medium text-text-muted tabular-nums">{fmt.format(new Date(e.occurred_at))}</span>
+            <li key={e.id} className="flex items-baseline justify-between gap-6 border-b border-line py-3">
+              <span className="text-[0.95rem] text-ink">{t(`account:activity.types.${e.event_type}`, { defaultValue: e.event_type })}</span>
+              <span className="font-mono text-[0.8rem] tracking-[0.04em] text-faint tabular-nums shrink-0">{fmt.format(new Date(e.occurred_at))}</span>
             </li>
           ))}
         </ul>

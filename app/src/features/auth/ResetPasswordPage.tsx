@@ -22,8 +22,8 @@ export function ResetPasswordPage() {
 
   if (!user) {
     return (
-      <AuthShell title={t('reset.title')} footer={<Link className="text-brown underline underline-offset-4" to="/forgot-password">{t('forgot.title')}</Link>}>
-        <p className="text-sm font-medium text-text-body leading-[1.62]">{t('reset.invalid')}</p>
+      <AuthShell title={t('reset.title')} footer={<Link className="link" to="/forgot-password">{t('forgot.title')}</Link>}>
+        <p className="text-[0.95rem] text-muted leading-[1.65]">{t('reset.invalid')}</p>
       </AuthShell>
     )
   }
@@ -43,7 +43,7 @@ export function ResetPasswordPage() {
   if (done) {
     return (
       <AuthShell title={t('reset.title')}>
-        <p className="text-sm font-medium text-text-body leading-[1.62]">{t('reset.done')}</p>
+        <p className="text-[0.95rem] text-muted leading-[1.65]">{t('reset.done')}</p>
         <Link to="/" className="mt-5 inline-block"><Button variant="primary">{t('reset.toApp')}</Button></Link>
       </AuthShell>
     )
@@ -59,7 +59,7 @@ export function ResetPasswordPage() {
           <Input id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} invalid={!!error} />
         </Field>
         <div className="flex justify-end pt-1">
-          <Button type="submit" variant="accent" loading={busy}>{t('reset.submit')}</Button>
+          <Button type="submit" variant="primary" loading={busy}>{t('reset.submit')}</Button>
         </div>
       </form>
     </AuthShell>

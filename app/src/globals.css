@@ -2,19 +2,79 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The app surfaces share the public start page's world (start.css): paper ground, ink text,
+   Bricolage Grotesque headings, Inter body, one green accent. Tokens live in tailwind.config.ts. */
 @layer base {
   html {
-    @apply bg-bg text-brown-mid font-body antialiased;
+    @apply bg-paper text-ink font-body antialiased;
+    text-rendering: optimizelegibility;
+    line-height: 1.65;
   }
   h1, h2, h3 {
-    @apply font-display text-brown;
+    @apply font-display font-semibold tracking-[-0.025em] text-ink leading-none;
   }
-  /* Fraunces' WONK axis defaults to on (curled J/g/y). Off for display text. */
-  .font-display {
-    font-variation-settings: "WONK" 0;
+  h3 {
+    letter-spacing: -0.02em;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    @apply bg-accent text-paper;
+  }
+  /* Focus is the start page's ring: 2px accent outline, offset. Inputs override it with a denser
+     border (see components/ui/Input.tsx). */
+  :focus-visible {
+    outline: 2px solid theme('colors.accent');
+    outline-offset: 3px;
+    border-radius: 2px;
   }
   .tabular-nums {
     font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+@layer components {
+  /* Eyebrow — the mono, uppercase, letterspaced label above headings and on data rows. */
+  .eyebrow {
+    @apply inline-block font-mono text-[0.72rem] uppercase tracking-[0.18em] text-accent;
+  }
+  .eyebrow--faint {
+    @apply text-faint;
+  }
+  .eyebrow--light {
+    color: #f6f5f1b8;
+  }
+  /* Uppercase mono link with a hairline underline that darkens on hover (start.css `.link-arrow`). */
+  .link-arrow {
+    @apply inline-flex items-center gap-[0.45em] border-b border-line pb-[2px] font-mono text-[0.8rem] uppercase tracking-[0.08em] text-ink transition-[border-color,gap] duration-[250ms] hover:border-ink hover:gap-[0.75em];
+  }
+  /* Inline text link — hairline underline that darkens on hover (start.css `.site-footer__link`). */
+  .link {
+    @apply text-ink border-b border-line transition-[border-color] duration-200 hover:border-ink;
+  }
+  /* Nav link — quiet, underline grows in from the left on hover (start.css `.nav a`). */
+  .nav-link {
+    @apply relative py-[0.4em] text-[0.86rem] opacity-70 transition-opacity duration-200 hover:opacity-100;
+  }
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: 0;
+    transition: transform 0.3s;
+  }
+  .nav-link:hover::after,
+  .nav-link[aria-current='page']::after {
+    transform: scaleX(1);
+  }
+  .nav-link[aria-current='page'] {
+    opacity: 1;
   }
 }
 

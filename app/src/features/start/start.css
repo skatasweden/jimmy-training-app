@@ -1,10 +1,12 @@
 /* ==========================================================================
    Public start page (marketing landing) — a 1:1 port of the TUR Second Hand
    reference design (Bricolage Grotesque + Inter, paper/ink/green). Every rule
-   is scoped under `.start-page` so nothing leaks into the app surfaces, which
-   follow DESIGN.md (Fraunces + DM Sans, beige/brown). Values are copied from
-   the reference stylesheets (bas.css + index.css) unchanged; only the Astro
-   scoping hashes were dropped and `html.js` became `.start-page`.
+   is scoped under `.start-page` so the landing's section CSS never leaks into
+   the app surfaces. The app surfaces share this page's WORLD, though — the
+   same tokens live in tailwind.config.ts and DESIGN.md (decided 2026-08-18:
+   the start page is the reference design for the whole product). Values are
+   copied from the reference stylesheets (bas.css + index.css) unchanged; only
+   the Astro scoping hashes were dropped and `html.js` became `.start-page`.
    ========================================================================== */
 
 .start-page {

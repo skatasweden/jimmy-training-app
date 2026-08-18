@@ -3,19 +3,20 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Card } from '@/components/ui/Card'
 
-/** Centered card on the beige desk with the wordmark. All four auth pages use it — never start.css. */
-export function AuthShell({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+/** Wordmark + one paper-2 panel on the paper ground. All four auth pages use it — start.css stays scoped to `/`. */
+export function AuthShell({ title, eyebrow, children, footer }: { title: string; eyebrow?: string; children: ReactNode; footer?: ReactNode }) {
   const { t } = useTranslation('common')
   return (
-    <main className="min-h-[100dvh] bg-bg flex flex-col items-center justify-center px-4 py-10">
-      <Link to="/" className="mb-7 font-display font-black text-[26px] tracking-[-0.03em] text-brown">
+    <main className="min-h-[100dvh] flex flex-col items-center justify-center px-5 py-12">
+      <Link to="/" className="mb-8 font-display font-bold text-[1.45rem] tracking-[0.04em] text-ink">
         {t('app.name')}
       </Link>
-      <Card className="w-full max-w-[420px] animate-fade-up">
-        <h1 className="font-display font-extrabold text-[22px] text-brown tracking-[-0.02em] mb-5">{title}</h1>
+      <Card className="w-full max-w-[440px] animate-fade-up">
+        {eyebrow ? <p className="eyebrow mb-3">{eyebrow}</p> : null}
+        <h1 className="text-[clamp(1.6rem,1.2rem+1.4vw,2.1rem)] mb-6">{title}</h1>
         {children}
       </Card>
-      {footer ? <div className="mt-5 text-[13px] font-medium text-text-muted">{footer}</div> : null}
+      {footer ? <div className="mt-6 text-[0.9rem] text-muted">{footer}</div> : null}
     </main>
   )
 }

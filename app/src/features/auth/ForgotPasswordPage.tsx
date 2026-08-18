@@ -22,19 +22,19 @@ export function ForgotPasswordPage() {
     setSent(true) // always — no account enumeration
   }
 
-  const footer = <Link className="text-brown underline underline-offset-4" to="/login">{t('forgot.back')}</Link>
+  const footer = <Link className="link" to="/login">{t('forgot.back')}</Link>
   return (
     <AuthShell title={t('forgot.title')} footer={footer}>
       {sent ? (
-        <p className="text-sm font-medium text-text-body leading-[1.62]">{t('forgot.sent')}</p>
+        <p className="text-[0.95rem] text-muted leading-[1.65]">{t('forgot.sent')}</p>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <p className="text-sm font-medium text-text-body leading-[1.62]">{t('forgot.text')}</p>
+          <p className="text-[0.95rem] text-muted leading-[1.65]">{t('forgot.text')}</p>
           <Field label={t('fields.email')} htmlFor="email">
             <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <div className="flex justify-end pt-1">
-            <Button type="submit" variant="accent" loading={busy}>{t('forgot.submit')}</Button>
+            <Button type="submit" variant="primary" loading={busy}>{t('forgot.submit')}</Button>
           </div>
         </form>
       )}

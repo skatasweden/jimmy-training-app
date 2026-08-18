@@ -4,13 +4,13 @@ Two surfaces, one product: the **coach dashboard** (Jimmy builds things — dens
 still usable on a tablet) and the **athlete surface** (an athlete trains — dead simple, mobile-first,
 one thing per screen). Both share tokens and components; they differ in density and navigation.
 
-**Visual language is decided** (Erik, 2026-08-17): warm paper-and-ink — beige desk, white
-sheets and rounded cards, brown ink, one signal red, Fraunces + DM Sans. The full record
-(palette, type, radii, motion, law book, bootstrapping files) lives in
-[`../DESIGN.md`](../DESIGN.md) and the visual specimens in
-[`../design-library/brandbook.html`](../design-library/brandbook.html). Only the product
-name/wordmark is still chosen with Jimmy. This file holds the page-level, copy-paste-executable
-rules for the two surfaces.
+**Visual language is decided** (Erik, 2026-08-18): **the public start page is the reference design
+for the whole product.** Paper ground, ink text, one green accent, Bricolage Grotesque + Inter,
+mono eyebrows, 3px radius, hairlines instead of boxes, no shadows. The full record (palette,
+type, radii, motion, law book, bootstrapping files) lives in [`../DESIGN.md`](../DESIGN.md), the
+visual specimens in [`../design-library/brandbook.html`](../design-library/brandbook.html), and
+the living reference is `src/features/start/StartPage.tsx` + `start.css`. This file holds the
+page-level, copy-paste-executable rules for the two surfaces.
 
 ## This is a living document — the contract
 
@@ -23,16 +23,24 @@ given only this file, produces UI the designer would approve without corrections
    missing or unclear — fix the rule, not just the page.
 3. **Rules are copy-paste executable.** Exact Tailwind classes, exact tokens, a named reference
    file — never taste words alone.
+4. **Look in `start.css` first.** When a surface needs a pattern that is not here, the start
+   page probably has it (eyebrow, section head, log rows, cards, footer). Port it, then write it
+   down here.
 
 When adding a rule include: the rule, exact classes/tokens, one reference implementation, and
 delete any rule it replaces.
 
 ## Core identity
 
-- **Warm, not cold.** Beige `bg-bg` (#f0e9df) is the desk, never white as a full surface. White
-  is for sheets (data, sharp corners) and cards (decisions, `rounded-[18px]`) floating on it.
-- **Typographic hierarchy.** Fraunces (`font-display`, WONK 0) for headings and emphasis, DM Sans
-  (`font-body`) for everything else. Never one where the other belongs.
+- **One world, no floor change.** A visitor on `/` and a coach in the dashboard see the same
+  paper, the same faces, the same green. `bg-paper` is the ground; never white as a full surface,
+  never a full-bleed colour.
+- **Typographic hierarchy.** Bricolage Grotesque (`font-display`, 600) for headings and big
+  numbers, Inter (`font-body`) for everything else, system mono (`font-mono`) for eyebrows and
+  meta. Never one where the other belongs.
+- **Hairlines, not boxes.** Lists are rows on 1px `line` rules; forms sit in a hairline-framed
+  panel on the paper; nothing has a fill *and* a border *and* a shadow. Nothing casts a shadow.
+  No dark chrome: signed-in pages carry the start page's light header, never a sidebar.
 - **Calm and legible over decorative.** Training happens in gyms, on phones, in sweat and bad
   light — contrast and size beat cleverness. High-contrast text, generous targets.
 - **Numbers are the content.** Sets, reps, kilos, seconds: `tabular-nums`, large, aligned. The
@@ -40,64 +48,59 @@ delete any rule it replaces.
 - **Almost no explanatory text.** Pages show data and actions; they do not explain themselves.
   Helper prose lives behind an ⓘ `InfoDot` popover, never as an always-visible paragraph.
   (Empty states are the exception: one calm sentence + one action.)
-- **Three layers:** beige desk → white sharp-cornered sheets for
-  numbers and data → white rounded cards for decisions and panels. **Numbers never sit directly
-  on beige.**
 
 ## Tokens (`tailwind.config.ts` — full table and config in `../DESIGN.md`)
 
-| Token | Hex | Use |
+| Token | Value | Use |
 |---|---|---|
-| `bg` | `#f0e9df` | page background (beige desk; never white as a full surface) |
-| `bg-alt` | `#e6ddd2` | secondary background, ground-tone hover (`bg-bg-alt/50`) |
-| `white` | `#ffffff` | sheets, cards, dropdowns only |
-| `brown` | `#1a0f09` | headings, primary text, primary button |
-| `brown-mid` | `#362318` | secondary dark text (body default color) |
-| `text-body` | `#62493e` | body |
-| `text-muted` | `#7a6358` | secondary (use with opacity `/45`, `/55`) |
-| `border` | `#d9cec4` | 1.5px subtle borders |
-| `table-header` / `table-row-alt` / `table-expanded` | `#f8f4ef` / `#faf8f5` / `#f5f0ea` | sheet header, zebra row, expanded row |
-| `accent` | `#f04e3e` | THE red — one primary action per screen, emphasis, warning |
-| `accent-dark` / `accent-light` | `#c93526` / `#fce0dd` | red hover + text on light red / badges, icon containers |
-| `pass` / `fail` | `#2d7a4f` / `#f04e3e` | completed set / PR · failure (same red, never a second red) |
+| `paper` | `#f6f5f1` | the ground; inputs; text on green/dark |
+| `paper-2` / `paper-3` | `#efede6` / `#e7e4db` | alt sections, disabled input ground / deeper inset, media placeholder |
+| `ink` | `#1b1a16` | headings, body, primary hover, active segment |
+| `muted` / `faint` | `#5f5b53` / `#98948c` | secondary prose / mono meta, inactive, placeholders |
+| `dark` | `#21231d` | the start page footer only — never app chrome |
+| `accent` | `#2f4739` | THE green — one primary action per screen, eyebrows, emphasis, success, focus outline |
+| `line` / `line-soft` / `line-on-dark` | 12 % ink / 7 % ink / 16 % paper | every hairline |
+| `danger` | `#a4402f` | error text + invalid input border only — never a button fill |
 
-Typography: **Fraunces** (`font-display`, weights 700/800/900 + italic 800, `"WONK" 0`) for
-headings and emphasis; **DM Sans** (`font-body`, 400–700) for everything else; optional
-**Azeret Mono** (`font-mono`) for sheet labels. Exact class recipes in `../DESIGN.md` §Type —
-page heading `font-display font-black text-[clamp(32px,4vw,54px)] tracking-[-0.04em] text-brown
-leading-[1.05]`, card heading `font-display font-extrabold text-[18px] text-brown
-tracking-[-0.02em]`, body `text-sm font-medium text-text-body leading-[1.62]`. Numbers always
-`tabular-nums lining-nums`.
+Typography: **Bricolage Grotesque** (`font-display`, 600 for headings, 700 wordmark, 500 numbers);
+**Inter** (`font-body`, 400–600); **system mono** (`font-mono`) for eyebrows/meta. Exact recipes in
+`../DESIGN.md` §Type — page heading `text-[clamp(2rem,1.3rem+2.4vw,3.2rem)]` (base `h1` styles do
+the rest), panel heading `text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1]`, body
+`text-[0.95rem] text-muted leading-[1.65]`, meta `font-mono text-[0.85rem] tracking-[0.04em]
+text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-nums lining-nums`.
 
-## Component patterns (copy exactly once they exist in `components/ui/`)
+## Component patterns (copy exactly — they exist in `src/components/ui/`)
 
 | Component | Classes / rule |
 |---|---|
-| Card | `bg-white border-[1.5px] border-border rounded-[18px] p-6 md:p-7` |
-| Card hover | `transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-[5px] hover:shadow-card-hover` |
-| Sheet (data, coach) | `bg-white` **no radius**, hairline rules `border-[rgba(26,15,9,.13)]`, header `bg-table-header`, zebra `bg-table-row-alt` |
-| Button (coach) | `Button.tsx`: base `font-body font-semibold text-sm rounded-pill px-6 py-2`; `primary` = `bg-brown text-white hover:bg-brown/90` · `outline` = `bg-white text-brown border border-brown hover:bg-brown/5` · `accent` = `bg-accent text-white font-bold hover:bg-accent-dark hover:-translate-y-0.5` |
-| Primary button (athlete) | `min-h-[52px] rounded-pill bg-accent text-white font-bold text-[16px] px-6 active:bg-accent-dark` — the ONE red per screen |
-| Secondary button (athlete) | `min-h-[44px] rounded-pill bg-white text-brown border border-brown text-[16px] active:bg-brown/5` |
-| Dropdown | custom panel `bg-white border-[1.5px] border-border rounded-[18px] shadow-card-hover` — **no native `<select>`** |
-| Stat box | `bg-white border-[1.5px] border-border rounded-[20px] p-7 text-center` |
-| Icon container | `w-[42px] h-[42px] bg-accent-light rounded-[12px] flex items-center justify-center` |
-| Badge | `inline-block bg-accent-light text-accent-dark text-[11px] font-bold tracking-[0.08em] uppercase rounded-[6px] px-3 py-[5px]` |
-| InfoDot | `w-[26px] h-[26px] rounded-full flex items-center justify-center text-text-muted/55 hover:bg-bg-alt/50` + Swedish `aria-label`; opens on **tap** |
-| Number pad / stepper (athlete) | big `font-bold text-[24px] tabular-nums lining-nums text-brown` value on white, ± buttons `min-h-[52px] min-w-[52px]` |
-| Set row (athlete) | one row per set: `min-h-[56px]`, prescribed → editable actual, single tap to mark done |
+| App header (`AppHeader`, `Wrap`) | `sticky top-0 z-40 border-b border-line-soft bg-paper/90 backdrop-blur-[10px]`, inner `max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] min-h-[68px]`: wordmark + `.nav-link text-ink` links; `Wrap` is the same column for content — every signed-in surface |
+| Panel (`Card`) | `bg-paper border border-line rounded p-6 md:p-8` — forms and decisions, never data lists |
+| Rows (`Rows` / `Row`) | list `border-t border-line`; row `border-b border-line py-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-8` — every data list |
+| Button (`Button`, `buttonClass()`) | start.css `.btn`: `text-[0.9rem] font-medium px-[1.5em] py-[0.85em] rounded border` · `primary` = `bg-accent text-paper hover:bg-ink` · `ghost` = `border-line text-ink hover:border-ink` · `light` (on dark) · `danger` = `text-danger border-danger/40` (confirm-remove only) |
+| Primary button (athlete) | `size="athlete"`: `min-h-[52px] w-full text-[16px] active:scale-[0.99]` — the ONE green per screen |
+| Secondary button (athlete) | `variant="ghost" size="athlete"` (≥52px, hairline) |
+| Segmented (`Segmented`) | `inline-flex rounded border border-line p-[2px]`, active `bg-ink text-paper rounded-sm` — **the replacement for native `<select>` up to 4 options** |
+| Tag (`Badge`) | `font-mono text-[0.68rem] uppercase tracking-[0.14em] rounded border px-[0.8em] py-[0.45em]`; `accent` / `ink` / `faint` |
+| Field (`Field`) | `.eyebrow .eyebrow--faint` label; error `text-[0.85rem] text-danger` with `role="alert"` |
+| Input (`Input`) | `text-[16px] bg-paper border border-line rounded px-[14px] py-[11px] focus:border-ink`; invalid `border-danger` |
+| PageHeader | eyebrow + `h1` + actions over `border-b border-line pb-6 mb-8` |
+| EmptyState | `border-y border-line py-9 text-center` + one sentence (`max-w-[46ch]`) + one action |
+| InfoDot (when built) | `w-[26px] h-[26px] rounded-full flex items-center justify-center text-faint hover:text-ink` + Swedish `aria-label`; opens on **tap** |
+| Number pad / stepper (athlete) | value `font-display font-medium text-[clamp(2.5rem,2rem+2vw,4rem)] leading-[0.9] tabular-nums text-ink` in a row, ± buttons `min-h-[52px] min-w-[52px] rounded border border-line` |
+| Set row (athlete) | one `Row` per set: `min-h-[56px]`, prescribed → editable actual, single tap to mark done (done = `text-accent` mono check) |
 
 ## Rules — both surfaces
 
-- No white full surfaces; white is for sheets and cards. Numbers never directly on beige.
-- No native `<select>`; custom dropdowns.
-- No colored borders/outlines for focus — subtle shadow, denser line or ground-tone change.
-- One red per screen (`accent`); never two accent buttons side by side, never red as decoration.
-- Heavy display headings in Fraunces; emphasis inside a heading = `text-accent italic`.
-- Icons 16×16 stroke 1.5, opacity 55–65 % in nav; full opacity only for the primary action.
-- Hover/transition easing `duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]`.
+- Ground is `paper`; no white surfaces, no shadows, no rounded-18px cards, no dark sidebar. Data = rows, forms = hairline panel.
+- No native `<select>`; `Segmented` for ≤4 options, otherwise a paper panel with rows.
+- Focus = the global 2px green outline (`:focus-visible` in globals.css); inputs turn their hairline ink. Never a coloured border, never a glow.
+- One green per screen (`primary`); never two primary buttons side by side, never green as decoration; errors are `text-danger`, never a red button.
+- Headings in Bricolage 600; emphasis inside a heading = `text-accent not-italic`.
+- Eyebrows and meta in `font-mono`, small, uppercase + tracked (eyebrows) or `tracking-[0.04em]` (meta).
+- Icons 16×16 stroke 1.5, opacity 55–70 % in nav; full opacity only for the primary action.
+- Hover/transition: colours 250ms, opacity 200ms, entrance `animate-fade-up` (0.8s, one per page). Easing `cubic-bezier(0.2,0.6,0.2,1)`.
 - Swedish text via `t()`; proper å/ä/ö; no hardcoded strings.
-- Loading = skeleton, never a blank; errors = one calm sentence + retry.
+- Loading = mono uppercase "Laddar…" (or a skeleton of rows), never a blank; errors = one calm sentence + retry.
 
 ## Rules — athlete surface (`/o/:orgId/train/*`) — NON-NEGOTIABLE
 
@@ -105,14 +108,14 @@ Each of these was earned by a real complaint in an earlier product — none is n
 
 1. **Never navigate an athlete into a coach/desktop page.** Dead ends are bugs.
 2. **The browser must never zoom.** Every `input`/`select`/`textarea` is **≥16px**
-   (`text-[16px]`+); big value fields `text-[24px]`. `touch-action: manipulation` on tappables.
-   Never "fix" zoom via the viewport meta.
+   (`text-[16px]`+); big value fields use the number recipe. `touch-action: manipulation` on
+   tappables. Never "fix" zoom via the viewport meta.
 3. **Text minimums:** inputs 16px · body/buttons/list rows 14px · secondary/captions 12px. Never
    shrink text to fit — restructure.
 4. **The keyboard must never cover the focused field.** `min-h-[100dvh]` (never `100vh`); sticky
    footers accounted for; test by focusing the last input.
-5. **No data tables, no columns, no horizontal page scroll — not by one pixel.** Stacked cards /
-   list rows. Content column `max-w-[520px] mx-auto px-4`.
+5. **No data tables, no columns, no horizontal page scroll — not by one pixel.** Stacked rows.
+   Content column `max-w-[520px] mx-auto px-5`.
 6. **Built for fingers:** tap targets ≥44px (`min-h-[44px]`), immediate `active:` feedback,
    nothing depends on hover, `inputMode="decimal"` for kilos, `"numeric"` for reps.
 7. **One primary action per screen** ("Starta passet", "Klar", "Nästa"). Rest timer visible
@@ -122,19 +125,27 @@ Each of these was earned by a real complaint in an earlier product — none is n
 
 ## Rules — coach dashboard (`/o/:orgId/coach/*`)
 
-- Sidebar navigation (dark-ink sidebar — a white sidebar reads "cheap"); content on `bg`.
-- Builders (workout rows, program days) are drag-to-reorder lists with inline prescription
+- Navigation is the start page header (`AppHeader`): wordmark left, section links (Hem,
+  Medlemmar, Inställningar) + user links (Träna, Konto, Logga ut) right as `.nav-link`, active
+  link keeps its underline via `aria-current`. Content in `Wrap`, org name as `.eyebrow
+  .eyebrow--faint` above the `PageHeader`. No sidebar, no dark surface.
+- Builders (workout rows, program days) are drag-to-reorder `Rows` with inline prescription
   editors — no modals-in-modals.
-- Weekly programs render as a **week × weekday grid**; sequence programs as an **ordered list**.
-  Never show both editors at once.
-- Tables are allowed here (athletes list, exercise library) but must collapse to cards below
-  `md`.
+- Weekly programs render as a **week × weekday grid** (hairline cells); sequence programs as
+  ordered `Rows`. Never show both editors at once.
+- Tables are allowed here (athletes list, exercise library) as hairline rows with columns; they
+  collapse to stacked rows below `md`.
 
 ## Reference implementations
 
-- **Coach:** `features/coach/members/MembersPage.tsx` — sheet-style list + inline role control.
-- **Athlete:** `features/train/today/TrainHomePage.tsx`.
-- **Auth / user-scoped:** `features/auth/AuthShell.tsx` + `features/account/AccountPage.tsx`.
+- **The start page:** `features/start/StartPage.tsx` + `start.css` — header, eyebrows, section
+  heads, program-log rows, footer.
+- **Coach:** `features/coach/CoachLayout.tsx` (AppHeader + Wrap) + `features/coach/members/MembersPage.tsx`
+  (rows + `Segmented` role control + ghost/danger confirm).
+- **Athlete:** `features/train/TrainLayout.tsx` + `features/train/today/TrainHomePage.tsx`.
+- **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
+  `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).
+- **Org picker:** `features/orgs/OrgPickerPage.tsx` (rows with a `buttonClass()` link).
 
-Rule: segmented pill group instead of a native `<select>` for ≤4 options — reference
-`MembersPage`'s role control (`role="group"` of pill buttons, `aria-pressed` on the active role).
+Rule: `Segmented` instead of a native `<select>` for ≤4 options — reference `MembersPage`'s role
+control and `AccountPage`'s language switch.

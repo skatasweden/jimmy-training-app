@@ -108,15 +108,13 @@ export function StartPage() {
     els.forEach((el) => el.classList.add('is-in'))
   }, [])
 
-  // 3. The page owns the document ground while mounted (paper instead of the app's beige)
+  // 3. Smooth anchor scrolling while mounted (the document is the scroller, not `.start-page`).
+  //    The ground needs no override any more — the whole app shares the start page's paper.
   useEffect(() => {
     const html = document.documentElement
-    const prevBg = html.style.background
     const prevScroll = html.style.scrollBehavior
-    html.style.background = '#f6f5f1'
     html.style.scrollBehavior = 'smooth'
     return () => {
-      html.style.background = prevBg
       html.style.scrollBehavior = prevScroll
     }
   }, [])

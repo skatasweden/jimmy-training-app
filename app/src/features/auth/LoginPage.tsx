@@ -35,7 +35,7 @@ export function LoginPage() {
   return (
     <AuthShell
       title={t('login.title')}
-      footer={<span>{t('login.noAccount')} <Link className="text-brown underline underline-offset-4" to="/signup">{t('login.signup')}</Link></span>}
+      footer={<span>{t('login.noAccount')} <Link className="link" to="/signup">{t('login.signup')}</Link></span>}
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label={t('fields.email')} htmlFor="email">
@@ -45,8 +45,8 @@ export function LoginPage() {
           <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!error} />
         </Field>
         <div className="flex items-center justify-between pt-1">
-          <Link to="/forgot-password" className="text-[13px] font-medium text-text-muted hover:text-brown">{t('login.forgot')}</Link>
-          <Button type="submit" variant="accent" loading={busy}>{t('login.submit')}</Button>
+          <Link to="/forgot-password" className="text-[0.85rem] text-muted hover:text-ink transition-colors duration-200">{t('login.forgot')}</Link>
+          <Button type="submit" variant="primary" loading={busy}>{t('login.submit')}</Button>
         </div>
       </form>
     </AuthShell>
