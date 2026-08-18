@@ -24,7 +24,6 @@ _(empty)_
 - [ ] Answer the program questions in `referens/skidprogram/README.md` §6 with Jimmy (Pass-n progression general? 3RM source? Uppvärmning C, Disco Core) — deferred by Erik (added 2026-08-17)
 - [ ] Get 1–2 of Jimmy's programs for OTHER athletes/sports into `referens/` to confirm the ski-program grammar is his general style (added 2026-08-17)
 - [ ] Company facts + Erik↔Jimmy arrangement into `README.md` §1 and `team/` — deferred by Erik ("skippa nu") (added 2026-08-17)
-- [ ] Brand assets → `app/DESIGN_SYSTEM.md` real tokens; the illustrated IG portrait + `finsksisu.se` domain are candidates — deferred (added 2026-08-17)
 - [ ] Instagram questions (`marknadsforing/README.md`): who posts, sells via DM?, is finsksisu.se a website?, other channels? — deferred (added 2026-08-17)
 - [ ] Linus as security owner? Erik: maybe, in a few weeks — ask again ~2026-09-01 (added 2026-08-17)
 
@@ -35,7 +34,10 @@ _(empty)_
 ## 1. Systemet — the app
 
 - [ ] 🚨 **2-day MVP, target 2026-08-19:** Jimmy creates programs, athlete sees + performs + logs; simplest possible athlete flow — cut defined in app `docs/ROADMAP.md` "The 2-day MVP cut" (added 2026-08-17)
-- [ ] 🚨 Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign (added 2026-08-17)
+- [ ] 🚨 Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign
+      — status 2026-08-18: bootstrap + auth/org/memberships SHIPPED (PR #22, prod tag `7b2ddf9`);
+      invitations replaced by open org + "Följ" (decision 2026-08-18, PR #23; invitations → slice 2b);
+      exercises / workouts / programs / assign remain (added 2026-08-17)
 - [ ] 🚨 Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in (added 2026-08-17)
 - [ ] 🟡 **OpenDNS flag follow-up (~2026-08-20):** verify the malware flag is gone from home Wi-Fi
       (`dig +short @192.168.1.1 finsksisu.app` → `188.114.x.x`, not `146.112.x.x`); Content Category
@@ -71,6 +73,16 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Design Edition 2 live:** the start page is the reference design for the whole app — every
+      surface (auth, org picker, coach, athlete, account, e-mails) rebuilt in its world; `DESIGN.md`,
+      `app/DESIGN_SYSTEM.md`, `design-library/brandbook.html` Edition 2 (PR #25/#26); deployed to prod
+      tag `ae3ef15` incl. the four auth e-mail templates (added 2026-08-18, done 2026-08-18)
+- [x] ✅ Brand assets → `app/DESIGN_SYSTEM.md` real tokens — resolved by Design Edition 2: the tokens ARE
+      the start page's (paper/ink/one green, Bricolage Grotesque + Inter); IG portrait + `finsksisu.se`
+      no longer needed for this (added 2026-08-17, done 2026-08-18)
+- [x] ✅ **Slice 1 shipped — auth + organizations + memberships** (PR #22, prod tag `7b2ddf9`, first schema
+      deploy: 3 migrations); "invitations" replaced by open org + "Följ" self-join (decision 2026-08-18,
+      PR #23, invitations deferred to slice 2b) — see app `docs/ROADMAP.md` (added 2026-08-17, done 2026-08-18)
 - [x] ✅ **OpenDNS false positive reported:** root cause = Telenor's Umbrella-based DNS resolving `finsksisu.app`
       to `hit-malware.opendns.com` (prod itself healthy); Cisco Talos Content Category ticket submitted
       2026-08-17 15:59 UTC (Sports and Recreation) → RESOLVED/FIXED 16:00 UTC; Web Reputation ticket submitted
