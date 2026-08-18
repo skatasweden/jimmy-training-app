@@ -25,11 +25,12 @@ identical on purpose.
 │  YES: program scheduling (next/today for an athlete),        │
 │       prescription validation, snapshotting at session       │
 │       start, PR detection, e1RM/volume math, progress %,     │
-│       invitations, API-key auth, exports, reports (Phase 2)  │
+│       open-org join, invitations, API-key auth, reports      │
 │                                                              │
 │  Each domain = one folder in server/:                        │
 │    server/organization/     — create/update org, memberships │
-│    server/invitations/      — invite/accept athletes+coaches │
+│    server/organization/membership.ts — the ONE join engine   │
+│    server/invitations/      — invite/accept (2b, deferred)   │
 │    server/exercise/         — library CRUD, media upload     │
 │    server/workout/          — workouts + rows, prescription  │
 │    server/program/          — programs + days, mode rules    │

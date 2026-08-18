@@ -41,13 +41,24 @@ answer usually transfers.
 - **Membership** (`organization_memberships`): `(org_id, user_id)` UNIQUE, `role IN
   ('owner','coach','athlete')`.
   - `owner` — everything, incl. billing later, transferring ownership, deleting the org.
-  - `coach` — create/edit exercises, workouts, programs; assign programs; invite athletes; read
-    all athletes' logs in the org.
-  - `athlete` — read own assignments; start sessions; log sets; edit own body metrics/notes.
-    Reads NOTHING about other athletes.
-- **Invitations** (`invitations`): token-based, 7-day expiry, role fixed at invite time,
-  session email must match on accept. Same flow as keyholder (public summary GET, authenticated
-  accept POST, `create-account` mints an account without membership).
+  - `coach` — create/edit exercises, workouts, programs; assign programs; (later) invite
+    athletes; read all athletes' logs in the org.
+  - `athlete` — read the org's **catalog** (exercises, workouts, programs — needed to browse and
+    follow); read own assignments; self-assign a program; start sessions; log sets; edit own body
+    metrics/notes. Reads NOTHING about other athletes. Mutates NOTHING in the catalog.
+- **How a user becomes a member** — ONE engine, `addMembership()` in
+  `server/organization/membership.ts`, with (over time) several entries:
+  1. **Owner on create** (slice 1) — RPC `create_organization_with_owner`.
+  2. **Open organization + "Följ"** (slice 2, decided by Erik 2026-08-18 to get Jimmy live fast):
+     `organizations.join_mode IN ('invite','open')`, default `'invite'`. When `open`, any
+     signed-in user may `POST /api/organizations/:orgId/join` and becomes an `athlete`
+     (idempotent; `membership_joined` in `user_events`). Finsk Sisu is `open`. "Public" is thus
+     an **org-level** switch — per-exercise/per-workout visibility flags are deliberately NOT
+     built (one org, one coach; add additively later if ever needed).
+  3. **Invitations** (`invitations`, slice 2b — deferred): token-based, 7-day expiry, role fixed
+     at invite time, session email must match on accept. Same flow as keyholder (public summary
+     GET, authenticated accept POST, `create-account` mints an account without membership).
+     Accept calls the same `addMembership()`.
 - Multi-org: a user may be an athlete in one org and a coach in another. The URL owns the active
   org (`/o/:orgId/*`); nothing is inferred from "last used".
 
@@ -128,10 +139,10 @@ modes. Changing `schedule_mode` on a program that has days or assignments is rej
 | `start_date` | date — anchors weekly mode to calendar weeks |
 | `status` | `active` / `paused` / `completed` / `cancelled` |
 | `cursor_sequence_index` | int — sequence mode: last completed day (server-advanced) |
-| `assigned_by` | uuid coach |
+| `assigned_by` | uuid — the coach, or the athlete themselves (**self-assign**, 2026-08-18: any member may follow any non-deleted program in an org they belong to; `POST /api/assignments/self`, G6 self-scope, same engine as coach assignment) |
 
 **Invariant:** at most one `active` assignment per `(athlete_user_id, program_id)` (partial UNIQUE
-index). "Next workout" is computed by `server/program-schedule/next.ts` from mode + cursor/dates +
+index) — regardless of who created it. "Next workout" is computed by `server/program-schedule/next.ts` from mode + cursor/dates +
 completed sessions — never by the client, never stored as truth.
 
 ### 3.5 `workout_sessions` — the athlete's ledger entry (verifikatet)
@@ -174,8 +185,8 @@ logging with a rest timer is the same table, later.
 
 - `user_profiles` (display name, avatar, locale, units `kg`/`lb`, body weight history in
   `athlete_metrics` later)
-- `user_events` (audit: login/logout, membership, GDPR)
-- `invitations`
+- `user_events` (audit: login/logout, membership incl. `membership_joined`, GDPR)
+- `invitations` (slice 2b — deferred; see §2)
 - `api_keys` (Phase 1, slice 8 — see `docs/EXTERNAL-API.md`)
 - `workout_favorites` — `(org_id, workout_id, athlete_user_id)` UNIQUE, `created_at`. An athlete's
   own list of favourite workouts (Erik 2026-08-17): the athlete has a page that shows only

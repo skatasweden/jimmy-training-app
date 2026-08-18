@@ -19,7 +19,7 @@ than to retrofit — that is the whole keyholder lesson):
 
 | Day | Build | From slice |
 |---|---|---|
-| 1 | Bootstrap; auth + org + memberships (org auto-created for the coach; athletes join via invitation link); exercises CRUD with **video as URL or Storage upload, no transcoding**; workouts with ordered rows + a *simple typed prescription* (sets × reps, load as kg/%/RPE/free, notes); programs in **`sequence` mode only** with ordered days; assign to athlete | 0, 1, 2, 3, 4, 5, 6 |
+| 1 | Bootstrap; auth + org + memberships (org auto-created for the coach; Jimmy's org is **open** — anyone with an account taps "Följ" and becomes an athlete); exercises CRUD with **video as URL or Storage upload, no transcoding**; workouts with ordered rows + a *simple typed prescription* (sets × reps, load as kg/%/RPE/free, notes); programs in **`sequence` mode only** with ordered days; assign to athlete | 0, 1, 2, 3, 4, 5, 6 |
 | 2 | Athlete surface: Today/next → workout **overview** (exercise name + prescription per row) → **detail** (video + text) → per-exercise **done / adjusted / skipped** → session completes → **history**; **favourite workouts** page (mark ★, start ad hoc); first production deploy so Jimmy can log in | 7, 7b, 9 |
 
 Explicitly **after day 2**: `weekly` mode UI, session-indexed "Pass 1–8" progression, per-set
@@ -29,25 +29,26 @@ these stays *additive* on the schema above.
 
 Goal: Jimmy can build exercises → workouts → programs (sequence or weekly), assign them to
 athletes; an athlete opens the app, sees today/next, taps through the workout and logs sets. Plus
-the platform plumbing keyholder already proved: auth, invitations, tenant safety, external API
-keys, CI/PR flow.
+the platform plumbing keyholder already proved: auth, tenant safety, external API keys, CI/PR
+flow. Invitations are designed but deferred (slice 2b) — see below.
 
 | # | Slice | What "done" means | Status |
 |---|---|---|---|
 | 0 | **Bootstrap** | Repo scaffold per `SETUP.md` + `docs/RUNTIME-PARITY.md`: ONE package root, `wrangler.toml` (assets + `run_worker_first`), `worker/src/index.ts` → `server/mountRoutes.ts` (+ `/api/health`), `vite.config.ts` with `@cloudflare/vite-plugin`, vitest-pool-workers, workers-types-only tsconfig, Supabase local on 5462x, `.dev.vars` + `app/.env`, CI workflow with the eight blocking checks, `protect-main` ruleset, `.claude` guardrails. `curl` on 5190 `/` AND `/api/health` answers 200 from ONE process; `vite build && wrangler deploy --dry-run` green; the `node:fs` guard test fails typecheck as intended. | ✅ 2026-08-17 (PR #6; measured deviations recorded in `SETUP.md` §5) |
 | 1 | **Auth + organizations + memberships** | Signup/login/forgot-password (reset link), `organizations`, `organization_memberships`, `user_profiles`, `user_events`, `/konto`. `authMiddleware`, `requireMembership`, `requireRole`, `checkMembership`, `assertBelongsToOrg` + `OBJECT_REGISTRY`, `requireSelfOrCoach`. Org create → owner membership. URL-scoped `/o/:orgId/*`, `useActiveOrg`, `useOrgHref`. Cross-org denial tests. | ✅ 2026-08-18 (PR #22) |
-| 2 | **Invitations** | Coach invites athlete/coach by email (token, 7 days); public by-token summary; authenticated accept; `create-account`; login `?redirect=` honored only for accept path. | ⬜ |
+| 2 | **Open organization + "Följ"** (replaces invitations for the MVP — Erik 2026-08-18) | `organizations.join_mode` (`'invite'` \| `'open'`, default `'invite'`; Finsk Sisu = `open`, owner toggles it in `/coach/settings`). `GET /api/organizations/open` (id/name/slug of open orgs, any signed-in user), `POST /api/organizations/:orgId/join` → athlete membership via ONE `addMembership()` engine (`server/organization/membership.ts`), idempotent, `membership_joined` event, 403 when `join_mode='invite'`. Signed-in `/` lists open orgs you are not in with a "Följ" button → lands in `/o/:orgId/train`. Athletes read the org **catalog** (exercises, workouts, programs) — mutations stay coach-only. Tests: join denied on invite-only org, idempotent re-join, athlete cannot mutate catalog, cross-org denial. | ⬜ |
+| 2b | **Invitations** (deferred 2026-08-18 — build when a second org or a closed group needs it) | Coach invites athlete/coach by email (token, 7 days); public by-token summary; authenticated accept; `create-account`; login `?redirect=` honored only for accept path. Accept calls the SAME `addMembership()` engine as slice 2 — a second entry, not a second write path. | ⏸ deferred |
 | 3 | **Exercise library** | `exercises` CRUD (coach), soft-delete, media upload via Storage (client-compressed, magic-byte validated, forced attachment on download), `movement_pattern`/`load_type`/`equipment`, search + filters in coach dashboard. `code` column present but unused. | ⬜ |
 | 4 | **Workouts (pass)** | `workouts` + ordered `workout_exercises`, typed `prescription` JSONB validated in `server/workout/prescription.ts`, supersets, duplicate workout. Coach builder UI (drag order, per-row prescription editor). | ⬜ |
 | 5 | **Programs + scheduling** | `programs` with `schedule_mode` (`sequence` \| `weekly`), `program_days`, mode CHECK + server validation, duplicate program, `is_template`. Coach UI: sequence list editor OR week×weekday grid editor depending on mode. | ⬜ |
-| 6 | **Assignments + "next workout" engine** | `program_assignments`, one-active invariant, `server/program-schedule/next.ts` (today/next for sequence + weekly), pause/resume/complete, coach "athletes" page with per-athlete status. | ⬜ |
+| 6 | **Assignments + "next workout" engine** | `program_assignments`, one-active invariant, `server/program-schedule/next.ts` (today/next for sequence + weekly), pause/resume/complete, coach "athletes" page with per-athlete status. **Self-assign** (2026-08-18): an athlete may create an assignment for THEMSELVES on any program in an org they are a member of (`assigned_by = self`, `POST /api/assignments/self`) — same engine, same one-active invariant; `/train/programs` lists the org's programs with "Följ program". Coach assignment stays. | ⬜ |
 | 7 | **Athlete surface + logging** | `/o/:orgId/train/*` mobile-first: Today → workout → set-by-set logging (big tap targets, prefilled from prescription, rest timer), `workout_sessions` snapshot at start, `set_logs`, complete session, history list. Immutability trigger + correction flow. Athlete-self-scope tests. | ⬜ |
 | 7b | **Favourite workouts** (added 2026-08-17) | `workout_favorites`, ★ toggle on a workout, `/train/favorites` page listing them, start any as an ad hoc session (no assignment). Athlete-self-scope tests. | ⬜ |
 | 8 | **External API for the coach** | `api_keys` (`tr_live_`, per-org-per-person, scoped `read`/`write` + granular `exercises:*`, `workouts:*`, `programs:*`, `assignments:*`, `sessions:*`), `/api/v1` facade over the SAME engines, OpenAPI 3.1 doc, `V1_ROUTES` inventory + lifecycle, the "one key + one prompt" page. See `docs/EXTERNAL-API.md`. | ⬜ |
 | 9 | **First production deploy** | Supabase prod project + a staging preview branch, ONE Cloudflare Worker (`finsksisu-app`, API + SPA) with `[env.staging]` on `workers.dev`, custom domains `finsksisu.app` + `www`, `wrangler secret put` (prod + staging), `deploy-to-production` skill written (same commit: build+deploy staging → smoke → build+deploy prod), smoke tests, `PENDING-SECURITY-REVIEW.md` reconciled, security loop over slices 1–8. | ✅ 2026-08-17 — first deploy done (commit `e9958f0`, start page + `/api/health`): staging branch `staging` + `finsksisu-app-staging` on workers.dev, prod on `finsksisu.app` + `www` (custom domains created by the deploy), Step 3 auth checks all OK, Step 4 smoke green from the Cloudflare edge. The security loop over slices 1–8 stays open and runs per slice. |
 
 Slice order is a recommendation; 1 → 2 and 3 → 4 → 5 → 6 → 7 are hard dependencies. Slice 8 can
-start after 5.
+start after 5. Slice 2b (invitations) is not on the critical path for anything.
 
 Explicitly **out of Phase 1**: reports/analytics pages, AI features, billing, body-metrics
 tracking beyond a notes field, chat/messaging, native apps (the athlete surface is a mobile-first

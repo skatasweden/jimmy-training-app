@@ -24,7 +24,7 @@ StrictMode
       └─ AuthProvider (Supabase session; logs login/logout events to /api/user)
           └─ BrowserRouter
               └─ App (routes)
-                  ├─ public: /login /signup /forgot-password /reset-password /accept-invite
+                  ├─ public: /login /signup /forgot-password /reset-password (/accept-invite — slice 2b, deferred)
                   ├─ ProtectedRoute → /konto (user-scoped, no org)
                   ├─ ProtectedRoute → / (OrgPickerPage — explicit choice, never auto-jump)
                   └─ ProtectedRoute → /o/:orgId/*
@@ -78,14 +78,16 @@ Built in slice 1:
 | Hook | Endpoint | Notes |
 |---|---|---|
 | `useOrganizations()`, `useCreateOrganization()`, `useOrganization(orgId)`, `useMyRole(orgId)`, `useUpdateOrganization(orgId)` | `/api/organizations*` | picker, create, org detail/role, settings |
-| `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach; invitations ⬜ slice 2 |
+| `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 
 Planned (later slices):
 
 | Hook | Endpoint | Notes |
 |---|---|---|
-| `useOrgMembers(orgId)` / `useInvitations(orgId)` | `/api/organizations/:orgId/members`, `/api/invitations/:orgId` | coach |
+| `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 — any signed-in user; picker shows "Följ" |
+| `useSelfAssign(orgId)` | `POST /api/assignments/self` | slice 6 — `/train/programs` "Följ program" |
+| `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
 | `useExercises(orgId, filters)` + mutations | `/api/exercises/:orgId` | coach |
 | `useWorkouts(orgId)` / `useWorkout(orgId, id)` + mutations | `/api/workouts/:orgId` | rows inline |
 | `usePrograms(orgId)` / `useProgram(orgId, id)` + `useProgramDays` | `/api/programs/:orgId` | mode-aware editors |
@@ -126,11 +128,12 @@ only. Never import `start.css` anywhere else.
 
 **Coach:** signup → login → `/` picker is empty → "Skapa organisation" → `POST
 /api/organizations` → owner membership → redirected to `/o/<id>/coach` → create exercises →
-workouts → programs → invite athletes → assign.
+workouts → programs → (settings: org is "Öppen för alla med konto") → optionally assign.
 
-**Athlete:** receives invite email → `/accept-invite?token=` → creates account (or logs in) →
-accept → member → `/o/<id>/train` shows "Idag" once a program is assigned; otherwise a calm empty
-state ("Din coach har inte tilldelat ett program än").
+**Athlete:** signup → login → `/` picker shows Finsk Sisu under "Öppna organisationer" → "Följ"
+→ `POST /api/organizations/<id>/join` → athlete membership → `/o/<id>/train`. There, "Idag"
+once a program is followed/assigned; otherwise `/train/programs` ("Följ program") or a calm
+empty state. (Invite-email flow via `/accept-invite?token=` — slice 2b, deferred.)
 
 ## Environment
 

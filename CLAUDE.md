@@ -184,8 +184,12 @@ The frontend must not access business data directly from Supabase.
   reauthentication flow — never hardcode the OTP length in the UI, and never let a member-admin
   route write the caller's own credential (`isSelfCredentialChange()`).
 - **Memberships:** `organization_memberships` (roles: `owner` / `coach` / `athlete`). Owner
-  membership is auto-created on organization create. Athletes join by **invitation** (token,
-  7-day expiry, session email must match) — there is no self-service "join any org".
+  membership is auto-created on organization create. Athletes join an **open** organization
+  (`organizations.join_mode = 'open'`, Finsk Sisu) by tapping "Följ" (`POST
+  /api/organizations/:orgId/join`, decided 2026-08-18); invite-only orgs (`'invite'`, the
+  default) get **invitations** later (token, 7-day expiry, session email must match — slice 2b,
+  deferred). Both go through the ONE `addMembership()` engine. There is no "join any org":
+  the server checks `join_mode` fail-closed.
 - **User event audit trail:** `user_events` tracks login/logout, profile and membership changes,
   GDPR actions. GDPR export at `GET /api/user/gdpr-export` from day one — athlete health-adjacent
   data (body weight, injuries, RPE) is personal data under GDPR.
@@ -379,7 +383,7 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 
 - **Auth first, organization second:** a user must be logged in before doing anything; a coach must
   create an organization before creating exercises/workouts/programs; an athlete must be a member
-  (via invitation) before seeing anything.
+  (via "Följ" on an open org, later via invitation) before seeing anything.
 - DB uses UUID primary keys with natural-key UNIQUE constraints (e.g. `(org_id, slug)`).
 - Always filter `deleted_at IS NULL` (or use the `active_*` views) when querying soft-deleted
   tables.
@@ -451,8 +455,8 @@ deploy, every secret change and every prod auth-config change goes through the s
 
 - **Phase 1 — coach creates, athlete follows.** Exercises → workouts (pass) → programs with
   `sequence` or `weekly` scheduling → assign to athletes → athlete sees "today / next" and logs sets
-  in a dead-simple interface. Invitations, org memberships, external API keys for the coach. **No
-  report pages.**
+  in a dead-simple interface. Open org + "Följ", org memberships, external API keys for the
+  coach; invitations deferred (slice 2b). **No report pages.**
 - **Phase 2 — the chart of exercises.** Exercises become a coded, hierarchical taxonomy
   (movement pattern → category → exercise, like a BAS chart of accounts) so logs roll up into
   progress/volume/report pages. Designed now (`docs/DOMAIN-MODEL.md` §5) so Phase 1 stays
