@@ -52,7 +52,7 @@ export async function createOrgAs(user: TestUser, name: string): Promise<{ id: s
   return { id: body.org.id, slug: body.org.slug }
 }
 
-/** Test seam until invitations (slice 2): insert a membership directly with the service role. */
+/** Test seam (coach/owner rows without a UI path — invitations are slice 2b): insert a membership directly with the service role. Athlete self-join has a real route: POST /api/organizations/:orgId/join. */
 export async function addMember(orgId: string, userId: string, role: MemberRole): Promise<void> {
   const { error } = await admin.from('organization_memberships').insert({ org_id: orgId, user_id: userId, role })
   if (error) throw new Error(`addMember: ${error.message}`)

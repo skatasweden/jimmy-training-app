@@ -7,9 +7,9 @@ import type { Context } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { logUserEvent } from '../user/events.js'
-import { normalizeOrgName, ORG_COLUMNS, type OrgRow } from './create.js'
+import { isJoinMode, normalizeOrgName, ORG_COLUMNS, type OrgRow } from './create.js'
 
-export const WRITABLE_FIELDS = ['name'] as const
+export const WRITABLE_FIELDS = ['name', 'join_mode'] as const
 
 export type UpdateOrgResult =
   | { ok: true; org: OrgRow }
@@ -29,6 +29,7 @@ export async function updateOrganization(
     if (!name) return { ok: false, status: 400, error: 'invalid_name' }
     updates.name = name
   }
+  if ('join_mode' in updates && !isJoinMode(updates.join_mode)) return { ok: false, status: 400, error: 'invalid_join_mode' }
   if (Object.keys(updates).length === 0) return { ok: false, status: 400, error: 'no_valid_fields' }
 
   const { data: before } = await supabase.from('organizations').select(ORG_COLUMNS).eq('id', orgId).is('deleted_at', null).maybeSingle()
