@@ -6,6 +6,9 @@ import { useCreateOrganization, useOrganizations } from '@/hooks/useOrganization
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Row, Rows } from '@/components/ui/Rows'
+import { buttonClass } from '@/components/ui/Button'
+import { AppHeader, Wrap } from '@/components/ui/AppHeader'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -23,40 +26,45 @@ export function OrgPickerPage() {
   const showCreate = !orgs.isLoading && (list.length === 0 || creating)
 
   return (
-    <main className="min-h-[100dvh] bg-bg px-4 py-10">
-      <div className="mx-auto w-full max-w-[640px]">
-        <div className="mb-8 flex items-center justify-between">
-          <span className="font-display font-black text-[22px] tracking-[-0.03em] text-brown">{t('common:app.name')}</span>
-          <nav className="flex items-center gap-4 text-sm font-medium text-text-body">
-            <Link to="/konto" className="hover:text-brown transition-colors duration-150">{t('common:nav.account')}</Link>
-            <button type="button" onClick={() => void signOut()} className="hover:text-brown transition-colors duration-150 cursor-pointer">{t('common:actions.logout')}</button>
-          </nav>
-        </div>
+    <div className="min-h-[100dvh]">
+      <AppHeader
+        aside={
+          <>
+            <Link to="/konto" className="nav-link text-ink">{t('common:nav.account')}</Link>
+            <button type="button" onClick={() => void signOut()} className="nav-link text-ink cursor-pointer">{t('common:actions.logout')}</button>
+          </>
+        }
+      />
+      <main className="py-10 md:py-14">
+      <Wrap className="max-w-[calc(760px+2*clamp(1.25rem,5vw,3.5rem))]">
 
         <PageHeader
           title={t('org:picker.title')}
-          actions={list.length > 0 && !creating ? <Button variant="outline" onClick={() => setCreating(true)}>{t('org:picker.newOrg')}</Button> : null}
+          actions={list.length > 0 && !creating ? <Button variant="ghost" onClick={() => setCreating(true)}>{t('org:picker.newOrg')}</Button> : null}
         />
 
-        {orgs.isLoading ? <p className="text-[13px] font-medium text-text-muted">{t('common:loading')}</p> : null}
-        {orgs.isError ? <p className="text-[13px] font-medium text-accent-dark">{t('common:error.generic')}</p> : null}
+        {orgs.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
+        {orgs.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
 
-        <div className="space-y-4">
-          {list.map((o) => (
-            <Card key={o.id} className="flex items-center justify-between gap-4 animate-fade-up">
-              <div>
-                <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em]">{o.name}</h2>
-                <div className="mt-2"><Badge variant={o.role === 'athlete' ? 'ink' : 'accent'}>{t(`org:roles.${o.role}`)}</Badge></div>
-              </div>
-              <Link to={roleLanding(o.id, o.role)} className="font-body font-semibold rounded-pill text-sm px-6 py-2 bg-brown text-white hover:bg-brown/90 transition-all duration-200">
-                {t('org:picker.open')}
-              </Link>
-            </Card>
-          ))}
-          {showCreate ? <CreateOrgCard onCancel={list.length > 0 ? () => setCreating(false) : undefined} /> : null}
-        </div>
-      </div>
-    </main>
+        {list.length > 0 ? (
+          <Rows className="animate-fade-up">
+            {list.map((o) => (
+              <Row key={o.id}>
+                <div className="flex flex-col gap-2">
+                  <h2 className="text-[clamp(1.25rem,1.05rem+0.9vw,1.75rem)] leading-[1.15]">{o.name}</h2>
+                  <div><Badge variant={o.role === 'athlete' ? 'ink' : 'accent'}>{t(`org:roles.${o.role}`)}</Badge></div>
+                </div>
+                <Link to={roleLanding(o.id, o.role)} className={buttonClass({ variant: 'primary' })}>
+                  {t('org:picker.open')}<span aria-hidden="true">→</span>
+                </Link>
+              </Row>
+            ))}
+          </Rows>
+        ) : null}
+        {showCreate ? <div className={list.length > 0 ? 'mt-8' : ''}><CreateOrgCard onCancel={list.length > 0 ? () => setCreating(false) : undefined} /></div> : null}
+      </Wrap>
+      </main>
+    </div>
   )
 }
 
@@ -80,15 +88,15 @@ function CreateOrgCard({ onCancel }: { onCancel?: () => void }) {
 
   return (
     <Card className="animate-fade-up-100">
-      <h2 className="font-display font-extrabold text-[18px] text-brown tracking-[-0.02em]">{t('org:picker.create.title')}</h2>
-      {!onCancel ? <p className="mt-2 text-sm font-medium text-text-body leading-[1.62]">{t('org:picker.create.text')}</p> : null}
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1]">{t('org:picker.create.title')}</h2>
+      {!onCancel ? <p className="mt-2 text-[0.95rem] text-muted leading-[1.65]">{t('org:picker.create.text')}</p> : null}
       <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
         <Field label={t('org:picker.create.name')} htmlFor="orgName" error={error}>
           <Input id="orgName" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} invalid={!!error} />
         </Field>
         <div className="flex justify-end gap-3">
-          {onCancel ? <Button type="button" variant="outline" onClick={onCancel}>{t('common:actions.cancel')}</Button> : null}
-          <Button type="submit" variant="accent" loading={create.isPending} disabled={name.trim().length === 0}>{t('org:picker.create.submit')}</Button>
+          {onCancel ? <Button type="button" variant="ghost" onClick={onCancel}>{t('common:actions.cancel')}</Button> : null}
+          <Button type="submit" variant="primary" loading={create.isPending} disabled={name.trim().length === 0}>{t('org:picker.create.submit')}</Button>
         </div>
       </form>
     </Card>

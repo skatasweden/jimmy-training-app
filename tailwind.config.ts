@@ -1,4 +1,7 @@
-// Design tokens — the single source is app/DESIGN_SYSTEM.md (palette, type, radii). Keep in sync.
+// Design tokens — the single source is DESIGN.md (palette, type, radii, motion). Keep in sync.
+// The values mirror the public start page (app/src/features/start/start.css), which is the
+// reference design for the whole product: paper / ink / one green accent, Bricolage Grotesque +
+// Inter, 3px radius, hairlines instead of boxes.
 import type { Config } from 'tailwindcss'
 
 const config: Config = {
@@ -6,50 +9,46 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: '#f0e9df',
-        'bg-alt': '#e6ddd2',
-        accent: '#f04e3e',
-        'accent-dark': '#c93526',
-        'accent-light': '#fce0dd',
-        brown: '#1a0f09',
-        'brown-mid': '#362318',
-        'text-body': '#62493e',
-        'text-muted': '#7a6358',
-        border: '#d9cec4',
-        'table-header': '#f8f4ef',
-        'table-row-alt': '#faf8f5',
-        'table-expanded': '#f5f0ea',
-        pass: '#2d7a4f',
-        fail: '#f04e3e',
+        paper: '#f6f5f1',
+        'paper-2': '#efede6',
+        'paper-3': '#e7e4db',
+        ink: '#1b1a16',
+        muted: '#5f5b53',
+        faint: '#98948c',
+        dark: '#21231d',
+        accent: '#2f4739',
+        'accent-soft': '#46533a',
+        line: '#1b1a161f',
+        'line-soft': '#1b1a1612',
+        'line-on-dark': '#f6f5f129',
+        danger: '#a4402f',
       },
       fontFamily: {
-        display: ['Fraunces', 'Georgia', 'serif'],
-        body: ['DM Sans', 'system-ui', 'sans-serif'],
-        mono: ['Azeret Mono', 'ui-monospace', 'SF Mono', 'Menlo', 'monospace'],
+        display: ['"Bricolage Grotesque"', 'Inter', 'system-ui', 'sans-serif'],
+        body: ['Inter', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
+        mono: ['ui-monospace', '"SF Mono"', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       borderRadius: {
-        card: '18px',
-        stat: '20px',
-        badge: '6px',
-        pill: '9999px',
+        DEFAULT: '3px',
+        sm: '2px',
       },
-      boxShadow: {
-        'card-hover': '0 16px 40px rgba(30, 19, 12, 0.08)',
-        deep: '0 20px 52px rgba(30, 19, 12, 0.22)',
+      transitionTimingFunction: {
+        // The one easing family (start.css `.reveal`, `.kort__media img`).
+        out: 'cubic-bezier(0.2, 0.6, 0.2, 1)',
       },
       keyframes: {
         fadeUp: {
-          from: { opacity: '0', transform: 'translateY(24px)' },
+          from: { opacity: '0', transform: 'translateY(18px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
         blink: { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0' } },
       },
       animation: {
-        'fade-up': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both',
-        'fade-up-100': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both',
-        'fade-up-200': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both',
-        'fade-up-300': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both',
-        'fade-up-400': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.40s both',
+        'fade-up': 'fadeUp 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) both',
+        'fade-up-100': 'fadeUp 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) 0.08s both',
+        'fade-up-200': 'fadeUp 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) 0.16s both',
+        'fade-up-300': 'fadeUp 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) 0.24s both',
+        'fade-up-400': 'fadeUp 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) 0.4s both',
         blink: 'blink 1s step-end infinite',
       },
     },

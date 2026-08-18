@@ -41,7 +41,7 @@ Deep references (read on demand, not every session):
 - Directory tree → [`docs/DIRECTORY_STRUCTURE.md`](docs/DIRECTORY_STRUCTURE.md)
 - Frontend internals (providers, hooks, data flow, the two surfaces) → [`app/FRONTEND.md`](app/FRONTEND.md)
 - Design system (coach dashboard vs athlete surface, mobile rules) → [`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md)
-- Design world (palette, Fraunces + DM Sans, radii, motion, law book, bootstrapping files) → [`DESIGN.md`](DESIGN.md); visual specimens → [`design-library/brandbook.html`](design-library/brandbook.html)
+- Design world (**the public start page is the reference design for the whole product** — paper/ink/one green, Bricolage Grotesque + Inter, hairlines, 3px radius; palette, type, motion, law book, bootstrapping files) → [`DESIGN.md`](DESIGN.md); visual specimens → [`design-library/brandbook.html`](design-library/brandbook.html); the living reference → `app/src/features/start/`
 - Migrations workflow (dev vs post-deploy) → [`supabase/MIGRATIONS.md`](supabase/MIGRATIONS.md)
 - Git / PR / CI / worktree workflow → [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
 - **Security hub — [`PENDING-SECURITY-REVIEW.md`](PENDING-SECURITY-REVIEW.md)** is the single always-current map of the project's security state (review queue, open findings, manual checks). Reconcile it whenever ANY security-relevant work runs. The access-control gate lives in [`docs/security/ACCESS-CONTROL-GATE.md`](docs/security/ACCESS-CONTROL-GATE.md).

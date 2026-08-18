@@ -22,7 +22,7 @@ tsconfig.json                 server/ + worker/ + tests/, types ["@cloudflare/wo
 vitest.config.ts              defineWorkersConfig — tests/** run inside workerd (bindings from wrangler.toml + .dev.vars)
 vitest.security.config.ts     tests/security subset (CI security-unit)
 .dev.vars                     local server-side values (gitignored): SUPABASE_URL/SERVICE_KEY, PUBLIC_APP_URL…
-DESIGN.md                     The design world: palette, type, radii, motion, law book, bootstrapping files
+DESIGN.md                     The design world (Edition 2: the start page's world for every surface): palette, type, radii, motion, law book, bootstrapping files
 design-library/               brandbook.html (self-contained visual spec: material, blocks, specimens, laws) + README
 SETUP.md                      Local setup from zero
 README.md                     One-paragraph orientation
@@ -78,7 +78,7 @@ worker/
 app/                          React SPA (Vite root; served by the same Worker; calls relative /api)
   FRONTEND.md                 Providers, hooks, data flow, pages
   DESIGN_SYSTEM.md            Coach dashboard + athlete surface rules
-  index.html                  SPA entry (loads Fraunces + DM Sans for the app, Bricolage Grotesque + Inter for /)
+  index.html                  SPA entry (loads Bricolage Grotesque + Inter — the one type system for / and the app)
   public/foton/               landing-page photos (exported from Bilder/, EXIF orientation baked in);
                               foton/instagram/<code>.jpg = tile thumbnails for instagram-posts.ts
   tsconfig.json               DOM + jsx, noEmit

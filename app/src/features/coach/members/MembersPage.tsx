@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Row, Rows } from '@/components/ui/Rows'
+import { Segmented } from '@/components/ui/Segmented'
 
 const ROLES: MemberRole[] = ['owner', 'coach', 'athlete']
 
@@ -24,15 +26,15 @@ export function MembersPage() {
   return (
     <>
       <PageHeader title={t('org:members.title')} />
-      {members.isLoading ? <p className="text-[13px] font-medium text-text-muted">{t('common:loading')}</p> : null}
-      {members.isError ? <p className="text-[13px] font-medium text-accent-dark">{t('common:error.generic')}</p> : null}
+      {members.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
+      {members.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
       {!members.isLoading && list.length === 0 ? <EmptyState text={t('org:members.empty')} /> : null}
       {list.length > 0 ? (
-        <ul className="bg-white border-y border-[rgba(26,15,9,.13)]">
+        <Rows className="animate-fade-up">
           {list.map((m) => (
             <MemberRow key={m.user_id} member={m} isSelf={m.user_id === user?.id} canManage={myRole === 'owner'} orgId={orgId} />
           ))}
-        </ul>
+        </Rows>
       ) : null}
     </>
   )
@@ -67,45 +69,39 @@ function MemberRow({ member, isSelf, canManage, orgId }: { member: Member; isSel
   }
 
   return (
-    <li className="flex flex-col gap-3 border-b border-[rgba(26,15,9,.13)] px-4 py-3 md:flex-row md:items-center md:justify-between">
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-brown">
-          {member.display_name}{isSelf ? <span className="ml-2 text-[13px] font-medium text-text-muted">({t('org:members.you')})</span> : null}
+    <Row>
+      <div className="min-w-0 flex flex-col gap-1">
+        <div className="font-display text-[1.2rem] leading-[1.15] text-ink">
+          {member.display_name}{isSelf ? <span className="ml-2 font-body text-[0.85rem] text-faint">({t('org:members.you')})</span> : null}
         </div>
-        <div className="text-[13px] font-medium text-text-muted">{member.email}</div>
-        {error ? <p role="alert" className="mt-1 text-[13px] font-medium text-accent-dark">{error}</p> : null}
+        <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{member.email}</div>
+        {error ? <p role="alert" className="mt-1 text-[0.85rem] text-danger">{error}</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {canManage ? (
-          <div role="group" aria-label={t('org:members.roleLabel')} className="flex rounded-pill border-[1.5px] border-border bg-bg-alt/40 p-[2px]">
-            {ROLES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => void onRole(r)}
-                disabled={changeRole.isPending}
-                aria-pressed={member.role === r}
-                className={`rounded-pill px-3 py-1 text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${member.role === r ? 'bg-brown text-white' : 'text-text-body hover:text-brown'}`}
-              >
-                {t(`org:roles.${r}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            options={ROLES}
+            value={member.role}
+            onChange={(r) => void onRole(r)}
+            disabled={changeRole.isPending}
+            label={t('org:members.roleLabel')}
+            render={(r) => t(`org:roles.${r}`)}
+          />
         ) : (
           <Badge variant={member.role === 'athlete' ? 'ink' : 'accent'}>{t(`org:roles.${member.role}`)}</Badge>
         )}
         {(canManage || isSelf) ? (
           confirming ? (
             <>
-              <span className="text-[13px] font-medium text-text-body">{t('org:members.confirmRemove', { name: member.display_name })}</span>
-              <Button variant="accent" onClick={() => void onRemove()} loading={remove.isPending}>{isSelf ? t('org:members.leave') : t('org:members.remove')}</Button>
-              <Button variant="outline" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
+              <span className="text-[0.85rem] text-muted">{t('org:members.confirmRemove', { name: member.display_name })}</span>
+              <Button variant="danger" onClick={() => void onRemove()} loading={remove.isPending}>{isSelf ? t('org:members.leave') : t('org:members.remove')}</Button>
+              <Button variant="ghost" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
             </>
           ) : (
-            <Button variant="outline" onClick={() => setConfirming(true)}>{isSelf ? t('org:members.leave') : t('org:members.remove')}</Button>
+            <Button variant="ghost" onClick={() => setConfirming(true)}>{isSelf ? t('org:members.leave') : t('org:members.remove')}</Button>
           )
         ) : null}
       </div>
-    </li>
+    </Row>
   )
 }

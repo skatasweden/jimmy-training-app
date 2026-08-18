@@ -2,39 +2,33 @@ import { type ButtonHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'outline' | 'accent'
+  /** `primary` = the green `.btn--primary` (turns ink on hover) · `ghost` = hairline outline · `light` = paper on a dark ground · `danger` = hairline in the one error colour. */
+  variant?: 'primary' | 'ghost' | 'light' | 'danger'
   size?: 'default' | 'athlete'
   loading?: boolean
 }
 
-export function Button({
-  variant = 'primary',
-  size = 'default',
-  loading,
-  className = '',
-  children,
-  disabled,
-  ...props
-}: ButtonProps) {
-  const { t } = useTranslation('common')
+/** The start page's `.btn`, verbatim: 3px radius, 0.9rem/500, 250ms colour transitions. */
+export const buttonClass = ({ variant = 'primary', size = 'default' }: Pick<ButtonProps, 'variant' | 'size'> = {}) => {
   const base =
-    'font-body font-semibold rounded-pill transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer [touch-action:manipulation]'
+    'inline-flex items-center justify-center gap-[0.5em] font-body font-medium tracking-[0.01em] rounded border transition-[background-color,color,border-color,transform] duration-[250ms] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed [touch-action:manipulation]'
   const sizes: Record<string, string> = {
-    default: 'text-sm px-6 py-2',
-    athlete: 'text-[16px] min-h-[52px] px-6 w-full active:scale-[0.99]',
+    default: 'text-[0.9rem] px-[1.5em] py-[0.85em]',
+    athlete: 'text-[16px] min-h-[52px] w-full px-[1.5em] active:scale-[0.99]',
   }
   const variants: Record<string, string> = {
-    primary: 'bg-brown text-white hover:bg-brown/90',
-    outline: 'bg-white text-brown border border-brown hover:bg-brown/5',
-    accent:
-      'bg-accent text-white font-bold hover:bg-accent-dark hover:-translate-y-0.5 disabled:hover:translate-y-0',
+    primary: 'bg-accent text-paper border-transparent hover:bg-ink disabled:hover:bg-accent',
+    ghost: 'bg-transparent text-ink border-line hover:border-ink',
+    light: 'bg-paper text-ink border-transparent hover:bg-transparent hover:text-paper hover:border-line-on-dark',
+    danger: 'bg-transparent text-danger border-danger/40 hover:border-danger',
   }
+  return `${base} ${sizes[size]} ${variants[variant]}`
+}
+
+export function Button({ variant = 'primary', size = 'default', loading, className = '', children, disabled, ...props }: ButtonProps) {
+  const { t } = useTranslation('common')
   return (
-    <button
-      className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}
-      disabled={disabled || loading}
-      {...props}
-    >
+    <button className={`${buttonClass({ variant, size })} ${className}`} disabled={disabled || loading} {...props}>
       {loading ? t('common:loading') : children}
     </button>
   )

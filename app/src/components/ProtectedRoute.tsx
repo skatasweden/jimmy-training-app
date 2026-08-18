@@ -6,8 +6,8 @@ import { useAuth } from '@/lib/auth'
 export function LoadingScreen() {
   const { t } = useTranslation('common')
   return (
-    <div className="min-h-[100dvh] bg-bg flex items-center justify-center">
-      <div className="text-[13px] font-medium text-text-muted">{t('loading')}</div>
+    <div className="min-h-[100dvh] flex items-center justify-center">
+      <div className="font-mono text-[0.8rem] uppercase tracking-[0.08em] text-muted">{t('loading')}</div>
     </div>
   )
 }
