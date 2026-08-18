@@ -96,7 +96,8 @@ describe('/api/organizations', () => {
   it('remove: owner removes the athlete → 204, membership gone, sessions revoked (refresh fails)', async () => {
     const res = await api('DELETE', `/api/organizations/${orgId}/members/${athlete.id}`, owner.token)
     expect(res.status).toBe(204)
-    expect((await api('GET', `/api/organizations/${orgId}`, athlete.token)).status).toBe(403)
+    // revoke_user_sessions kills the session → GoTrue rejects the old access token → uniform 401
+    expect((await api('GET', `/api/organizations/${orgId}`, athlete.token)).status).toBe(401)
     const fresh = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
     const refreshed = await fresh.auth.refreshSession({ refresh_token: athlete.refreshToken })
     expect(refreshed.error).toBeTruthy()
