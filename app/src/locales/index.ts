@@ -21,10 +21,12 @@ import svExercises from './sv/exercises.json'
 import enExercises from './en/exercises.json'
 import svWorkouts from './sv/workouts.json'
 import enWorkouts from './en/workouts.json'
+import svPrograms from './sv/programs.json'
+import enPrograms from './en/programs.json'
 
 export const resources = {
-  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts },
-  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts },
+  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts, programs: svPrograms },
+  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts, programs: enPrograms },
 } as const
 
 void i18next
@@ -35,7 +37,7 @@ void i18next
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
     defaultNS: 'common',
-    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts'],
+    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts', 'programs'],
     interpolation: { escapeValue: false }, // React escapes
     detection: {
       order: ['localStorage', 'navigator'],

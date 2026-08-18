@@ -1,0 +1,112 @@
+{
+  "days": {
+    "add": "Lägg till pass",
+    "addRest": "Lägg till vilodag",
+    "addToCell": "Lägg till i {{cell}}",
+    "collapse": "Klar",
+    "dayN": "Dag {{n}}",
+    "deletedWorkout": "Passet är borttaget",
+    "drag": "Dra för att ändra ordning",
+    "edit": "Redigera",
+    "empty": "Inga dagar ännu. Lägg till det första passet eller en vilodag.",
+    "exercises_one": "{{count}} övning",
+    "exercises_other": "{{count}} övningar",
+    "label": "Rubrik",
+    "labelHint": "Valfri — t.ex. ”Ben — tungt”. Utan rubrik visas passets namn.",
+    "libraryEmpty": "Inga pass ännu — skapa pass först.",
+    "minutes": "{{n}} min",
+    "moveDown": "Flytta ner",
+    "moveUp": "Flytta upp",
+    "noMatch": "Inget pass matchar.",
+    "notes": "Anteckning",
+    "notesHint": "Visas för atleten vid dagen.",
+    "optional": "Valfritt pass",
+    "optionalBadge": "Valfritt",
+    "remove": "Ta bort dagen",
+    "rest": "Vila",
+    "restBadge": "Vila",
+    "search": "Sök pass …",
+    "unsaved": "Osparade ändringar",
+    "week": "Vecka",
+    "weekday": "Veckodag"
+  },
+  "editor": {
+    "createHint": "Namn och upplägg först — sedan lägger du in passen.",
+    "delete": "Ta bort",
+    "deleteConfirm": "Ta bort {{name}}? Programmet försvinner från listan men tilldelningar och historik som pekar på det finns kvar.",
+    "duplicate": "Duplicera",
+    "modeLocked": "Upplägget kan inte ändras när programmet har dagar. Ta bort dagarna först, eller skapa ett nytt program.",
+    "newTitle": "Nytt program",
+    "saved": "Sparat.",
+    "sectionBasics": "Grund",
+    "sectionDays": "Dagar i programmet",
+    "sectionWeeks": "Veckoschema",
+    "submitCreate": "Skapa program",
+    "submitSave": "Spara"
+  },
+  "errors": {
+    "dayNeedsContent": "En dag behöver ett pass eller en rubrik.",
+    "invalidLengthWeeks": "Antal veckor måste vara 1–52 och rymma alla planerade dagar.",
+    "invalidName": "Skriv ett namn på programmet (max 120 tecken).",
+    "invalidWorkout": "Ett pass i programmet finns inte längre.",
+    "modeLocked": "Upplägget kan inte ändras när programmet har dagar.",
+    "notFound": "Programmet finns inte, eller så har det tagits bort."
+  },
+  "fields": {
+    "description": "Beskrivning",
+    "descriptionHint": "Syfte, målgrupp, vad atleten ska tänka på.",
+    "isTemplate": "Mall",
+    "isTemplateHint": "Ett återanvändbart upplägg, inte ett engångsprogram.",
+    "lengthWeeks": "Antal veckor",
+    "mode": "Upplägg",
+    "modeHint": "Sekvens: dag 1, 2, 3 … i atletens takt. Veckor: pass per veckodag i ett schema.",
+    "name": "Namn"
+  },
+  "list": {
+    "clearFilters": "Rensa sökning",
+    "count_one": "{{count}} program",
+    "count_other": "{{count}} program",
+    "days_one": "{{count}} dag",
+    "days_other": "{{count}} dagar",
+    "empty": "Inga program ännu. Skapa det första och bygg det av passen.",
+    "emptyFiltered": "Inga program matchar sökningen.",
+    "new": "Nytt program",
+    "open": "Öppna",
+    "search": "Sök program",
+    "searchPlaceholder": "Sök på namn …",
+    "template": "Mall",
+    "title": "Program",
+    "weeks_one": "{{count}} vecka",
+    "weeks_other": "{{count}} veckor"
+  },
+  "mode": {
+    "sequence": "Sekvens",
+    "weekly": "Veckor"
+  },
+  "week": {
+    "add": "Lägg till vecka",
+    "cell": "vecka {{week}}, {{weekday}}",
+    "empty": "—",
+    "removeLast": "Ta bort sista veckan",
+    "removeLastHint": "Sista veckan har planerade dagar — ta bort dem först.",
+    "title": "Vecka {{n}}"
+  },
+  "weekday": {
+    "1": "Måndag",
+    "2": "Tisdag",
+    "3": "Onsdag",
+    "4": "Torsdag",
+    "5": "Fredag",
+    "6": "Lördag",
+    "7": "Söndag"
+  },
+  "weekdayShort": {
+    "1": "Mån",
+    "2": "Tis",
+    "3": "Ons",
+    "4": "Tor",
+    "5": "Fre",
+    "6": "Lör",
+    "7": "Sön"
+  }
+}

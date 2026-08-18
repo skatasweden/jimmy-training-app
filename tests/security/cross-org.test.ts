@@ -4,7 +4,7 @@ import { PNG_1X1 } from '../helpers/media'
 
 /** Cross-org denial (Definition of Done): a full member of org A must get uniform 403/404 on org B. */
 describe('cross-org denial', () => {
-  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string
+  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string
   const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
   beforeAll(async () => {
     ;[a, b] = await Promise.all([createTestUser('xa'), createTestUser('xb')])
@@ -17,6 +17,11 @@ describe('cross-org denial', () => {
     woB = wb.id
     rowB = wb.rows[0].id
     woA = ((await (await api('POST', `/api/workouts/${orgA}`, a.token, { name: 'A pass' })).json()) as { id: string }).id
+    // slice 5 — a program in each org; B's has one day
+    const pb = (await (await api('POST', `/api/programs/${orgB}`, b.token, { name: 'B program', days: [{ workout_id: woB }] })).json()) as { id: string; days: Array<{ id: string }> }
+    prB = pb.id
+    dayB = pb.days[0].id
+    prA = ((await (await api('POST', `/api/programs/${orgA}`, a.token, { name: 'A program' })).json()) as { id: string }).id
   })
   afterAll(async () => { await deleteOrg(orgA); await deleteOrg(orgB); await deleteTestUser(a.id); await deleteTestUser(b.id) })
 
@@ -44,6 +49,14 @@ describe('cross-org denial', () => {
       ['PUT', `/api/workouts/${orgB}/${woB}/rows`, { rows: [] }],
       ['DELETE', `/api/workouts/${orgB}/${woB}`],
       ['POST', `/api/workouts/${orgB}/${woB}/duplicate`],
+      // slice 5 — programs
+      ['GET', `/api/programs/${orgB}`],
+      ['POST', `/api/programs/${orgB}`, { name: 'A plants a program in B' }],
+      ['GET', `/api/programs/${orgB}/${prB}`],
+      ['PATCH', `/api/programs/${orgB}/${prB}`, { name: 'pwned' }],
+      ['PUT', `/api/programs/${orgB}/${prB}/days`, { days: [] }],
+      ['DELETE', `/api/programs/${orgB}/${prB}`],
+      ['POST', `/api/programs/${orgB}/${prB}/duplicate`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
@@ -120,6 +133,39 @@ describe('cross-org denial', () => {
     expect(stillA.rows).toEqual([])
     const listA = (await (await api('GET', `/api/workouts/${orgA}`, a.token)).json()) as Array<{ id: string }>
     expect(listA.find((w) => w.id === woB)).toBeUndefined()
+  })
+
+  it("an owner of A cannot address B's program inside A on any verb (G3 bind → 404), nor plant B's workout / day id in A's days (400)", async () => {
+    const probes: Array<['GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', string, unknown?]> = [
+      ['GET', `/api/programs/${orgA}/${prB}`],
+      ['PATCH', `/api/programs/${orgA}/${prB}`, { name: 'pwned' }],
+      ['PUT', `/api/programs/${orgA}/${prB}/days`, { days: [] }],
+      ['DELETE', `/api/programs/${orgA}/${prB}`],
+      ['POST', `/api/programs/${orgA}/${prB}/duplicate`],
+    ]
+    for (const [m, p, body] of probes) {
+      const res = await api(m, p, a.token, body)
+      expect(res.status, `${m} ${p}`).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    // B's workout id inside A's days → 400 invalid_workout (create + replace); nothing written
+    const plantCreate = await api('POST', `/api/programs/${orgA}`, a.token, { name: 'Steal', days: [{ workout_id: woB }] })
+    expect(plantCreate.status).toBe(400)
+    expect(await plantCreate.json()).toEqual({ error: 'invalid_workout' })
+    const plantDays = await api('PUT', `/api/programs/${orgA}/${prA}/days`, a.token, { days: [{ workout_id: woA }, { workout_id: woB }] })
+    expect(plantDays.status).toBe(400)
+    expect(await plantDays.json()).toEqual({ error: 'invalid_workout' })
+    // B's DAY id inside A's program → 400 invalid_day_id; B's day untouched
+    const plantDayId = await api('PUT', `/api/programs/${orgA}/${prA}/days`, a.token, { days: [{ id: dayB, workout_id: woA }] })
+    expect(plantDayId.status).toBe(400)
+    expect(await plantDayId.json()).toEqual({ error: 'invalid_day_id' })
+    const stillB = (await (await api('GET', `/api/programs/${orgB}/${prB}`, b.token)).json()) as { name: string; days: Array<{ id: string; workout_id: string | null }> }
+    expect(stillB.name).toBe('B program')
+    expect(stillB.days).toEqual([expect.objectContaining({ id: dayB, workout_id: woB })])
+    const stillA = (await (await api('GET', `/api/programs/${orgA}/${prA}`, a.token)).json()) as { days: unknown[] }
+    expect(stillA.days).toEqual([])
+    const listA = (await (await api('GET', `/api/programs/${orgA}`, a.token)).json()) as Array<{ id: string }>
+    expect(listA.find((p) => p.id === prB)).toBeUndefined()
   })
 
   it('a non-existent org id answers exactly like a foreign one (no existence oracle)', async () => {

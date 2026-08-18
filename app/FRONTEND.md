@@ -86,6 +86,7 @@ Built in slice 1:
 | `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach |
 | `useExercises(orgId, filters)`, `useExercise(orgId, id)`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (raw `PUT …/media/:kind`), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (signed URLs, staleTime 50 min) | `/api/exercises/:orgId*` | slice 3 ✅ — coach edits, any member reads; closed lists (`MOVEMENT_PATTERNS`, `LOAD_TYPES`, `EQUIPMENT`, `MEDIA_LIMITS`) mirror `server/exercise/*` |
 | `useWorkouts(orgId, {q, tag})`, `useWorkout(orgId, id)`, `useCreateWorkout`, `useUpdateWorkout` (meta PATCH), `useReplaceWorkoutRows` (`PUT …/rows` — the whole ordered list, ids kept), `useDeleteWorkout`, `useDuplicateWorkout` | `/api/workouts/:orgId*` | slice 4 ✅ — `LOAD_KINDS`, `WORKOUT_LIMITS` and the `Prescription` types mirror `server/workout/*`; the builder edits a `RowDraft` (`lib/prescription.ts`) and expands it to per-set targets on save |
+| `usePrograms(orgId, {q, mode})`, `useProgram(orgId, id)`, `useCreateProgram`, `useUpdateProgram` (meta PATCH — mode only while the program has no days), `useReplaceProgramDays` (`PUT …/days` — the whole list, ids kept), `useDeleteProgram`, `useDuplicateProgram` | `/api/programs/:orgId*` | slice 5 ✅ — `SCHEDULE_MODES`, `PROGRAM_LIMITS` and the DTO types mirror `server/program/*`; the editors hold a `DayDraft` list (`lib/program-days.ts`); array order = sequence / slot order (positions are server-owned) |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 
 Planned (later slices):
@@ -95,8 +96,6 @@ Planned (later slices):
 | `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 ✅ — any signed-in user; picker shows "Följ"; join invalidates `['orgs']` (own list + open list) |
 | `useSelfAssign(orgId)` | `POST /api/assignments/self` | slice 6 — `/train/programs` "Följ program" |
 | `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
-| `useWorkouts(orgId)` / `useWorkout(orgId, id)` + mutations | `/api/workouts/:orgId` | rows inline |
-| `usePrograms(orgId)` / `useProgram(orgId, id)` + `useProgramDays` | `/api/programs/:orgId` | mode-aware editors |
 | `useAssignments(orgId, {athleteUserId?})` + mutations | `/api/assignments/:orgId` | coach: all; athlete: mine |
 | `useToday(orgId)` | `GET /api/athlete/:orgId/today` | the athlete home |
 | `useSession(orgId, sessionId)` + `useStartSession`, `useLogSet`, `useCompleteSession` | `/api/sessions/:orgId/...` | optimistic set logging with rollback |
