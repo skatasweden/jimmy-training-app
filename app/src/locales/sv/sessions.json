@@ -1,0 +1,92 @@
+{
+  "actions": {
+    "abandon": "Avbryt passet",
+    "abandonConfirm": "Avbryta passet? Det du loggat sparas som avbrutet.",
+    "adjust": "Justera",
+    "advanceWithout": "Markera som klar utan att logga",
+    "back": "Tillbaka",
+    "changeVerdict": "Ändra",
+    "close": "Stäng",
+    "complete": "Slutför passet",
+    "completeConfirm": "Slutför",
+    "correct": "Rätta passet",
+    "correctHint": "Skapar en kopia du kan ändra. När du slutför den ersätter den det här passet.",
+    "done": "Klar",
+    "resume": "Fortsätt passet",
+    "save": "Spara",
+    "skip": "Hoppade över",
+    "start": "Starta passet"
+  },
+  "adjust": {
+    "addSet": "Lägg till set",
+    "distance": "Meter",
+    "kg": "kg",
+    "note": "Vad gjorde du istället?",
+    "notePlaceholder": "T.ex. lättare vikt, färre set …",
+    "removeSet": "Ta bort",
+    "reps": "Reps",
+    "rir": "RIR",
+    "rpe": "RPE",
+    "set": "Set {{n}}",
+    "time": "Sekunder"
+  },
+  "complete": {
+    "hint": "Du har inte svarat på alla övningar än. Du kan slutföra ändå.",
+    "notes": "Anteckning",
+    "notesPlaceholder": "Hur kändes det?",
+    "rpe": "Hur tungt var passet? (1–10)",
+    "title": "Slutför passet"
+  },
+  "detail": {
+    "loading": "Hämtar övningen …",
+    "noDescription": "Ingen beskrivning ännu.",
+    "video": "Video"
+  },
+  "errors": {
+    "cursor_moved": "Programmet har uppdaterats — försök igen.",
+    "generic": "Något gick fel. Försök igen.",
+    "invalid_transition": "Det går inte längre.",
+    "not_active": "Programmet är pausat eller avslutat.",
+    "not_in_progress": "Passet är redan avslutat.",
+    "rest_day": "Det här är en vilodag.",
+    "session_in_progress": "Du har redan ett pågående pass.",
+    "workout_unavailable": "Passet finns inte längre."
+  },
+  "history": {
+    "empty": "Inga pass ännu. Starta ditt första från Idag.",
+    "notFound": "Passet hittades inte.",
+    "title": "Historik"
+  },
+  "record": {
+    "adjustedFrom": "Planerat: {{planned}}",
+    "correctedFrom": "Rättat pass",
+    "date": "{{date}}",
+    "notes": "Anteckning",
+    "rpe": "RPE {{n}}",
+    "setN": "Set {{n}}",
+    "skippedNote": "Anledning: {{note}}",
+    "unanswered": "Ej besvarad"
+  },
+  "session": {
+    "adhoc": "Fritt pass",
+    "coachSessions": "Senaste pass",
+    "coachSessionsEmpty": "Inga pass ännu.",
+    "notFound": "Passet hittades inte.",
+    "progress": "{{done}} av {{total}} klara",
+    "progressShort": "{{done}}/{{total}}",
+    "resumeTitle": "Pågående pass",
+    "startedAt": "Startat {{time}}",
+    "tapForDetail": "Tryck för video och beskrivning"
+  },
+  "status": {
+    "abandoned": "Avbrutet",
+    "completed": "Klart",
+    "in_progress": "Pågående"
+  },
+  "verdict": {
+    "adjusted": "Justerad",
+    "done": "Klar",
+    "skipped": "Hoppade över",
+    "unanswered": "—"
+  }
+}

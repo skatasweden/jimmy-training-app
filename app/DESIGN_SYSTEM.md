@@ -161,6 +161,16 @@ Each of these was earned by a real complaint in an earlier product — none is n
   `features/train/programs/TrainProgramsPage.tsx` (stacked rows, ghost athlete-size "Följ program") +
   `features/train/program/TrainProgramPage.tsx` (the plan: mono "Dag N"/weekday gutter, ✓ Klar in
   accent, "Idag" badge, two ghost athlete-size actions in a 2-col grid, inline confirm on Avsluta).
+- **Athlete (slice 7):** `features/train/session/SessionPage.tsx` — the snapshot as `SessionRow` accordions
+  (≥64px tap row: mono verdict mark ✓/≈/– · display name · mono prescription summary · mono uppercase
+  verdict label; expanded: live `ExerciseDetail` + ONE athlete-size primary "Klar" over a 2-col ghost
+  grid Justera / Hoppade över; `AdjustForm` = 16px `NumberInput`s per set with `inputMode`, hairline
+  "Lägg till set"), bottom "Slutför passet" (ghost → primary once every row is answered) opening the
+  inline completion sheet (RPE as ten ≥44px cells, 1-tap, `bg-ink` when chosen; note; 2-col Stäng/Slutför),
+  "Avbryt passet" as a muted text button with inline danger confirm. `features/sessions/SessionRecord.tsx`
+  = the read-only record (hairline rows, adjusted sets as a `border-l-2` list, mono set labels) shared by
+  `/train/history/:id` (+ ghost "Rätta passet") and the coach's `CoachSessionPage`. Idag's resume card
+  is the one `border-accent/40` box on the athlete surface. Bottom bar: Idag · Program · Historik.
 - **Coach (slice 6):** `features/coach/athletes/*` — `AthletesPage` rows (name · mono role/program/
   position), `AthletePage` (`AssignmentRow` with status `Badge` + ghost/danger actions and inline
   confirm; the `AssignForm` panel in a hairline frame with the `ProgramPicker` list recipe).

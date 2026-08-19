@@ -16,11 +16,12 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   return fetch(input, { ...init, headers })
 }
 
-/** Thrown by apiJson on a non-2xx answer. `code` is the server's fixed error string (G8: never prose). */
+/** Thrown by apiJson on a non-2xx answer. `code` is the server's fixed error string (G8: never prose); `body` the parsed envelope (some 409s carry an id, e.g. `session_in_progress` → `session_id`). */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
+    public readonly body?: unknown,
   ) {
     super(`API ${status}: ${code}`)
     this.name = 'ApiError'
@@ -34,7 +35,7 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
   const body = (await res.json().catch(() => null)) as unknown
   if (!res.ok) {
     const code = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : 'unknown_error'
-    throw new ApiError(res.status, code)
+    throw new ApiError(res.status, code, body)
   }
   return body as T
 }

@@ -92,12 +92,27 @@ move old files to `_archive/` → `db reset` clean.
                                     programs_mode_lock REPLACED (also locked while assignments exist),
                                     is_org_coach() (SECURITY DEFINER, client-callable like is_org_member),
                                     RLS SELECT own row OR is_org_coach, grants (slice 6)
+20260819000010_workout_sessions.sql   workout_sessions (status CHECK, completed_at ⇔ completed CHECK,
+                                    prescription_snapshot jsonb object, rpe_session 1–10, athlete_notes ≤ 1000,
+                                    corrects_session_id self-FK SET NULL, refs SET NULL, partial UNIQUE ONE
+                                    in_progress per (org, athlete), indexes) + set_logs (exercise_id NOT NULL →
+                                    exercises NO ACTION DEFERRABLE, outcome CHECK done/adjusted/skipped, typed
+                                    actuals with range CHECKs, prescribed jsonb NULL, UNIQUE (session, position,
+                                    set_number)), updated_at trigger, protection triggers
+                                    workout_sessions_completed_guard (completed: only deleted_at may change),
+                                    set_logs_session_guard (no writes once completed; no insert into abandoned),
+                                    session_no_hard_delete (direct DELETE refused via pg_trigger_depth() = 1;
+                                    cascades + the sanctioned replace inside the RPC pass), RPCs
+                                    session_replace_row_logs (one row's logs as a whole, atomic) +
+                                    session_complete (session → completed + optional guarded cursor move +
+                                    optional supersede, ONE transaction; service_role), RLS SELECT own OR
+                                    is_org_coach (logs via the parent), grants, active_sessions (slice 7)
 ```
 
 **Post-deploy mode** for `0001`–`0007` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` pushed
 2026-08-19 — to the `staging` branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`):
 append-only, fix-forward. Every new schema change from here is a new forward migration.
-`0008` (slice 5, programs) and `0009` (slice 6, assignments) are still **dev mode** until their first push.
+`0008` (slice 5, programs), `0009` (slice 6, assignments) and `0010` (slice 7, sessions) are still **dev mode** until their first push.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

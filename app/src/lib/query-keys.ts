@@ -23,6 +23,13 @@ export const qk = {
   /** The caller's open assignments (Today). Keyed by the local date so midnight rolls over. */
   myAssignments: (orgId: string, date?: string) => (date ? (['org', orgId, 'assignments', 'mine', date] as const) : (['org', orgId, 'assignments', 'mine'] as const)),
   assignment: (orgId: string, assignmentId: string) => ['org', orgId, 'assignments', 'one', assignmentId] as const,
+  /** Prefix of every session query in the org (list · mine · one) — invalidate after any session mutation. */
+  sessionsRoot: (orgId: string) => ['org', orgId, 'sessions'] as const,
+  sessions: (orgId: string, filters?: Record<string, string | undefined>) =>
+    filters ? (['org', orgId, 'sessions', 'list', filters] as const) : (['org', orgId, 'sessions', 'list'] as const),
+  mySessions: (orgId: string, filters?: Record<string, string | undefined>) =>
+    filters ? (['org', orgId, 'sessions', 'mine', filters] as const) : (['org', orgId, 'sessions', 'mine'] as const),
+  session: (orgId: string, sessionId: string) => ['org', orgId, 'sessions', 'one', sessionId] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }

@@ -121,11 +121,11 @@ export async function checkMembership(
  * (exercise, workout, program, assignment, session, …). `organization` binds an org id to itself
  * so a body-supplied org id can be checked with the same primitive.
  */
-export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' | 'program' | 'assignment'
+export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' | 'program' | 'assignment' | 'session'
 
 /**
  * `ownerColumn` marks athlete-owned kinds (G6): the user id column that must equal the caller for
- * a non-coach to see/act on the row (assignment now; session, favorite in slice 7).
+ * a non-coach to see/act on the row (assignment, session; favorite in slice 7b).
  */
 export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string; ownerColumn?: string }> = {
   organization: { table: 'organizations', orgColumn: 'id' },
@@ -134,6 +134,7 @@ export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: str
   workout: { table: 'workouts', orgColumn: 'org_id' },
   program: { table: 'programs', orgColumn: 'org_id' },
   assignment: { table: 'program_assignments', orgColumn: 'org_id', ownerColumn: 'athlete_user_id' },
+  session: { table: 'workout_sessions', orgColumn: 'org_id', ownerColumn: 'athlete_user_id' },
 }
 
 /** True iff the row exists AND belongs to `expectedOrgId`. Query error → false (fail closed). */

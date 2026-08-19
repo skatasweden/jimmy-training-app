@@ -25,10 +25,12 @@ import svPrograms from './sv/programs.json'
 import enPrograms from './en/programs.json'
 import svAssignments from './sv/assignments.json'
 import enAssignments from './en/assignments.json'
+import svSessions from './sv/sessions.json'
+import enSessions from './en/sessions.json'
 
 export const resources = {
-  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts, programs: svPrograms, assignments: svAssignments },
-  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts, programs: enPrograms, assignments: enAssignments },
+  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts, programs: svPrograms, assignments: svAssignments, sessions: svSessions },
+  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts, programs: enPrograms, assignments: enAssignments, sessions: enSessions },
 } as const
 
 void i18next
@@ -39,7 +41,7 @@ void i18next
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
     defaultNS: 'common',
-    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts', 'programs', 'assignments'],
+    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts', 'programs', 'assignments', 'sessions'],
     interpolation: { escapeValue: false }, // React escapes
     detection: {
       order: ['localStorage', 'navigator'],
