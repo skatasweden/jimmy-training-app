@@ -1,0 +1,108 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import i18n from '../../../locales'
+import { ApiError } from '@/lib/api-client'
+import type { WorkoutSummary } from '@/hooks/useWorkouts'
+import type { FavoriteItem } from '@/hooks/useFavorites'
+
+const workouts: WorkoutSummary[] = []
+const favorites: FavoriteItem[] = []
+const toggles: unknown[] = []
+const starts: unknown[] = []
+const openSessions: unknown[] = []
+let startImpl: (p: unknown) => Promise<unknown> = async (p) => { starts.push(p); return { id: 's-new' } }
+
+vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
+vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
+  return { ...mod, useWorkouts: () => ({ data: workouts, isLoading: false, isError: false }) }
+})
+vi.mock('@/hooks/useFavorites', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/hooks/useFavorites')>()
+  return {
+    ...mod,
+    useMyFavorites: () => ({ data: favorites, isLoading: false, isError: false }),
+    useToggleFavorite: () => ({ isPending: false, mutateAsync: async (p: unknown) => { toggles.push(p); return { favorite: true } } }),
+  }
+})
+vi.mock('@/hooks/useSessions', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
+  return {
+    ...mod,
+    useMySessions: () => ({ data: openSessions, isLoading: false, isError: false }),
+    useStartSession: () => ({ isPending: false, mutateAsync: (p: unknown) => startImpl(p) }),
+  }
+})
+
+import { FavoritesPage } from './FavoritesPage'
+
+const wo = (over: Partial<WorkoutSummary>): WorkoutSummary => ({
+  id: 'w1', org_id: 'o1', slug: 'ben', name: 'Ben', description: null, est_duration_min: 45, tags: [], exercise_count: 5, created_by: null, created_at: '', updated_at: '', ...over,
+})
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/o/o1/train/favorites']}>
+      <Routes>
+        <Route path="/o/o1/train/favorites" element={<FavoritesPage />} />
+        <Route path="/o/o1/train/session/:id" element={<p>SESSION</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('FavoritesPage (slice 7b)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv')
+    workouts.length = 0; favorites.length = 0; toggles.length = 0; starts.length = 0; openSessions.length = 0
+    startImpl = async (p) => { starts.push(p); return { id: 's-new' } }
+  })
+
+  it('splits favourites from "Alla pass", renders meta, and the star toggles PUT (on) / DELETE (off)', async () => {
+    workouts.push(wo({}), wo({ id: 'w2', slug: 'armar', name: 'Armar', est_duration_min: null, exercise_count: 1 }))
+    favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Favoritpass' })).toBeTruthy()
+    const favRows = screen.getAllByTestId('favorite-row')
+    expect(favRows).toHaveLength(1)
+    expect(within(favRows[0]).getByText('Ben')).toBeTruthy()
+    expect(within(favRows[0]).getByText('5 övningar · 45 min')).toBeTruthy()
+    const allRows = screen.getAllByTestId('workout-row')
+    expect(allRows).toHaveLength(1)
+    expect(within(allRows[0]).getByText('Armar')).toBeTruthy()
+    expect(within(allRows[0]).getByText('1 övning')).toBeTruthy()
+    // stars
+    const onStar = within(favRows[0]).getByRole('button', { name: 'Ta bort favorit' })
+    expect(onStar.getAttribute('aria-pressed')).toBe('true')
+    const offStar = within(allRows[0]).getByRole('button', { name: 'Spara som favorit' })
+    expect(offStar.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(offStar)
+    await waitFor(() => expect(toggles).toContainEqual({ workoutId: 'w2', on: true }))
+    fireEvent.click(onStar)
+    await waitFor(() => expect(toggles).toContainEqual({ workoutId: 'w1', on: false }))
+  })
+
+  it('"Starta passet" posts {workout_id} and lands on the session; a 409 session_in_progress lands on the open one', async () => {
+    workouts.push(wo({}))
+    favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
+    const { unmount } = renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
+    await waitFor(() => expect(starts).toEqual([{ workout_id: 'w1' }]))
+    await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
+    unmount()
+    startImpl = async () => { throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' }) }
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
+    await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
+  })
+
+  it('no favourites → the empty sentence; an open session → the resume line', () => {
+    workouts.push(wo({}))
+    openSessions.push({ id: 's-open', status: 'in_progress' })
+    renderPage()
+    expect(screen.getByText('Inga favoriter än. Tryck på stjärnan på ett pass så hamnar det här.')).toBeTruthy()
+    expect(screen.getByText('Du har ett pågående pass.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Fortsätt passet' }).getAttribute('href')).toBe('/o/o1/train/session/s-open')
+  })
+})
