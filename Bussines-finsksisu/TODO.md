@@ -52,11 +52,6 @@ _(empty)_
       — status 2026-08-19 12:10: `dig +short finsksisu.app` from Erik's Mac (system resolver) now answers
       `188.114.96.1 / 188.114.97.1` — the flag looks cleared; Erik confirms with the `@192.168.1.1` probe on
       the home Wi-Fi and ticks this row (added 2026-08-17)
-- [ ] 🟡 **Deploy PR #41 (cosmetic, found in the live check):** prod is on tag `4daae0f`, main on `4b489be`
-      (PR #41 = hide the empty "Alla pass" eyebrow on `/train/favorites` + refreshed coach-home line). Run
-      the app's `deploy-to-production` skill (no migrations pending → Step 2 only: staging build+deploy →
-      smoke → prod build+deploy from the same HEAD with `--tag`, read the tag back, log it in
-      `PENDING-SECURITY-REVIEW.md` deploy log + CLAUDE.md "Deployment") (added 2026-08-19)
 - [ ] **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19 ~10:26 UTC):** the
       POST never reached Cloudflare (Workers analytics: 0 requests that minute, no Supabase row) — the
       second click gave 201. Likely a browser-side fetch failure (stale HTTP/2 connection or
@@ -154,9 +149,13 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Deploy PR #41 (live-check polish):** deployed 2026-08-19 via `deploy-to-production` — no migrations,
+      staging → smoke (incl. throwaway-user round-trip on favorites/workouts) → prod from the same HEAD, `Tag: c9bd654`
+      read back, prod smoke + auth-config all green; logged in `PENDING-SECURITY-REVIEW.md` + CLAUDE.md "Deployment"
+      (added 2026-08-19, done 2026-08-19)
 - [x] ✅ **JT-F007 — GDPR export is incomplete:** fixed — `server/user/gdpr-export.ts` now exports
       assignments, sessions (incl. soft-deleted), set logs and favourites with names resolved + a coverage
-      test against the registry (merged PR #39, not deployed) (added 2026-08-19, done 2026-08-19)
+      test against the registry (merged PR #39, live in prod since 2026-08-19, tag `4daae0f`) (added 2026-08-19, done 2026-08-19)
 - [x] ✅ **Design Edition 2 live:** the start page is the reference design for the whole app — every
       surface (auth, org picker, coach, athlete, account, e-mails) rebuilt in its world; `DESIGN.md`,
       `app/DESIGN_SYSTEM.md`, `design-library/brandbook.html` Edition 2 (PR #25/#26); deployed to prod
