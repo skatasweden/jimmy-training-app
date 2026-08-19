@@ -20,5 +20,6 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 30_000,
+    hookTimeout: 30_000, // beforeAll fixtures do the same API work as the tests (GoTrue sign-ins + seeding)
   },
 })

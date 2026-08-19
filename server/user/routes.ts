@@ -1,5 +1,6 @@
 /**
- * /api/user — the signed-in person's own profile, activity and GDPR export. USER-scoped (no org):
+ * /api/user — the signed-in person's own profile, activity and GDPR export (gdpr-export.ts — every
+ * personal table, JT-F007). USER-scoped (no org):
  * G1 by the auth wall; every handler additionally requires a person (the local service bypass has
  * none → 401). Writes go through the positive allow-list PROFILE_WRITABLE_FIELDS (G5); the DB
  * trigger writes the `profile_updated` diff. Errors are fixed strings, never `String(err)` (G8).
@@ -10,6 +11,7 @@ import type { AppDeps } from '../mountRoutes.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { UNAUTHORIZED_BODY } from '../middleware/auth.js'
 import { logUserEvent } from './events.js'
+import { buildGdprExport } from './gdpr-export.js'
 
 export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale'] as const
 const LOCALES = new Set(['sv', 'en'])
@@ -92,40 +94,21 @@ export function createUserRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/gdpr-export', async (c) => {
     const userId = personId(c)!
-    const [profileRes, membershipsRes, eventsRes] = await Promise.all([
-      supabase.from('user_profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle(),
-      supabase.from('organization_memberships').select('org_id, role, created_at').eq('user_id', userId),
-      supabase.from('user_events').select('event_type, occurred_at, org_id, details, performed_by_display_name, ip_address, user_agent').eq('user_id', userId).order('occurred_at', { ascending: true }),
-    ])
-    if (profileRes.error || membershipsRes.error || eventsRes.error) return c.json({ error: 'export_failed' }, 500)
-
-    // Org names for the memberships (allow-listed columns only — never `*`).
-    const orgIds = (membershipsRes.data ?? []).map((m) => m.org_id as string)
-    const orgNames = new Map<string, string>()
-    if (orgIds.length > 0) {
-      const { data: orgs } = await supabase.from('organizations').select('id, name').in('id', orgIds)
-      for (const o of orgs ?? []) orgNames.set(o.id as string, o.name as string)
-    }
+    const exp = await buildGdprExport(supabase, userId)
+    if (!exp) return c.json({ error: 'export_failed' }, 500)
 
     await logUserEvent(supabase, c, {
       userId,
       performedBy: userId,
       eventType: 'gdpr_data_exported',
-      details: { memberships_count: orgIds.length, events_count: eventsRes.data?.length ?? 0 },
+      details: { ...exp.counts },
     })
 
-    const exportedAt = new Date()
-    const body = {
-      exported_at: exportedAt.toISOString(),
-      profile: profileRes.data,
-      memberships: (membershipsRes.data ?? []).map((m) => ({ ...m, org_name: orgNames.get(m.org_id as string) ?? null })),
-      events: eventsRes.data ?? [],
-    }
-    return new Response(JSON.stringify(body, null, 2), {
+    return new Response(JSON.stringify(exp.body, null, 2), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="finsksisu-export-${exportedAt.toISOString().slice(0, 10)}.json"`,
+        'Content-Disposition': `attachment; filename="finsksisu-export-${exp.body.exported_at.slice(0, 10)}.json"`,
         'Cache-Control': 'no-store',
       },
     })
