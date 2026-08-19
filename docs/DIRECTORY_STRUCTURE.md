@@ -59,7 +59,9 @@ server/                       Hono route modules + engines — ALL business logi
                               + slice 2: membership.ts (addMembership — the ONE engine), join.ts
   invitations/                create.ts, accept.ts, routes.ts, public-routes.ts (slice 2b — deferred)
   user/                       events.ts (logUserEvent), routes.ts (profile GET/PATCH, login/logout/
-                              password-changed events, events, gdpr-export)
+                              password-changed events, events, gdpr-export), gdpr-export.ts (buildGdprExport —
+                              every personal table: profile, memberships, events, assignments, sessions, set logs,
+                              favourites; EXPORTED_PERSONAL_TABLES inventory — JT-F007)
   exercise/                   validate.ts (closed lists, WRITABLE_FIELDS, normaliser), shared.ts (row/DTO),
                               create.ts, read.ts (list + filters), update.ts (patch + soft delete),
                               media.ts (G8 upload engine: sniff, caps, bucket exercise-media, signed URLs), routes.ts
