@@ -452,7 +452,7 @@ Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/
 
 **Live since 2026-08-17** (first deploy = commit `e9958f0`, the public start page + `/api/health`; slice 1 live 2026-08-18, tag `7b2ddf9`; slice 2 (open org + Följ) live 2026-08-18, tag `6e7ebf1`; slices 3 + 4 (exercise library, workouts)
 live 2026-08-19, tag `0bbe386`; slices 5, 6, 7, 7b (programs, assignments, sessions, favourites) + the GDPR-export
-completeness fix live 2026-08-19, tag `4daae0f`; the live-check polish (PR #41) live 2026-08-19, tag `c9bd654`; slice 8+ follow through the same skill). Production: the Supabase project `vttihgjpwlotrjwrxrfo`
+completeness fix live 2026-08-19, tag `4daae0f`; the live-check polish (PR #41) live 2026-08-19, tag `c9bd654`; slice 8 (external API: `api_keys`, `/api/v1`, OpenAPI, prompt, `/coach/api`) live 2026-08-19, tag `4a074a4`; later slices follow through the same skill). Production: the Supabase project `vttihgjpwlotrjwrxrfo`
 (EU, Frankfurt `eu-central-1` — decided 2026-08-17: the requirement is EU residency, not
 Stockholm) + **one Cloudflare Worker**
 (`finsksisu-app`, API + static SPA, custom domains `finsksisu.app` + `www`) + `[env.staging]` (own
