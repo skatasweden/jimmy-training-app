@@ -25,7 +25,7 @@ answer usually transfers.
 | Verifikationsrad (voucher row) | `set_logs` — one row per performed set | Always references `exercise_id` (like `account_id`) |
 | Balans/resultat-rapport | Progress / volume / PR reports (Phase 2) | Computed in `server/reports/`, never stored |
 | SIE import/export | Program import/export (later) | Same "structured file → engine" rule |
-| `api_keys` + `/api/v1` + prompt kit | Same, `tr_live_` keys | Coach hands a key + prompt to any AI/tool |
+| `api_keys` + `/api/v1` + prompt kit | Same, `fs_live_` keys | Coach hands a key + prompt to any AI/tool |
 
 ---
 
