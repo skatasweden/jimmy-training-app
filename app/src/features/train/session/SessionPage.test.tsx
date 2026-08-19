@@ -8,6 +8,10 @@ let session: Session
 const verdicts: unknown[] = []
 const completed: unknown[] = []
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
+vi.mock('@/hooks/useFavorites', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/hooks/useFavorites')>()
+  return { ...mod, useMyFavorites: () => ({ data: [], isLoading: false, isError: false }), useToggleFavorite: () => ({ isPending: false, mutateAsync: async () => ({ favorite: true }) }) }
+})
 vi.mock('@/hooks/useSessions', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
   return {
@@ -65,6 +69,7 @@ describe('SessionPage (slice 7)', () => {
   it('renders the snapshot: title, program, day note, rows with prescription summary and "—" verdicts, ghost "Slutför passet"', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: 'Dag 1 — Ben' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Spara som favorit' }).getAttribute('aria-pressed')).toBe('false') // slice 7b star in the header
     expect(screen.getByText(/Grund · Pass A · Startat/)).toBeTruthy()
     expect(screen.getByText('Lugnt tempo.')).toBeTruthy()
     const rows = screen.getAllByTestId('session-row')

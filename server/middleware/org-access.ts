@@ -125,7 +125,8 @@ export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' 
 
 /**
  * `ownerColumn` marks athlete-owned kinds (G6): the user id column that must equal the caller for
- * a non-coach to see/act on the row (assignment, session; favorite in slice 7b).
+ * a non-coach to see/act on the row (assignment, session). Favourites (slice 7b) have no kind:
+ * they are keyed on the workout id (`requireBoundObject('workout')`) and self-only by construction.
  */
 export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string; ownerColumn?: string }> = {
   organization: { table: 'organizations', orgColumn: 'id' },

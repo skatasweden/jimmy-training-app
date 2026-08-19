@@ -1,0 +1,20 @@
+{
+  "all": {
+    "empty": "Inga pass i klubben ännu.",
+    "title": "Alla pass"
+  },
+  "empty": "Inga favoriter än. Tryck på stjärnan på ett pass så hamnar det här.",
+  "meta": {
+    "exercises_one": "{{count}} övning",
+    "exercises_other": "{{count}} övningar",
+    "minutes": "{{count}} min"
+  },
+  "resume": "Du har ett pågående pass.",
+  "resumeLink": "Fortsätt passet",
+  "star": {
+    "add": "Spara som favorit",
+    "remove": "Ta bort favorit"
+  },
+  "start": "Starta passet",
+  "title": "Favoritpass"
+}

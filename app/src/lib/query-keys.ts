@@ -30,6 +30,8 @@ export const qk = {
   mySessions: (orgId: string, filters?: Record<string, string | undefined>) =>
     filters ? (['org', orgId, 'sessions', 'mine', filters] as const) : (['org', orgId, 'sessions', 'mine'] as const),
   session: (orgId: string, sessionId: string) => ['org', orgId, 'sessions', 'one', sessionId] as const,
+  /** The caller's favourite workouts in the org (slice 7b). */
+  favorites: (orgId: string) => ['org', orgId, 'favorites', 'mine'] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }

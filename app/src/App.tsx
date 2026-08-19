@@ -29,6 +29,7 @@ import { TrainProgramPage } from './features/train/program/TrainProgramPage'
 import { SessionPage } from './features/train/session/SessionPage'
 import { HistoryPage } from './features/train/history/HistoryPage'
 import { SessionRecordPage } from './features/train/history/SessionRecordPage'
+import { FavoritesPage } from './features/train/favorites/FavoritesPage'
 import { CoachSessionPage } from './features/coach/athletes/CoachSessionPage'
 import { AthletesPage } from './features/coach/athletes/AthletesPage'
 import { AthletePage } from './features/coach/athletes/AthletePage'
@@ -75,6 +76,7 @@ function OrgRoutes() {
         <Route path="session/:sessionId" element={<SessionPage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="history/:sessionId" element={<SessionRecordPage />} />
+        <Route path="favorites" element={<FavoritesPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />

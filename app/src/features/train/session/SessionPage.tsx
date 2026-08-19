@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Textarea } from '@/components/ui/Textarea'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
 import { SessionRow } from './SessionRow'
+import { FavoriteStar } from '@/features/train/favorites/FavoriteStar'
 
 /**
  * `/train/session/:sessionId` — the athlete performs a pass: the snapshot's exercises as tappable
@@ -100,7 +101,10 @@ function ActiveSession({ orgId, session: s }: { orgId: string; session: Session 
     <div className="pb-8">
       <div className="mt-4 flex items-baseline justify-between gap-4">
         <h1 className="text-[clamp(1.7rem,1.3rem+1.6vw,2.4rem)] leading-[1.1]">{sessionTitle(s, t)}</h1>
-        <span className="shrink-0 font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{t('sessions:session.progressShort', { done: s.summary.rows_logged, total: s.summary.rows_total })}</span>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{t('sessions:session.progressShort', { done: s.summary.rows_logged, total: s.summary.rows_total })}</span>
+          {s.workout_id ? <FavoriteStar orgId={orgId} workoutId={s.workout_id} onError={() => setError(t('sessions:errors.generic'))} /> : null}
+        </div>
       </div>
       <p className="mt-2 font-mono text-[0.8rem] tracking-[0.04em] uppercase text-faint">
         {s.program ? `${s.program.name} · ` : ''}{s.day?.label && s.day.label !== s.workout.name ? `${s.workout.name} · ` : ''}{t('sessions:session.startedAt', { time: formatTime(s.started_at, i18n.language) })}
