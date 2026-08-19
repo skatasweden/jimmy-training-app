@@ -185,6 +185,14 @@ The frontend must not access business data directly from Supabase.
 - **Server:** `server/middleware/auth.ts` validates the JWT on all `/api/*` routes and sets
   `c.get('userId')`. **Service-role bearer bypass is LOCAL ONLY** (checked against
   `SUPABASE_URL` pointing to localhost); in production it returns 403.
+- **API keys (slice 8, `docs/EXTERNAL-API.md`):** `Authorization: Bearer fs_live_…` authenticates
+  as the key's human owner inside the key's org, ONLY on `/api/v1/*` (`403 endpoint_not_allowed`
+  elsewhere). Unknown/revoked/expired → ONE `401 invalid_api_key`; membership is re-checked per
+  request and a DB trigger revokes keys on membership loss; scopes are enforced centrally by
+  `checkV1Scope()` (`server/api-v1/scopes.ts`) — never in a handler. Keys are minted/listed/revoked
+  through the ONE engine `server/api-keys/mint.ts` (`/api/api-keys`); only the sha256 hash is
+  stored, the raw key is returned once. Coach-only write scopes need owner/coach to mint;
+  `sessions:write` (own sessions) is the only write an athlete may hold.
 - **Password change from a logged-in session** goes through the shared hook + the GoTrue
   reauthentication flow — never hardcode the OTP length in the UI, and never let a member-admin
   route write the caller's own credential (`isSelfCredentialChange()`).

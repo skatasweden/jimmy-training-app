@@ -1,0 +1,504 @@
+/**
+ * /api/v1 — the frozen external contract surface (spec D7–D14, docs/EXTERNAL-API.md §3.3).
+ *
+ * A THIN facade over the SAME engines the in-app routes call (server/exercise/*, workout/*,
+ * program/*, assignment/*, session/*, organization/members.ts) — never a parallel implementation.
+ * Frozen payload shapes, one error envelope (errors.ts), `limit`/`offset` pagination, request-level
+ * idempotency (idempotency.ts), an audit row per key write (audit.ts), lifecycle headers from
+ * V1_ROUTES (openapi.ts). The routes mounted here are EXACTLY V1_ROUTES — a unit test proves it.
+ *
+ * Org identity: an API key (fs_live_) is locked to ONE org — the auth middleware puts it on
+ * context and a client-supplied org id may only restate it (org_mismatch). JWT / local service
+ * callers pass `?org_id=` and are membership-checked. After that, the SAME org-access primitives
+ * as the in-app routes do G3/G4/G6 (requireBoundObject / requireBoundOwnedObject / requireRole).
+ *
+ * Gate per route family (docs/security/ACCESS-CONTROL-GATE.md): G1 auth middleware · G2 key
+ * membership re-check or checkMembership · G3 `:id` bound to the org before any engine · G4
+ * owner|coach on every catalog/assignment mutation + members read · G5 inside the engines
+ * (bodies pass through the same normalisers) · G6 athlete keys self-scoped exactly like the
+ * in-app list/read routes · G8 one envelope, engine prose never forwarded, request_id.
+ */
+import { Hono } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
+import type { AppDeps } from '../mountRoutes.js'
+import type { AuthVariables } from '../middleware/auth.js'
+import { waitUntil } from '../middleware/auth.js'
+import {
+  checkMembership, COACH_ROLES, requireBoundObject, requireBoundOwnedObject, requireRole, type OrgVariables,
+} from '../middleware/org-access.js'
+import { createExercise } from '../exercise/create.js'
+import { listExercises, readExercise } from '../exercise/read.js'
+import { softDeleteExercise, updateExercise } from '../exercise/update.js'
+import { createWorkout } from '../workout/create.js'
+import { listWorkouts, readWorkout } from '../workout/read.js'
+import { replaceWorkoutRows } from '../workout/rows.js'
+import { softDeleteWorkout, updateWorkout } from '../workout/update.js'
+import { createProgram } from '../program/create.js'
+import { listPrograms, readProgram } from '../program/read.js'
+import { replaceProgramDays } from '../program/days.js'
+import { softDeleteProgram, updateProgram } from '../program/update.js'
+import { createAssignment } from '../assignment/create.js'
+import { listAssignments, readAssignment } from '../assignment/read.js'
+import { transitionAssignment } from '../assignment/status.js'
+import { updateAssignment } from '../assignment/update.js'
+import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
+import { listSessions, readSession } from '../session/read.js'
+import { startSession } from '../session/start.js'
+import { recordRowVerdict } from '../session/log.js'
+import { completeSession } from '../session/complete.js'
+import { abandonSession } from '../session/status.js'
+import { parseStatusFilter as parseSessionStatus } from '../session/validate.js'
+import { listMembers } from '../organization/members.js'
+import { apiError, engineError } from './errors.js'
+import { isMutatingMethod, resourceIdOf, sanitizeLogField, writeApiKeyAudit } from './audit.js'
+import {
+  claimIdempotencyKey, fingerprintRequest, IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_MAX,
+  purgeStaleClaims, releaseIdempotencyClaim, storeIdempotentResponse, type IdempotencyClaimInput,
+} from './idempotency.js'
+import { buildOpenApiDocument, lifecycleHeaderFields, lifecycleOf, versionLifecycle, type RouteLifecycle } from './openapi.js'
+import { buildIntegrationPrompt } from './prompt.js'
+
+export const MAX_PAGE_SIZE = 200
+export const DEFAULT_PAGE_SIZE = 50
+
+type V1Env = { Variables: AuthVariables & OrgVariables }
+type Ctx = Context<V1Env>
+
+// ── Lifecycle gate (mounted FIRST) ────────────────────────────────────────────────────────────
+/**
+ * OWASP API9: a RETIRED route → deterministic 410 endpoint_retired for every credential class;
+ * DEPRECATED / SUNSET routes keep serving but advertise RFC 9745 Deprecation + RFC 8594 Sunset +
+ * RFC 5829 Link; the whole-version status decorates every response. Absent lifecycle ⇒ 'active'
+ * ⇒ zero behaviour change. Resolver/version are injectable so tests can drive non-active states
+ * without mutating the frozen V1_ROUTES.
+ */
+export function createV1LifecycleMiddleware(opts?: {
+  resolve?: (method: string, relPath: string) => RouteLifecycle
+  version?: () => RouteLifecycle
+}): MiddlewareHandler {
+  const resolve = opts?.resolve ?? lifecycleOf
+  const versionOf = opts?.version ?? versionLifecycle
+  return async (c, next) => {
+    const rel = c.req.path.replace(/^\/api\/v1/, '') || '/'
+    for (const [k, v] of Object.entries(lifecycleHeaderFields(versionOf()))) c.header(k, v)
+    const route = resolve(c.req.method, rel)
+    if (route.status === 'active') {
+      await next()
+      return
+    }
+    console.log(`[api-v1.lifecycle] ${route.status} ${c.req.method} ${sanitizeLogField(rel)}`)
+    for (const [k, v] of Object.entries(lifecycleHeaderFields(route))) c.header(k, v)
+    if (route.status === 'retired') {
+      return apiError(c, 'endpoint_retired', 'This endpoint has been retired. See the Sunset/Link response headers and GET /api/v1/openapi.json for the current surface.')
+    }
+    await next()
+  }
+}
+
+// ── Context: which org, which person, which role ─────────────────────────────────────────────
+/**
+ * Sets `orgId` + `memberRole` from the KEY (client org id may only restate it) or, for JWT /
+ * local service callers, from `?org_id=` + checkMembership — so every downstream primitive
+ * (requireBoundObject, requireRole, …) is the in-app one, unchanged.
+ */
+function v1Context(deps: AppDeps): MiddlewareHandler<V1Env> {
+  return async (c, next) => {
+    const requested = c.req.query('org_id') ?? null
+    const key = c.get('apiKey')
+    if (key) {
+      if (requested && requested.toLowerCase() !== key.orgId.toLowerCase()) {
+        return apiError(c, 'org_mismatch', 'This API key is bound to a different organization')
+      }
+      c.set('orgId', key.orgId)
+      c.set('memberRole', key.role)
+      await next()
+      return
+    }
+    if (!requested || !isUuid(requested)) return apiError(c, 'validation_error', 'org_id is required (query) when not authenticating with an API key')
+    const role = await checkMembership(deps.supabase, c.get('userId'), requested)
+    if (!role) return apiError(c, 'forbidden', 'Not a member of this organization')
+    c.set('orgId', requested)
+    c.set('memberRole', role)
+    await next()
+  }
+}
+
+// ── Idempotency (writes with an Idempotency-Key header) ──────────────────────────────────────
+function v1Idempotency(deps: AppDeps): MiddlewareHandler<V1Env> {
+  return async (c, next) => {
+    const key = c.req.header(IDEMPOTENCY_HEADER)
+    if (!key || !isMutatingMethod(c.req.method)) {
+      await next()
+      return
+    }
+    if (key.length > IDEMPOTENCY_KEY_MAX) return apiError(c, 'validation_error', `${IDEMPOTENCY_HEADER} must be 1..${IDEMPOTENCY_KEY_MAX} characters`)
+    const body = await c.req.json().catch(() => null)
+    const input: IdempotencyClaimInput = {
+      orgId: c.get('orgId'),
+      key,
+      fingerprint: await fingerprintRequest(c.req.method, c.req.path, body),
+    }
+    let claim
+    try {
+      claim = await claimIdempotencyKey(deps.supabase, input)
+    } catch (err) {
+      console.error('[api-v1] idempotency claim failed', err instanceof Error ? err.message : err)
+      return apiError(c, 'internal_error', '')
+    }
+    if (claim.kind === 'replay') {
+      c.header('Idempotency-Replayed', 'true')
+      return c.json(claim.body as object, claim.status as 200)
+    }
+    if (claim.kind === 'conflict') {
+      return apiError(c, 'idempotency_conflict', claim.reason === 'in_flight'
+        ? 'A request with this Idempotency-Key is still in flight'
+        : 'This Idempotency-Key was already used with a different request body', { reason: claim.reason })
+    }
+    await next()
+    const status = c.res.status
+    if (status >= 200 && status < 300) {
+      const responseBody = await c.res.clone().json().catch(() => null)
+      await storeIdempotentResponse(deps.supabase, input, status, responseBody, resourceIdOf(responseBody))
+      waitUntil(c, purgeStaleClaims(deps.supabase))
+    } else {
+      await releaseIdempotencyClaim(deps.supabase, input)
+    }
+  }
+}
+
+// ── Audit (key writes) ───────────────────────────────────────────────────────────────────────
+function v1Audit(deps: AppDeps): MiddlewareHandler<V1Env> {
+  return async (c, next) => {
+    await next()
+    const apiKey = c.get('apiKey')
+    if (!apiKey || !isMutatingMethod(c.req.method)) return
+    const status = c.res.status
+    const resourceId = status >= 200 && status < 300 ? resourceIdOf(await c.res.clone().json().catch(() => null)) : null
+    waitUntil(c, writeApiKeyAudit(deps.supabase, { apiKey, method: c.req.method, path: c.req.path, status, resourceId }))
+  }
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────────────────────
+function parsePagination(c: Ctx): { limit: number; offset: number } {
+  const rawLimit = Number.parseInt(c.req.query('limit') ?? '', 10)
+  const rawOffset = Number.parseInt(c.req.query('offset') ?? '', 10)
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE
+  const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0
+  return { limit, offset }
+}
+
+/** Slice an engine list into the v1 page envelope (engines cap at 500; stable sort is theirs). */
+function page<T>(c: Ctx, items: T[], p: { limit: number; offset: number }) {
+  const data = items.slice(p.offset, p.offset + p.limit)
+  return c.json({ data, pagination: { limit: p.limit, offset: p.offset, has_more: items.length > p.offset + p.limit } })
+}
+
+function isCoach(c: Ctx): boolean {
+  return (COACH_ROLES as readonly string[]).includes(c.get('memberRole')) || c.get('userId') === null
+}
+
+async function jsonBody(c: Ctx): Promise<unknown> {
+  return c.req.json().catch(() => null)
+}
+
+function baseUrlOf(c: Ctx): string {
+  return new URL(c.req.url).origin
+}
+
+function isIsoDateTime(v: string | undefined): v is string {
+  return v !== undefined && v !== '' && !Number.isNaN(Date.parse(v))
+}
+
+/**
+ * Run an in-app org-access primitive unchanged, but render ITS denial in the v1 envelope. The
+ * primitive decides (same G3/G4/G6 logic as every in-app route); only the body differs. When it
+ * passes (calls next) the chain continues normally.
+ */
+function withEnvelope(mw: MiddlewareHandler<V1Env>, code: 'role_denied' | 'not_found', message: string): MiddlewareHandler<V1Env> {
+  return async (c, next) => {
+    let passed = false
+    const res = await mw(c, async () => {
+      passed = true
+      await next()
+    })
+    if (passed) return res
+    return apiError(c, code, message)
+  }
+}
+
+// ── The facade ───────────────────────────────────────────────────────────────────────────────
+export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
+  const { supabase } = deps
+  const app = new Hono<V1Env>()
+  const NOT_FOUND = 'Not found in your organization'
+  const coach = withEnvelope(requireRole('owner', 'coach'), 'role_denied', 'This action requires the owner or coach role')
+  const boundExercise = withEnvelope(requireBoundObject(supabase, 'exercise', 'id'), 'not_found', NOT_FOUND)
+  const boundWorkout = withEnvelope(requireBoundObject(supabase, 'workout', 'id'), 'not_found', NOT_FOUND)
+  const boundProgram = withEnvelope(requireBoundObject(supabase, 'program', 'id'), 'not_found', NOT_FOUND)
+  const boundAssignment = withEnvelope(requireBoundOwnedObject(supabase, 'assignment', 'id'), 'not_found', NOT_FOUND)
+  const boundSession = withEnvelope(requireBoundOwnedObject(supabase, 'session', 'id'), 'not_found', NOT_FOUND)
+
+  // Order: lifecycle (410 first) → context (org/role) → idempotency (a replay returns before the
+  // audit sees it) → audit (key writes) → handler.
+  app.use('*', createV1LifecycleMiddleware())
+  app.use('*', v1Context(deps))
+  app.use('*', v1Idempotency(deps))
+  app.use('*', v1Audit(deps))
+
+  // ── contract / introspection ──
+  app.get('/me', async (c) => {
+    const { data: org } = await supabase.from('organizations').select('id, name, slug').eq('id', c.get('orgId')).maybeSingle()
+    const key = c.get('apiKey')
+    return c.json({
+      data: {
+        organization: org ? { id: org.id, name: org.name, slug: org.slug } : { id: c.get('orgId'), name: '', slug: '' },
+        user_id: c.get('userId'),
+        role: c.get('memberRole'),
+        auth: c.get('authVia'),
+        key: key ? { id: key.id, label: key.label, token_prefix: key.tokenPrefix, scopes: key.scopes } : null,
+      },
+    })
+  })
+  app.get('/openapi.json', (c) => c.json(buildOpenApiDocument(baseUrlOf(c))))
+  app.get('/prompt', async (c) => {
+    const { data: org } = await supabase.from('organizations').select('name').eq('id', c.get('orgId')).maybeSingle()
+    return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null }))
+  })
+
+  // ── exercises ──
+  app.get('/exercises', async (c) => {
+    const list = await listExercises(supabase, c.get('orgId'), {
+      q: c.req.query('q'), movement_pattern: c.req.query('movement_pattern'), load_type: c.req.query('load_type'), equipment: c.req.query('equipment'),
+    })
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.post('/exercises', coach, async (c) => {
+    const r = await createExercise(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise }, 201)
+  })
+  app.get('/exercises/:id', boundExercise, async (c) => {
+    const ex = await readExercise(supabase, c.get('orgId'), c.req.param('id'))
+    if (!ex) return objectDeniedV1(c)
+    return c.json({ data: ex })
+  })
+  app.patch('/exercises/:id', coach, boundExercise, async (c) => {
+    const r = await updateExercise(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise })
+  })
+  app.delete('/exercises/:id', coach, boundExercise, async (c) => {
+    const r = await softDeleteExercise(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+
+  // ── workouts ──
+  app.get('/workouts', async (c) => {
+    const list = await listWorkouts(supabase, c.get('orgId'), { q: c.req.query('q'), tag: c.req.query('tag') })
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.post('/workouts', coach, async (c) => {
+    const r = await createWorkout(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.workout }, 201)
+  })
+  app.get('/workouts/:id', boundWorkout, async (c) => {
+    const w = await readWorkout(supabase, c.get('orgId'), c.req.param('id'))
+    if (!w) return objectDeniedV1(c)
+    return c.json({ data: w })
+  })
+  app.patch('/workouts/:id', coach, boundWorkout, async (c) => {
+    const r = await updateWorkout(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.workout })
+  })
+  app.put('/workouts/:id/rows', coach, boundWorkout, async (c) => {
+    const body = (await jsonBody(c)) as { rows?: unknown } | null
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { rows: [...] }', { reason: 'invalid_body' })
+    const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('id'), body.rows)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.workout })
+  })
+  app.delete('/workouts/:id', coach, boundWorkout, async (c) => {
+    const r = await softDeleteWorkout(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+
+  // ── programs ──
+  app.get('/programs', async (c) => {
+    const list = await listPrograms(supabase, c.get('orgId'), { q: c.req.query('q'), mode: c.req.query('mode') })
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.post('/programs', coach, async (c) => {
+    const r = await createProgram(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.program }, 201)
+  })
+  app.get('/programs/:id', boundProgram, async (c) => {
+    const p = await readProgram(supabase, c.get('orgId'), c.req.param('id'))
+    if (!p) return objectDeniedV1(c)
+    return c.json({ data: p })
+  })
+  app.patch('/programs/:id', coach, boundProgram, async (c) => {
+    const r = await updateProgram(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.program })
+  })
+  app.put('/programs/:id/days', coach, boundProgram, async (c) => {
+    const body = (await jsonBody(c)) as { days?: unknown } | null
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { days: [...] }', { reason: 'invalid_body' })
+    const r = await replaceProgramDays(supabase, c.get('orgId'), c.req.param('id'), body.days)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.program })
+  })
+  app.delete('/programs/:id', coach, boundProgram, async (c) => {
+    const r = await softDeleteProgram(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+
+  // ── assignments ──
+  app.get('/assignments', async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const statuses = parseAssignmentStatuses(c.req.query('status'))
+    if (!statuses.ok) return apiError(c, 'validation_error', 'Unknown status filter', { reason: statuses.error })
+    const athleteFilter = c.req.query('athlete_user_id')
+    const programFilter = c.req.query('program_id')
+    if (athleteFilter !== undefined && !isUuid(athleteFilter)) return apiError(c, 'validation_error', 'athlete_user_id must be a uuid', { reason: 'invalid_athlete' })
+    if (programFilter !== undefined && !isUuid(programFilter)) return apiError(c, 'validation_error', 'program_id must be a uuid', { reason: 'invalid_program' })
+    const userId = c.get('userId')
+    // G6: an athlete asking for someone else's rows gets the uniform object denial.
+    if (!isCoach(c) && athleteFilter && userId && athleteFilter.toLowerCase() !== userId.toLowerCase()) return objectDeniedV1(c)
+    const list = await listAssignments(
+      supabase, c.get('orgId'),
+      { athleteUserId: athleteFilter, programId: programFilter, statuses: statuses.value, date: date.value },
+      isCoach(c) ? null : userId,
+    )
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.post('/assignments', coach, async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c), { self: false, date: date.value })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment }, 201)
+  })
+  app.get('/assignments/:id', boundAssignment, async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const a = await readAssignment(supabase, c.get('orgId'), c.req.param('id'), date.value)
+    if (!a) return objectDeniedV1(c)
+    return c.json({ data: a })
+  })
+  app.patch('/assignments/:id', coach, boundAssignment, async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const r = await updateAssignment(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c), date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+  for (const transition of TRANSITIONS) {
+    app.post(`/assignments/:id/${transition}`, boundAssignment, async (c) => {
+      const date = parseDateParam(c.req.query('date'))
+      if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+      if (!isTransition(transition)) return objectDeniedV1(c)
+      const r = await transitionAssignment(supabase, c.get('orgId'), c.req.param('id'), transition, date.value)
+      if (!r.ok) return engineError(c, r)
+      return c.json({ data: r.assignment })
+    })
+  }
+
+  // ── sessions ──
+  app.get('/sessions', async (c) => {
+    const status = parseSessionStatus(c.req.query('status'))
+    if (!status.ok) return apiError(c, 'validation_error', 'Unknown status filter', { reason: status.error })
+    const athleteFilter = c.req.query('athlete_user_id')
+    const assignmentFilter = c.req.query('assignment_id')
+    if (athleteFilter !== undefined && !isUuid(athleteFilter)) return apiError(c, 'validation_error', 'athlete_user_id must be a uuid', { reason: 'invalid_athlete' })
+    if (assignmentFilter !== undefined && !isUuid(assignmentFilter)) return apiError(c, 'validation_error', 'assignment_id must be a uuid', { reason: 'invalid_assignment' })
+    const from = c.req.query('from')
+    const to = c.req.query('to')
+    if (from !== undefined && !isIsoDateTime(from)) return apiError(c, 'validation_error', 'from must be ISO 8601', { reason: 'invalid_from' })
+    if (to !== undefined && !isIsoDateTime(to)) return apiError(c, 'validation_error', 'to must be ISO 8601', { reason: 'invalid_to' })
+    const userId = c.get('userId')
+    if (!isCoach(c) && athleteFilter && userId && athleteFilter.toLowerCase() !== userId.toLowerCase()) return objectDeniedV1(c)
+    const p = parsePagination(c)
+    const list = await listSessions(
+      supabase, c.get('orgId'),
+      { athleteUserId: athleteFilter, assignmentId: assignmentFilter, status: status.value, limit: p.limit + 1, offset: p.offset, from, to },
+      isCoach(c) ? null : userId,
+    )
+    if (!list) return apiError(c, 'internal_error', '')
+    return c.json({ data: list.slice(0, p.limit), pagination: { limit: p.limit, offset: p.offset, has_more: list.length > p.limit } })
+  })
+  app.get('/sessions/:id', boundSession, async (c) => {
+    const s = await readSession(supabase, c.get('orgId'), c.req.param('id'))
+    if (!s) return objectDeniedV1(c)
+    return c.json({ data: s })
+  })
+  app.post('/sessions', async (c) => {
+    // Import a COMPLETED session for the key owner: start → verdict per row → complete, through
+    // the slice 7 engines (same snapshot, same immutability). Any failure after start abandons the
+    // session so no half-imported row lingers and the one-in-progress rule does not block a retry.
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const body = (await jsonBody(c)) as Record<string, unknown> | null
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be an object', { reason: 'invalid_body' })
+    const rows = body.rows === undefined || body.rows === null ? [] : body.rows
+    if (!Array.isArray(rows)) return apiError(c, 'validation_error', 'rows must be an array', { reason: 'invalid_rows' })
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'A session needs a person (no service caller)')
+    const orgId = c.get('orgId')
+
+    const started = await startSession(supabase, orgId, userId, { assignment_id: body.assignment_id, program_day_id: body.program_day_id, workout_id: body.workout_id })
+    if (!started.ok) return engineError(c, started)
+    const sessionId = started.session.id
+    const fail = async (failure: { status: number; error: string }) => {
+      await abandonSession(supabase, orgId, sessionId)
+      return engineError(c, failure)
+    }
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail({ status: 400, error: 'invalid_rows' })
+      const row = raw as Record<string, unknown>
+      const position = typeof row.position === 'number' && Number.isInteger(row.position) && row.position >= 0 && row.position < 1000 ? row.position : null
+      if (position === null) return fail({ status: 400, error: 'invalid_position' })
+      const v = await recordRowVerdict(supabase, orgId, sessionId, position, { outcome: row.outcome, sets: row.sets, adjustment_note: row.adjustment_note })
+      if (!v.ok) return fail(v)
+    }
+    const done = await completeSession(supabase, orgId, sessionId, { athlete_notes: body.athlete_notes, rpe_session: body.rpe_session }, date.value)
+    if (!done.ok) return fail(done)
+    return c.json({ data: done.session }, 201)
+  })
+
+  // ── members ──
+  app.get('/members', coach, async (c) => {
+    const list = await listMembers(supabase, c.get('orgId'))
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+
+  // A sub-app's notFound is not consulted when mounted via app.route(); the catch-all keeps the
+  // envelope on unknown v1 paths (registered LAST so every real route wins).
+  app.all('*', (c) => apiError(c, 'not_found', 'No such endpoint — see GET /api/v1/openapi.json'))
+
+  return app
+}
+
+/** The uniform OBJECT denial in the v1 envelope (missing and another org's object look the same). */
+function objectDeniedV1(c: Ctx): Response {
+  return apiError(c, 'not_found', 'Not found in your organization')
+}
+
+/** Used by the parity test: the method+path pairs this module mounts. */
+export function mountedV1Routes(app: Hono<V1Env>): Array<{ method: string; path: string }> {
+  return app.routes
+    .filter((r) => r.method !== 'ALL' && r.method !== 'USE')
+    .map((r) => ({ method: r.method.toLowerCase(), path: r.path }))
+}

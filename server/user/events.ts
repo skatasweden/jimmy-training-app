@@ -17,6 +17,8 @@ export type UserEventType =
   | 'org_created'
   | 'org_updated'
   | 'gdpr_data_exported'
+  | 'api_key_created'
+  | 'api_key_revoked'
 
 const IPV4 = /^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
 const IPV6 = /^[0-9a-f:.]+$/i

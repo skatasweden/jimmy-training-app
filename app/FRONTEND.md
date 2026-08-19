@@ -41,7 +41,7 @@ for UX only; the server enforces.
 
 ```
 Frontend (SPA)                 Worker (Hono, workerd, same origin)  Supabase (:54621)
-authFetch('/api/...') ──────►  auth middleware (JWT | tr_live_)
+authFetch('/api/...') ──────►  auth middleware (JWT | fs_live_)
   adds Bearer JWT              requireMembership / requireRole
                                requireSelfOrCoach / assertBelongsToOrg
                                engine (business logic) ───────────► Postgres (service role)
@@ -99,7 +99,7 @@ Planned (later slices):
 | `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 ✅ — any signed-in user; picker shows "Följ"; join invalidates `['orgs']` (own list + open list) |
 | `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
 | `useToday(orgId)` | `GET /api/athlete/:orgId/today` | not needed — `useMyAssignments` + `useMySessions({status:'in_progress'})` carry the Today page (slice 7) |
-| `useApiKeys(orgId)` + mint/revoke | `/api/api-keys/:orgId` | key shown once |
+| `useApiKeys(orgId)` + `useMintApiKey`/`useRevokeApiKey`, `useApiPrompt(orgId)` | `/api/api-keys/:orgId[/:keyId]`, `GET /api/v1/prompt?org_id=` (text) | key shown once (slice 8, `features/coach/api/ApiKeysPage.tsx`) |
 
 `components/ui/` first set: `Badge`, `Button`, `Card`, `EmptyState`, `Field`, `Input`,
 `PageHeader`, `Rows`/`Row`, `Segmented`, `AppHeader`/`Wrap`; slice 3 added `ChipGroup` /

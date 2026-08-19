@@ -29,6 +29,10 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | inbjudan | invitation | |
 | medlem | member | |
 | API-nyckel | API key | |
+| behörighet (API-nyckel) | scope | what a key may read/write |
+| återkalla | revoke | a key stops working immediately |
+| kopiera | copy | to the clipboard |
+| prompt | prompt | the generated text for the coach's AI |
 | personbästa (PB) | personal record (PR) | |
 | rörelsemönster | movement pattern | |
 | utrustning | equipment | |

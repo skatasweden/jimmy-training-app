@@ -1,9 +1,20 @@
 # External API — "one key + one prompt" for the coach
 
-> **Status:** designed, not built (Phase 1 slice 8). This is keyholder's external-integration kit
+> **Status:** BUILT 2026-08-19 (Phase 1 slice 8, spec
+> `docs/superpowers/specs/2026-08-19-slice-8-external-api-design.md` — 22 decisions with rationale;
+> deploy follows through the deploy skill). This is keyholder's external-integration kit
 > (`api_keys` + `kh_live_` auth + `/api/v1` facade + OpenAPI + prompt blob, live in prod there
 > since 2026-06-11) transplanted to the training domain. Where a design decision is repeated here
 > it is because keyholder learned it the hard way — do not re-litigate without a reason.
+>
+> **Built-vs-designed deltas (all recorded in the spec):** the prefix is **`fs_live_`** (product-named,
+> D1 — the "change before the first key" note below was exercised); the error envelope is
+> `{ error, code, message, details?, request_id }` with engine codes in `details.reason` (D8);
+> assignment transitions are `POST /assignments/:id/pause|resume|complete|cancel` (D10); `GET /members`
+> is owner/coach only (D11); `POST /sessions` imports a completed session for the KEY OWNER (D12);
+> `sessions:write` is the one write scope an athlete may mint (D5); `PUT /workouts/:id/rows` exists
+> for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
+> retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 
 ---
 
@@ -14,7 +25,7 @@ automation platform) should be able to **create exercises, workouts and programs
 read logged data** without using the dashboard, and without us writing bespoke integrations. The
 product emits two artifacts on one page (`/o/:orgId/coach/api`):
 
-1. **A key** — `Authorization: Bearer tr_live_…`, scoped, **per-org-per-person**. Locked to one
+1. **A key** — `Authorization: Bearer fs_live_…`, scoped, **per-org-per-person**. Locked to one
    organization AND to the person who minted it; the person is the actor of record in every audit
    row ("Jimmy created program X — via *Sheets importer*").
 2. **A prompt** — a copy-paste blob that bakes in the base URL, auth header, active `org_id`, the
@@ -44,9 +55,10 @@ on the same engines.
 - Columns: `id, org_id (FK), user_id (FK), label, token_hash (UNIQUE, sha256), token_prefix,
   scopes text[], expires_at, last_used_at, revoked_at, created_at`. Only the hash is stored; the
   raw key is shown once at mint. RLS owner-only; the server reads it with service role.
-- Prefix `tr_live_` (change before the first key is minted if a product name is chosen; never
-  after).
-- **Confinement:** a `tr_live_` key may ONLY call `/api/v1/*`. Org identity always comes from the
+- Prefix **`fs_live_`** (decided at build time, 2026-08-19 — the product is finsksisu.app, so the
+  product prefix, like keyholder's `kh_live_`; ONE constant `API_KEY_PREFIX` in
+  `server/api-keys/generate.ts`. Changeable until the first production key is minted; never after).
+- **Confinement:** an `fs_live_` key may ONLY call `/api/v1/*`. Org identity always comes from the
   KEY; a path/body org id is never trusted (mismatch → 403 `org_mismatch`).
 - **Membership re-checked per request** (owner lost membership → 403 `membership_revoked`), plus a
   DB trigger that revokes keys on membership DELETE and revokes write-capable keys on role
@@ -110,7 +122,7 @@ copy buttons (key once, prompt always). Swedish UI via `t()`.
 ## 4. Tests required (Definition of Done for slice 8)
 
 - Auth branch: valid / revoked / expired / wrong-org / membership-lost keys.
-- Confinement: `tr_live_` on `/api/exercises` (in-app route) → 401/403.
+- Confinement: `fs_live_` on `/api/exercises` (in-app route) → 401/403.
 - Scope: read key on POST → 403 `scope_denied`; granular scope enforced per resource.
 - Cross-org: key of org A cannot read/write org B resources by id (404 uniform).
 - Athlete key: cannot read another athlete's sessions.

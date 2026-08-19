@@ -17,6 +17,7 @@
   "loading": "Loading …",
   "nav": {
     "account": "Account",
+    "api": "API",
     "athletes": "Athletes",
     "coach": "Coach",
     "exercises": "Exercises",
