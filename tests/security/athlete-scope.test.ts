@@ -152,6 +152,18 @@ describe('athlete scope', () => {
     expect((await api('POST', `/api/sessions/${orgId}/${s2}/abandon`, ath2.token)).status).toBe(200)
   })
 
+  it("favourites are the member's own: X stars a pass, Y's list is empty, Y's DELETE never touches X's row (G6, slice 7b)", async () => {
+    const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope fav pass', rows: [] })).json()) as { id: string }
+    expect((await api('PUT', `/api/favorites/${orgId}/${w.id}`, ath1.token)).status).toBe(200)
+    const y = (await (await api('GET', `/api/favorites/${orgId}/mine`, ath2.token)).json()) as Array<{ workout_id: string }>
+    expect(y.map((f) => f.workout_id)).not.toContain(w.id)
+    expect((await api('DELETE', `/api/favorites/${orgId}/${w.id}`, ath2.token)).status).toBe(200) // idempotent no-op on Y's own (absent) row
+    const x = (await (await api('GET', `/api/favorites/${orgId}/mine`, ath1.token)).json()) as Array<{ workout_id: string }>
+    expect(x.map((f) => f.workout_id)).toContain(w.id)
+    // the coach's list is the coach's own — never another member's
+    expect(((await (await api('GET', `/api/favorites/${orgId}/mine`, owner.token)).json()) as Array<{ workout_id: string }>).map((f) => f.workout_id)).not.toContain(w.id)
+  })
+
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
     expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')

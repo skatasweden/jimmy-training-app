@@ -83,6 +83,10 @@ describe('cross-org denial', () => {
       ['POST', `/api/sessions/${orgB}/${seB}/complete`, {}],
       ['POST', `/api/sessions/${orgB}/${seB}/abandon`],
       ['POST', `/api/sessions/${orgB}/${seB}/correct`],
+      // slice 7b — favourites
+      ['GET', `/api/favorites/${orgB}/mine`],
+      ['PUT', `/api/favorites/${orgB}/${woB}`],
+      ['DELETE', `/api/favorites/${orgB}/${woB}`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
@@ -258,6 +262,18 @@ describe('cross-org denial', () => {
     const still = (await (await api('GET', `/api/sessions/${orgB}/${seB}`, b.token)).json()) as { status: string; summary: { rows_logged: number } }
     expect(still.status).toBe('in_progress')
     expect(still.summary.rows_logged).toBe(0)
+  })
+
+  it("an owner of A cannot star / unstar B's workout inside A (G3 bind → 404 uniform); B's favourites untouched", async () => {
+    expect((await api('PUT', `/api/favorites/${orgB}/${woB}`, b.token)).status).toBe(200)
+    for (const m of ['PUT', 'DELETE'] as const) {
+      const res = await api(m, `/api/favorites/${orgA}/${woB}`, a.token)
+      expect(res.status, `${m}`).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    // A's own list shows nothing of B's; B still has the star
+    expect((await (await api('GET', `/api/favorites/${orgA}/mine`, a.token)).json()) as unknown[]).toEqual([])
+    expect(((await (await api('GET', `/api/favorites/${orgB}/mine`, b.token)).json()) as Array<{ workout_id: string }>).map((f) => f.workout_id)).toEqual([woB])
   })
 
   it('a non-existent org id answers exactly like a foreign one (no existence oracle)', async () => {
