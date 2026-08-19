@@ -33,17 +33,10 @@ _(empty)_
 
 ## 1. Systemet — the app
 
-- [ ] 🚨 **2-day MVP, target 2026-08-19:** Jimmy creates programs, athlete sees + performs + logs; simplest possible athlete flow — cut defined in app `docs/ROADMAP.md` "The 2-day MVP cut" (added 2026-08-17)
-- [ ] 🚨 Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign
-      — status 2026-08-18: bootstrap + auth/org/memberships SHIPPED (PR #22, prod tag `7b2ddf9`);
-      invitations replaced by open org + "Följ" (decision 2026-08-18, PR #23; invitations → slice 2b);
-      status 2026-08-19: exercises (PR #31, prod `0bbe386`), workouts (PR #32, prod `0bbe386`), programs
-      (PR #35) and assign (PR #36) ALL MERGED and deployed 2026-08-19 (prod tag `4daae0f`) (added 2026-08-17)
-- [ ] 🚨 Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in
-      — status 2026-08-19: athlete surface + logging + history (slice 7, PR #37) AND favourite
-      workouts (slice 7b, PR #38) MERGED and DEPLOYED with slices 5–6 (prod tag `4daae0f`) — the
-      whole Day 2 flow is live on finsksisu.app; Jimmy can log in and run it end to end
-      (first deploy itself happened 2026-08-17) (added 2026-08-17)
+- [ ] 🟡 **Jimmy onboarding — get him into the app:** create his account + coach role in the prod org
+      "Finsksisu" (or have him sign up and promote him), send link + a 3-line "gör så här", and watch him build
+      one program and run it as an athlete — everything since 2026-08-17 is hypothesis until he has clicked
+      through; his first 20 minutes decide Phase 2 and the "after day 2" list (added 2026-08-19)
 - [ ] 🟡 **OpenDNS flag follow-up (~2026-08-20):** verify the malware flag is gone from home Wi-Fi
       (`dig +short @192.168.1.1 finsksisu.app` → `188.114.x.x`, not `146.112.x.x`); Content Category
       ticket #11474311 RESOLVED/FIXED 2026-08-17 16:00 UTC, Web Reputation ticket ("Questionable" →
@@ -52,6 +45,18 @@ _(empty)_
       — status 2026-08-19 12:10: `dig +short finsksisu.app` from Erik's Mac (system resolver) now answers
       `188.114.96.1 / 188.114.97.1` — the flag looks cleared; Erik confirms with the `@192.168.1.1` probe on
       the home Wi-Fi and ticks this row (added 2026-08-17)
+- [ ] 🟡 **Revisit the BIC-off rule on `/api/*` (Erik: suboptimal fix):** the 2026-08-19 Configuration
+      Rule turns OFF Cloudflare Browser Integrity Check for every `/api/` path to unblock Python
+      clients — a security feature disabled rather than tuned. Evaluate better options (scope to
+      `/api/v1/*` only, WAF rate rule as compensating control, or keep BIC and document a
+      `User-Agent` requirement in the API prompt + app `docs/EXTERNAL-API.md`) and test the external
+      API end-to-end from a real Python client with an `fs_live_` key → finding JT-F009 in
+      `PENDING-SECURITY-REVIEW.md` (added 2026-08-19)
+- [ ] **"Friåkaren som vill vara mer freestyle" created in prod via API key (2026-08-19):** 24 exercises,
+      18 workouts, 8-week weekly program (id `aaa98e4d`) built from the sheet in `Finsksisu x SkataSweden/`;
+      the session-indexed "Pass 1–8" progression had to be approximated as weekly A/B workout variants +
+      8 per-week knäböj workouts — real-world confirmation of the per-session progression gap (app
+      `docs/DOMAIN-MODEL.md` §6); review the imported program with Jimmy (added 2026-08-19)
 - [ ] **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19 ~10:26 UTC):** the
       POST never reached Cloudflare (Workers analytics: 0 requests that minute, no Supabase row) — the
       second click gave 201. Likely a browser-side fetch failure (stale HTTP/2 connection or
@@ -149,6 +154,26 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Cloudflare bot protection blocks `/api/v1` clients with generic User-Agents:** fixed via a
+      Configuration Rule "API - disable Browser Integrity Check" on the zone finsksisu.app
+      (`starts_with(http.request.uri.path, "/api/")` → Browser Integrity Check Off), deployed 2026-08-19
+      through Erik's Chrome in the Cloudflare dashboard; verified `Python-urllib` UA now gets 200 on
+      `/api/health` and reaches the Worker on `/api/v1/*` (401 from app auth, not the edge). Web pages
+      keep BIC on (added 2026-08-19, done 2026-08-19)
+- [x] ✅ **2-day MVP, target 2026-08-19 — REACHED 2026-08-19:** Jimmy creates programs, athlete sees + performs +
+      logs; the whole Day 1 + Day 2 flow is live on finsksisu.app (prod tags `7b2ddf9` → `0bbe386` → `4daae0f`
+      → `c9bd654`), slice 8 external API on top (`4a074a4`); cut in app `docs/ROADMAP.md` "The 2-day MVP cut".
+      Jimmy has not logged in yet — see the onboarding item in §1 (added 2026-08-17, done 2026-08-19)
+- [x] ✅ Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign
+      — status 2026-08-18: bootstrap + auth/org/memberships SHIPPED (PR #22, prod tag `7b2ddf9`);
+      invitations replaced by open org + "Följ" (decision 2026-08-18, PR #23; invitations → slice 2b);
+      status 2026-08-19: exercises (PR #31, prod `0bbe386`), workouts (PR #32, prod `0bbe386`), programs
+      (PR #35) and assign (PR #36) ALL MERGED and deployed 2026-08-19 (prod tag `4daae0f`) (added 2026-08-17, done 2026-08-19)
+- [x] ✅ Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in
+      — status 2026-08-19: athlete surface + logging + history (slice 7, PR #37) AND favourite
+      workouts (slice 7b, PR #38) MERGED and DEPLOYED with slices 5–6 (prod tag `4daae0f`) — the
+      whole Day 2 flow is live on finsksisu.app; Jimmy can log in and run it end to end
+      (first deploy itself happened 2026-08-17) (added 2026-08-17, done 2026-08-19)
 - [x] ✅ **Deploy slice 8 (external API — `fs_live_` keys, `/api/v1`, OpenAPI, prompt, `/coach/api`):** deployed
       2026-08-19 via `deploy-to-production` — migration `20260819000012_api_keys` to the staging branch, staging
       Worker + full throwaway-user key round-trip (mint → `/api/v1/me` → scope/confinement denials → revoke), then
