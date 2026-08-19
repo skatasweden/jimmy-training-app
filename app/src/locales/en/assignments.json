@@ -1,0 +1,105 @@
+{
+  "actions": {
+    "advance": "Mark as done",
+    "advanceRest": "Rest — done",
+    "cancel": "Cancel program",
+    "cancelConfirm": "Cancel {{name}} for {{athlete}}? This cannot be undone.",
+    "complete": "Finish program",
+    "completeConfirm": "Finish {{name}}? The program will be marked as completed.",
+    "follow": "Follow program",
+    "following": "Following",
+    "pause": "Pause",
+    "resume": "Resume",
+    "viewPlan": "See the whole program"
+  },
+  "assign": {
+    "date": "Start date",
+    "dateHint": "Weekly programs count week 1 from the Monday of the week the start date falls in.",
+    "noMatch": "No program matches.",
+    "notes": "Note to the athlete",
+    "notesHint": "Shown to the athlete on the Today page.",
+    "pick": "Choose program",
+    "programsEmpty": "No programs yet — create a program first.",
+    "search": "Search programs …",
+    "submit": "Assign",
+    "title": "Assign program"
+  },
+  "athlete": {
+    "assignments": "Programs",
+    "empty": "No program assigned yet.",
+    "history": "Finished",
+    "notFound": "The member is not in the organization.",
+    "start": "Start {{date}}"
+  },
+  "athletes": {
+    "count_one": "{{count}} member",
+    "count_other": "{{count}} members",
+    "empty": "No members yet. Open the organization under Settings so athletes can follow it.",
+    "noProgram": "No program",
+    "open": "Open",
+    "title": "Athletes"
+  },
+  "day": {
+    "exercises_one": "{{count}} exercise",
+    "exercises_other": "{{count}} exercises",
+    "minutes": "{{n}} min",
+    "optional": "Optional",
+    "rest": "Rest"
+  },
+  "errors": {
+    "already_assigned": "The program is already assigned.",
+    "cursor_moved": "That day was already marked — reloading.",
+    "generic": "Something went wrong. Try again.",
+    "invalid_athlete": "The person is not a member of the organization.",
+    "invalid_program": "The program no longer exists.",
+    "invalid_start_date": "Invalid date.",
+    "invalid_transition": "That is no longer possible.",
+    "not_active": "The program is paused."
+  },
+  "plan": {
+    "dayN": "Day {{n}}",
+    "done": "Done",
+    "empty": "The program has no days yet.",
+    "notFound": "The program was not found.",
+    "startDate": "Start {{date}}",
+    "todayMarker": "Today",
+    "week": "Week {{n}}"
+  },
+  "progress": {
+    "ended": "Done",
+    "sequence": "Day {{done}} of {{total}}",
+    "upcoming": "Starts {{date}}",
+    "weekly": "Week {{week}} of {{total}}"
+  },
+  "status": {
+    "active": "Active",
+    "cancelled": "Cancelled",
+    "completed": "Completed",
+    "paused": "Paused"
+  },
+  "today": {
+    "browse": "Find a program",
+    "coachNote": "From Jimmy",
+    "ended": "The program is done. Well done!",
+    "endedWeekly": "The program's last week has passed.",
+    "nextOn": "Next: {{date}}",
+    "noPlan": "The program has no workouts yet.",
+    "paused": "Paused — resume when you are ready.",
+    "restToday": "Rest day today.",
+    "title": "Today",
+    "upcoming": "Starts {{date}}."
+  },
+  "trainPrograms": {
+    "empty": "No programs yet.",
+    "title": "Programs"
+  },
+  "weekday": {
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday",
+    "7": "Sunday"
+  }
+}

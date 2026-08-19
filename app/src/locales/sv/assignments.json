@@ -1,0 +1,105 @@
+{
+  "actions": {
+    "advance": "Markera som klar",
+    "advanceRest": "Vila — klar",
+    "cancel": "Avbryt program",
+    "cancelConfirm": "Avbryta {{name}} för {{athlete}}? Det går inte att ångra.",
+    "complete": "Avsluta program",
+    "completeConfirm": "Avsluta {{name}}? Programmet markeras som klart.",
+    "follow": "Följ program",
+    "following": "Följer",
+    "pause": "Pausa",
+    "resume": "Återuppta",
+    "viewPlan": "Se hela programmet"
+  },
+  "assign": {
+    "date": "Startdatum",
+    "dateHint": "Veckoprogram räknar vecka 1 från måndagen i den vecka startdatumet ligger.",
+    "noMatch": "Inget program matchar.",
+    "notes": "Anteckning till atleten",
+    "notesHint": "Visas för atleten på Idag-sidan.",
+    "pick": "Välj program",
+    "programsEmpty": "Inga program ännu — skapa ett program först.",
+    "search": "Sök program …",
+    "submit": "Tilldela",
+    "title": "Tilldela program"
+  },
+  "athlete": {
+    "assignments": "Program",
+    "empty": "Inget program tilldelat ännu.",
+    "history": "Avslutade",
+    "notFound": "Medlemmen finns inte i organisationen.",
+    "start": "Start {{date}}"
+  },
+  "athletes": {
+    "count_one": "{{count}} medlem",
+    "count_other": "{{count}} medlemmar",
+    "empty": "Inga medlemmar ännu. Öppna organisationen under Inställningar så kan atleter följa den.",
+    "noProgram": "Inget program",
+    "open": "Öppna",
+    "title": "Atleter"
+  },
+  "day": {
+    "exercises_one": "{{count}} övning",
+    "exercises_other": "{{count}} övningar",
+    "minutes": "{{n}} min",
+    "optional": "Valfritt",
+    "rest": "Vila"
+  },
+  "errors": {
+    "already_assigned": "Programmet är redan tilldelat.",
+    "cursor_moved": "Dagen har redan markerats — laddar om.",
+    "generic": "Något gick fel. Försök igen.",
+    "invalid_athlete": "Personen är inte medlem i organisationen.",
+    "invalid_program": "Programmet finns inte längre.",
+    "invalid_start_date": "Ogiltigt datum.",
+    "invalid_transition": "Det går inte längre.",
+    "not_active": "Programmet är pausat."
+  },
+  "plan": {
+    "dayN": "Dag {{n}}",
+    "done": "Klar",
+    "empty": "Programmet har inga dagar ännu.",
+    "notFound": "Programmet hittades inte.",
+    "startDate": "Start {{date}}",
+    "todayMarker": "Idag",
+    "week": "Vecka {{n}}"
+  },
+  "progress": {
+    "ended": "Klart",
+    "sequence": "Dag {{done}} av {{total}}",
+    "upcoming": "Börjar {{date}}",
+    "weekly": "Vecka {{week}} av {{total}}"
+  },
+  "status": {
+    "active": "Aktivt",
+    "cancelled": "Avbrutet",
+    "completed": "Klart",
+    "paused": "Pausat"
+  },
+  "today": {
+    "browse": "Hitta program",
+    "coachNote": "Från Jimmy",
+    "ended": "Programmet är klart. Bra jobbat!",
+    "endedWeekly": "Programmets sista vecka har passerat.",
+    "nextOn": "Nästa: {{date}}",
+    "noPlan": "Programmet har inga pass ännu.",
+    "paused": "Pausat — återuppta när du är redo.",
+    "restToday": "Vilodag idag.",
+    "title": "Idag",
+    "upcoming": "Börjar {{date}}."
+  },
+  "trainPrograms": {
+    "empty": "Inga program ännu.",
+    "title": "Program"
+  },
+  "weekday": {
+    "1": "måndag",
+    "2": "tisdag",
+    "3": "onsdag",
+    "4": "torsdag",
+    "5": "fredag",
+    "6": "lördag",
+    "7": "söndag"
+  }
+}

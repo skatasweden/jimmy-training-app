@@ -31,7 +31,7 @@ interface Dto {
 }
 
 const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
-const post = (path: string, token: string, body?: unknown) => api('POST', path, token, body)
+const post = (path: string, token: string | null, body?: unknown) => api('POST', path, token, body)
 const NIL = '00000000-0000-0000-0000-000000000000'
 
 /**

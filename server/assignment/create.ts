@@ -21,6 +21,8 @@ export type CreateAssignmentResult =
 export interface CreateAssignmentOptions {
   /** self-assign: athlete = actor; body may carry program_id + start_date only. */
   self: boolean
+  /** The caller's local day for the returned schedule (?date=); null → the UTC day. */
+  date?: string | null
 }
 
 export async function createAssignment(
@@ -60,7 +62,8 @@ export async function createAssignment(
       program_id: v.value.program_id,
       athlete_user_id: athleteUserId,
       assigned_by: actorUserId,
-      start_date: v.value.start_date ?? todayIso(),
+      // default start = the caller's local day (?date=), else the UTC day (D7)
+      start_date: v.value.start_date ?? opts.date ?? todayIso(),
       notes: v.value.notes,
     })
     .select(ASSIGNMENT_COLUMNS)
@@ -70,7 +73,7 @@ export async function createAssignment(
     console.error('[assignment] create failed', error?.message)
     return { ok: false, status: 500, error: 'create_failed' }
   }
-  const dto = await readAssignment(supabase, orgId, (data as { id: string }).id, null)
+  const dto = await readAssignment(supabase, orgId, (data as { id: string }).id, opts.date ?? null)
   if (!dto) return { ok: false, status: 500, error: 'create_failed' }
   return { ok: true, assignment: dto }
 }

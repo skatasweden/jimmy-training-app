@@ -155,7 +155,15 @@ Each of these was earned by a real complaint in an earlier product — none is n
   inline over the library, meta + rows saved by ONE primary button, Duplicera/Ta bort in the header)
   + `features/coach/programs/*` (the two mode editors: `SequenceDaysBuilder` rows and the
   `WeeklyGridEditor` week × weekday grid — never both at once, mode locked once days exist).
-- **Athlete:** `features/train/TrainLayout.tsx` + `features/train/today/TrainHomePage.tsx`.
+- **Athlete:** `features/train/TrainLayout.tsx` (bottom bar Idag · Program) + `features/train/today/TrainHomePage.tsx`
+  (the assignment card: program name + mono position, the `DayCard` — display name, mono meta,
+  note — Jimmy's note on a hairline, ONE athlete-size primary "Markera som klar") +
+  `features/train/programs/TrainProgramsPage.tsx` (stacked rows, ghost athlete-size "Följ program") +
+  `features/train/program/TrainProgramPage.tsx` (the plan: mono "Dag N"/weekday gutter, ✓ Klar in
+  accent, "Idag" badge, two ghost athlete-size actions in a 2-col grid, inline confirm on Avsluta).
+- **Coach (slice 6):** `features/coach/athletes/*` — `AthletesPage` rows (name · mono role/program/
+  position), `AthletePage` (`AssignmentRow` with status `Badge` + ghost/danger actions and inline
+  confirm; the `AssignForm` panel in a hairline frame with the `ProgramPicker` list recipe).
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
   `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).
 - **Org picker:** `features/orgs/OrgPickerPage.tsx` (rows with a `buttonClass()` link).

@@ -217,7 +217,9 @@ route must enforce tenant access in TypeScript.
 - Use the shared helpers in `server/middleware/org-access.ts`. Do not reimplement.
   - `requireMembership()` — Hono middleware for routes with `:orgId` param
   - `requireRole(...roles)` — chain after `requireMembership` for role gating
-  - `requireSelfOrCoach()` — athlete-scoped resources
+  - `requireSelfOrCoach()` — athlete-scoped resources addressed by a user-id param
+  - `requireBoundOwnedObject(supabase, kind, param)` — G3 + G6 in one for athlete-owned kinds
+    (registry `ownerColumn`: assignment now, session/favorite later) — coach or owner, else 404
   - `checkMembership()` — standalone function when orgId is not a path param
   - `assertBelongsToOrg(supabase, kind, id, orgId)` — generic object binder over `OBJECT_REGISTRY`
 

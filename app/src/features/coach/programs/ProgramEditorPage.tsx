@@ -155,8 +155,8 @@ export function EditLoaded({ program }: { program: Program }) {
     try {
       await remove.mutateAsync(program.id)
       navigate(href('/coach/programs'), { replace: true })
-    } catch {
-      setActionError(t('common:error.generic'))
+    } catch (err) {
+      setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : t('common:error.generic'))
       setConfirming(false)
     }
   }

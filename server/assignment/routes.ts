@@ -65,15 +65,19 @@ export function createAssignmentRoutes(deps: AppDeps): Hono<AppEnv> {
   })
 
   app.post('/:orgId', m, coach, async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return c.json({ error: date.error }, 400)
     const body = await c.req.json().catch(() => null)
-    const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), body, { self: false })
+    const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), body, { self: false, date: date.value })
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.assignment, 201)
   })
 
   app.post('/:orgId/self', m, async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return c.json({ error: date.error }, 400)
     const body = await c.req.json().catch(() => null)
-    const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), body, { self: true })
+    const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), body, { self: true, date: date.value })
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.assignment, 201)
   })

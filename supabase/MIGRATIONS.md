@@ -85,12 +85,19 @@ move old files to `_archive/` → `db reset` clean.
                                     program_days_mode_guard), updated_at triggers, indexes, RPC
                                     program_replace_days (atomic whole-list upsert, service_role),
                                     RLS member SELECT (days via program), grants, active_programs (slice 5)
+20260819000009_program_assignments.sql   program_assignments (status CHECK, ended_at ⇔ terminal CHECK,
+                                    cursor_sequence_index ≥ 0, notes ≤ 1000, partial UNIQUE one OPEN
+                                    (active|paused) per athlete/program, indexes), updated_at trigger,
+                                    protection trigger program_assignments_program_org_guard (cross-org),
+                                    programs_mode_lock REPLACED (also locked while assignments exist),
+                                    is_org_coach() (SECURITY DEFINER, client-callable like is_org_member),
+                                    RLS SELECT own row OR is_org_coach, grants (slice 6)
 ```
 
 **Post-deploy mode** for `0001`–`0007` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` pushed
 2026-08-19 — to the `staging` branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`):
 append-only, fix-forward. Every new schema change from here is a new forward migration.
-`0008` (slice 5, programs) is still **dev mode** until its first push.
+`0008` (slice 5, programs) and `0009` (slice 6, assignments) are still **dev mode** until their first push.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global
