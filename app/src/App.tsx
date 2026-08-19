@@ -26,6 +26,10 @@ import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
 import { TrainProgramsPage } from './features/train/programs/TrainProgramsPage'
 import { TrainProgramPage } from './features/train/program/TrainProgramPage'
+import { SessionPage } from './features/train/session/SessionPage'
+import { HistoryPage } from './features/train/history/HistoryPage'
+import { SessionRecordPage } from './features/train/history/SessionRecordPage'
+import { CoachSessionPage } from './features/coach/athletes/CoachSessionPage'
 import { AthletesPage } from './features/coach/athletes/AthletesPage'
 import { AthletePage } from './features/coach/athletes/AthletePage'
 
@@ -59,6 +63,7 @@ function OrgRoutes() {
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
         <Route path="athletes" element={<AthletesPage />} />
         <Route path="athletes/:userId" element={<AthletePage />} />
+        <Route path="athletes/:userId/sessions/:sessionId" element={<CoachSessionPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
@@ -67,6 +72,9 @@ function OrgRoutes() {
         <Route index element={<TrainHomePage />} />
         <Route path="programs" element={<TrainProgramsPage />} />
         <Route path="program/:assignmentId" element={<TrainProgramPage />} />
+        <Route path="session/:sessionId" element={<SessionPage />} />
+        <Route path="history" element={<HistoryPage />} />
+        <Route path="history/:sessionId" element={<SessionRecordPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />

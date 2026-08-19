@@ -1,0 +1,127 @@
+/**
+ * /api/sessions — the athlete's ledger. Gate per route (docs/security/ACCESS-CONTROL-GATE.md):
+ *   GET  /:orgId                          G2 (+G6: an athlete gets ONLY their own rows)              read.ts list
+ *   GET  /:orgId/mine                     G2 + G6 (self by construction)                               read.ts mine
+ *   POST /:orgId                          G2 + G6 (self: athlete = caller) + G5 + G3 (assignment own+in org, day ∈ program, workout live)  start.ts
+ *   GET  /:orgId/:sessionId               G2 + G3+G6 (requireBoundOwnedObject — coach or owner)        read.ts one
+ *   PUT  /:orgId/:sessionId/rows/:position G2 + G3+G6 + SELF-ONLY write + G5 (VERDICT_FIELDS)          log.ts
+ *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
+ *   POST /:orgId/:sessionId/abandon       G2 + G3+G6 + SELF-ONLY                                       status.ts
+ *   POST /:orgId/:sessionId/correct       G2 + G3+G6 + SELF-ONLY                                       correct.ts
+ * Denials are uniform: 403 non-member, 404 foreign / missing / another athlete's row, 403 for a
+ * coach on a write verb (a coach reads every session in the org, writes none — DOMAIN §2),
+ * 400 for a foreign/bad id in a body, 409 for the one-in-progress rule (with the open session's
+ * id), a non-in-progress session and a moved cursor. `?date=` on complete = the caller's local day.
+ */
+import { Hono } from 'hono'
+import type { Context } from 'hono'
+import type { AppEnv } from '../app-env.js'
+import type { AppDeps } from '../mountRoutes.js'
+import { MEMBERSHIP_DENIED_BODY, objectDenied, requireBoundOwnedObject, requireMembership } from '../middleware/org-access.js'
+import { parseDateParam } from '../assignment/validate.js'
+import { completeSession } from './complete.js'
+import { correctSession } from './correct.js'
+import { recordRowVerdict } from './log.js'
+import { listMySessions, listSessions, readSession } from './read.js'
+import { startSession } from './start.js'
+import { abandonSession } from './status.js'
+import { isUuid, parseLimit, parsePosition, parseStatusFilter } from './validate.js'
+
+/** Writes are self-only: the bound row's owner must be the caller (the local bypass has no self). */
+function isOwner(c: Context<AppEnv>): boolean {
+  const userId = c.get('userId')
+  const owner = c.get('objectOwnerId')
+  return !!userId && !!owner && owner.toLowerCase() === userId.toLowerCase()
+}
+
+export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
+  const { supabase } = deps
+  const app = new Hono<AppEnv>()
+  const m = requireMembership(supabase)
+  const bound = requireBoundOwnedObject(supabase, 'session', 'sessionId')
+
+  app.get('/:orgId', m, async (c) => {
+    const status = parseStatusFilter(c.req.query('status'))
+    if (!status.ok) return c.json({ error: status.error }, 400)
+    const limit = parseLimit(c.req.query('limit'))
+    if (!limit.ok) return c.json({ error: limit.error }, 400)
+    const role = c.get('memberRole')
+    const userId = c.get('userId')
+    const isCoach = role === 'owner' || role === 'coach' || userId === null
+    const athleteFilter = c.req.query('athlete_user_id')
+    const assignmentFilter = c.req.query('assignment_id')
+    if (athleteFilter !== undefined && !isUuid(athleteFilter)) return c.json({ error: 'invalid_athlete' }, 400)
+    if (assignmentFilter !== undefined && !isUuid(assignmentFilter)) return c.json({ error: 'invalid_assignment' }, 400)
+    // G6: an athlete asking for someone else's rows gets the uniform object denial.
+    if (!isCoach && athleteFilter && userId && athleteFilter.toLowerCase() !== userId.toLowerCase()) return objectDenied(c)
+    const list = await listSessions(
+      supabase,
+      c.get('orgId'),
+      { athleteUserId: athleteFilter, assignmentId: assignmentFilter, status: status.value, limit: limit.value },
+      isCoach ? null : userId,
+    )
+    if (!list) return c.json({ error: 'list_failed' }, 500)
+    return c.json(list)
+  })
+
+  app.get('/:orgId/mine', m, async (c) => {
+    const status = parseStatusFilter(c.req.query('status'))
+    if (!status.ok) return c.json({ error: status.error }, 400)
+    const limit = parseLimit(c.req.query('limit'))
+    if (!limit.ok) return c.json({ error: limit.error }, 400)
+    const userId = c.get('userId')
+    if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403) // the local service bypass has no "mine"
+    const list = await listMySessions(supabase, c.get('orgId'), userId, { status: status.value, limit: limit.value })
+    if (!list) return c.json({ error: 'list_failed' }, 500)
+    return c.json(list)
+  })
+
+  app.post('/:orgId', m, async (c) => {
+    const body = await c.req.json().catch(() => null)
+    const r = await startSession(supabase, c.get('orgId'), c.get('userId'), body)
+    if (!r.ok) return c.json(r.session_id ? { error: r.error, session_id: r.session_id } : { error: r.error }, r.status)
+    return c.json(r.session, 201)
+  })
+
+  app.get('/:orgId/:sessionId', m, bound, async (c) => {
+    const s = await readSession(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!s) return c.json({ error: 'not_found' }, 404)
+    return c.json(s)
+  })
+
+  app.put('/:orgId/:sessionId/rows/:position', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const position = parsePosition(c.req.param('position'))
+    if (position === null) return c.json({ error: 'not_found' }, 404)
+    const body = await c.req.json().catch(() => null)
+    const r = await recordRowVerdict(supabase, c.get('orgId'), c.req.param('sessionId'), position, body)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.post('/:orgId/:sessionId/complete', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return c.json({ error: date.error }, 400)
+    const body = await c.req.json().catch(() => null)
+    const r = await completeSession(supabase, c.get('orgId'), c.req.param('sessionId'), body, date.value)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.post('/:orgId/:sessionId/abandon', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await abandonSession(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.post('/:orgId/:sessionId/correct', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await correctSession(supabase, c.get('orgId'), c.req.param('sessionId'), c.get('userId') as string)
+    if (!r.ok) return c.json(r.session_id ? { error: r.error, session_id: r.session_id } : { error: r.error }, r.status)
+    return c.json(r.session, 201)
+  })
+
+  return app
+}

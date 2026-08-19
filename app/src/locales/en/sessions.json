@@ -1,0 +1,92 @@
+{
+  "actions": {
+    "abandon": "Abandon session",
+    "abandonConfirm": "Abandon the session? What you logged is kept as abandoned.",
+    "adjust": "Adjust",
+    "advanceWithout": "Mark as done without logging",
+    "back": "Back",
+    "changeVerdict": "Change",
+    "close": "Close",
+    "complete": "Finish session",
+    "completeConfirm": "Finish",
+    "correct": "Correct session",
+    "correctHint": "Creates a copy you can change. When you finish it, it replaces this session.",
+    "done": "Done",
+    "resume": "Continue session",
+    "save": "Save",
+    "skip": "Skipped",
+    "start": "Start session"
+  },
+  "adjust": {
+    "addSet": "Add set",
+    "distance": "Metres",
+    "kg": "kg",
+    "note": "What did you do instead?",
+    "notePlaceholder": "E.g. lighter weight, fewer sets …",
+    "removeSet": "Remove",
+    "reps": "Reps",
+    "rir": "RIR",
+    "rpe": "RPE",
+    "set": "Set {{n}}",
+    "time": "Seconds"
+  },
+  "complete": {
+    "hint": "You have not answered every exercise yet. You can finish anyway.",
+    "notes": "Note",
+    "notesPlaceholder": "How did it feel?",
+    "rpe": "How hard was the session? (1–10)",
+    "title": "Finish session"
+  },
+  "detail": {
+    "loading": "Loading the exercise …",
+    "noDescription": "No description yet.",
+    "video": "Video"
+  },
+  "errors": {
+    "cursor_moved": "The program was updated — try again.",
+    "generic": "Something went wrong. Please try again.",
+    "invalid_transition": "That is no longer possible.",
+    "not_active": "The program is paused or finished.",
+    "not_in_progress": "The session is already finished.",
+    "rest_day": "This is a rest day.",
+    "session_in_progress": "You already have a session in progress.",
+    "workout_unavailable": "The workout no longer exists."
+  },
+  "history": {
+    "empty": "No sessions yet. Start your first one from Today.",
+    "notFound": "The session was not found.",
+    "title": "History"
+  },
+  "record": {
+    "adjustedFrom": "Planned: {{planned}}",
+    "correctedFrom": "Corrected session",
+    "date": "{{date}}",
+    "notes": "Note",
+    "rpe": "RPE {{n}}",
+    "setN": "Set {{n}}",
+    "skippedNote": "Reason: {{note}}",
+    "unanswered": "Not answered"
+  },
+  "session": {
+    "adhoc": "Free session",
+    "coachSessions": "Recent sessions",
+    "coachSessionsEmpty": "No sessions yet.",
+    "notFound": "The session was not found.",
+    "progress": "{{done}} of {{total}} done",
+    "progressShort": "{{done}}/{{total}}",
+    "resumeTitle": "Session in progress",
+    "startedAt": "Started {{time}}",
+    "tapForDetail": "Tap for video and description"
+  },
+  "status": {
+    "abandoned": "Abandoned",
+    "completed": "Done",
+    "in_progress": "In progress"
+  },
+  "verdict": {
+    "adjusted": "Adjusted",
+    "done": "Done",
+    "skipped": "Skipped",
+    "unanswered": "—"
+  }
+}

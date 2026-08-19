@@ -19,6 +19,7 @@ import { createExerciseRoutes } from './exercise/routes.js'
 import { createWorkoutRoutes } from './workout/routes.js'
 import { createProgramRoutes } from './program/routes.js'
 import { createAssignmentRoutes } from './assignment/routes.js'
+import { createSessionRoutes } from './session/routes.js'
 import type { AppEnv } from './app-env.js'
 export type { AppEnv } from './app-env.js'
 
@@ -59,6 +60,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.route('/api/workouts', createWorkoutRoutes(deps))
   app.route('/api/programs', createProgramRoutes(deps))
   app.route('/api/assignments', createAssignmentRoutes(deps))
+  app.route('/api/sessions', createSessionRoutes(deps))
   // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2b (deferred)
   // app.route('/api/v1',            createApiV1Routes(deps))          // slice 8 (explicit)
 }

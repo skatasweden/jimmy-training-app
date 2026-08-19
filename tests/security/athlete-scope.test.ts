@@ -108,6 +108,50 @@ describe('athlete scope', () => {
     expect(still.cursor_sequence_index).toBe(0)
   })
 
+  it('athlete owns their session: start/log/complete own; another athlete\'s session is 404 on every verb; the coach reads but cannot write (403) (G6, slice 7)', async () => {
+    const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope session pass', rows: [] })).json()) as { id: string }
+    // ath1 + ath2 each start an ad hoc session
+    const s1 = (await (await api('POST', `/api/sessions/${orgId}`, ath1.token, { workout_id: w.id })).json()) as { id: string; athlete_user_id: string }
+    expect(s1.athlete_user_id).toBe(ath1.id)
+    const s2 = ((await (await api('POST', `/api/sessions/${orgId}`, ath2.token, { workout_id: w.id })).json()) as { id: string }).id
+    // own: read, list = own only, mine
+    expect((await api('GET', `/api/sessions/${orgId}/${s1.id}`, ath1.token)).status).toBe(200)
+    const list = (await (await api('GET', `/api/sessions/${orgId}`, ath1.token)).json()) as Array<{ athlete_user_id: string }>
+    expect(list.length).toBeGreaterThan(0)
+    expect(list.every((x) => x.athlete_user_id === ath1.id)).toBe(true)
+    expect((await api('GET', `/api/sessions/${orgId}?athlete_user_id=${ath2.id}`, ath1.token)).status).toBe(404)
+    // ath2's session: does not exist for ath1
+    for (const [m, path, body] of [
+      ['GET', `/api/sessions/${orgId}/${s2}`],
+      ['PUT', `/api/sessions/${orgId}/${s2}/rows/0`, { outcome: 'done' }],
+      ['POST', `/api/sessions/${orgId}/${s2}/complete`, {}],
+      ['POST', `/api/sessions/${orgId}/${s2}/abandon`],
+      ['POST', `/api/sessions/${orgId}/${s2}/correct`],
+    ] as Array<['GET' | 'POST' | 'PUT', string, unknown?]>) {
+      const res = await api(m, path, ath1.token, body)
+      expect(res.status, `${m} ${path}`).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    // the coach reads both, writes neither
+    expect((await api('GET', `/api/sessions/${orgId}/${s1.id}`, owner.token)).status).toBe(200)
+    expect((await api('GET', `/api/sessions/${orgId}/${s2}`, owner.token)).status).toBe(200)
+    for (const [m, path, body] of [
+      ['PUT', `/api/sessions/${orgId}/${s2}/rows/0`, { outcome: 'done' }],
+      ['POST', `/api/sessions/${orgId}/${s2}/complete`, {}],
+      ['POST', `/api/sessions/${orgId}/${s2}/abandon`],
+      ['POST', `/api/sessions/${orgId}/${s2}/correct`],
+    ] as Array<['POST' | 'PUT', string, unknown?]>) {
+      const res = await api(m, path, owner.token, body)
+      expect(res.status, `${m} ${path}`).toBe(403)
+      expect(await res.json()).toEqual({ error: 'forbidden' })
+    }
+    // ath2's session untouched; both clean up their own
+    const still = (await (await api('GET', `/api/sessions/${orgId}/${s2}`, ath2.token)).json()) as { status: string }
+    expect(still.status).toBe('in_progress')
+    expect((await api('POST', `/api/sessions/${orgId}/${s1.id}/abandon`, ath1.token)).status).toBe(200)
+    expect((await api('POST', `/api/sessions/${orgId}/${s2}/abandon`, ath2.token)).status).toBe(200)
+  })
+
   it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
     expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')
