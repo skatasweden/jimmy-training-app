@@ -1,0 +1,79 @@
+{
+  "actions": {
+    "copied": "Kopierat",
+    "copyFailed": "Kunde inte kopiera — markera och kopiera manuellt.",
+    "copyKey": "Kopiera nyckeln",
+    "copyPrompt": "Kopiera prompten",
+    "done": "Klar",
+    "revoke": "Återkalla"
+  },
+  "errors": {
+    "generic": "Något gick fel. Försök igen."
+  },
+  "intro": "Skapa en API-nyckel och klistra in prompten i din AI (Claude, ChatGPT eller ett skript) — så kan den skapa övningar, pass och program och läsa loggad träning åt dig. Allt som skapas via nyckeln hamnar i din organisation och står i ditt namn.",
+  "list": {
+    "confirmRevoke": "Återkalla nyckeln ”{{label}}”? Den slutar fungera direkt.",
+    "empty": "Inga nycklar ännu. Skapa en ovan.",
+    "expired": "Utgången",
+    "expires": "går ut {{date}}",
+    "meta": "Skapad av {{name}} · {{created}} · senast använd {{used}}",
+    "neverUsed": "aldrig",
+    "revoked": "Återkallad",
+    "title": "Nycklar"
+  },
+  "mint": {
+    "errors": {
+      "generic": "Kunde inte skapa nyckeln. Försök igen.",
+      "label": "Ge nyckeln ett namn.",
+      "scopes": "Välj minst en behörighet."
+    },
+    "expiries": {
+      "d30": "30 dagar",
+      "d90": "90 dagar",
+      "never": "Aldrig",
+      "y1": "1 år"
+    },
+    "expiry": "Går ut",
+    "label": "Namn",
+    "labelHint": "Vad nyckeln används till — syns i listan och i loggen.",
+    "labelPlaceholder": "t.ex. Claude, Sheets-import",
+    "presetHints": {
+      "custom": "Välj per område vad nyckeln får läsa och skriva.",
+      "full": "Läsa och skriva allt: övningar, pass, program, tilldelningar, loggade pass, medlemmar.",
+      "read": "Bara läsa — inget kan skapas eller ändras."
+    },
+    "presets": {
+      "custom": "Anpassad",
+      "full": "Full åtkomst",
+      "read": "Endast läsning"
+    },
+    "read": "Läsa",
+    "resource": "Område",
+    "scopes": "Behörighet",
+    "submit": "Skapa nyckel",
+    "title": "Skapa nyckel",
+    "write": "Skriva"
+  },
+  "minted": {
+    "title": "Nyckeln ”{{label}}” är skapad",
+    "warning": "Nyckeln visas bara nu. Kopiera och spara den på ett säkert ställe — den går inte att visa igen (men du kan alltid skapa en ny)."
+  },
+  "prompt": {
+    "intro": "Klistra in den här texten i din AI tillsammans med nyckeln. Den innehåller adressen, reglerna och ett exempelflöde så att AI:n gör rätt från början.",
+    "openapi": "Fullständig specifikation (OpenAPI):",
+    "title": "Prompt till din AI"
+  },
+  "resources": {
+    "assignments": "Tilldelningar",
+    "exercises": "Övningar",
+    "members": "Medlemmar",
+    "programs": "Program",
+    "sessions": "Loggade pass",
+    "workouts": "Pass"
+  },
+  "scopes": {
+    "read": "Läsa allt",
+    "write": "Skriva allt"
+  },
+  "title": "API-nycklar"
+}

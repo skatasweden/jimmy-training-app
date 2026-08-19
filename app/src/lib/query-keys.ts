@@ -32,6 +32,9 @@ export const qk = {
   session: (orgId: string, sessionId: string) => ['org', orgId, 'sessions', 'one', sessionId] as const,
   /** The caller's favourite workouts in the org (slice 7b). */
   favorites: (orgId: string) => ['org', orgId, 'favorites', 'mine'] as const,
+  /** The org's API keys + the generated integration prompt (slice 8). */
+  apiKeys: (orgId: string) => ['org', orgId, 'api-keys'] as const,
+  apiPrompt: (orgId: string) => ['org', orgId, 'api-prompt'] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }

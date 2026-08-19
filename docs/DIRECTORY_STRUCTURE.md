@@ -36,7 +36,7 @@ docs/
   DIRECTORY_STRUCTURE.md      This file
   WORKFLOW.md                 Git, worktrees, PR flow, CI, fast lane, deploy
   RUNTIME-PARITY.md           One Worker, local = production: why keyholder's split failed, the design, the rules
-  EXTERNAL-API.md             tr_live_ keys, /api/v1, OpenAPI, lifecycle, prompt kit
+  EXTERNAL-API.md             fs_live_ keys, /api/v1, OpenAPI, lifecycle, prompt kit
   security/
     ACCESS-CONTROL-GATE.md    G1–G9 — every function is checked against it
     Avklarat/                 Archived completed security rows (verbatim)
@@ -85,9 +85,9 @@ server/                       Hono route modules + engines — ALL business logi
   favorites/                  read.ts (listMyFavorites — own rows + embedded workout summary, live only), toggle.ts
                               (addFavorite upsert / removeFavorite — idempotent, keyed on the workout), routes.ts — slice 7b
   athlete/                    (not needed so far — assignments/mine + sessions/mine carry Today and history)
-  api-keys/                   mint.ts, routes.ts, prompt-kit.ts
+  api-keys/                   generate.ts (fs_live_, hash), mint.ts (mint/list/revoke engine), routes.ts
   api-v1/                     routes.ts, openapi.ts (V1_ROUTES + lifecycle), scopes.ts,
-                              errors.ts, idempotency.ts, audit-log.ts, VERSION-LIFECYCLE.md
+                              errors.ts, idempotency.ts, audit.ts, prompt.ts, VERSION-LIFECYCLE.md
   reports/                    Phase 2
   email/                      resend.ts, templates
 

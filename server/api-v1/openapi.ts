@@ -1,0 +1,550 @@
+/**
+ * /api/v1 inventory + lifecycle + OpenAPI 3.1 document (spec D10, D15, D16).
+ *
+ * V1_ROUTES is THE canonical inventory: the facade (routes.ts) mounts exactly this list, the
+ * lifecycle gate reads each entry's `lifecycle`, and the OpenAPI document is generated from the
+ * entries + the validate constants the engines enforce (MOVEMENT_PATTERNS, LOAD_KINDS, …). A unit
+ * test asserts parity in every direction (tests/unit/api-v1-openapi.test.ts).
+ *
+ * API version lifecycle (OWASP API9:2023 — Improper Inventory Management): a route's (and the
+ * whole version's) lifecycle is DATA on V1_ROUTES. Absent `lifecycle` ⇒ 'active'. Retirement is
+ * CODE-DRIVEN (edit V1_ROUTES → PR → deploy) — no runtime toggle, so no platform authority to
+ * guard (G9). Strict forward machine: active → deprecated → sunset → retired, enforced by
+ * validateLifecycle(): never straight to retired, ≥ MIN_DEPRECATION_WINDOW_DAYS between the
+ * advertised deprecation and the sunset, retired only after the sunset has elapsed.
+ * Full procedure: server/api-v1/VERSION-LIFECYCLE.md.
+ */
+import { EQUIPMENT, EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX, LOAD_TYPES, MOVEMENT_PATTERNS } from '../exercise/validate.js'
+import { EST_DURATION_MAX, EST_DURATION_MIN, ROWS_MAX, WORKOUT_DESCRIPTION_MAX, WORKOUT_NAME_MAX } from '../workout/validate.js'
+import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
+import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
+import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
+import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
+import { MEMBER_ROLES } from '../middleware/org-access.js'
+import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_STATUS } from './errors.js'
+import { SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
+
+/** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
+ *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
+export const V1_VERSION = '1.0.0'
+
+// ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
+export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
+
+export interface RouteLifecycle {
+  status: RouteStatus
+  /** ISO date the route/version was first advertised as deprecated. Required for any non-active status. */
+  deprecated_at?: string
+  /** ISO date the route stops (or stopped) being served. Required for sunset / retired. */
+  sunset_at?: string
+  /** Hono path of the replacement, surfaced as `Link: rel="successor-version"`. */
+  successor?: string
+}
+
+export const MIN_DEPRECATION_WINDOW_DAYS = 90
+
+export const V1_STATUS: RouteStatus = 'active'
+export const V1_DEPRECATED_AT: string | null = null
+export const V1_SUNSET_AT: string | null = null
+export const V1_SUCCESSOR: string | null = null
+
+export function versionLifecycle(): RouteLifecycle {
+  return {
+    status: V1_STATUS,
+    ...(V1_DEPRECATED_AT ? { deprecated_at: V1_DEPRECATED_AT } : {}),
+    ...(V1_SUNSET_AT ? { sunset_at: V1_SUNSET_AT } : {}),
+    ...(V1_SUCCESSOR ? { successor: V1_SUCCESSOR } : {}),
+  }
+}
+
+// ── The inventory ────────────────────────────────────────────────────────────────────────────
+export type V1Method = 'get' | 'post' | 'patch' | 'put' | 'delete'
+
+export interface V1QueryParam {
+  name: string
+  schema: Record<string, unknown>
+  description: string
+}
+
+export interface V1RouteEntry {
+  method: V1Method
+  path: string
+  summary: string
+  description?: string
+  /** Component schema name of the request body (writes). */
+  request?: string
+  /** Component schema name of `data` in the response; `list` wraps it in the pagination envelope. */
+  response: { schema: string; list?: boolean; status?: 200 | 201 }
+  query?: V1QueryParam[]
+  /** Coach/owner only (an athlete key gets role_denied). */
+  coachOnly?: boolean
+  lifecycle?: RouteLifecycle
+}
+
+const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
+const PAGINATION: V1QueryParam[] = [
+  { name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, description: 'Page size (max 200).' },
+  { name: 'offset', schema: { type: 'integer', minimum: 0, default: 0 }, description: 'Rows to skip.' },
+]
+const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', format: 'date' }, description: "The caller's local day (YYYY-MM-DD) for schedule maths. Defaults to today (UTC)." }
+
+export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
+  { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
+  { method: 'get', path: '/openapi.json', summary: 'This document.', response: { schema: 'OpenApiDocument' } },
+  { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' } },
+
+  // ── exercises ──
+  { method: 'get', path: '/exercises', summary: 'List the organization\'s exercises.', response: { schema: 'Exercise', list: true }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring).' },
+    { name: 'movement_pattern', schema: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, description: 'Filter by movement pattern.' },
+    { name: 'load_type', schema: { type: 'string', enum: [...LOAD_TYPES] }, description: 'Filter by load type.' },
+    { name: 'equipment', schema: { type: 'string', enum: [...EQUIPMENT] }, description: 'Filter by one equipment tag.' },
+    ...PAGINATION,
+  ] },
+  { method: 'post', path: '/exercises', summary: 'Create an exercise.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
+  { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
+  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise (partial).', request: 'ExerciseInput', response: { schema: 'Exercise' }, coachOnly: true },
+  { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise.', response: { schema: 'Deleted' }, coachOnly: true },
+
+  // ── workouts ──
+  { method: 'get', path: '/workouts', summary: 'List the organization\'s workouts (summaries).', response: { schema: 'WorkoutSummary', list: true }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name search.' },
+    { name: 'tag', schema: { type: 'string' }, description: 'Filter by tag.' },
+    ...PAGINATION,
+  ] },
+  { method: 'post', path: '/workouts', summary: 'Create a workout, optionally with its rows inline.', request: 'WorkoutInput', response: { schema: 'Workout', status: 201 }, coachOnly: true },
+  { method: 'get', path: '/workouts/:id', summary: 'Read one workout with its rows.', response: { schema: 'Workout' } },
+  { method: 'patch', path: '/workouts/:id', summary: 'Update workout meta (partial; rows via PUT …/rows).', request: 'WorkoutMetaInput', response: { schema: 'Workout' }, coachOnly: true },
+  { method: 'put', path: '/workouts/:id/rows', summary: 'Replace the whole ordered row list atomically (keep row ids to keep history).', request: 'WorkoutRowsInput', response: { schema: 'Workout' }, coachOnly: true },
+  { method: 'delete', path: '/workouts/:id', summary: 'Soft-delete a workout.', response: { schema: 'Deleted' }, coachOnly: true },
+
+  // ── programs ──
+  { method: 'get', path: '/programs', summary: 'List the organization\'s programs (summaries).', response: { schema: 'ProgramSummary', list: true }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name search.' },
+    { name: 'mode', schema: { type: 'string', enum: [...SCHEDULE_MODES] }, description: 'Filter by schedule mode.' },
+    ...PAGINATION,
+  ] },
+  { method: 'post', path: '/programs', summary: 'Create a program, optionally with its days inline.', request: 'ProgramInput', response: { schema: 'Program', status: 201 }, coachOnly: true },
+  { method: 'get', path: '/programs/:id', summary: 'Read one program with its days.', response: { schema: 'Program' } },
+  { method: 'patch', path: '/programs/:id', summary: 'Update program meta (partial). The schedule mode is locked once days or assignments exist.', request: 'ProgramMetaInput', response: { schema: 'Program' }, coachOnly: true },
+  { method: 'put', path: '/programs/:id/days', summary: 'Replace the whole day list atomically (sequence: ordered list; weekly: week × weekday).', request: 'ProgramDaysInput', response: { schema: 'Program' }, coachOnly: true },
+  { method: 'delete', path: '/programs/:id', summary: 'Soft-delete a program (409 while it has open assignments).', response: { schema: 'Deleted' }, coachOnly: true },
+
+  // ── assignments ──
+  { method: 'get', path: '/assignments', summary: 'List assignments (coach: whole org; athlete key: own only).', response: { schema: 'Assignment', list: true }, query: [
+    { name: 'athlete_user_id', schema: { type: 'string', format: 'uuid' }, description: 'Filter by athlete.' },
+    { name: 'program_id', schema: { type: 'string', format: 'uuid' }, description: 'Filter by program.' },
+    { name: 'status', schema: { type: 'string', description: `Comma-separated subset of ${ASSIGNMENT_STATUSES.join('|')}` }, description: 'Filter by status (comma-separated).' },
+    DATE_PARAM,
+    ...PAGINATION,
+  ] },
+  { method: 'post', path: '/assignments', summary: 'Assign a program to an athlete (coach) — one open assignment per athlete and program.', request: 'AssignmentInput', response: { schema: 'Assignment', status: 201 }, coachOnly: true, query: [DATE_PARAM] },
+  { method: 'get', path: '/assignments/:id', summary: 'Read one assignment with its computed schedule and the program days.', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+  { method: 'patch', path: '/assignments/:id', summary: 'Update start_date / notes.', request: 'AssignmentPatch', response: { schema: 'Assignment' }, coachOnly: true, query: [DATE_PARAM] },
+  ...TRANSITIONS.map<V1RouteEntry>((t) => ({
+    method: 'post',
+    path: `/assignments/:id/${t}`,
+    summary: `${t[0].toUpperCase()}${t.slice(1)} the assignment (status machine; 409 on an illegal transition).`,
+    response: { schema: 'Assignment' },
+    query: [DATE_PARAM],
+  })),
+
+  // ── sessions ──
+  { method: 'get', path: '/sessions', summary: 'List logged sessions (coach: whole org; athlete key: own only). Newest first.', response: { schema: 'SessionSummary', list: true }, query: [
+    { name: 'athlete_user_id', schema: { type: 'string', format: 'uuid' }, description: 'Filter by athlete.' },
+    { name: 'assignment_id', schema: { type: 'string', format: 'uuid' }, description: 'Filter by assignment.' },
+    { name: 'status', schema: { type: 'string', enum: [...SESSION_STATUSES] }, description: 'Filter by status.' },
+    { name: 'from', schema: { type: 'string', format: 'date-time' }, description: 'started_at ≥ from (ISO 8601).' },
+    { name: 'to', schema: { type: 'string', format: 'date-time' }, description: 'started_at ≤ to (ISO 8601).' },
+    ...PAGINATION,
+  ] },
+  { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
+  { method: 'post', path: '/sessions', summary: 'Import a COMPLETED session for the key owner (start → verdict per row → complete, through the same engines as the app).', request: 'SessionImport', response: { schema: 'Session', status: 201 }, query: [DATE_PARAM] },
+
+  // ── members ──
+  { method: 'get', path: '/members', summary: 'List the organization\'s members (coach/owner only).', response: { schema: 'Member', list: true }, query: [...PAGINATION], coachOnly: true },
+]
+
+export function honoPathToOpenApi(path: string): string {
+  return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}')
+}
+
+const V1_LIFECYCLE_MATCHERS = V1_ROUTES.map((r) => ({
+  method: r.method.toUpperCase(),
+  re: new RegExp('^' + r.path.replace(/:[A-Za-z0-9_]+/g, '[^/]+') + '$'),
+  lifecycle: (r.lifecycle ?? { status: 'active' as RouteStatus }) as RouteLifecycle,
+}))
+
+/** Lifecycle of a v1-relative path (e.g. '/exercises/abc'). Unknown paths and routes without a
+ *  `lifecycle` resolve to 'active' — the default is "serve normally, advertise nothing". */
+export function lifecycleOf(method: string, relPath: string): RouteLifecycle {
+  const m = method.toUpperCase()
+  const hit = V1_LIFECYCLE_MATCHERS.find((x) => x.method === m && x.re.test(relPath))
+  return hit ? hit.lifecycle : { status: 'active' }
+}
+
+/** RFC 8594 `Sunset` values are HTTP-dates. */
+export function toHttpDate(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toUTCString()
+}
+
+/** RFC 9745 `Deprecation` value: a Structured-Field Date `@<unix-seconds>`. null when unparseable. */
+export function toSfDate(iso: string): string | null {
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? null : `@${Math.floor(ms / 1000)}`
+}
+
+/** The advisory headers a non-active lifecycle emits (pure; values derive from static constants,
+ *  never client input — no header-injection vector). 'active' emits nothing. */
+export function lifecycleHeaderFields(lc: RouteLifecycle): Record<string, string> {
+  if (lc.status === 'active') return {}
+  const h: Record<string, string> = {}
+  const dep = lc.deprecated_at ? toSfDate(lc.deprecated_at) : null
+  if (dep) h['Deprecation'] = dep
+  if (lc.sunset_at) h['Sunset'] = toHttpDate(lc.sunset_at)
+  if (lc.successor) h['Link'] = `<${lc.successor}>; rel="successor-version"`
+  return h
+}
+
+function cleanLifecycle(lc: RouteLifecycle) {
+  return {
+    status: lc.status,
+    ...(lc.deprecated_at ? { deprecated_at: lc.deprecated_at } : {}),
+    ...(lc.sunset_at ? { sunset_at: lc.sunset_at } : {}),
+    ...(lc.successor ? { successor: lc.successor } : {}),
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Static state-machine guard over the lifecycle metadata. Returns human-readable violations
+ *  (empty = valid). A unit test asserts it is empty for the real V1_ROUTES + version lifecycle. */
+export function validateLifecycle(
+  routes: ReadonlyArray<V1RouteEntry> = V1_ROUTES,
+  version: RouteLifecycle = versionLifecycle(),
+  now: number = Date.now(),
+): string[] {
+  const errors: string[] = []
+  const check = (label: string, lc: RouteLifecycle) => {
+    if (lc.status === 'active') return
+    if (!lc.deprecated_at) {
+      errors.push(`${label}: status '${lc.status}' requires deprecated_at — a route may never jump straight from active to ${lc.status} (advertise deprecation first).`)
+    }
+    if ((lc.status === 'sunset' || lc.status === 'retired') && !lc.sunset_at) {
+      errors.push(`${label}: status '${lc.status}' requires a sunset_at date.`)
+    }
+    for (const [field, val] of [['deprecated_at', lc.deprecated_at], ['sunset_at', lc.sunset_at]] as const) {
+      if (val && Number.isNaN(Date.parse(val))) errors.push(`${label}: ${field} is not a valid date: ${val}`)
+    }
+    if (lc.deprecated_at && lc.sunset_at) {
+      const dep = Date.parse(lc.deprecated_at)
+      const sun = Date.parse(lc.sunset_at)
+      if (!Number.isNaN(dep) && !Number.isNaN(sun) && sun - dep < MIN_DEPRECATION_WINDOW_DAYS * DAY_MS) {
+        errors.push(`${label}: sunset_at must be at least ${MIN_DEPRECATION_WINDOW_DAYS} days after deprecated_at (advertised migration window).`)
+      }
+    }
+    if (lc.status === 'retired' && lc.sunset_at) {
+      const sun = Date.parse(lc.sunset_at)
+      if (!Number.isNaN(sun) && sun > now) {
+        errors.push(`${label}: a route may only be retired AFTER its advertised sunset_at has passed — sunset_at ${lc.sunset_at} is still in the future.`)
+      }
+    }
+  }
+  check('version v1', version)
+  for (const r of routes) if (r.lifecycle) check(`${r.method.toUpperCase()} ${r.path}`, r.lifecycle)
+  return errors
+}
+
+export const VENDOR_EXT = 'x-finsksisu'
+
+/** Post-process the document with the lifecycle metadata: retired routes are DELETED from paths
+ *  (undiscoverable); deprecated/sunset routes are flagged; a top-level vendor block enumerates
+ *  every non-active route — emitted ONLY when something is non-active (all-active ⇒ true no-op). */
+export function applyLifecycleToDocument(
+  doc: { paths?: Record<string, Record<string, unknown>>; [VENDOR_EXT]?: Record<string, unknown> },
+  routes: ReadonlyArray<V1RouteEntry> = V1_ROUTES,
+  version: RouteLifecycle = versionLifecycle(),
+): void {
+  const enumerated: Array<Record<string, unknown>> = []
+  const paths = doc.paths ?? {}
+  for (const entry of routes) {
+    const lc = entry.lifecycle
+    if (!lc || lc.status === 'active') continue
+    enumerated.push({ method: entry.method.toUpperCase(), path: entry.path, ...cleanLifecycle(lc) })
+    const oaPath = honoPathToOpenApi(entry.path)
+    const pathItem = paths[oaPath]
+    if (!pathItem) continue
+    if (lc.status === 'retired') {
+      delete pathItem[entry.method]
+      if (Object.keys(pathItem).length === 0) delete paths[oaPath]
+    } else {
+      const op = pathItem[entry.method] as Record<string, unknown> | undefined
+      if (op) {
+        op.deprecated = true
+        op[VENDOR_EXT] = { ...(op[VENDOR_EXT] as Record<string, unknown> | undefined), lifecycle: cleanLifecycle(lc) }
+      }
+    }
+  }
+  if (version.status !== 'active' || enumerated.length > 0) {
+    const xk = (doc[VENDOR_EXT] ??= {})
+    xk.lifecycle = { version: cleanLifecycle(version), routes: enumerated }
+  }
+}
+
+// ── Component schemas (from the engines' constants) ──────────────────────────────────────────
+type Schema = Record<string, unknown>
+const uuid: Schema = { type: 'string', format: 'uuid' }
+const ts: Schema = { type: 'string', format: 'date-time' }
+/** OpenAPI 3.1 nullability: `type: [T, 'null']` for simple schemas, anyOf for refs/objects without a type. */
+const nullable = (s: Schema): Schema =>
+  typeof s.type === 'string' ? { ...s, type: [s.type, 'null'] } : { anyOf: [s, { type: 'null' }] }
+const str = (max?: number): Schema => (max ? { type: 'string', maxLength: max } : { type: 'string' })
+const strArr: Schema = { type: 'array', items: { type: 'string' } }
+const obj = (properties: Record<string, Schema>, required?: string[]): Schema => ({ type: 'object', properties, ...(required ? { required } : {}) })
+
+export function buildComponentSchemas(): Record<string, Schema> {
+  const P = PRESCRIPTION_LIMITS
+  const load = obj({
+    kind: { type: 'string', enum: [...LOAD_KINDS] },
+    value: { type: 'number', minimum: 0, description: 'kg / % / RPE / RIR value — absent for bodyweight and free.' },
+    rm_reps: { type: 'integer', minimum: 1, maximum: P.rmRepsMax, description: 'percent_rm only: which RM the percentage refers to (1 = 1RM). Default 1.' },
+    text: str(P.freeTextMax),
+  }, ['kind'])
+  const setTarget = obj({
+    reps: { type: 'integer', minimum: 1, maximum: P.repsMax },
+    reps_range: obj({ min: { type: 'integer', minimum: 1 }, max: { type: 'integer', maximum: P.repsMax } }, ['min', 'max']),
+    time_s: { type: 'integer', minimum: 1, maximum: P.timeSMax },
+    distance_m: { type: 'integer', minimum: 1, maximum: P.distanceMMax },
+    load,
+    rpe: { type: 'number', minimum: P.rpeMin, maximum: P.rpeMax },
+    rir: { type: 'integer', minimum: 0, maximum: P.rirMax },
+    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax },
+  }, ['load'])
+  ;(setTarget as { description?: string }).description = 'Exactly ONE of reps | reps_range | time_s | distance_m, plus a load.'
+  const prescription = obj({
+    sets: { type: 'array', minItems: 1, maxItems: P.setsMax, items: setTarget },
+    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax },
+    tempo: { type: 'string', maxLength: P.tempoMax, pattern: '^[0-9xX-]{1,12}$' },
+    notes: str(P.notesMax),
+  }, ['sets'])
+
+  const media = obj({ mime: { type: 'string' }, size_bytes: { type: 'integer' } })
+  const exercise = obj({
+    id: uuid, org_id: nullable(uuid), slug: str(), name: str(), name_en: nullable(str()), description: nullable(str()),
+    movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
+    equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
+    video_url: nullable(str()), media: obj({ image: nullable(media), video: nullable(media) }), code: nullable(str()),
+    created_by: nullable(uuid), created_at: ts, updated_at: ts,
+  })
+  const exerciseInput = obj({
+    name: str(EXERCISE_NAME_MAX), name_en: nullable(str(EXERCISE_NAME_MAX)), description: nullable(str(EXERCISE_DESCRIPTION_MAX)),
+    movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS], default: 'other' }, load_type: { type: 'string', enum: [...LOAD_TYPES], default: 'weight' },
+    equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
+    video_url: nullable({ type: 'string', format: 'uri', description: 'https link (YouTube/Vimeo/…). Uploads are app-only.' }),
+  }, ['name'])
+  ;(exerciseInput as { description?: string }).description = 'POST requires name; PATCH is partial (send only what changes).'
+
+  const workoutRowInput = obj({
+    id: { ...uuid, description: 'Existing row id to keep (PUT …/rows); omit for new rows.' },
+    exercise_id: uuid,
+    superset_group: nullable({ type: 'string', pattern: '^[A-Z0-9]{1,8}$' }),
+    prescription,
+  }, ['exercise_id', 'prescription'])
+  const workoutRow = obj({
+    id: uuid, position: { type: 'integer' }, exercise_id: uuid, superset_group: nullable(str()), prescription,
+    exercise: nullable(obj({ id: uuid, name: str(), load_type: str(), movement_pattern: str(), deleted: { type: 'boolean' } })),
+  })
+  const workoutMeta = {
+    name: str(WORKOUT_NAME_MAX), description: nullable(str(WORKOUT_DESCRIPTION_MAX)),
+    est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
+  }
+  const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  const workout = obj({ ...workoutBase, rows: { type: 'array', items: workoutRow } })
+  const workoutSummary = obj({ ...workoutBase, exercise_count: { type: 'integer' } })
+  const workoutMetaInput = obj(workoutMeta)
+  const workoutInput = obj({ ...workoutMeta, rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput } }, ['name'])
+  const workoutRowsInput = obj({ rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput } }, ['rows'])
+
+  const dayInput = obj({
+    id: { ...uuid, description: 'Existing day id to keep (PUT …/days); omit for new days.' },
+    workout_id: nullable({ ...uuid, description: 'null = rest day.' }),
+    week_number: { type: 'integer', minimum: 1, maximum: LENGTH_WEEKS_MAX, description: 'weekly mode only.' },
+    weekday: { type: 'integer', minimum: 1, maximum: 7, description: 'weekly mode only (1 = Monday … 7 = Sunday).' },
+    label: nullable(str(80)), notes: nullable(str(1000)), is_optional: { type: 'boolean', default: false },
+  })
+  const day = obj({
+    id: uuid, workout_id: nullable(uuid), sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }),
+    weekday: nullable({ type: 'integer' }), slot: { type: 'integer' }, label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
+    workout: nullable(obj({ id: uuid, name: str(), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' } })),
+  })
+  const programMeta = {
+    name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
+    schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
+    length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
+  }
+  const programBase = { id: uuid, org_id: uuid, slug: str(), ...programMeta, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  const program = obj({ ...programBase, days: { type: 'array', items: day } })
+  const programSummary = obj({ ...programBase, day_count: { type: 'integer' } })
+  const programMetaInput = obj(programMeta)
+  const programInput = obj({ ...programMeta, days: { type: 'array', maxItems: DAYS_MAX, items: dayInput } }, ['name', 'schedule_mode'])
+  const programDaysInput = obj({ days: { type: 'array', maxItems: DAYS_MAX, items: dayInput } }, ['days'])
+
+  const schedule = obj({}, undefined)
+  ;(schedule as { description?: string }).description = 'Server-computed "today / next" for the assignment (the app\'s own schedule DTO).'
+  ;(schedule as { additionalProperties?: boolean }).additionalProperties = true
+  const assignment = obj({
+    id: uuid, org_id: uuid, program_id: uuid, athlete_user_id: uuid, assigned_by: nullable(uuid),
+    status: { type: 'string', enum: [...ASSIGNMENT_STATUSES] }, start_date: { type: 'string', format: 'date' },
+    cursor_sequence_index: { type: 'integer' }, notes: nullable(str()), ended_at: nullable(ts), created_at: ts, updated_at: ts,
+    program: nullable({ type: 'object', additionalProperties: true }), athlete: obj({ user_id: uuid, display_name: str() }),
+    schedule: nullable(schedule), days: { type: 'array', items: day, description: 'Single read only.' },
+  })
+  const assignmentInput = obj({
+    program_id: uuid, athlete_user_id: { ...uuid, description: 'Must be a member of the organization.' },
+    start_date: { type: 'string', format: 'date', description: 'Defaults to the request date.' }, notes: nullable(str(NOTES_MAX)),
+  }, ['program_id', 'athlete_user_id'])
+  const assignmentPatch = obj({ start_date: { type: 'string', format: 'date' }, notes: nullable(str(NOTES_MAX)) })
+
+  const S = SESSION_LIMITS
+  const actualSet = obj({
+    reps: nullable({ type: 'integer', minimum: 0, maximum: S.repsMax }), weight_kg: nullable({ type: 'number', minimum: 0, maximum: S.kgMax }),
+    time_s: nullable({ type: 'integer', minimum: 0, maximum: S.timeSMax }), distance_m: nullable({ type: 'integer', minimum: 0, maximum: S.distanceMMax }),
+    rpe: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }), rir: nullable({ type: 'integer', minimum: 0, maximum: S.rirMax }),
+  })
+  const setLog = obj({
+    id: uuid, exercise_id: uuid, workout_exercise_id: nullable(uuid), position: { type: 'integer' }, set_number: { type: 'integer' },
+    outcome: { type: 'string', enum: [...OUTCOMES] }, reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }),
+    time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }), rpe: nullable({ type: 'number' }), rir: nullable({ type: 'integer' }),
+    adjustment_note: nullable(str()), prescribed: nullable(setTarget), logged_at: ts,
+  })
+  const sessionBase = {
+    id: uuid, org_id: uuid, athlete_user_id: uuid, assignment_id: nullable(uuid), program_day_id: nullable(uuid), workout_id: nullable(uuid),
+    status: { type: 'string', enum: [...SESSION_STATUSES] }, started_at: ts, completed_at: nullable(ts), athlete_notes: nullable(str()),
+    rpe_session: nullable({ type: 'number' }), corrects_session_id: nullable(uuid),
+    workout: { type: 'object', additionalProperties: true, description: 'Snapshot of the workout at start.' },
+    day: nullable({ type: 'object', additionalProperties: true }), program: nullable({ type: 'object', additionalProperties: true }),
+    summary: obj({ rows_total: { type: 'integer' }, rows_logged: { type: 'integer' }, done: { type: 'integer' }, adjusted: { type: 'integer' }, skipped: { type: 'integer' } }),
+    athlete: obj({ user_id: uuid, display_name: str() }), created_at: ts, updated_at: ts,
+  }
+  const sessionSummary = obj(sessionBase)
+  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog } })
+  const sessionImportRow = obj({
+    position: { type: 'integer', minimum: 0, description: 'Row position in the workout snapshot (0-based).' },
+    outcome: { type: 'string', enum: [...OUTCOMES] },
+    sets: { type: 'array', minItems: 1, maxItems: S.setsMax, items: actualSet, description: 'adjusted only: the sets actually performed.' },
+    adjustment_note: nullable(str(S.adjustmentNoteMax)),
+  }, ['position', 'outcome'])
+  const sessionImport = obj({
+    workout_id: { ...uuid, description: 'Ad hoc session on a workout (exactly one of workout_id OR assignment_id+program_day_id).' },
+    assignment_id: { ...uuid, description: 'Together with program_day_id: a day of the key owner\'s own active assignment.' },
+    program_day_id: uuid,
+    rows: { type: 'array', items: sessionImportRow, description: 'Verdict per exercise row; rows not listed stay unlogged.' },
+    athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
+  })
+
+  const member = obj({ user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] }, display_name: str(), email: nullable(str()), created_at: ts })
+  const me = obj({
+    organization: obj({ id: uuid, name: str(), slug: str() }), user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] },
+    auth: { type: 'string', enum: ['api', 'jwt', 'service'] },
+    key: nullable(obj({ id: uuid, label: str(), token_prefix: str(), scopes: { type: 'array', items: { type: 'string', enum: [...SCOPE_ORDER] } } })),
+  })
+  const deleted = obj({ id: uuid, deleted: { type: 'boolean', enum: [true] } }, ['id', 'deleted'])
+  const pagination = obj({ limit: { type: 'integer' }, offset: { type: 'integer' }, has_more: { type: 'boolean' } }, ['limit', 'offset', 'has_more'])
+  const errorEnvelope = obj({
+    error: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS), description: 'Same value as `code`.' },
+    code: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS) },
+    message: str(), details: { type: 'object', additionalProperties: true, description: '`reason` carries the engine\'s specific code when applicable.' },
+    request_id: uuid,
+  }, ['error', 'code', 'message', 'request_id'])
+
+  return {
+    Load: load, SetTarget: setTarget, Prescription: prescription,
+    Exercise: exercise, ExerciseInput: exerciseInput,
+    WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
+    WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
+    ProgramDay: day, ProgramDayInput: dayInput, Program: program, ProgramSummary: programSummary,
+    ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
+    Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
+    ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
+    Member: member, Me: me, Deleted: deleted, Pagination: pagination, ErrorEnvelope: errorEnvelope,
+    OpenApiDocument: { type: 'object', additionalProperties: true },
+    PromptText: { type: 'string', description: 'text/plain' },
+  }
+}
+
+// ── The document ─────────────────────────────────────────────────────────────────────────────
+export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
+  const schemas = buildComponentSchemas()
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const errorResponses: Record<string, unknown> = {}
+  for (const status of new Set(Object.values(ERROR_CODE_STATUS))) {
+    errorResponses[String(status)] = { description: `Error (${status})`, content: { 'application/json': { schema: ref('ErrorEnvelope') } } }
+  }
+
+  const paths: Record<string, Record<string, unknown>> = {}
+  for (const r of V1_ROUTES) {
+    const oaPath = honoPathToOpenApi(r.path)
+    const parameters: unknown[] = []
+    if (r.path.includes(':id')) parameters.push(ID)
+    for (const q of r.query ?? []) parameters.push({ name: q.name, in: 'query', required: false, schema: q.schema, description: q.description })
+    const isWrite = r.method !== 'get'
+    if (isWrite) {
+      parameters.push({ name: 'Idempotency-Key', in: 'header', required: false, schema: { type: 'string', maxLength: 200 }, description: 'Optional. Same key + same body replays the stored response; same key + different body → 409 idempotency_conflict.' })
+    }
+    const okStatus = r.response.status ?? 200
+    const dataSchema = r.response.list
+      ? { type: 'object', properties: { data: { type: 'array', items: ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
+      : r.response.schema === 'PromptText' || r.response.schema === 'OpenApiDocument'
+        ? ref(r.response.schema)
+        : { type: 'object', properties: { data: ref(r.response.schema) }, required: ['data'] }
+    const content = r.response.schema === 'PromptText' ? { 'text/plain': { schema: dataSchema } } : { 'application/json': { schema: dataSchema } }
+    const op: Record<string, unknown> = {
+      operationId: `${r.method}${r.path.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}`,
+      summary: r.summary,
+      ...(r.description ? { description: r.description } : {}),
+      tags: [r.path.split('/').filter(Boolean)[0] ?? 'root'],
+      ...(parameters.length ? { parameters } : {}),
+      ...(r.request ? { requestBody: { required: true, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
+      responses: { [String(okStatus)]: { description: 'OK', content }, ...errorResponses },
+      [VENDOR_EXT]: { scope: scopeOf(r), ...(r.coachOnly ? { roles: ['owner', 'coach'] } : {}) },
+    }
+    ;(paths[oaPath] ??= {})[r.method] = op
+  }
+
+  const doc: Record<string, unknown> = {
+    openapi: '3.1.0',
+    info: {
+      title: 'Finsk Sisu — training API',
+      version: V1_VERSION,
+      description: 'The frozen external contract over the same engines the app uses: exercises → workouts (structured prescriptions) → programs (sequence | weekly) → assignments → logged sessions. Every key is bound to ONE organization and to the person who minted it; that person is the actor of record for every write.',
+    },
+    servers: [{ url: `${baseUrl}/api/v1` }],
+    security: [{ bearerAuth: [] }],
+    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES].map((t) => ({ name: t })),
+    paths,
+    components: {
+      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Authorization: Bearer fs_live_… (or a signed-in session JWT with ?org_id=).' } },
+      schemas,
+    },
+    [VENDOR_EXT]: {
+      scopes: SCOPE_ORDER,
+      error_descriptions: ERROR_CODE_DESCRIPTIONS,
+      invariants: [
+        'Every set log references an exercise_id — never free text only.',
+        'Prescriptions are structured (sets/reps/load/tempo/rest/RPE) and validated by the same schema as the app.',
+        'A program has exactly one schedule mode (sequence | weekly), locked once it has days or assignments.',
+        'Exactly one open (active|paused) assignment per athlete and program; "next workout" is computed by the server.',
+        'A completed session is immutable; corrections are new sessions, deletes are soft.',
+      ],
+    },
+  }
+  applyLifecycleToDocument(doc as { paths?: Record<string, Record<string, unknown>> })
+  return doc
+}
+
+function scopeOf(r: V1RouteEntry): string {
+  const segment = r.path.split('/').filter(Boolean)[0] ?? ''
+  if (segment === 'me' || segment === 'openapi.json' || segment === 'prompt') return 'any'
+  return `${segment}:${r.method === 'get' ? 'read' : 'write'}`
+}

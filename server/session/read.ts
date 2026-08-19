@@ -17,6 +17,11 @@ export interface SessionListFilters {
   assignmentId?: string
   status?: SessionStatus | null
   limit: number
+  /** Rows to skip (v1 pagination). Default 0. */
+  offset?: number
+  /** started_at ≥ from / ≤ to (ISO 8601) — the v1 `from`/`to` filters. */
+  from?: string
+  to?: string
 }
 
 async function displayNames(supabase: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {
@@ -55,7 +60,10 @@ export async function listSessions(supabase: SupabaseClient, orgId: string, filt
   if (athlete) query = query.eq('athlete_user_id', athlete)
   if (filters.assignmentId) query = query.eq('assignment_id', filters.assignmentId)
   if (filters.status) query = query.eq('status', filters.status)
-  const { data, error } = await query.order('started_at', { ascending: false }).limit(filters.limit)
+  if (filters.from) query = query.gte('started_at', filters.from)
+  if (filters.to) query = query.lte('started_at', filters.to)
+  const offset = filters.offset ?? 0
+  const { data, error } = await query.order('started_at', { ascending: false }).range(offset, offset + filters.limit - 1)
   if (error) {
     console.error('[session] list failed', error.message)
     return null

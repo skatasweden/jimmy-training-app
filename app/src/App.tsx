@@ -16,6 +16,7 @@ import { CoachLayout } from './features/coach/CoachLayout'
 import { CoachHomePage } from './features/coach/home/CoachHomePage'
 import { MembersPage } from './features/coach/members/MembersPage'
 import { OrgSettingsPage } from './features/coach/settings/OrgSettingsPage'
+import { ApiKeysPage } from './features/coach/api/ApiKeysPage'
 import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
 import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
 import { WorkoutsPage } from './features/coach/workouts/WorkoutsPage'
@@ -67,6 +68,7 @@ function OrgRoutes() {
         <Route path="athletes/:userId/sessions/:sessionId" element={<CoachSessionPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />
+        <Route path="api" element={<ApiKeysPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="train" element={<TrainLayout />}>
