@@ -80,6 +80,8 @@ server/                       Hono route modules + engines — ALL business logi
                               start.ts (THE engine: program day of own assignment OR ad hoc), log.ts (verdict →
                               RPC session_replace_row_logs), complete.ts (RPC session_complete + planCursorAdvance),
                               status.ts (abandon), correct.ts, routes.ts — slice 7
+  favorites/                  read.ts (listMyFavorites — own rows + embedded workout summary, live only), toggle.ts
+                              (addFavorite upsert / removeFavorite — idempotent, keyed on the workout), routes.ts — slice 7b
   athlete/                    (not needed so far — assignments/mine + sessions/mine carry Today and history)
   api-keys/                   mint.ts, routes.ts, prompt-kit.ts
   api-v1/                     routes.ts, openapi.ts (V1_ROUTES + lifecycle), scopes.ts,
@@ -159,7 +161,8 @@ app/                          React SPA (Vite root; served by the same Worker; c
         TrainLayout.tsx, today/TrainHomePage.tsx (Idag — slice 6), programs/TrainProgramsPage.tsx (Följ program — slice 6),
         program/TrainProgramPage.tsx (the plan — slice 6),
         session/ (SessionPage, SessionRow, AdjustForm, ExerciseDetail — slice 7),
-        history/ (HistoryPage, SessionRecordPage — slice 7) (favorites/ — slice 7b)
+        history/ (HistoryPage, SessionRecordPage — slice 7),
+        favorites/ (FavoritesPage, FavoriteStar — slice 7b)
 
 supabase/
   config.toml                 project_id jimmy-training, ports 54620–54629

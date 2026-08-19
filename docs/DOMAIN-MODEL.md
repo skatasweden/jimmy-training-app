@@ -234,10 +234,15 @@ day / a paused assignment complete without touching any cursor. Unanswered rows 
 - `user_events` (audit: login/logout, membership incl. `membership_joined`, GDPR)
 - `invitations` (slice 2b — deferred; see §2)
 - `api_keys` (Phase 1, slice 8 — see `docs/EXTERNAL-API.md`)
-- `workout_favorites` — `(org_id, workout_id, athlete_user_id)` UNIQUE, `created_at`. An athlete's
-  own list of favourite workouts (Erik 2026-08-17): the athlete has a page that shows only
-  favourites and can start any of them as an ad hoc session (`workout_sessions` with
-  `assignment_id IS NULL`). Athlete-owned rows → self-scope (G6); a coach may read them.
+- `workout_favorites` — `(org_id, athlete_user_id, workout_id)` UNIQUE, `created_at`; hard delete (a
+  toggle, not a record). A member's own list of favourite workouts (Erik 2026-08-17; built slice 7b
+  2026-08-19): `/train/favorites` shows the favourites first, then the org's other live workouts
+  (the athlete's catalog — star from there, from the active session header or from the record
+  page), and any of them starts as an ad hoc session (`workout_sessions` with `assignment_id IS
+  NULL`, no cursor). Athlete-owned rows → self-only by construction (keyed on the workout id, never
+  a favourite id — idempotent `PUT`/`DELETE /api/favorites/:orgId/:workoutId`); RLS lets a coach
+  read the org's rows, but no coach route exists yet. A soft-deleted workout keeps its rows and
+  leaves the list.
 
 ---
 

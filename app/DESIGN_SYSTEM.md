@@ -155,7 +155,7 @@ Each of these was earned by a real complaint in an earlier product — none is n
   inline over the library, meta + rows saved by ONE primary button, Duplicera/Ta bort in the header)
   + `features/coach/programs/*` (the two mode editors: `SequenceDaysBuilder` rows and the
   `WeeklyGridEditor` week × weekday grid — never both at once, mode locked once days exist).
-- **Athlete:** `features/train/TrainLayout.tsx` (bottom bar Idag · Program) + `features/train/today/TrainHomePage.tsx`
+- **Athlete:** `features/train/TrainLayout.tsx` (bottom bar Idag · Program · Favoriter · Historik) + `features/train/today/TrainHomePage.tsx`
   (the assignment card: program name + mono position, the `DayCard` — display name, mono meta,
   note — Jimmy's note on a hairline, ONE athlete-size primary "Markera som klar") +
   `features/train/programs/TrainProgramsPage.tsx` (stacked rows, ghost athlete-size "Följ program") +
@@ -170,7 +170,14 @@ Each of these was earned by a real complaint in an earlier product — none is n
   "Avbryt passet" as a muted text button with inline danger confirm. `features/sessions/SessionRecord.tsx`
   = the read-only record (hairline rows, adjusted sets as a `border-l-2` list, mono set labels) shared by
   `/train/history/:id` (+ ghost "Rätta passet") and the coach's `CoachSessionPage`. Idag's resume card
-  is the one `border-accent/40` box on the athlete surface. Bottom bar: Idag · Program · Historik.
+  is the one `border-accent/40` box on the athlete surface. Bottom bar: Idag · Program · Favoriter · Historik.
+- **Athlete (slice 7b):** `features/train/favorites/FavoritesPage.tsx` — "Favoritpass": stacked rows
+  (display name · mono meta · `FavoriteStar` · ghost athlete-size "Starta passet"), then the eyebrow
+  section "Alla pass" with the same row; no primary on this screen (every action is a ghost like
+  "Följ program"); the resume line is a hairline-framed sentence with a `link-arrow`. `FavoriteStar` =
+  a 44×44 icon button (inline SVG star, `text-accent` filled when on, `text-faint` outline when off,
+  `aria-pressed`), also in the active session header next to the progress label and on the record
+  page next to the back link — never inside the shared `SessionRecord`.
 - **Coach (slice 6):** `features/coach/athletes/*` — `AthletesPage` rows (name · mono role/program/
   position), `AthletePage` (`AssignmentRow` with status `Badge` + ghost/danger actions and inline
   confirm; the `AssignForm` panel in a hairline frame with the `ProgramPicker` list recipe).
