@@ -149,6 +149,13 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Deploy slice 8 (external API — `fs_live_` keys, `/api/v1`, OpenAPI, prompt, `/coach/api`):** deployed
+      2026-08-19 via `deploy-to-production` — migration `20260819000012_api_keys` to the staging branch, staging
+      Worker + full throwaway-user key round-trip (mint → `/api/v1/me` → scope/confinement denials → revoke), then
+      prod migration + prod Worker from the same HEAD, `Tag: 4a074a4` read back, prod smoke + auth-config all green;
+      D1 prefix `fs_live_` confirmed final by Erik (PR #45). Jimmy can now mint a key on `/o/<org>/coach/api` and
+      hand key + prompt to any AI/tool. Logged in `PENDING-SECURITY-REVIEW.md` + CLAUDE.md "Deployment"
+      (added 2026-08-19, done 2026-08-19)
 - [x] ✅ **Deploy PR #41 (live-check polish):** deployed 2026-08-19 via `deploy-to-production` — no migrations,
       staging → smoke (incl. throwaway-user round-trip on favorites/workouts) → prod from the same HEAD, `Tag: c9bd654`
       read back, prod smoke + auth-config all green; logged in `PENDING-SECURITY-REVIEW.md` + CLAUDE.md "Deployment"
