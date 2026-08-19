@@ -171,38 +171,60 @@ ISO weekday); `next` = today's first day, else the first later planned cell; `up
 
 ### 3.5 `workout_sessions` — the athlete's ledger entry (verifikatet)
 
-| column | notes |
-|---|---|
-| `athlete_user_id` | owner of the row (self-scope boundary) |
-| `assignment_id`, `program_day_id`, `workout_id` | nullable FKs — a session may be ad hoc (no program) |
-| `prescription_snapshot` | jsonb NOT NULL — **the workout + rows as they were at start** |
-| `started_at`, `completed_at` | timestamptz |
-| `status` | `in_progress` / `completed` / `abandoned` |
-| `athlete_notes`, `rpe_session` | optional |
-| `deleted_at` | soft |
-
-`set_logs` — one row per performed set:
+Built in slice 7 (2026-08-19, spec `docs/superpowers/specs/2026-08-19-slice-7-sessions-design.md`).
 
 | column | notes |
 |---|---|
-| `session_id`, `exercise_id` | FKs — `exercise_id` NOT NULL always |
-| `position`, `set_number` | ordering |
-| `reps`, `weight_kg`, `time_s`, `distance_m`, `rpe`, `is_completed`, `is_pr` | typed; which are used follows `exercises.load_type` |
-| `outcome` | text NOT NULL CHECK IN (`done`, `adjusted`, `skipped`) — **the athlete's verdict per set/exercise** (Erik 2026-08-17: "markera att den har gjort, justera om annat utförande, eller inte gjorde den"). `adjusted` = performed but not as prescribed — the actual values live in the typed columns, the plan in `prescribed`; `adjustment_note` text NULL carries the athlete's "what I did instead" |
-| `prescribed` | jsonb — the planned set (copied from snapshot) so "planned vs done" survives program edits |
+| `org_id`, `athlete_user_id` | tenant + owner of the row (self-scope boundary); sessions are always started by the athlete for themselves — a coach reads every session in the org, writes none |
+| `assignment_id`, `program_day_id`, `workout_id` | nullable FKs (`ON DELETE SET NULL`) — a session may be ad hoc (no program); the snapshot is the record, the refs are conveniences |
+| `prescription_snapshot` | jsonb NOT NULL — `{ workout, rows: [{position, workout_exercise_id, exercise_id, exercise{name,load_type,…}, superset_group, prescription}], day, program }` as they were at start, built by `server/session/snapshot.ts` from the SAME `readWorkout()` DTO the coach builder uses. Exercise description/media are NOT snapshotted (catalog truth, read live) |
+| `started_at`, `completed_at` | timestamptz; `completed_at` is set exactly with `status = 'completed'` (CHECK) |
+| `status` | `in_progress` → `completed` (complete) \| `abandoned` (abandon); terminal states are final. **At most ONE session in progress per athlete per org** (partial UNIQUE) — starting another answers 409 `session_in_progress` + the open session's id |
+| `athlete_notes`, `rpe_session` | optional; set at completion (≤ 1000 / 1–10 in 0.5 steps) |
+| `corrects_session_id` | set on a correction: this session replaces that one; completing the correction soft-deletes the source in the same transaction |
+| `deleted_at` | soft — ONLY the correction flow sets it (the superseded session); reads filter it out |
+
+`set_logs` — one row per prescribed/performed set:
+
+| column | notes |
+|---|---|
+| `session_id`, `exercise_id` | FKs — `exercise_id` NOT NULL always (→ exercises NO ACTION DEFERRABLE: a logged exercise is never hard-deleted) |
+| `workout_exercise_id` | the template row id (stable across saves, SET NULL if the row is removed) — the §6 session-indexed progression counts performances of it later |
+| `position`, `set_number` | ordering; UNIQUE `(session_id, position, set_number)`; `position` = the snapshot row |
+| `reps`, `weight_kg`, `time_s`, `distance_m`, `rpe`, `rir` | typed actuals (range CHECKs); which are used follows the prescription / `exercises.load_type` |
+| `outcome` | text NOT NULL CHECK IN (`done`, `adjusted`, `skipped`) — **the athlete's verdict per exercise** (Erik 2026-08-17: "markera att den har gjort, justera om annat utförande, eller inte gjorde den"). All sets of a row share the outcome. `adjusted` = performed but not as prescribed — the actual values live in the typed columns, the plan in `prescribed`; `adjustment_note` (≤ 280) carries "what I did instead" / the skip reason |
+| `prescribed` | jsonb NULL — the planned `SetTarget` (copied from the snapshot) so "planned vs done" survives program edits; NULL = an extra set beyond the plan |
 | `logged_at` | timestamptz |
 
-**MVP shortcut (2-day cut, see `ROADMAP.md`):** the athlete marks the *exercise* done / adjusted /
-skipped in one tap; the server writes one `set_log` per prescribed set with that `outcome` and the
-prescribed values copied into the actual columns (adjusted → athlete edits the values). Set-by-set
-logging with a rest timer is the same table, later.
+(`is_completed` from the original sketch is dropped — it equals `outcome <> 'skipped'`; `is_pr` is NOT
+created yet — a Phase 2 cache column, additive.)
+
+**The MVP verdict (2-day cut, see `ROADMAP.md`), as built:** the athlete marks the *exercise* done /
+adjusted / skipped in one tap (`PUT /api/sessions/:orgId/:id/rows/:position`); the server writes the
+row's logs as a WHOLE through the RPC `session_replace_row_logs` (atomic, idempotent): `done` → one
+`set_log` per prescribed set with the prescribed values copied into the actual columns (`reps` ←
+`reps` or `reps_range.min`; `weight_kg` only for a `kg` load; `rpe`/`rir` from the set or an rpe/rir
+load; % loads have no kg until §6 reference values exist); `adjusted` → the athlete's sets as given
+(prefilled from the prescription in the UI) with `prescribed = plan[i]`; `skipped` → one row per
+prescribed set with NULL actuals. Set-by-set logging with a rest timer is the same table, later.
+
+**Complete** (`POST …/complete`) is ONE transaction (RPC `session_complete`): the session becomes
+`completed`; IF it was started from a day that is the CURRENT next day of an active **sequence**
+assignment, the cursor moves in the same transaction — the decision is `planCursorAdvance()` in
+`server/assignment/advance.ts` (the ONE decider, slice 6 D10), the RPC only applies the guarded
+UPDATE; IF the session corrects an older one, that one is soft-deleted. Weekly / ad hoc / a redone
+day / a paused assignment complete without touching any cursor. Unanswered rows stay unlogged.
 
 **Invariants (trigger-protected):**
-- A `completed` session's `set_logs` are immutable: no UPDATE/DELETE after `completed_at` is set;
-  corrections create a new session row with `corrects_session_id` and soft-delete the old (BFL 5:5
-  spirit — the athlete's history is a record).
-- Hard DELETE on `workout_sessions` / `set_logs` is blocked by trigger except via the
-  test-only truncate RPC.
+- A `completed` session's `set_logs` are immutable: no INSERT/UPDATE/DELETE after `completed_at` is
+  set (`set_logs_session_guard`); a completed session row may change only `deleted_at`
+  (`workout_sessions_completed_guard`). Corrections create a new session row with
+  `corrects_session_id` (the source's logs copied as the starting point) and soft-delete the old one
+  when the correction is completed (BFL 5:5 spirit — the athlete's history is a record).
+- Hard DELETE on `workout_sessions` / `set_logs` is refused when issued directly
+  (`session_no_hard_delete`: `pg_trigger_depth() = 1`); FK cascades from the org / user / session
+  (depth ≥ 2) pass, so the org cascade and a GDPR user delete still work.
+- No `set_log` can be inserted into an `abandoned` session.
 - Editing a workout/program NEVER touches existing sessions (the snapshot guarantees it).
 
 ### 3.6 Supporting tables

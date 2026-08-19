@@ -74,8 +74,13 @@ server/                       Hono route modules + engines — ALL business logi
   assignment/                 validate.ts (statuses, allow-lists, transition table, date/status params), shared.ts (DTO),
                               read.ts (list / mine / one — batched program+days read), create.ts (coach + self, ONE engine),
                               status.ts (pause/resume/complete/cancel), advance.ts (THE cursor engine), update.ts, routes.ts
-  session/                    start.ts (snapshot), log-set.ts, complete.ts, correct.ts, routes.ts
-  athlete/                    today.ts, history.ts, routes.ts
+  session/                    validate.ts (statuses, outcomes, allow-lists, verdict/complete normalisers, filters),
+                              snapshot.ts (buildSnapshot from the workout DTO), derive.ts (pure D6 copy rules →
+                              set_log rows), shared.ts (DTOs, summarize), read.ts (list / mine / one + logs),
+                              start.ts (THE engine: program day of own assignment OR ad hoc), log.ts (verdict →
+                              RPC session_replace_row_logs), complete.ts (RPC session_complete + planCursorAdvance),
+                              status.ts (abandon), correct.ts, routes.ts — slice 7
+  athlete/                    (not needed so far — assignments/mine + sessions/mine carry Today and history)
   api-keys/                   mint.ts, routes.ts, prompt-kit.ts
   api-v1/                     routes.ts, openapi.ts (V1_ROUTES + lifecycle), scopes.ts,
                               errors.ts, idempotency.ts, audit-log.ts, VERSION-LIFECYCLE.md
@@ -146,11 +151,15 @@ app/                          React SPA (Vite root; served by the same Worker; c
                    ExercisePicker, PrescriptionEditor — slice 4)
         programs/ (ProgramsPage, ProgramEditorPage, ProgramForm (ProgramMetaFields), SequenceDaysBuilder,
                    WeeklyGridEditor, DayFields, WorkoutPicker — slice 5)
-        athletes/ (AthletesPage, AthletePage, AssignmentRow, AssignForm, ProgramPicker — slice 6)
+        athletes/ (AthletesPage, AthletePage (+ "Senaste pass"), AssignmentRow, AssignForm, ProgramPicker — slice 6;
+                   CoachSessionPage — slice 7)
+      sessions/ (SessionRecord — the read-only record shared by athlete + coach — slice 7)
         (api/ — later slice)
       train/
         TrainLayout.tsx, today/TrainHomePage.tsx (Idag — slice 6), programs/TrainProgramsPage.tsx (Följ program — slice 6),
-        program/TrainProgramPage.tsx (the plan — slice 6) (session/  history/  favorites/ — later slices)
+        program/TrainProgramPage.tsx (the plan — slice 6),
+        session/ (SessionPage, SessionRow, AdjustForm, ExerciseDetail — slice 7),
+        history/ (HistoryPage, SessionRecordPage — slice 7) (favorites/ — slice 7b)
 
 supabase/
   config.toml                 project_id jimmy-training, ports 54620–54629
@@ -163,7 +172,9 @@ supabase/
                               hardening, 0004 join_mode (slice 2), 0005 exercises + 0006 media bucket (slice 3),
                               0007 workouts + workout_exercises + RPC workout_replace_rows (slice 4),
                               0008 programs + program_days + mode triggers + RPC program_replace_days (slice 5),
-                              0009 program_assignments + one-open partial UNIQUE + org guard trigger + is_org_coach (slice 6)
+                              0009 program_assignments + one-open partial UNIQUE + org guard trigger + is_org_coach (slice 6),
+                              0010 workout_sessions + set_logs + immutability/hard-delete triggers + RPCs
+                              session_replace_row_logs / session_complete (slice 7)
 
 tests/
   env.d.ts                    typed bindings for tests run inside workerd

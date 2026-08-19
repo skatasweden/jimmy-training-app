@@ -106,7 +106,9 @@ never skip silently.
 - Reference implementations: `server/organization/update.ts` (G5), `server/organization/join.ts`
   (fail-closed `join_mode`, slice 2), `server/exercise/routes.ts` (G2+G3+G4 chain with
   `requireBoundObject`, slice 3), **`server/exercise/media.ts` (G8: magic-byte sniff, whitelist,
-  size caps, private bucket, signed URLs — slice 3)**; once it exists: `server/session/routes.ts`
-  (G6).
+  size caps, private bucket, signed URLs — slice 3)**; **`server/session/routes.ts` (G6 — slice 7:
+  `requireBoundOwnedObject('session')` on every id route + self-only writes: a coach reads every
+  session in the org and gets 403 on every write verb; `server/session/start.ts` binds a body-carried
+  assignment id to the org AND the caller before use)**.
 - Standards: OWASP Access Control, OWASP API Security Top 10 2023 (API1 BOLA / API3 BOPLA /
   API5 BFLA), OWASP ASVS 5.0 L2 (V8 Authorization).
