@@ -24,6 +24,10 @@ import { ProgramsPage } from './features/coach/programs/ProgramsPage'
 import { ProgramEditorPage } from './features/coach/programs/ProgramEditorPage'
 import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
+import { TrainProgramsPage } from './features/train/programs/TrainProgramsPage'
+import { TrainProgramPage } from './features/train/program/TrainProgramPage'
+import { AthletesPage } from './features/coach/athletes/AthletesPage'
+import { AthletePage } from './features/coach/athletes/AthletePage'
 
 /** `/` — public start page signed out, the org picker signed in (explicit choice, D9). */
 function HomeRoute() {
@@ -53,12 +57,16 @@ function OrgRoutes() {
         <Route path="programs" element={<ProgramsPage />} />
         <Route path="programs/new" element={<ProgramEditorPage />} />
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
+        <Route path="athletes" element={<AthletesPage />} />
+        <Route path="athletes/:userId" element={<AthletePage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="train" element={<TrainLayout />}>
         <Route index element={<TrainHomePage />} />
+        <Route path="programs" element={<TrainProgramsPage />} />
+        <Route path="program/:assignmentId" element={<TrainProgramPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />

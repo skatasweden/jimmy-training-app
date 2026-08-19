@@ -8,7 +8,9 @@
  *     weekly without a length gets the default, switching to sequence clears it
  *   - length_weeks must fit the mode (400 invalid_length_weeks on a sequence program) and may
  *     never shrink below the highest planned week (400 invalid_length_weeks)
- * Slice 6 extends the mode lock to "or has assignments".
+ *   - (slice 6) the mode is ALSO locked while ANY assignment references the program (409
+ *     mode_locked — the trigger programs_mode_lock enforces the same), and a program with OPEN
+ *     assignments (active/paused) cannot be soft-deleted (409 program_in_use)
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
@@ -31,7 +33,7 @@ export async function updateProgram(supabase: SupabaseClient, orgId: string, pro
     const current = await readProgram(supabase, orgId, programId)
     if (!current) return { ok: false, status: 404, error: 'not_found' }
     const nextMode = patch.schedule_mode ?? current.schedule_mode
-    if (nextMode !== current.schedule_mode && current.days.length > 0) return { ok: false, status: 409, error: 'mode_locked' }
+    if (nextMode !== current.schedule_mode && (current.days.length > 0 || (await countAssignments(supabase, programId)) > 0)) return { ok: false, status: 409, error: 'mode_locked' }
     if (patch.schedule_mode !== undefined && nextMode === current.schedule_mode) delete patch.schedule_mode
 
     const requestedLength = patch.length_weeks !== undefined ? patch.length_weeks : nextMode === current.schedule_mode ? current.length_weeks : null
@@ -68,10 +70,27 @@ export async function updateProgram(supabase: SupabaseClient, orgId: string, pro
   return { ok: true, program }
 }
 
-export type DeleteProgramResult = { ok: true } | { ok: false; status: 404 | 500; error: string }
+/** Assignments referencing the program — any status (`open = true` → active/paused only). null on error → callers fail closed. */
+async function countAssignments(supabase: SupabaseClient, programId: string, open = false): Promise<number> {
+  let q = supabase.from('program_assignments').select('id', { count: 'exact', head: true }).eq('program_id', programId)
+  if (open) q = q.in('status', ['active', 'paused'])
+  const { count, error } = await q
+  if (error) {
+    console.error('[program] assignment count failed', error.message)
+    return Number.MAX_SAFE_INTEGER
+  }
+  return count ?? 0
+}
 
-/** Soft delete: sets deleted_at, keeps the row + its days (assignments/history may reference them). An already-deleted id answers 404 like a foreign one. */
+export type DeleteProgramResult = { ok: true } | { ok: false; status: 404 | 409 | 500; error: string }
+
+/**
+ * Soft delete: sets deleted_at, keeps the row + its days (terminal assignments/history reference
+ * them). Refused (409 program_in_use) while OPEN assignments exist — someone is following it.
+ * An already-deleted id answers 404 like a foreign one.
+ */
 export async function softDeleteProgram(supabase: SupabaseClient, orgId: string, programId: string): Promise<DeleteProgramResult> {
+  if ((await countAssignments(supabase, programId, true)) > 0) return { ok: false, status: 409, error: 'program_in_use' }
   const { data, error } = await supabase
     .from('programs')
     .update({ deleted_at: new Date().toISOString() })

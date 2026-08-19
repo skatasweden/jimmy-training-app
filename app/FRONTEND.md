@@ -87,6 +87,7 @@ Built in slice 1:
 | `useExercises(orgId, filters)`, `useExercise(orgId, id)`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (raw `PUT …/media/:kind`), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (signed URLs, staleTime 50 min) | `/api/exercises/:orgId*` | slice 3 ✅ — coach edits, any member reads; closed lists (`MOVEMENT_PATTERNS`, `LOAD_TYPES`, `EQUIPMENT`, `MEDIA_LIMITS`) mirror `server/exercise/*` |
 | `useWorkouts(orgId, {q, tag})`, `useWorkout(orgId, id)`, `useCreateWorkout`, `useUpdateWorkout` (meta PATCH), `useReplaceWorkoutRows` (`PUT …/rows` — the whole ordered list, ids kept), `useDeleteWorkout`, `useDuplicateWorkout` | `/api/workouts/:orgId*` | slice 4 ✅ — `LOAD_KINDS`, `WORKOUT_LIMITS` and the `Prescription` types mirror `server/workout/*`; the builder edits a `RowDraft` (`lib/prescription.ts`) and expands it to per-set targets on save |
 | `usePrograms(orgId, {q, mode})`, `useProgram(orgId, id)`, `useCreateProgram`, `useUpdateProgram` (meta PATCH — mode only while the program has no days), `useReplaceProgramDays` (`PUT …/days` — the whole list, ids kept), `useDeleteProgram`, `useDuplicateProgram` | `/api/programs/:orgId*` | slice 5 ✅ — `SCHEDULE_MODES`, `PROGRAM_LIMITS` and the DTO types mirror `server/program/*`; the editors hold a `DayDraft` list (`lib/program-days.ts`); array order = sequence / slot order (positions are server-owned) |
+| `useAssignments(orgId, {athlete_user_id, program_id, status})` (coach: all; athlete: own rows), `useMyAssignments(orgId)` (own open + today's schedule, keyed by the local date), `useAssignment(orgId, id)` (+ `days`), `useCreateAssignment` (coach), `useSelfAssign` ("Följ program"), `useUpdateAssignment` (start_date/notes, coach), `useAssignmentTransition` (pause/resume/complete/cancel), `useAdvanceAssignment` (sequence: mark the current next day done) — every mutation invalidates `qk.assignmentsRoot(orgId)`; every call carries `?date=localToday()` | `/api/assignments/:orgId*` | slice 6 ✅ — `Schedule`/`Assignment` types mirror `server/assignment/shared.ts` + `server/program-schedule/next.ts`; the client never computes "next" — `lib/schedule.ts` only turns the DTO into sentences (`progressLabel`, `dayName`, `dayMeta`, `formatShortDate`, `isOpen`, `isDayDone`) |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 
 Planned (later slices):
@@ -94,10 +95,8 @@ Planned (later slices):
 | Hook | Endpoint | Notes |
 |---|---|---|
 | `useOpenOrganizations()` / `useJoinOrganization()` | `GET /api/organizations/open`, `POST /api/organizations/:orgId/join` | slice 2 ✅ — any signed-in user; picker shows "Följ"; join invalidates `['orgs']` (own list + open list) |
-| `useSelfAssign(orgId)` | `POST /api/assignments/self` | slice 6 — `/train/programs` "Följ program" |
 | `useInvitations(orgId)` | `/api/invitations/:orgId` | coach — slice 2b, deferred |
-| `useAssignments(orgId, {athleteUserId?})` + mutations | `/api/assignments/:orgId` | coach: all; athlete: mine |
-| `useToday(orgId)` | `GET /api/athlete/:orgId/today` | the athlete home |
+| `useToday(orgId)` | `GET /api/athlete/:orgId/today` | not needed so far — `useMyAssignments` carries the schedule; revisit when sessions/history join the Today page (slice 7) |
 | `useSession(orgId, sessionId)` + `useStartSession`, `useLogSet`, `useCompleteSession` | `/api/sessions/:orgId/...` | optimistic set logging with rollback |
 | `useSessionHistory(orgId, {athleteUserId?})` | `/api/sessions/:orgId?...` | |
 | `useApiKeys(orgId)` + mint/revoke | `/api/api-keys/:orgId` | key shown once |

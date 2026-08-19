@@ -142,23 +142,32 @@ silently removed — duplicate skips it).
 program every day has `sequence_index` and NULL week/weekday; in a `weekly` program the reverse
 (CHECK `program_days_one_shape`; trigger `program_days_mode_guard` binds the shape to the parent's
 mode). A program never mixes modes. Changing `schedule_mode` on a program that has days is rejected
-in `server/` (409 `mode_locked`) AND by the trigger `programs_mode_lock`; slice 6 extends the server
-rule to "or has assignments". `length_weeks` is weekly-only (CHECK by mode) and can never shrink
+in `server/` (409 `mode_locked`) AND by the trigger `programs_mode_lock` — both also refuse while the
+program has assignments (slice 6). A program with OPEN assignments cannot be soft-deleted (409
+`program_in_use`). `length_weeks` is weekly-only (CHECK by mode) and can never shrink
 below the highest planned week (400 `invalid_length_weeks`).
 
 ### 3.4 `program_assignments` — athlete ↔ program
 
 | column | notes |
 |---|---|
-| `program_id`, `athlete_user_id` | FKs; `athlete_user_id` must be an `athlete`/`coach` member of the org (checked in TS, G3+G6) |
-| `start_date` | date — anchors weekly mode to calendar weeks |
-| `status` | `active` / `paused` / `completed` / `cancelled` |
-| `cursor_sequence_index` | int — sequence mode: last completed day (server-advanced) |
-| `assigned_by` | uuid — the coach, or the athlete themselves (**self-assign**, 2026-08-18: any member may follow any non-deleted program in an org they belong to; `POST /api/assignments/self`, G6 self-scope, same engine as coach assignment) |
+| `org_id`, `program_id`, `athlete_user_id` | FKs; `athlete_user_id` must be a CURRENT member of the org, any role — coaches train too (checked in TS, G3; the trigger `program_assignments_program_org_guard` refuses a program of another org) |
+| `start_date` | date — anchors weekly mode: **program week 1 = the ISO week (Mon–Sun) containing `start_date`**, so `weekday` stays a real calendar weekday; defaults to the caller's local day |
+| `status` | `active` ⇄ `paused` (pause/resume) → `completed` \| `cancelled` (terminal, final) — the machine lives in `server/assignment/status.ts`; `ended_at` is set exactly with a terminal status (CHECK) |
+| `cursor_sequence_index` | int ≥ 0 — sequence mode: the last completed `sequence_index` (0 = nothing done). Written ONLY by `advanceAssignmentCursor()` (`server/assignment/advance.ts`): the athlete's "Markera som klar" / rest-marker "Klar" today, slice 7's session-complete tomorrow; the last day auto-completes the assignment |
+| `notes` | text ≤ 1000 — the coach's note to the athlete, shown on Idag |
+| `assigned_by` | uuid — the coach, or the athlete themselves (**self-assign**, 2026-08-18: any member may follow any non-deleted program in an org they belong to; `POST /api/assignments/:orgId/self`, G6 self-scope, same `createAssignment()` engine as coach assignment) |
 
-**Invariant:** at most one `active` assignment per `(athlete_user_id, program_id)` (partial UNIQUE
-index) — regardless of who created it. "Next workout" is computed by `server/program-schedule/next.ts` from mode + cursor/dates +
-completed sessions — never by the client, never stored as truth.
+Never deleted — a terminal status IS the history (rows go only with the org cascade).
+
+**Invariant:** at most one **open** (`active` or `paused`) assignment per `(athlete_user_id,
+program_id)` — partial UNIQUE index — regardless of who created it (a paused assignment is still THE
+assignment of that program; resuming must never collide). "Next workout" is computed by
+`server/program-schedule/next.ts` (`computeSchedule(program, {start_date, cursor}, date)`) from mode +
+cursor/dates — never by the client, never stored as truth. Sequence: next = the smallest
+`sequence_index > cursor`, none → `ended`. Weekly: today's cell = (week from the anchored Monday,
+ISO weekday); `next` = today's first day, else the first later planned cell; `upcoming` before week
+1, `ended` when nothing is planned at or after today. The client sends its local day (`?date=`).
 
 ### 3.5 `workout_sessions` — the athlete's ledger entry (verifikatet)
 

@@ -16,6 +16,13 @@ export const qk = {
   programs: (orgId: string, filters?: Record<string, string | undefined>) =>
     filters ? (['org', orgId, 'programs', 'list', filters] as const) : (['org', orgId, 'programs', 'list'] as const),
   program: (orgId: string, programId: string) => ['org', orgId, 'programs', 'one', programId] as const,
+  /** Prefix of every assignment query in the org (list · mine · one) — invalidate after any assignment mutation. */
+  assignmentsRoot: (orgId: string) => ['org', orgId, 'assignments'] as const,
+  assignments: (orgId: string, filters?: Record<string, string | undefined>) =>
+    filters ? (['org', orgId, 'assignments', 'list', filters] as const) : (['org', orgId, 'assignments', 'list'] as const),
+  /** The caller's open assignments (Today). Keyed by the local date so midnight rolls over. */
+  myAssignments: (orgId: string, date?: string) => (date ? (['org', orgId, 'assignments', 'mine', date] as const) : (['org', orgId, 'assignments', 'mine'] as const)),
+  assignment: (orgId: string, assignmentId: string) => ['org', orgId, 'assignments', 'one', assignmentId] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
 }

@@ -49,8 +49,9 @@
     "invalidLengthWeeks": "Antal veckor måste vara 1–52 och rymma alla planerade dagar.",
     "invalidName": "Skriv ett namn på programmet (max 120 tecken).",
     "invalidWorkout": "Ett pass i programmet finns inte längre.",
-    "modeLocked": "Upplägget kan inte ändras när programmet har dagar.",
-    "notFound": "Programmet finns inte, eller så har det tagits bort."
+    "modeLocked": "Upplägget kan inte ändras när programmet har dagar eller är tilldelat.",
+    "notFound": "Programmet finns inte, eller så har det tagits bort.",
+    "programInUse": "Programmet följs av någon just nu. Avsluta eller avbryt tilldelningarna under Atleter först."
   },
   "fields": {
     "description": "Beskrivning",

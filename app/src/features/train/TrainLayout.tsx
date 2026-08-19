@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 
-/** Athlete shell: mobile-first, max-w-[520px], paper bottom bar on a hairline with one tab for now ("Idag"). Targets ≥44px, text ≥14px. */
+/** Athlete shell: mobile-first, max-w-[520px], paper bottom bar on a hairline with the tabs Idag · Program. Targets ≥44px, text ≥14px. */
 export function TrainLayout() {
   const { t } = useTranslation('common')
   const { org } = useActiveOrg()
@@ -25,6 +25,12 @@ export function TrainLayout() {
             className={({ isActive }) => `flex min-h-[56px] flex-1 items-center justify-center text-[0.9rem] font-medium [touch-action:manipulation] transition-colors duration-200 ${isActive ? 'text-ink' : 'text-faint'}`}
           >
             {t('nav.today')}
+          </NavLink>
+          <NavLink
+            to={href('/train/programs')}
+            className={({ isActive }) => `flex min-h-[56px] flex-1 items-center justify-center text-[0.9rem] font-medium [touch-action:manipulation] transition-colors duration-200 ${isActive ? 'text-ink' : 'text-faint'}`}
+          >
+            {t('nav.programs')}
           </NavLink>
         </div>
       </nav>

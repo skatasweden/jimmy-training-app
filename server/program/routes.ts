@@ -5,11 +5,12 @@
  *   GET    /:orgId/:programId               G2 + G3 (requireBoundObject)                   read.ts
  *   PATCH  /:orgId/:programId               G2 + G4 + G3 + G5 (WRITABLE_FIELDS) + mode lock update.ts
  *   PUT    /:orgId/:programId/days          G2 + G4 + G3 + G5 (day allow-list) + G3 (days)  days.ts
- *   DELETE /:orgId/:programId               G2 + G4 + G3 — soft delete                     update.ts
+ *   DELETE /:orgId/:programId               G2 + G4 + G3 — soft delete (409 program_in_use while OPEN assignments exist) update.ts
  *   POST   /:orgId/:programId/duplicate     G2 + G4 + G3 → create.ts                        duplicate.ts
  * Athletes read (slice 2 rule); every mutation is owner/coach. Denials are uniform: 403
  * non-member/role, 404 foreign or missing object, 400 for a foreign workout/day id in a body,
- * 409 mode_locked when the schedule mode would change under existing days.
+ * 409 mode_locked when the schedule mode would change under existing days OR assignments (slice 6).
+
  */
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'

@@ -70,8 +70,10 @@ server/                       Hono route modules + engines — ALL business logi
   program/                    validate.ts (SCHEDULE_MODES, meta + days normalisers, allow-lists), shared.ts (DTOs, DAY_SELECT),
                               create.ts, read.ts (list + q/mode filters), update.ts (patch + mode lock + soft delete),
                               days.ts (day engine → RPC program_replace_days), duplicate.ts (→ createProgram), routes.ts
-  program-schedule/           next.ts (pure), calendar.ts, load.ts
-  assignment/                 assign.ts, lifecycle.ts, routes.ts
+  program-schedule/           next.ts (THE pure next/today engine + date helpers — slice 6); calendar.ts later
+  assignment/                 validate.ts (statuses, allow-lists, transition table, date/status params), shared.ts (DTO),
+                              read.ts (list / mine / one — batched program+days read), create.ts (coach + self, ONE engine),
+                              status.ts (pause/resume/complete/cancel), advance.ts (THE cursor engine), update.ts, routes.ts
   session/                    start.ts (snapshot), log-set.ts, complete.ts, correct.ts, routes.ts
   athlete/                    today.ts, history.ts, routes.ts
   api-keys/                   mint.ts, routes.ts, prompt-kit.ts
@@ -119,8 +121,9 @@ app/                          React SPA (Vite root; served by the same Worker; c
                               useUpdateOrganization, useMembers/useChangeMemberRole/useRemoveMember,
                               useProfile/useUpdateProfile/useUserEvents (+ downloadGdprExport) — built;
                               useExercises (slice 3), useWorkouts (slice 4), usePrograms (slice 5), useOpenOrganizations/
-                              useJoinOrganization (slice 2) — built; useAssignments, useSessions,
-                              useToday, useSelfAssign (slice 6), useApiKeys — planned; useInvitations (slice 2b, deferred)
+                              useJoinOrganization (slice 2), useAssignments/useMyAssignments/useAssignment/
+                              useCreateAssignment/useSelfAssign/useAssignmentTransition/useAdvanceAssignment (slice 6) — built;
+                              useSessions, useApiKeys — planned; useInvitations (slice 2b, deferred)
     components/
       ProtectedRoute.tsx      (+ .test.tsx)
       RoleGate.tsx            (+ .test.tsx)
@@ -143,9 +146,11 @@ app/                          React SPA (Vite root; served by the same Worker; c
                    ExercisePicker, PrescriptionEditor — slice 4)
         programs/ (ProgramsPage, ProgramEditorPage, ProgramForm (ProgramMetaFields), SequenceDaysBuilder,
                    WeeklyGridEditor, DayFields, WorkoutPicker — slice 5)
-        (athletes/  api/ — later slices)
+        athletes/ (AthletesPage, AthletePage, AssignmentRow, AssignForm, ProgramPicker — slice 6)
+        (api/ — later slice)
       train/
-        TrainLayout.tsx, today/TrainHomePage.tsx (session/  program/  history/  favorites/ — later slices)
+        TrainLayout.tsx, today/TrainHomePage.tsx (Idag — slice 6), programs/TrainProgramsPage.tsx (Följ program — slice 6),
+        program/TrainProgramPage.tsx (the plan — slice 6) (session/  history/  favorites/ — later slices)
 
 supabase/
   config.toml                 project_id jimmy-training, ports 54620–54629
@@ -157,7 +162,8 @@ supabase/
                               create_organization_with_owner, active_organizations view); 0003 RLS/grants
                               hardening, 0004 join_mode (slice 2), 0005 exercises + 0006 media bucket (slice 3),
                               0007 workouts + workout_exercises + RPC workout_replace_rows (slice 4),
-                              0008 programs + program_days + mode triggers + RPC program_replace_days (slice 5)
+                              0008 programs + program_days + mode triggers + RPC program_replace_days (slice 5),
+                              0009 program_assignments + one-open partial UNIQUE + org guard trigger + is_org_coach (slice 6)
 
 tests/
   env.d.ts                    typed bindings for tests run inside workerd

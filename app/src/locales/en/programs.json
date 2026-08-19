@@ -49,8 +49,9 @@
     "invalidLengthWeeks": "Weeks must be 1–52 and hold every planned day.",
     "invalidName": "Give the program a name (max 120 characters).",
     "invalidWorkout": "A workout in this program no longer exists.",
-    "modeLocked": "The layout cannot change once the program has days.",
-    "notFound": "The program does not exist, or it has been deleted."
+    "modeLocked": "The layout cannot change once the program has days or is assigned.",
+    "notFound": "The program does not exist, or it has been deleted.",
+    "programInUse": "Someone is following this program right now. Finish or cancel the assignments under Athletes first."
   },
   "fields": {
     "description": "Description",

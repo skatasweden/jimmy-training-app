@@ -59,3 +59,28 @@ export async function readProgram(supabase: SupabaseClient, orgId: string, progr
   if (!data) return null
   return toProgramDto(data as unknown as ProgramRowRecord & { days: ProgramDayRecord[] })
 }
+
+/**
+ * Batched read for the assignment engine (slice 6): the programs of `ids` inside `orgId` WITH
+ * their ordered days, keyed by id. Soft-deleted programs are INCLUDED (`deleted_at` on the DTO
+ * caller side via `deleted`) so a terminal assignment's history still renders; the org filter is
+ * the tenant lock. Empty input → empty map; a DB error → null.
+ */
+export async function readProgramsWithDays(supabase: SupabaseClient, orgId: string, ids: string[]): Promise<Map<string, ProgramDto & { deleted: boolean }> | null> {
+  const unique = [...new Set(ids)]
+  const out = new Map<string, ProgramDto & { deleted: boolean }>()
+  if (unique.length === 0) return out
+  const { data, error } = await supabase
+    .from('programs')
+    .select(PROGRAM_WITH_DAYS_SELECT)
+    .eq('org_id', orgId)
+    .in('id', unique)
+  if (error) {
+    console.error('[program] batch read failed', error.message)
+    return null
+  }
+  for (const row of (data ?? []) as unknown as Array<ProgramRowRecord & { days: ProgramDayRecord[] }>) {
+    out.set(row.id, { ...toProgramDto(row), deleted: !!row.deleted_at })
+  }
+  return out
+}

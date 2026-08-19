@@ -1,0 +1,82 @@
+/**
+ * Row shapes + the ONE DTO for assignments (in-app routes now, /api/v1 later). Every engine in
+ * this folder answers `toAssignmentDto()`; the read side decorates it with the program summary,
+ * the athlete's display name and the computed schedule (server/program-schedule/next.ts).
+ */
+import type { ScheduleDto } from '../program-schedule/next.js'
+import type { ProgramDayDto } from '../program/shared.js'
+import type { ScheduleMode } from '../program/validate.js'
+import type { AssignmentStatus } from './validate.js'
+
+export const ASSIGNMENT_COLUMNS = 'id, org_id, program_id, athlete_user_id, assigned_by, status, start_date, cursor_sequence_index, notes, ended_at, created_at, updated_at'
+
+export interface AssignmentRowRecord {
+  id: string
+  org_id: string
+  program_id: string
+  athlete_user_id: string
+  assigned_by: string | null
+  status: AssignmentStatus
+  start_date: string
+  cursor_sequence_index: number
+  notes: string | null
+  ended_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AssignmentProgramSummary {
+  id: string
+  name: string
+  slug: string
+  schedule_mode: ScheduleMode
+  length_weeks: number | null
+  /** The program was soft-deleted after this assignment ended (open ones block the delete). */
+  deleted: boolean
+}
+
+export interface AssignmentDto {
+  id: string
+  org_id: string
+  program_id: string
+  athlete_user_id: string
+  assigned_by: string | null
+  status: AssignmentStatus
+  start_date: string
+  cursor_sequence_index: number
+  notes: string | null
+  ended_at: string | null
+  created_at: string
+  updated_at: string
+  program: AssignmentProgramSummary | null
+  athlete: { user_id: string; display_name: string }
+  /** Computed for the caller's `date`; null when the program row is gone. */
+  schedule: ScheduleDto | null
+  /** Single read only: the program's ordered days (the plan view). */
+  days?: ProgramDayDto[]
+}
+
+export function toAssignmentDto(
+  row: AssignmentRowRecord,
+  extras: { program: AssignmentProgramSummary | null; displayName: string; schedule: ScheduleDto | null; days?: ProgramDayDto[] },
+): AssignmentDto {
+  const dto: AssignmentDto = {
+    id: row.id,
+    org_id: row.org_id,
+    program_id: row.program_id,
+    athlete_user_id: row.athlete_user_id,
+    assigned_by: row.assigned_by ?? null,
+    status: row.status,
+    start_date: row.start_date,
+    cursor_sequence_index: row.cursor_sequence_index,
+    notes: row.notes ?? null,
+    ended_at: row.ended_at ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    program: extras.program,
+    athlete: { user_id: row.athlete_user_id, display_name: extras.displayName },
+    schedule: extras.schedule,
+  }
+  if (extras.days) dto.days = extras.days
+  return dto
+}
