@@ -114,10 +114,10 @@ move old files to `_archive/` → `db reset` clean.
                                     is_org_coach, grants (slice 7b)
 ```
 
-**Post-deploy mode** for `0001`–`0007` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` pushed
-2026-08-19 — to the `staging` branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`):
-append-only, fix-forward. Every new schema change from here is a new forward migration.
-`0008` (slice 5, programs), `0009` (slice 6, assignments), `0010` (slice 7, sessions) and `0011` (slice 7b, favourites) are still **dev mode** until their first push.
+**Post-deploy mode** for `0001`–`0011` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` and
+`0008`–`0011` pushed 2026-08-19 — to the `staging` branch and prod, see the deploy log in
+`PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. Every new schema change from here is a
+new forward migration. There is currently no migration in dev mode.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global
