@@ -57,7 +57,7 @@ on the same engines.
   raw key is shown once at mint. RLS owner-only; the server reads it with service role.
 - Prefix **`fs_live_`** (decided at build time, 2026-08-19 — the product is finsksisu.app, so the
   product prefix, like keyholder's `kh_live_`; ONE constant `API_KEY_PREFIX` in
-  `server/api-keys/generate.ts`. Changeable until the first production key is minted; never after).
+  `server/api-keys/generate.ts`. Confirmed final by Erik 2026-08-19 — never changes once a production key exists).
 - **Confinement:** an `fs_live_` key may ONLY call `/api/v1/*`. Org identity always comes from the
   KEY; a path/body org id is never trusted (mismatch → 403 `org_mismatch`).
 - **Membership re-checked per request** (owner lost membership → 403 `membership_revoked`), plus a
