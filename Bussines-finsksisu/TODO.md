@@ -37,15 +37,96 @@ _(empty)_
 - [ ] 🚨 Day 1: bootstrap (slice 0) + auth/org/invitations + exercises + workouts + `sequence` programs + assign
       — status 2026-08-18: bootstrap + auth/org/memberships SHIPPED (PR #22, prod tag `7b2ddf9`);
       invitations replaced by open org + "Följ" (decision 2026-08-18, PR #23; invitations → slice 2b);
-      exercises / workouts / programs / assign remain (added 2026-08-17)
-- [ ] 🚨 Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in (added 2026-08-17)
+      status 2026-08-19: exercises (PR #31, prod `0bbe386`), workouts (PR #32, prod `0bbe386`), programs
+      (PR #35) and assign (PR #36) ALL MERGED and deployed 2026-08-19 (prod tag `4daae0f`) (added 2026-08-17)
+- [ ] 🚨 Day 2: athlete surface (overview → detail w/ video+text → done/adjusted/skipped → history) + favourite workouts page + first deploy so Jimmy can log in
+      — status 2026-08-19: athlete surface + logging + history (slice 7, PR #37) AND favourite
+      workouts (slice 7b, PR #38) MERGED and DEPLOYED with slices 5–6 (prod tag `4daae0f`) — the
+      whole Day 2 flow is live on finsksisu.app; Jimmy can log in and run it end to end
+      (first deploy itself happened 2026-08-17) (added 2026-08-17)
 - [ ] 🟡 **OpenDNS flag follow-up (~2026-08-20):** verify the malware flag is gone from home Wi-Fi
       (`dig +short @192.168.1.1 finsksisu.app` → `188.114.x.x`, not `146.112.x.x`); Content Category
       ticket #11474311 RESOLVED/FIXED 2026-08-17 16:00 UTC, Web Reputation ticket ("Questionable" →
       Not Malicious) submitted 2026-08-17 16:39 UTC — check it at https://talosintelligence.com/tickets;
-      Umbrella DNS still returned the block IP at 16:45 UTC (added 2026-08-17)
+      Umbrella DNS still returned the block IP at 16:45 UTC
+      — status 2026-08-19 12:10: `dig +short finsksisu.app` from Erik's Mac (system resolver) now answers
+      `188.114.96.1 / 188.114.97.1` — the flag looks cleared; Erik confirms with the `@192.168.1.1` probe on
+      the home Wi-Fi and ticks this row (added 2026-08-17)
+- [ ] 🟡 **Deploy PR #41 (cosmetic, found in the live check):** prod is on tag `4daae0f`, main on `4b489be`
+      (PR #41 = hide the empty "Alla pass" eyebrow on `/train/favorites` + refreshed coach-home line). Run
+      the app's `deploy-to-production` skill (no migrations pending → Step 2 only: staging build+deploy →
+      smoke → prod build+deploy from the same HEAD with `--tag`, read the tag back, log it in
+      `PENDING-SECURITY-REVIEW.md` deploy log + CLAUDE.md "Deployment") (added 2026-08-19)
+- [ ] **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19 ~10:26 UTC):** the
+      POST never reached Cloudflare (Workers analytics: 0 requests that minute, no Supabase row) — the
+      second click gave 201. Likely a browser-side fetch failure (stale HTTP/2 connection or
+      `supabase.auth.getSession()` refresh hiccup). To do in the app: (a) make `apiJson` in
+      `app/src/lib/api-client.ts` retry ONCE on a network `TypeError` for idempotent GETs and surface a
+      distinct "Ingen anslutning — försök igen" message (new `common.error.network` key, sv+en) instead of
+      the generic sentence for POSTs; (b) confirm no Worker 5xx via the Cloudflare GraphQL
+      `workersInvocationsAdaptive` query used 2026-08-19 (see session notes in
+      `PENDING-SECURITY-REVIEW.md` deploy-log row `4daae0f`). Not reproduced in the other 50 calls (added 2026-08-19)
+- [ ] **Test data left in the prod org "Finsksisu" by the 2026-08-19 live check** (org
+      `e5cec273-940d-4782-b6bf-ae0f7c6bc1c6`): exercise "Test — Knäböj", workout "Test — Benpass", program
+      "Test — Grundprogram", 1 completed assignment, 2 sessions (1 completed RPE 8, 1 abandoned), 1 favourite
+      — all owned by Erik's user. Erik decides: keep as Jimmy's reference, or clean. Cleaning recipe (service
+      role via Supabase MCP `execute_sql` on project `vttihgjpwlotrjwrxrfo`): `UPDATE workout_sessions SET
+      deleted_at = now() WHERE org_id = … AND workout_id = <Test — Benpass id>` (completed rows allow only
+      `deleted_at` — by design), `DELETE FROM workout_favorites WHERE org_id = …`, then soft-delete program →
+      workout → exercise through the coach UI ("Ta bort") or `DELETE /api/...` — never hard-delete sessions
+      (trigger) and never `db reset` (added 2026-08-19)
+- [ ] **Verify the GDPR export in prod as a real user (JT-F007 closure):** log in on finsksisu.app → `/konto`
+      → "Ladda ner mina data" → the JSON must contain non-empty `assignments`, `sessions` (2), `set_logs`,
+      `favorites` (1) for Erik after the live check; then set JT-F007 in `PENDING-SECURITY-REVIEW.md` to
+      "verified in prod <date>". Code is live (tag `4daae0f`); the same artifact passed on staging (added 2026-08-19)
+- [ ] **vitest `hookTimeout` raised to 30 s (PR #39)** because `beforeAll` fixtures (GoTrue sign-ins + API
+      seeding in `tests/integration/sessions.test.ts`, `gdpr-export.test.ts`, `tests/security/cross-org.test.ts`)
+      crossed the 10 s default under full-suite load on a laptop. If `vitest (server)` in CI creeps past ~4 min,
+      split the heaviest fixtures (one describe per scenario, fewer users per file) or cache the seeded org
+      per file — do NOT lower the timeout back (added 2026-08-19)
 - [ ] Fill remaining TBDs in `team/jimmy.md` after the interview (added 2026-08-17)
 - [ ] Fold `referens/skidprogram/README.md` §5 requirements into app `docs/DOMAIN-MODEL.md` (blocks, session-indexed progression, load kinds, per-athlete override) — done for the summary; schema details when slice 3–5 start (added 2026-08-17)
+- [ ] **Slice 4 decisions worth knowing** (PR #32, all motivated in app `docs/superpowers/specs/2026-08-18-slice-4-workouts-design.md`):
+      (1) FK `workout_exercises.exercise_id → exercises` is DEFERRABLE INITIALLY DEFERRED — otherwise the org
+      cascade failed in tests (the exercises cascade ran before workouts); the guard against hard-deleting a
+      referenced exercise stays. (2) Duplicate copies only rows whose exercise is still active; a retired
+      exercise inside an existing workout stays but is flagged. (3) The builder edits one target kind + one
+      load kind per row (per-set values may vary); mixed kinds per set are supported by schema/API but not
+      by the UI yet (top set/back-off is "efter dag 2") (added 2026-08-19)
+- [ ] **Slice 5 decisions worth knowing** (PR #35, all motivated in app `docs/superpowers/specs/2026-08-19-slice-5-programs-design.md`):
+      (1) A program is `sequence` OR `weekly` and the mode is locked once it has days — enforced by a DB CHECK,
+      two protection triggers AND the server (409 `mode_locked`); to change it, empty the program or create a new
+      one. (2) Weekly = week × ISO weekday (Mon = 1) with several "slots" per day; positions/slots are derived
+      from the coach's list order, never sent by the client. (3) A day is a workout OR a rest marker with a
+      label; label/notes/"valfritt" exist per day from day one; `program_phases`/wave tables are still ahead.
+      (4) Duplicate skips a day whose workout was retired; a retired workout already planned stays, flagged
+      (added 2026-08-19)
+- [ ] **Slice 6 decisions worth knowing** (merged PR #36, all motivated in app `docs/superpowers/specs/2026-08-19-slice-6-assignments-design.md`):
+      (1) One OPEN assignment (active or paused) per athlete and program; a finished/cancelled one never
+      blocks a new one — assignments are never deleted, the status IS the history. (2) Weekly programs count
+      week 1 from the Monday of the week the start date falls in, so "Måndag: ben" means real Mondays; a
+      Wednesday start leaves Mon/Tue of week 1 in the past. (3) The athlete's "Markera som klar" / rest-day
+      "Klar" advances the sequence cursor today; slice 7's session-complete will call the same engine ("Starta
+      passet" is not built yet). (4) Coaches can follow programs too and show up on the Atleter page. (5) A
+      program that someone follows cannot change layout or be deleted (finish/cancel the assignments first)
+      (added 2026-08-19)
+- [ ] **Slice 7 decisions worth knowing** (merged PR #37, all motivated in app `docs/superpowers/specs/2026-08-19-slice-7-sessions-design.md`):
+      (1) An athlete is in ONE pass at a time — "Starta passet" while another is open takes you to the open
+      one; Idag shows a "Pågående pass" card with Fortsätt / Avbryt. (2) The MVP verdict is per exercise:
+      Klar copies the plan into the log (a rep range logs the lower bound), Justera lets the athlete edit
+      every set (prefilled from the plan), Hoppade över logs nothing but the reason. (3) Slutför passet is
+      ONE transaction: the pass is locked forever AND, if it was the current next day of a sequence program,
+      the cursor moves — redoing an old pass never moves it. (4) A finished pass can never be edited, only
+      "Rättat" (a copy you fix; finishing the copy replaces the original). (5) Jimmy sees every pass on the
+      athlete page ("Senaste pass") but can never log/finish one for an athlete. (6) Set-by-set logging with
+      rest timer, % → kg and PR flags are still ahead — same tables. (added 2026-08-19)
+- [ ] **Slice 7b decisions worth knowing** (merged PR #38, all motivated in app `docs/superpowers/specs/2026-08-19-slice-7b-favorites-design.md`):
+      (1) The ★ toggle is idempotent PUT/DELETE on the workout id (never a favourite id) — a double tap
+      can never error. (2) Every member may favourite (coaches train too); the list is always the caller's
+      own. (3) `/train/favorites` shows favourites first, then "Alla pass" — the athlete's catalog and the
+      way to discover a pass to star. (4) ★ also sits in the session header and on the record page; a
+      favourite starts as an ad hoc pass (no program, no cursor). (5) No coach view of favourites yet.
+      (added 2026-08-19)
 
 
 ---
@@ -73,6 +154,9 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **JT-F007 — GDPR export is incomplete:** fixed — `server/user/gdpr-export.ts` now exports
+      assignments, sessions (incl. soft-deleted), set logs and favourites with names resolved + a coverage
+      test against the registry (merged PR #39, not deployed) (added 2026-08-19, done 2026-08-19)
 - [x] ✅ **Design Edition 2 live:** the start page is the reference design for the whole app — every
       surface (auth, org picker, coach, athlete, account, e-mails) rebuilt in its world; `DESIGN.md`,
       `app/DESIGN_SYSTEM.md`, `design-library/brandbook.html` Edition 2 (PR #25/#26); deployed to prod
