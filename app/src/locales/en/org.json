@@ -1,6 +1,6 @@
 {
   "coachHome": {
-    "comingNext": "Next: workouts and programs. The exercise library is live.",
+    "comingNext": "Exercises, workouts, programs and athletes live in the menu. Athletes see their workout under Train.",
     "greeting": "Hi {{name}}."
   },
   "errors": {
