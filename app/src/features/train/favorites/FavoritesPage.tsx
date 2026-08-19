@@ -48,7 +48,7 @@ export function FavoritesPage() {
           {favList.map((w) => <WorkoutRowItem key={w.id} orgId={orgId} workout={w} testId="favorite-row" />)}
         </ul>
       ) : null}
-      {workouts.data ? (
+      {workouts.data && (workouts.data.length === 0 || rest.length > 0) ? (
         <section className="mt-10">
           <p className="eyebrow eyebrow--faint mb-2">{t('favorites:all.title')}</p>
           {workouts.data.length === 0 ? <EmptyState text={t('favorites:all.empty')} /> : null}

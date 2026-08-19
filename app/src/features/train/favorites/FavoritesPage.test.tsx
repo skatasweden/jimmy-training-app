@@ -97,6 +97,14 @@ describe('FavoritesPage (slice 7b)', () => {
     await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
   })
 
+  it('every workout already starred → the "Alla pass" section is hidden', () => {
+    workouts.push(wo({}))
+    favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
+    renderPage()
+    expect(screen.getAllByTestId('favorite-row')).toHaveLength(1)
+    expect(screen.queryByText('Alla pass')).toBeNull()
+  })
+
   it('no favourites → the empty sentence; an open session → the resume line', () => {
     workouts.push(wo({}))
     openSessions.push({ id: 's-open', status: 'in_progress' })

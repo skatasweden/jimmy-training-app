@@ -1,6 +1,6 @@
 {
   "coachHome": {
-    "comingNext": "Nästa steg: pass och program. Övningsbiblioteket är igång.",
+    "comingNext": "Övningar, pass, program och atleter finns i menyn. Atleterna ser sitt pass under Träna.",
     "greeting": "Hej {{name}}."
   },
   "errors": {
