@@ -10,6 +10,7 @@ import type { ProgramDay } from '@/hooks/usePrograms'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { CoverImage } from '@/components/media/CoverImage'
 
 /**
  * `/train/program/:assignmentId` — the whole plan for one assignment. Sequence: "Dag N" rows with
@@ -37,6 +38,7 @@ export function TrainProgramPage() {
             {t('assignments:plan.startDate', { date: formatShortDate(a.start_date, i18n.language) })}
             {' · '}{a.status === 'active' ? progressLabel(a.schedule, t) : t(`assignments:status.${a.status}`)}
           </p>
+          <CoverImage variant="hero" url={a.program?.cover_url} name={a.program?.name ?? ''} className="mb-6" />
           <Actions orgId={orgId} assignment={a} />
           <div className="mt-8">
             {(a.days ?? []).length === 0 ? <EmptyState text={t('assignments:plan.empty')} /> : a.program?.schedule_mode === 'weekly' ? <WeeklyPlan a={a} /> : <SequencePlan a={a} />}

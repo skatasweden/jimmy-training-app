@@ -9,6 +9,7 @@ import { localToday, useMyAssignments, useSelfAssign } from '@/hooks/useAssignme
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { CoverImage } from '@/components/media/CoverImage'
 
 /**
  * `/train/programs` — the org's programs with "Följ program" (self-assign, start = today). A
@@ -59,10 +60,13 @@ function ProgramRow({ orgId, program: p, following }: { orgId: string; program: 
 
   return (
     <li className="border-b border-line py-5 flex flex-col gap-3" data-testid="train-program-row">
-      <div className="min-w-0 flex flex-col gap-1">
-        <span className="font-display text-[1.25rem] leading-[1.15] text-ink">{p.name}</span>
-        <span className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</span>
-        {p.description ? <p className="text-[0.95rem] leading-[1.6] text-muted">{p.description}</p> : null}
+      <div className="flex items-start gap-4">
+        <CoverImage variant="thumb" url={p.cover_url} name={p.name} />
+        <div className="min-w-0 flex flex-col gap-1">
+          <span className="font-display text-[1.25rem] leading-[1.15] text-ink">{p.name}</span>
+          <span className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</span>
+          {p.description ? <p className="text-[0.95rem] leading-[1.6] text-muted">{p.description}</p> : null}
+        </div>
       </div>
       {following ? (
         <div><Badge variant="accent">{t('assignments:actions.following')}</Badge></div>

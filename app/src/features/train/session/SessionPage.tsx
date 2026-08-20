@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
 import { SessionRow } from './SessionRow'
 import { FavoriteStar } from '@/features/train/favorites/FavoriteStar'
+import { CoverImage } from '@/components/media/CoverImage'
 
 /**
  * `/train/session/:sessionId` — the athlete performs a pass: the snapshot's exercises as tappable
@@ -109,6 +110,7 @@ function ActiveSession({ orgId, session: s }: { orgId: string; session: Session 
       <p className="mt-2 font-mono text-[0.8rem] tracking-[0.04em] uppercase text-faint">
         {s.program ? `${s.program.name} · ` : ''}{s.day?.label && s.day.label !== s.workout.name ? `${s.workout.name} · ` : ''}{t('sessions:session.startedAt', { time: formatTime(s.started_at, i18n.language) })}
       </p>
+      <CoverImage variant="hero" url={s.workout_cover_url} name={s.workout.name} className="mt-4" />
       {s.snapshot.day?.notes ? <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted whitespace-pre-line">{s.snapshot.day.notes}</p> : null}
       {s.snapshot.workout.description ? <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted whitespace-pre-line">{s.snapshot.workout.description}</p> : null}
       <p className="mt-4 text-[0.85rem] text-faint">{t('sessions:session.tapForDetail')}</p>

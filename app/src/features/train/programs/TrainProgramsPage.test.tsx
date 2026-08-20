@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '../../../locales'
 import type { ProgramSummary } from '@/hooks/usePrograms'
@@ -31,7 +31,7 @@ describe('TrainProgramsPage (slice 6)', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv'); programs.length = 0; followed.length = 0 })
 
   it('lists programs; "Följ program" self-assigns with today\'s date and lands on Idag; an already-followed one says "Följer"', async () => {
-    programs.push(pr({}), pr({ id: 'p2', name: 'Veckor', description: null, schedule_mode: 'weekly', length_weeks: 6 }))
+    programs.push(pr({ cover: { mime: 'image/jpeg', size_bytes: 10 }, cover_url: 'https://x/grund.jpg' }), pr({ id: 'p2', name: 'Veckor', description: null, schedule_mode: 'weekly', length_weeks: 6 }))
     render(
       <MemoryRouter initialEntries={['/o/o1/train/programs']}>
         <Routes>
@@ -43,6 +43,10 @@ describe('TrainProgramsPage (slice 6)', () => {
     expect(screen.getByText('Grund')).toBeTruthy()
     expect(screen.getByText('Basprogram.')).toBeTruthy()
     expect(screen.getByText('Följer')).toBeTruthy()
+    // slice 3b: cover thumb (image for Grund, initial placeholder for Veckor)
+    const rows = screen.getAllByTestId('train-program-row')
+    expect(within(rows[0]).getByTestId('cover-thumb').querySelector('img')?.getAttribute('src')).toBe('https://x/grund.jpg')
+    expect(within(rows[1]).getByTestId('cover-thumb').textContent).toBe('V')
     const buttons = screen.getAllByRole('button', { name: 'Följ program' })
     expect(buttons).toHaveLength(1)
     fireEvent.click(buttons[0])

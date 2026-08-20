@@ -73,6 +73,7 @@ describe('SessionPage (slice 7)', () => {
     expect(screen.getByRole('button', { name: 'Spara som favorit' }).getAttribute('aria-pressed')).toBe('false') // slice 7b star in the header
     expect(screen.getByText(/Grund · Pass A · Startat/)).toBeTruthy()
     expect(screen.getByText('Lugnt tempo.')).toBeTruthy()
+    expect(screen.queryByTestId('cover-hero')).toBeNull() // slice 3b: no hero without a cover
     const rows = screen.getAllByTestId('session-row')
     expect(rows).toHaveLength(2)
     expect(within(rows[0]).getByText('Knäböj')).toBeTruthy()
@@ -82,6 +83,12 @@ describe('SessionPage (slice 7)', () => {
     expect(screen.getByText('0/2')).toBeTruthy()
     const finish = screen.getByRole('button', { name: 'Slutför passet' })
     expect(finish.className).toContain('border-line') // ghost until every row is answered
+  })
+
+  it('renders the hero image when the workout has a cover (slice 3b)', () => {
+    session = { ...base(), workout_cover_url: 'https://x/hero.jpg' }
+    renderPage()
+    expect(screen.getByTestId('cover-hero').querySelector('img')?.getAttribute('src')).toBe('https://x/hero.jpg')
   })
 
   it('tapping a row shows the exercise detail + Klar/Justera/Hoppade över; Klar → PUT {outcome: done}', async () => {
