@@ -5,10 +5,11 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/prescription'
-import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useReplaceWorkoutRows, useUpdateWorkout, useWorkout, type Workout } from '@/hooks/useWorkouts'
+import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout } from '@/hooks/useWorkouts'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { MediaSlot } from '@/components/media/MediaSlot'
 import { toWorkoutInput, validateWorkoutValues, valuesFromWorkout, WorkoutMetaFields, type WorkoutFieldError, type WorkoutFormValues } from './WorkoutForm'
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
 
@@ -94,6 +95,8 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   const replaceRows = useReplaceWorkoutRows(orgId, workout.id)
   const remove = useDeleteWorkout(orgId)
   const duplicate = useDuplicateWorkout(orgId)
+  const uploadCover = useUploadWorkoutCover(orgId, workout.id)
+  const removeCover = useRemoveWorkoutCover(orgId, workout.id)
 
   const [values, setValues] = useState<WorkoutFormValues>(() => valuesFromWorkout(workout))
   const [drafts, setDrafts] = useState<RowDraft[]>(() => workout.rows.map(draftFromRow))
@@ -186,6 +189,20 @@ export function EditLoaded({ workout }: { workout: Workout }) {
 
       <form onSubmit={save} className="space-y-10" noValidate>
         <WorkoutMetaFields values={values} onChange={onValues} error={error} />
+        <section className="space-y-5">
+          <p className="eyebrow">{t('common:media.coverSection')}</p>
+          <MediaSlot
+            kind="image"
+            current={workout.cover}
+            url={workout.cover_url}
+            busy={uploadCover.isPending || removeCover.isPending}
+            label={t('common:media.cover')}
+            hint={t('common:media.coverHint')}
+            inputId="workoutCover"
+            onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
+            onRemove={async () => { await removeCover.mutateAsync() }}
+          />
+        </section>
         <WorkoutRowsBuilder orgId={orgId} drafts={drafts} onChange={onDrafts} errors={rowErrors} />
         <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
           {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}

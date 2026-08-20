@@ -38,7 +38,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
 import { FavoritesPage } from './FavoritesPage'
 
 const wo = (over: Partial<WorkoutSummary>): WorkoutSummary => ({
-  id: 'w1', org_id: 'o1', slug: 'ben', name: 'Ben', description: null, est_duration_min: 45, tags: [], exercise_count: 5, created_by: null, created_at: '', updated_at: '', ...over,
+  id: 'w1', org_id: 'o1', slug: 'ben', name: 'Ben', description: null, est_duration_min: 45, tags: [], exercise_count: 5, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
 function renderPage() {

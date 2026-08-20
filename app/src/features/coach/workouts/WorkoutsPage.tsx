@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Row, Rows } from '@/components/ui/Rows'
+import { CoverImage } from '@/components/media/CoverImage'
 
 /**
  * The workout list (coach): search over the org's live workouts, hairline rows (name · N övningar ·
@@ -66,11 +67,14 @@ function WorkoutRow({ workout, to }: { workout: WorkoutSummary; to: string }) {
   if (workout.est_duration_min) meta.push(t('list.minutes', { n: workout.est_duration_min }))
   return (
     <Row>
-      <div className="min-w-0 flex flex-col gap-1">
-        <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
-          {workout.name}
-        </Link>
-        <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</div>
+      <div className="flex min-w-0 items-center gap-4">
+        <CoverImage variant="thumb" url={workout.cover_url} name={workout.name} />
+        <div className="min-w-0 flex flex-col gap-1">
+          <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
+            {workout.name}
+          </Link>
+          <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</div>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {workout.tags.map((tag) => <Badge key={tag} variant="faint">{tag}</Badge>)}

@@ -73,6 +73,8 @@ export interface SessionListItem {
 
 /** The full record. */
 export interface Session extends SessionListItem {
+  /** Signed URL (1 h) of the live workout's cover — the hero on the session page; null without one. */
+  workout_cover_url: string | null
   snapshot: Snapshot
   logs: SetLog[]
 }

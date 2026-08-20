@@ -50,6 +50,7 @@ const base = (): Session => ({
     program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
   },
   logs: [],
+  workout_cover_url: null,
 })
 
 function renderPage() {

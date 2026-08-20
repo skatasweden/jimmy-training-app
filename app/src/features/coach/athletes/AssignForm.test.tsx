@@ -30,7 +30,7 @@ import { AssignForm } from './AssignForm'
 
 const pr = (over: Partial<ProgramSummary>): ProgramSummary => ({
   id: 'p1', org_id: 'o1', slug: 'grund', name: 'Grund', description: null, schedule_mode: 'sequence', length_weeks: null, is_template: false, day_count: 4,
-  created_by: null, created_at: '', updated_at: '', ...over,
+  cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
 describe('AssignForm (slice 6)', () => {
