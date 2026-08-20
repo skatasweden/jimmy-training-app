@@ -61,7 +61,7 @@ describe('session derive', () => {
 
   it('buildSnapshot freezes workout + rows (with template row ids) + day + program; readSnapshot sorts rows and survives junk', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', est_duration_min: 45, tags: [], created_by: null, created_at: 'c', updated_at: 'u',
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u',
       rows: [
         { id: 'r2', position: 1, exercise_id: EX, superset_group: 'A', prescription: { sets: [{ reps: 8, load: { kind: 'bodyweight' } }] }, exercise: { id: EX, name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat', deleted: false } },
         { id: 'r1', position: 0, exercise_id: EX, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }, exercise: null },
