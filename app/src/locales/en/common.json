@@ -15,6 +15,21 @@
     "generic": "Something went wrong. Please try again."
   },
   "loading": "Loading …",
+  "media": {
+    "choose": "Choose file",
+    "compressing": "Preparing the image …",
+    "cover": "Cover image",
+    "coverHint": "JPEG, PNG or WebP. A landscape image (3:2) looks best. The image is downsized in the browser before upload (max 8 MB).",
+    "coverSection": "Cover",
+    "errors": {
+      "payloadTooLarge": "The file is too large. Images max 8 MB, video max 50 MB.",
+      "unsupportedMediaType": "File type not supported. Image: JPEG, PNG or WebP. Video: MP4, MOV or WebM."
+    },
+    "remove": "Remove",
+    "replace": "Replace",
+    "uploading": "Uploading …",
+    "videoUnsupported": "Your browser cannot play the video here."
+  },
   "nav": {
     "account": "Account",
     "api": "API",

@@ -10,8 +10,8 @@ export type LoadType = (typeof LOAD_TYPES)[number]
 export const EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'bodyweight', 'machine', 'cable', 'band', 'sled', 'bike', 'rower', 'ski_erg', 'trx', 'box', 'medicine_ball', 'other'] as const
 export type Equipment = (typeof EQUIPMENT)[number]
 
-export type MediaKind = 'image' | 'video'
-export interface MediaSummary { mime: string; size_bytes: number }
+export { MEDIA_LIMITS, type MediaKind, type MediaSummary } from '@/lib/media'
+import type { MediaKind, MediaSummary } from '@/lib/media'
 
 export interface Exercise {
   id: string
@@ -56,8 +56,6 @@ export interface ExerciseFilters {
 
 export interface MediaUrls { image: string | null; video: string | null; expires_in: number }
 
-/** Server caps (server/exercise/media.ts MEDIA_LIMITS) — the UI refuses early with the same numbers. */
-export const MEDIA_LIMITS: Record<MediaKind, number> = { image: 8 * 1024 * 1024, video: 50 * 1024 * 1024 }
 
 function toSearch(filters: ExerciseFilters): string {
   const p = new URLSearchParams()

@@ -15,6 +15,21 @@
     "generic": "Något gick fel. Försök igen."
   },
   "loading": "Laddar …",
+  "media": {
+    "choose": "Välj fil",
+    "compressing": "Förbereder bilden …",
+    "cover": "Omslagsbild",
+    "coverHint": "JPEG, PNG eller WebP. Liggande bild (3:2) ser bäst ut. Bilden förminskas i webbläsaren innan den laddas upp (max 8 MB).",
+    "coverSection": "Omslag",
+    "errors": {
+      "payloadTooLarge": "Filen är för stor. Bilder max 8 MB, video max 50 MB.",
+      "unsupportedMediaType": "Filtypen stöds inte. Bild: JPEG, PNG eller WebP. Video: MP4, MOV eller WebM."
+    },
+    "remove": "Ta bort",
+    "replace": "Byt",
+    "uploading": "Laddar upp …",
+    "videoUnsupported": "Din webbläsare kan inte spela upp videon här."
+  },
   "nav": {
     "account": "Konto",
     "api": "API",
