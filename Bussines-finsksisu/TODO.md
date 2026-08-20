@@ -156,8 +156,8 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 - [x] ✅ **JT-F010 fixed — a user with a membership could not be deleted in prod:** `api_keys_membership_revoke()`
       is SECURITY DEFINER now (migration `20260820000014`), proven by `tests/integration/user-delete-cascade.test.ts`
-      (reproduced the prod error locally, then green). Unblocks the future delete-account / GDPR-erase slice; ships with
-      the next deploy (done 2026-08-20)
+      (reproduced the prod error locally, then green). Unblocks the future delete-account / GDPR-erase slice; **live in prod
+      2026-08-20, tag `4592a62`**, verified with a throwaway user in prod (done 2026-08-20)
 - [x] ✅ **Cover images on workouts + programs (slice 3b):** Jimmy can put one picture on every pass and
       program (Omslag section in both editors); every list shows it as a 3:2 thumbnail (or a quiet initial
       placeholder) and the athlete's session + program pages show it as a hero — Erik 2026-08-20 ("B, kör
