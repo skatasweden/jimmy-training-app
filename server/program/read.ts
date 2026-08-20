@@ -4,8 +4,9 @@
  * id with requireBoundObject (G3); the filter here is the second lock.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { signCovers } from '../media/cover.js'
 import {
-  toProgramDto, toProgramSummaryDto, PROGRAM_SUMMARY_SELECT, PROGRAM_WITH_DAYS_SELECT,
+  programCovers, toProgramDto, toProgramSummaryDto, PROGRAM_SUMMARY_SELECT, PROGRAM_WITH_DAYS_SELECT,
   type ProgramDayRecord, type ProgramDto, type ProgramRowRecord, type ProgramSummaryDto,
 } from './shared.js'
 import { SCHEDULE_MODES, type ScheduleMode } from './validate.js'
@@ -40,7 +41,9 @@ export async function listPrograms(supabase: SupabaseClient, orgId: string, filt
     console.error('[program] list failed', error.message)
     return null
   }
-  return ((data ?? []) as unknown as Array<ProgramRowRecord & { days: Array<{ count: number }> }>).map(toProgramSummaryDto)
+  const rows = (data ?? []) as unknown as Array<ProgramRowRecord & { days: Array<{ count: number }> }>
+  const urls = await signCovers(supabase, rows.map((r) => r.cover))
+  return rows.map((r) => toProgramSummaryDto(r, urls))
 }
 
 /** The live program inside `orgId` with days, or null (missing / foreign / soft-deleted are indistinguishable). */
@@ -57,7 +60,8 @@ export async function readProgram(supabase: SupabaseClient, orgId: string, progr
     return null
   }
   if (!data) return null
-  return toProgramDto(data as unknown as ProgramRowRecord & { days: ProgramDayRecord[] })
+  const row = data as unknown as ProgramRowRecord & { days: ProgramDayRecord[] }
+  return toProgramDto(row, await signCovers(supabase, programCovers(row)))
 }
 
 /**
@@ -79,8 +83,10 @@ export async function readProgramsWithDays(supabase: SupabaseClient, orgId: stri
     console.error('[program] batch read failed', error.message)
     return null
   }
-  for (const row of (data ?? []) as unknown as Array<ProgramRowRecord & { days: ProgramDayRecord[] }>) {
-    out.set(row.id, { ...toProgramDto(row), deleted: !!row.deleted_at })
+  const rows = (data ?? []) as unknown as Array<ProgramRowRecord & { days: ProgramDayRecord[] }>
+  const urls = await signCovers(supabase, rows.flatMap(programCovers))
+  for (const row of rows) {
+    out.set(row.id, { ...toProgramDto(row, urls), deleted: !!row.deleted_at })
   }
   return out
 }

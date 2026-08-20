@@ -124,7 +124,7 @@ describe('cover images', () => {
     expect((await apiUpload(`/api/programs/${orgId}/${prId}/cover`, owner.token, MP4_STUB)).status).toBe(415)
     expect((await apiUpload(`/api/programs/${orgId}/${prId}/cover`, athlete.token, PNG_1X1)).status).toBe(403)
     expect((await api('DELETE', `/api/programs/${orgId}/${prId}/cover`, athlete.token)).status).toBe(403)
-    const patched = (await (await api('PATCH', `/api/programs/${orgId}/${prId}`, owner.token, { cover: null })).json()) as ProgramDto
+    const patched = (await (await api('PATCH', `/api/programs/${orgId}/${prId}`, owner.token, { name: 'Grund 2', cover: null })).json()) as ProgramDto
     expect(patched.cover?.mime).toBe('image/jpeg')
     const del = await api('DELETE', `/api/programs/${orgId}/${prId}/cover`, owner.token)
     expect(del.status).toBe(200)

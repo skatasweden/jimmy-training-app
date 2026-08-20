@@ -13,7 +13,7 @@ const DAY_1 = '33333333-3333-4333-8333-333333333333'
 describe('program validation', () => {
   it('G5 allow-lists exclude every server-owned column; registry has program', () => {
     expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'schedule_mode', 'length_weeks', 'is_template'])
-    for (const owned of ['id', 'org_id', 'slug', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'days']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
+    for (const owned of ['id', 'org_id', 'slug', 'cover', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'days']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(DAY_WRITABLE_FIELDS).toEqual(['id', 'workout_id', 'week_number', 'weekday', 'label', 'notes', 'is_optional'])
     for (const owned of ['program_id', 'sequence_index', 'slot', 'created_at', 'updated_at']) expect(DAY_WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(OBJECT_REGISTRY.program).toEqual({ table: 'programs', orgColumn: 'org_id' })
