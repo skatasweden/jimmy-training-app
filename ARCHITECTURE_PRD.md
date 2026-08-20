@@ -87,7 +87,7 @@ RPCs: `insert_user_event`, `revoke_user_sessions`, `create_organization_with_own
 `exercise_set_media` (service_role only), `workout_replace_rows` (service_role only, atomic
 whole-list row upsert), `program_replace_days` (service_role only, atomic whole-list day upsert),
 `is_org_member`, `is_org_coach` (authenticated), `session_replace_row_logs` + `session_complete` (service_role only, atomic orchestration — slice 7). Trigger functions (never called directly): `program_days_mode_guard`,
-`programs_mode_lock`, `program_assignments_program_org_guard`, `workout_sessions_completed_guard`, `set_logs_session_guard`, `session_no_hard_delete`, `api_keys_membership_revoke` (slice 8). Views: `active_organizations`, `active_exercises`, `active_workouts`,
+`programs_mode_lock`, `program_assignments_program_org_guard`, `workout_sessions_completed_guard`, `set_logs_session_guard`, `session_no_hard_delete`, `api_keys_membership_revoke` (slice 8; SECURITY DEFINER since migration `20260820000014` so the auth.users delete cascade works under `supabase_auth_admin` — JT-F010). Views: `active_organizations`, `active_exercises`, `active_workouts`,
 `active_programs`, `active_sessions`.
 
 ---

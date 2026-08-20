@@ -45,12 +45,6 @@ _(empty)_
       — status 2026-08-19 12:10: `dig +short finsksisu.app` from Erik's Mac (system resolver) now answers
       `188.114.96.1 / 188.114.97.1` — the flag looks cleared; Erik confirms with the `@192.168.1.1` probe on
       the home Wi-Fi and ticks this row (added 2026-08-17)
-- [ ] 🟡 **Fix JT-F010 — a user with a membership cannot be deleted in prod:** the membership-revoke
-      trigger for API keys runs SECURITY INVOKER under `supabase_auth_admin` (no rights on `api_keys`), so
-      GoTrue's delete-user fails with "Database error deleting user" (seen on the 2026-08-20 deploy smoke).
-      Forward migration: make `api_keys_membership_revoke()` SECURITY DEFINER + pinned search_path, add an
-      integration test that deletes a user WITH a live membership — needed before any delete-account /
-      GDPR-erase work; details in `PENDING-SECURITY-REVIEW.md` JT-F010 (added 2026-08-20)
 - [ ] 🟡 **Revisit the BIC-off rule on `/api/*` (Erik: suboptimal fix):** the 2026-08-19 Configuration
       Rule turns OFF Cloudflare Browser Integrity Check for every `/api/` path to unblock Python
       clients — a security feature disabled rather than tuned. Evaluate better options (scope to
@@ -160,6 +154,10 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **JT-F010 fixed — a user with a membership could not be deleted in prod:** `api_keys_membership_revoke()`
+      is SECURITY DEFINER now (migration `20260820000014`), proven by `tests/integration/user-delete-cascade.test.ts`
+      (reproduced the prod error locally, then green). Unblocks the future delete-account / GDPR-erase slice; ships with
+      the next deploy (done 2026-08-20)
 - [x] ✅ **Cover images on workouts + programs (slice 3b):** Jimmy can put one picture on every pass and
       program (Omslag section in both editors); every list shows it as a 3:2 thumbnail (or a quiet initial
       placeholder) and the athlete's session + program pages show it as a hero — Erik 2026-08-20 ("B, kör
