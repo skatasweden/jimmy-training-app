@@ -330,6 +330,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   }, ['sets'])
 
   const media = obj({ mime: { type: 'string' }, size_bytes: { type: 'integer' } })
+  const coverUrl = nullable({ type: 'string', format: 'uri', description: 'Signed URL to the cover image, valid 1 hour, minted at read time. Read-only — covers are uploaded in the app (slice 3b, additive 2026-08-20).' })
   const exercise = obj({
     id: uuid, org_id: nullable(uuid), slug: str(), name: str(), name_en: nullable(str()), description: nullable(str()),
     movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
@@ -359,7 +360,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     name: str(WORKOUT_NAME_MAX), description: nullable(str(WORKOUT_DESCRIPTION_MAX)),
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
   }
-  const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
   const workout = obj({ ...workoutBase, rows: { type: 'array', items: workoutRow } })
   const workoutSummary = obj({ ...workoutBase, exercise_count: { type: 'integer' } })
   const workoutMetaInput = obj(workoutMeta)
@@ -376,14 +377,14 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const day = obj({
     id: uuid, workout_id: nullable(uuid), sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }),
     weekday: nullable({ type: 'integer' }), slot: { type: 'integer' }, label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
-    workout: nullable(obj({ id: uuid, name: str(), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' } })),
+    workout: nullable(obj({ id: uuid, name: str(), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' }, cover_url: coverUrl })),
   })
   const programMeta = {
     name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
     schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
     length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
   }
-  const programBase = { id: uuid, org_id: uuid, slug: str(), ...programMeta, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  const programBase = { id: uuid, org_id: uuid, slug: str(), ...programMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
   const program = obj({ ...programBase, days: { type: 'array', items: day } })
   const programSummary = obj({ ...programBase, day_count: { type: 'integer' } })
   const programMetaInput = obj(programMeta)
@@ -428,7 +429,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     athlete: obj({ user_id: uuid, display_name: str() }), created_at: ts, updated_at: ts,
   }
   const sessionSummary = obj(sessionBase)
-  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog } })
+  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog }, workout_cover_url: coverUrl })
   const sessionImportRow = obj({
     position: { type: 'integer', minimum: 0, description: 'Row position in the workout snapshot (0-based).' },
     outcome: { type: 'string', enum: [...OUTCOMES] },
