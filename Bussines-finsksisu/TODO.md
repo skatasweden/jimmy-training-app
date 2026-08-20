@@ -154,6 +154,11 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Cover images on workouts + programs (slice 3b):** Jimmy can put one picture on every pass and
+      program (Omslag section in both editors); every list shows it as a 3:2 thumbnail (or a quiet initial
+      placeholder) and the athlete's session + program pages show it as a hero — Erik 2026-08-20 ("B, kör
+      på"). Built the same day on `work/covers`, spec `docs/superpowers/specs/2026-08-20-slice-3b-cover-images-design.md`;
+      not deployed yet — deploy through the skill after Erik's visual OK (done 2026-08-20)
 - [x] ✅ **Cloudflare bot protection blocks `/api/v1` clients with generic User-Agents:** fixed via a
       Configuration Rule "API - disable Browser Integrity Check" on the zone finsksisu.app
       (`starts_with(http.request.uri.path, "/api/")` → Browser Integrity Check Off), deployed 2026-08-19

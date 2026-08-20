@@ -54,10 +54,14 @@ supabase.channel() (onOrgTableChange) ──────────────
 subscriptions used to invalidate TanStack caches. No `supabase.from(...)`, no `supabase.rpc(...)`
 for business data. If you think you need one, add an endpoint.
 
-**Exercise media (slice 3):** `<img>`/`<video>` cannot send a Bearer header, so the page loads
-media from a **signed Storage URL** minted by `GET /api/exercises/:orgId/:id/media-urls` (1 h,
-after `requireMembership`). The frontend never holds Storage credentials, never lists a bucket, and
-uploads go through the Worker (`PUT …/media/:kind`), never straight to Storage.
+**Media (slice 3 + 3b):** `<img>`/`<video>` cannot send a Bearer header, so the page loads media
+from a **signed Storage URL** minted by the server after `requireMembership` (1 h): exercises via
+`GET /api/exercises/:orgId/:id/media-urls`, workout/program covers as `cover_url` embedded in every
+read DTO (no second request). The frontend never holds Storage credentials, never lists a bucket, and
+uploads go through the Worker (`PUT …/media/:kind`, `PUT …/cover`), never straight to Storage.
+`components/media/MediaSlot` is the ONE upload slot (exercise image/video, covers);
+`components/media/CoverImage` the ONE image primitive (`thumb` 3:2 with an initial placeholder,
+`hero` that renders nothing without an image); `lib/media.ts` mirrors the server caps.
 
 ## Lib files
 
@@ -85,8 +89,8 @@ Built in slice 1:
 | `useOrganizations()`, `useCreateOrganization()`, `useOrganization(orgId)`, `useMyRole(orgId)`, `useUpdateOrganization(orgId)` | `/api/organizations*` | picker, create, org detail/role, settings |
 | `useMembers(orgId)`, `useChangeMemberRole(orgId)`, `useRemoveMember(orgId)` | `/api/organizations/:orgId/members*` | coach |
 | `useExercises(orgId, filters)`, `useExercise(orgId, id)`, `useCreateExercise`, `useUpdateExercise`, `useDeleteExercise`, `useUploadExerciseMedia` (raw `PUT …/media/:kind`), `useRemoveExerciseMedia`, `useExerciseMediaUrls` (signed URLs, staleTime 50 min) | `/api/exercises/:orgId*` | slice 3 ✅ — coach edits, any member reads; closed lists (`MOVEMENT_PATTERNS`, `LOAD_TYPES`, `EQUIPMENT`, `MEDIA_LIMITS`) mirror `server/exercise/*` |
-| `useWorkouts(orgId, {q, tag})`, `useWorkout(orgId, id)`, `useCreateWorkout`, `useUpdateWorkout` (meta PATCH), `useReplaceWorkoutRows` (`PUT …/rows` — the whole ordered list, ids kept), `useDeleteWorkout`, `useDuplicateWorkout` | `/api/workouts/:orgId*` | slice 4 ✅ — `LOAD_KINDS`, `WORKOUT_LIMITS` and the `Prescription` types mirror `server/workout/*`; the builder edits a `RowDraft` (`lib/prescription.ts`) and expands it to per-set targets on save |
-| `usePrograms(orgId, {q, mode})`, `useProgram(orgId, id)`, `useCreateProgram`, `useUpdateProgram` (meta PATCH — mode only while the program has no days), `useReplaceProgramDays` (`PUT …/days` — the whole list, ids kept), `useDeleteProgram`, `useDuplicateProgram` | `/api/programs/:orgId*` | slice 5 ✅ — `SCHEDULE_MODES`, `PROGRAM_LIMITS` and the DTO types mirror `server/program/*`; the editors hold a `DayDraft` list (`lib/program-days.ts`); array order = sequence / slot order (positions are server-owned) |
+| `useWorkouts(orgId, {q, tag})`, `useWorkout(orgId, id)`, `useCreateWorkout`, `useUpdateWorkout` (meta PATCH), `useReplaceWorkoutRows` (`PUT …/rows` — the whole ordered list, ids kept), `useDeleteWorkout`, `useDuplicateWorkout`, `useUploadWorkoutCover` (raw `PUT …/cover`) / `useRemoveWorkoutCover` (slice 3b) | `/api/workouts/:orgId*` | slice 4 ✅ — `LOAD_KINDS`, `WORKOUT_LIMITS` and the `Prescription` types mirror `server/workout/*`; the builder edits a `RowDraft` (`lib/prescription.ts`) and expands it to per-set targets on save |
+| `usePrograms(orgId, {q, mode})`, `useProgram(orgId, id)`, `useCreateProgram`, `useUpdateProgram` (meta PATCH — mode only while the program has no days), `useReplaceProgramDays` (`PUT …/days` — the whole list, ids kept), `useDeleteProgram`, `useDuplicateProgram`, `useUploadProgramCover` / `useRemoveProgramCover` (slice 3b) | `/api/programs/:orgId*` | slice 5 ✅ — `SCHEDULE_MODES`, `PROGRAM_LIMITS` and the DTO types mirror `server/program/*`; the editors hold a `DayDraft` list (`lib/program-days.ts`); array order = sequence / slot order (positions are server-owned) |
 | `useAssignments(orgId, {athlete_user_id, program_id, status})` (coach: all; athlete: own rows), `useMyAssignments(orgId)` (own open + today's schedule, keyed by the local date), `useAssignment(orgId, id)` (+ `days`), `useCreateAssignment` (coach), `useSelfAssign` ("Följ program"), `useUpdateAssignment` (start_date/notes, coach), `useAssignmentTransition` (pause/resume/complete/cancel), `useAdvanceAssignment` (sequence: mark the current next day done) — every mutation invalidates `qk.assignmentsRoot(orgId)`; every call carries `?date=localToday()` | `/api/assignments/:orgId*` | slice 6 ✅ — `Schedule`/`Assignment` types mirror `server/assignment/shared.ts` + `server/program-schedule/next.ts`; the client never computes "next" — `lib/schedule.ts` only turns the DTO into sentences (`progressLabel`, `dayName`, `dayMeta`, `formatShortDate`, `isOpen`, `isDayDone`) |
 | `useSessions(orgId, {athlete_user_id, assignment_id, status, limit})` (coach: all; athlete: own rows), `useMySessions(orgId, {status, limit})` (history + the in-progress probe), `useSession(orgId, id)` (snapshot + logs), `useStartSession` (`{assignment_id, program_day_id}` or `{workout_id}`), `useRecordVerdict(orgId, sessionId)` (`PUT …/rows/:position` — Klar / Justera / Hoppade över), `useCompleteSession` (`?date=localToday()`), `useAbandonSession`, `useCorrectSession` — mutations invalidate `qk.sessionsRoot(orgId)` AND `qk.assignmentsRoot(orgId)` (a completed session may move a cursor); `ApiError.body` carries the 409 `session_in_progress` → `session_id` so the UI resumes instead of erroring | `/api/sessions/:orgId*` | slice 7 ✅ — `Session`/`SessionListItem`/`SetLog`/`Snapshot` mirror `server/session/shared.ts` + `snapshot.ts`; `lib/session.ts` only presents (`verdictOf`, `verdictLabel`, `summaryLabel`, `sessionTitle`, `actualFields`, `prefillFromPrescribed` — the client's prefill mirrors the server's done-copy, the server still decides what is written, `actualsLabel`, `formatDate/formatTime`, `parseNum`) |
 | `useMyFavorites(orgId)` (my starred workouts with the embedded `WorkoutSummary`), `useToggleFavorite(orgId)` (`{workoutId, on}` → idempotent `PUT`/`DELETE …/:workoutId`, invalidates `qk.favorites(orgId)`) | `/api/favorites/:orgId/*` | slice 7b ✅ — `FavoriteItem` mirrors `server/favorites/read.ts`; the star's state is derived from the list (no per-workout query) |
@@ -103,7 +107,8 @@ Planned (later slices):
 
 `components/ui/` first set: `Badge`, `Button`, `Card`, `EmptyState`, `Field`, `Input`,
 `PageHeader`, `Rows`/`Row`, `Segmented`, `AppHeader`/`Wrap`; slice 3 added `ChipGroup` /
-`ChipMultiGroup` (toggle chips for >4 options) and `Textarea`. `lib/image-compress.ts`
+`ChipMultiGroup` (toggle chips for >4 options) and `Textarea`; slice 3b added `components/media/`
+(`MediaSlot`, `CoverImage`). `lib/image-compress.ts`
 (`compressImage(file)` — canvas ≤1600 px JPEG before upload, falls back to the original file). Plus `components/ProtectedRoute.tsx`, `components/RoleGate.tsx`,
 `components/NotFoundPage.tsx` (uniform denial rendering — see CLAUDE.md URL-scoped org routing).
 
