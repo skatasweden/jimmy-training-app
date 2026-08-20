@@ -12,7 +12,7 @@ const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
 describe('workout validation', () => {
   it('G5 allow-lists exclude every server-owned column', () => {
     expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'est_duration_min', 'tags'])
-    for (const owned of ['id', 'org_id', 'slug', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'rows']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
+    for (const owned of ['id', 'org_id', 'slug', 'cover', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'rows']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(ROW_WRITABLE_FIELDS).toEqual(['id', 'exercise_id', 'superset_group', 'prescription'])
     for (const owned of ['workout_id', 'position', 'progression']) expect(ROW_WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(OBJECT_REGISTRY.workout).toEqual({ table: 'workouts', orgColumn: 'org_id' })

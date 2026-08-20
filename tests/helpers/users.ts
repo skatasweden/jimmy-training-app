@@ -101,6 +101,27 @@ export async function listExerciseObjects(orgId: string, exerciseId: string): Pr
   return (data ?? []).map((f) => f.name)
 }
 
+/** Remove every cover object of an org (workouts + programs) — afterAll hygiene like purgeOrgMedia. */
+export async function purgeOrgCovers(orgId: string): Promise<void> {
+  const bucket = admin.storage.from('covers')
+  const paths: string[] = []
+  for (const folder of ['workouts', 'programs']) {
+    const root = `orgs/${orgId}/${folder}`
+    const { data: dirs } = await bucket.list(root)
+    for (const d of dirs ?? []) {
+      const { data: files } = await bucket.list(`${root}/${d.name}`)
+      for (const f of files ?? []) paths.push(`${root}/${d.name}/${f.name}`)
+    }
+  }
+  if (paths.length > 0) await bucket.remove(paths)
+}
+
+/** Object names stored for one workout/program cover (assertions on replace/remove/copy). */
+export async function listCoverObjects(orgId: string, folder: 'workouts' | 'programs', id: string): Promise<string[]> {
+  const { data } = await admin.storage.from('covers').list(`orgs/${orgId}/${folder}/${id}`)
+  return (data ?? []).map((f) => f.name)
+}
+
 /** Raw-body request (media uploads): PUT bytes with an arbitrary Content-Type / Content-Length. */
 export async function apiUpload(
   path: string,

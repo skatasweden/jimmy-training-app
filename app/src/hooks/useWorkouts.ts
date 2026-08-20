@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiJson } from '@/lib/api-client'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
+import type { MediaSummary } from '@/lib/media'
 import type { LoadType, MovementPattern } from './useExercises'
 
 /** Mirrors server/workout/prescription.ts — the load kinds and the typed prescription. */
@@ -68,6 +69,10 @@ export interface Workout {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  /** Server-owned (uploaded through PUT …/cover); never part of WorkoutInput. */
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted by the server at read time — null without a cover. */
+  cover_url: string | null
   rows: WorkoutRow[]
   created_by: string | null
   created_at: string
@@ -82,6 +87,10 @@ export interface WorkoutSummary {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  /** Server-owned (uploaded through PUT …/cover); never part of WorkoutInput. */
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted by the server at read time — null without a cover. */
+  cover_url: string | null
   exercise_count: number
   created_by: string | null
   created_at: string
@@ -190,5 +199,46 @@ export function useDuplicateWorkout(orgId: string) {
       qc.setQueryData(qk.workout(orgId, w.id), w)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
+  })
+}
+
+/** After a cover upload/removal: the detail is authoritative; every list or embed that shows the workout refetches. */
+function afterWorkoutCoverChange(qc: QueryClient, orgId: string, workoutId: string, w: Workout) {
+  qc.setQueryData(qk.workout(orgId, workoutId), w)
+  void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
+  void qc.invalidateQueries({ queryKey: qk.favorites(orgId) })
+  void qc.invalidateQueries({ queryKey: ['org', orgId, 'programs'] }) // day embeds (list + detail)
+  void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
+}
+
+/**
+ * Raw-body upload (PUT bytes) of the ONE cover image. The server ignores the declared Content-Type
+ * and sniffs the bytes (G8); we still send the real one so the request is honest.
+ */
+export function useUploadWorkoutCover(orgId: string, workoutId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: Blob) => {
+      const res = await authFetch(`/api/workouts/${orgId}/${workoutId}/cover`, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      })
+      const body = (await res.json().catch(() => null)) as unknown
+      if (!res.ok) {
+        const code = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : 'unknown_error'
+        throw new ApiError(res.status, code)
+      }
+      return body as Workout
+    },
+    onSuccess: (w) => afterWorkoutCoverChange(qc, orgId, workoutId, w),
+  })
+}
+
+export function useRemoveWorkoutCover(orgId: string, workoutId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/cover`, { method: 'DELETE' }),
+    onSuccess: (w) => afterWorkoutCoverChange(qc, orgId, workoutId, w),
   })
 }

@@ -4,6 +4,7 @@
  * id with requireBoundObject (G3); the filter here is the second lock.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { signCovers } from '../media/cover.js'
 import {
   toWorkoutDto, toWorkoutSummaryDto, WORKOUT_SUMMARY_SELECT, WORKOUT_WITH_ROWS_SELECT,
   type WorkoutDto, type WorkoutExerciseRecord, type WorkoutRowRecord, type WorkoutSummaryDto,
@@ -36,7 +37,9 @@ export async function listWorkouts(supabase: SupabaseClient, orgId: string, filt
     console.error('[workout] list failed', error.message)
     return null
   }
-  return ((data ?? []) as unknown as Array<WorkoutRowRecord & { rows: Array<{ count: number }> }>).map(toWorkoutSummaryDto)
+  const rows = (data ?? []) as unknown as Array<WorkoutRowRecord & { rows: Array<{ count: number }> }>
+  const urls = await signCovers(supabase, rows.map((r) => r.cover))
+  return rows.map((r) => toWorkoutSummaryDto(r, urls))
 }
 
 /** The live workout inside `orgId` with rows, or null (missing / foreign / soft-deleted are indistinguishable). */
@@ -54,5 +57,6 @@ export async function readWorkout(supabase: SupabaseClient, orgId: string, worko
     return null
   }
   if (!data) return null
-  return toWorkoutDto(data as unknown as WorkoutRowRecord & { rows: WorkoutExerciseRecord[] })
+  const row = data as unknown as WorkoutRowRecord & { rows: WorkoutExerciseRecord[] }
+  return toWorkoutDto(row, await signCovers(supabase, [row.cover]))
 }

@@ -102,6 +102,8 @@ export interface SessionSummaryDto {
 export interface SessionDto extends SessionSummaryDto {
   snapshot: Snapshot
   logs: SetLogDto[]
+  /** Signed URL (1 h) of the LIVE workout's cover (catalog truth, like exercise media — not snapshotted); null without one. */
+  workout_cover_url: string | null
 }
 
 function numOrNull(v: number | string | null | undefined): number | null {
@@ -168,7 +170,7 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
   }
 }
 
-export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[] }): SessionDto {
+export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null }): SessionDto {
   const logs = [...extras.logs].sort((a, b) => a.position - b.position || a.set_number - b.set_number).map(toLogDto)
-  return { ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }), snapshot: readSnapshot(row.prescription_snapshot), logs }
+  return { ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }), snapshot: readSnapshot(row.prescription_snapshot), logs, workout_cover_url: extras.workoutCoverUrl ?? null }
 }

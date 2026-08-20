@@ -9,11 +9,8 @@ export const EXERCISE_COLUMNS =
   'id, org_id, slug, name, name_en, description, movement_pattern, primary_muscles, secondary_muscles, equipment, load_type, video_url, media, code, created_by, created_at, updated_at, deleted_at'
 
 /** A stored media object (server-owned — written only by media.ts). */
-export interface MediaObject {
-  path: string
-  mime: string
-  size_bytes: number
-}
+export type { MediaObject } from '../media/engine.js'
+import type { MediaObject } from '../media/engine.js'
 
 /** The `exercises.media` jsonb — uploaded objects only (the external link is the `video_url` column). */
 export interface ExerciseMedia {

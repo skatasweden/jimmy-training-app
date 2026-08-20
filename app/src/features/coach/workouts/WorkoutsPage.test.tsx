@@ -22,7 +22,7 @@ import { WorkoutsPage } from './WorkoutsPage'
 
 const wo = (over: Partial<WorkoutSummary>): WorkoutSummary => ({
   id: 'w1', org_id: 'o1', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: null, tags: [], exercise_count: 0,
-  created_by: null, created_at: '', updated_at: '', ...over,
+  cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
 function renderPage() {

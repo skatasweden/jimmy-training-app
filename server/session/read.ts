@@ -6,6 +6,8 @@
  * requireBoundOwnedObject for the id routes.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { signCovers } from '../media/cover.js'
+import type { MediaObject } from '../media/engine.js'
 import {
   LOG_COLUMNS, SESSION_COLUMNS, toSessionDto, toSessionSummaryDto,
   type SessionDto, type SessionRowRecord, type SessionSummaryDto, type SetLogRecord,
@@ -107,7 +109,19 @@ export async function readSession(supabase: SupabaseClient, orgId: string, sessi
   const logs = await readLogs(supabase, sessionId)
   if (!logs) return null
   const names = await displayNames(supabase, [row.athlete_user_id])
-  return toSessionDto(row, { displayName: names.get(row.athlete_user_id) ?? '', logs })
+  return toSessionDto(row, { displayName: names.get(row.athlete_user_id) ?? '', logs, workoutCoverUrl: await workoutCoverUrl(supabase, orgId, row.workout_id) })
+}
+
+/**
+ * The live workout's cover, signed (slice 3b hero on the session page). Org-filtered (tenant lock),
+ * NOT deleted_at-filtered: a soft-deleted workout's cover is still the truthful image of the pass.
+ */
+async function workoutCoverUrl(supabase: SupabaseClient, orgId: string, workoutId: string | null): Promise<string | null> {
+  if (!workoutId) return null
+  const { data } = await supabase.from('workouts').select('cover').eq('id', workoutId).eq('org_id', orgId).maybeSingle()
+  const cover = (data as { cover: MediaObject | null } | null)?.cover ?? null
+  if (!cover?.path) return null
+  return (await signCovers(supabase, [cover])).get(cover.path) ?? null
 }
 
 /** The caller's in-progress session in the org, if any (D3 — the 409 body carries its id). */

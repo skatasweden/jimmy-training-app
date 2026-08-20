@@ -53,6 +53,7 @@ describe('cross-org denial', () => {
       ['PUT', `/api/workouts/${orgB}/${woB}/rows`, { rows: [] }],
       ['DELETE', `/api/workouts/${orgB}/${woB}`],
       ['POST', `/api/workouts/${orgB}/${woB}/duplicate`],
+      ['DELETE', `/api/workouts/${orgB}/${woB}/cover`],
       // slice 5 — programs
       ['GET', `/api/programs/${orgB}`],
       ['POST', `/api/programs/${orgB}`, { name: 'A plants a program in B' }],
@@ -61,6 +62,7 @@ describe('cross-org denial', () => {
       ['PUT', `/api/programs/${orgB}/${prB}/days`, { days: [] }],
       ['DELETE', `/api/programs/${orgB}/${prB}`],
       ['POST', `/api/programs/${orgB}/${prB}/duplicate`],
+      ['DELETE', `/api/programs/${orgB}/${prB}/cover`],
       // slice 6 — assignments
       ['GET', `/api/assignments/${orgB}`],
       ['GET', `/api/assignments/${orgB}/mine`],
@@ -95,6 +97,8 @@ describe('cross-org denial', () => {
     }
     const up = await apiUpload(`/api/exercises/${orgB}/${exB}/media/image`, a.token, PNG_1X1)
     expect(up.status).toBe(403)
+    expect((await apiUpload(`/api/workouts/${orgB}/${woB}/cover`, a.token, PNG_1X1)).status).toBe(403)
+    expect((await apiUpload(`/api/programs/${orgB}/${prB}/cover`, a.token, PNG_1X1)).status).toBe(403)
     // B untouched
     expect(((await (await api('GET', `/api/organizations/${orgB}`, b.token)).json()) as { name: string }).name).toBe('Org B')
   })
@@ -139,12 +143,14 @@ describe('cross-org denial', () => {
       ['PUT', `/api/workouts/${orgA}/${woB}/rows`, { rows: [] }],
       ['DELETE', `/api/workouts/${orgA}/${woB}`],
       ['POST', `/api/workouts/${orgA}/${woB}/duplicate`],
+      ['DELETE', `/api/workouts/${orgA}/${woB}/cover`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
       expect(res.status, `${m} ${p}`).toBe(404)
       expect(await res.json()).toEqual({ error: 'not_found' })
     }
+    expect((await apiUpload(`/api/workouts/${orgA}/${woB}/cover`, a.token, PNG_1X1)).status).toBe(404)
     // B's exercise id inside A's rows → 400 invalid_exercise (create + replace); nothing written
     const plantCreate = await api('POST', `/api/workouts/${orgA}`, a.token, { name: 'Steal', rows: [{ exercise_id: exB, prescription: P }] })
     expect(plantCreate.status).toBe(400)
@@ -172,12 +178,14 @@ describe('cross-org denial', () => {
       ['PUT', `/api/programs/${orgA}/${prB}/days`, { days: [] }],
       ['DELETE', `/api/programs/${orgA}/${prB}`],
       ['POST', `/api/programs/${orgA}/${prB}/duplicate`],
+      ['DELETE', `/api/programs/${orgA}/${prB}/cover`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
       expect(res.status, `${m} ${p}`).toBe(404)
       expect(await res.json()).toEqual({ error: 'not_found' })
     }
+    expect((await apiUpload(`/api/programs/${orgA}/${prB}/cover`, a.token, PNG_1X1)).status).toBe(404)
     // B's workout id inside A's days → 400 invalid_workout (create + replace); nothing written
     const plantCreate = await api('POST', `/api/programs/${orgA}`, a.token, { name: 'Steal', days: [{ workout_id: woB }] })
     expect(plantCreate.status).toBe(400)

@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createProgram, type CreateProgramResult } from './create.js'
 import { readProgram } from './read.js'
+import { copyCover } from '../media/cover.js'
 import { PROGRAM_NAME_MAX } from './validate.js'
 
 export const COPY_SUFFIX = ' (kopia)'
@@ -20,7 +21,7 @@ export type DuplicateProgramResult = CreateProgramResult | { ok: false; status: 
 export async function duplicateProgram(supabase: SupabaseClient, orgId: string, actorUserId: string | null, programId: string): Promise<DuplicateProgramResult> {
   const source = await readProgram(supabase, orgId, programId)
   if (!source) return { ok: false, status: 404, error: 'not_found' }
-  return createProgram(supabase, orgId, actorUserId, {
+  const r = await createProgram(supabase, orgId, actorUserId, {
     name: copyName(source.name),
     description: source.description,
     schedule_mode: source.schedule_mode,
@@ -39,4 +40,9 @@ export async function duplicateProgram(supabase: SupabaseClient, orgId: string, 
         is_optional: d.is_optional,
       })),
   })
+  if (!r.ok) return r
+  // Spec D7: the copy gets its own cover object; a failed copy leaves cover null — never fails the duplicate.
+  const copied = await copyCover(supabase, { owner: 'program', orgId, fromId: source.id, toId: r.program.id })
+  if (!copied) return r
+  return { ok: true, program: (await readProgram(supabase, orgId, r.program.id)) ?? r.program }
 }

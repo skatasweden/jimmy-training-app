@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/lib/api-client'
 import { compressImage } from '@/lib/image-compress'
-import { MEDIA_LIMITS, type MediaKind, type MediaSummary } from '@/hooks/useExercises'
+import { MEDIA_LIMITS, type MediaKind, type MediaSummary } from '@/lib/media'
 import { Button } from '@/components/ui/Button'
 
 const ACCEPT: Record<MediaKind, string> = {
@@ -16,9 +16,11 @@ function formatBytes(n: number): string {
 }
 
 /**
- * One media kind (image or video) on the exercise editor: preview (via the signed URL) or an
- * empty paper-3 placeholder, "Välj fil / Byt" + "Ta bort". Images are compressed in the browser
- * first (image-compress.ts); the server sniffs the bytes and caps the size regardless (G8).
+ * ONE upload slot for one media kind (image or video) — used by the exercise editor (image +
+ * video) and the workout/program editors (cover image): preview via the signed URL or an empty
+ * paper-3 placeholder, "Välj fil / Byt" + "Ta bort". Images are compressed in the browser first
+ * (image-compress.ts); the server sniffs the bytes and caps the size regardless (G8). The caller
+ * names the slot (`label`, `hint`) — the texts for the buttons/phases live in common:media.
  */
 export function MediaSlot({
   kind,
@@ -27,6 +29,9 @@ export function MediaSlot({
   onUpload,
   onRemove,
   busy,
+  label,
+  hint,
+  inputId,
 }: {
   kind: MediaKind
   current: MediaSummary | null
@@ -34,12 +39,14 @@ export function MediaSlot({
   onUpload: (file: Blob) => Promise<void>
   onRemove: () => Promise<void>
   busy: boolean
+  label: string
+  hint: string
+  inputId: string
 }) {
-  const { t } = useTranslation(['exercises', 'common'])
+  const { t } = useTranslation('common')
   const inputRef = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<'idle' | 'compressing' | 'uploading'>('idle')
   const [error, setError] = useState<string | null>(null)
-  const inputId = `exMedia-${kind}`
 
   async function onPick(file: File | undefined) {
     if (!file) return
@@ -51,15 +58,15 @@ export function MediaSlot({
         blob = await compressImage(file)
       }
       if (blob.size > MEDIA_LIMITS[kind]) {
-        setError(t('exercises:errors.payloadTooLarge'))
+        setError(t('media.errors.payloadTooLarge'))
         return
       }
       setPhase('uploading')
       await onUpload(blob)
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'unsupported_media_type') setError(t('exercises:errors.unsupportedMediaType'))
-      else if (err instanceof ApiError && err.code === 'payload_too_large') setError(t('exercises:errors.payloadTooLarge'))
-      else setError(t('common:error.generic'))
+      if (err instanceof ApiError && err.code === 'unsupported_media_type') setError(t('media.errors.unsupportedMediaType'))
+      else if (err instanceof ApiError && err.code === 'payload_too_large') setError(t('media.errors.payloadTooLarge'))
+      else setError(t('error.generic'))
     } finally {
       setPhase('idle')
       if (inputRef.current) inputRef.current.value = ''
@@ -71,13 +78,11 @@ export function MediaSlot({
     try {
       await onRemove()
     } catch {
-      setError(t('common:error.generic'))
+      setError(t('error.generic'))
     }
   }
 
   const working = busy || phase !== 'idle'
-  const label = kind === 'image' ? t('exercises:media.image') : t('exercises:media.video')
-  const hint = kind === 'image' ? t('exercises:media.imageHint') : t('exercises:media.videoHint')
 
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-start md:gap-6">
@@ -88,7 +93,7 @@ export function MediaSlot({
               <img src={url} alt="" className="h-full w-full object-cover" />
             ) : (
               <video src={url} controls playsInline preload="metadata" className="h-full w-full bg-ink object-contain">
-                {t('exercises:media.videoUnsupported')}
+                {t('media.videoUnsupported')}
               </video>
             )
           ) : null}
@@ -112,10 +117,10 @@ export function MediaSlot({
             onChange={(e) => void onPick(e.target.files?.[0])}
           />
           <Button type="button" variant="ghost" disabled={working} onClick={() => inputRef.current?.click()}>
-            {phase === 'compressing' ? t('exercises:media.compressing') : phase === 'uploading' ? t('exercises:media.uploading') : current ? t('exercises:media.replace') : t('exercises:media.choose')}
+            {phase === 'compressing' ? t('media.compressing') : phase === 'uploading' ? t('media.uploading') : current ? t('media.replace') : t('media.choose')}
           </Button>
           {current ? (
-            <Button type="button" variant="ghost" disabled={working} onClick={() => void onRemoveClick()}>{t('exercises:media.remove')}</Button>
+            <Button type="button" variant="ghost" disabled={working} onClick={() => void onRemoveClick()}>{t('media.remove')}</Button>
           ) : null}
         </div>
         <p className={`text-[0.85rem] leading-[1.6] ${error ? 'text-danger' : 'text-muted'}`} role={error ? 'alert' : undefined}>{error ?? hint}</p>

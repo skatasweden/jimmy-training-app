@@ -36,7 +36,7 @@ export interface Assignment {
   ended_at: string | null
   created_at: string
   updated_at: string
-  program: { id: string; name: string; slug: string; schedule_mode: ScheduleMode; length_weeks: number | null; deleted: boolean } | null
+  program: { id: string; name: string; slug: string; schedule_mode: ScheduleMode; length_weeks: number | null; deleted: boolean; cover_url: string | null } | null
   athlete: { user_id: string; display_name: string }
   schedule: Schedule | null
   /** Single read only. */

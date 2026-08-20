@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiJson } from '@/lib/api-client'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
+import type { MediaSummary } from '@/lib/media'
 
 /** Mirrors server/program/validate.ts — the two scheduling modes (CLAUDE.md invariant: exactly one per program). */
 export const SCHEDULE_MODES = ['sequence', 'weekly'] as const
@@ -28,7 +29,7 @@ export interface ProgramDay {
   label: string | null
   notes: string | null
   is_optional: boolean
-  workout: { id: string; name: string; est_duration_min: number | null; exercise_count: number; deleted: boolean } | null
+  workout: { id: string; name: string; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
 }
 
 export interface Program {
@@ -40,6 +41,10 @@ export interface Program {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted by the server at read time — null without a cover. */
+  cover_url: string | null
   days: ProgramDay[]
   created_by: string | null
   created_at: string
@@ -55,6 +60,10 @@ export interface ProgramSummary {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted by the server at read time — null without a cover. */
+  cover_url: string | null
   day_count: number
   created_by: string | null
   created_at: string
@@ -167,5 +176,41 @@ export function useDuplicateProgram(orgId: string) {
       qc.setQueryData(qk.program(orgId, p.id), p)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
+  })
+}
+
+/** After a cover upload/removal: the detail is authoritative; the list and the athlete's assignments (program summary) refetch. */
+function afterProgramCoverChange(qc: QueryClient, orgId: string, programId: string, p: Program) {
+  qc.setQueryData(qk.program(orgId, programId), p)
+  void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
+  void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
+}
+
+/** Raw-body upload (PUT bytes) of the ONE cover image — the server sniffs the bytes (G8). */
+export function useUploadProgramCover(orgId: string, programId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: Blob) => {
+      const res = await authFetch(`/api/programs/${orgId}/${programId}/cover`, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      })
+      const body = (await res.json().catch(() => null)) as unknown
+      if (!res.ok) {
+        const code = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : 'unknown_error'
+        throw new ApiError(res.status, code)
+      }
+      return body as Program
+    },
+    onSuccess: (p) => afterProgramCoverChange(qc, orgId, programId, p),
+  })
+}
+
+export function useRemoveProgramCover(orgId: string, programId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiJson<Program>(`/api/programs/${orgId}/${programId}/cover`, { method: 'DELETE' }),
+    onSuccess: (p) => afterProgramCoverChange(qc, orgId, programId, p),
   })
 }

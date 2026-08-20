@@ -5,10 +5,11 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayDraft } from '@/lib/program-days'
-import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, useReplaceProgramDays, useUpdateProgram, type Program } from '@/hooks/usePrograms'
+import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program } from '@/hooks/usePrograms'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { MediaSlot } from '@/components/media/MediaSlot'
 import { ProgramMetaFields, toProgramInput, validateProgramValues, valuesFromProgram, type ProgramFieldError, type ProgramFormValues } from './ProgramForm'
 import { SequenceDaysBuilder } from './SequenceDaysBuilder'
 import { WeeklyGridEditor } from './WeeklyGridEditor'
@@ -97,6 +98,8 @@ export function EditLoaded({ program }: { program: Program }) {
   const replaceDays = useReplaceProgramDays(orgId, program.id)
   const remove = useDeleteProgram(orgId)
   const duplicate = useDuplicateProgram(orgId)
+  const uploadCover = useUploadProgramCover(orgId, program.id)
+  const removeCover = useRemoveProgramCover(orgId, program.id)
 
   const [values, setValues] = useState<ProgramFormValues>(() => valuesFromProgram(program))
   const [drafts, setDrafts] = useState<DayDraft[]>(() => program.days.map(draftFromDay))
@@ -201,6 +204,20 @@ export function EditLoaded({ program }: { program: Program }) {
         <div className="max-w-[720px]">
           <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} />
         </div>
+        <section className="max-w-[720px] space-y-5">
+          <p className="eyebrow">{t('common:media.coverSection')}</p>
+          <MediaSlot
+            kind="image"
+            current={program.cover}
+            url={program.cover_url}
+            busy={uploadCover.isPending || removeCover.isPending}
+            label={t('common:media.cover')}
+            hint={t('common:media.coverHint')}
+            inputId="programCover"
+            onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
+            onRemove={async () => { await removeCover.mutateAsync() }}
+          />
+        </section>
         {values.schedule_mode === 'weekly' ? (
           <WeeklyGridEditor orgId={orgId} drafts={drafts} onChange={onDrafts} lengthWeeks={lengthWeeks} onLengthWeeks={onLengthWeeks} errors={dayErrors} />
         ) : (

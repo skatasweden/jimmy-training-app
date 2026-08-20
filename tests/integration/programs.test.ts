@@ -137,7 +137,7 @@ describe('programs', () => {
     expect(res.status).toBe(201)
     const p = (await res.json()) as Dto
     expect(p.days.map((d) => [d.week_number, d.weekday, d.slot, d.sequence_index])).toEqual([[1, 1, 1, null], [1, 1, 2, null], [1, 2, 1, null], [2, 7, 1, null]])
-    expect(p.days[0].workout).toEqual({ id: passA, name: 'Pass A', est_duration_min: 45, exercise_count: 2, deleted: false })
+    expect(p.days[0].workout).toEqual({ id: passA, name: 'Pass A', est_duration_min: 45, exercise_count: 2, deleted: false, cover_url: null })
     expect(p.days[0].label).toBe('Ben')
     expect(p.days[2]).toMatchObject({ workout_id: null, workout: null, label: 'Vila', notes: 'Promenad.', is_optional: false })
     expect(p.days[3].is_optional).toBe(true)

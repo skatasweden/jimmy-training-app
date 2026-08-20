@@ -5,10 +5,10 @@ import { cellKey, dayFromDraft, dayTitle, draftFromDay, groupByCell, maxPlannedW
 
 const day = (over: Partial<ProgramDay>): ProgramDay => ({
   id: 'd1', workout_id: 'w1', sequence_index: 1, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false,
-  workout: { id: 'w1', name: 'Pass A', est_duration_min: 45, exercise_count: 3, deleted: false },
+  workout: { id: 'w1', name: 'Pass A', est_duration_min: 45, exercise_count: 3, deleted: false, cover_url: null },
   ...over,
 })
-const summary: WorkoutSummary = { id: 'w2', org_id: 'o1', slug: 'pass-b', name: 'Pass B', description: null, est_duration_min: null, tags: [], exercise_count: 1, created_by: null, created_at: '', updated_at: '' }
+const summary: WorkoutSummary = { id: 'w2', org_id: 'o1', slug: 'pass-b', name: 'Pass B', description: null, est_duration_min: null, tags: [], exercise_count: 1, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' }
 
 describe('program-days helpers (slice 5)', () => {
   it('draft ⇄ day round-trips a sequence day and keeps the id; sequence never sends week/weekday', () => {

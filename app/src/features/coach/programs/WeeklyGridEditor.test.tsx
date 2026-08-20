@@ -7,8 +7,8 @@ import type { ProgramDay } from '@/hooks/usePrograms'
 import { dayFromDraft, draftFromDay, type DayDraft } from '@/lib/program-days'
 
 const library: WorkoutSummary[] = [
-  { id: 'w1', org_id: 'o1', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: 45, tags: [], exercise_count: 3, created_by: null, created_at: '', updated_at: '' },
-  { id: 'w2', org_id: 'o1', slug: 'pass-b', name: 'Pass B', description: null, est_duration_min: null, tags: [], exercise_count: 1, created_by: null, created_at: '', updated_at: '' },
+  { id: 'w1', org_id: 'o1', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: 45, tags: [], exercise_count: 3, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' },
+  { id: 'w2', org_id: 'o1', slug: 'pass-b', name: 'Pass B', description: null, est_duration_min: null, tags: [], exercise_count: 1, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' },
 ]
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
@@ -19,7 +19,7 @@ import { WeeklyGridEditor } from './WeeklyGridEditor'
 
 const day = (id: string, week: number, weekday: number, workout: { id: string; name: string } | null, label: string | null = null): ProgramDay => ({
   id, workout_id: workout?.id ?? null, sequence_index: null, week_number: week, weekday, slot: 1, label, notes: null, is_optional: false,
-  workout: workout ? { id: workout.id, name: workout.name, est_duration_min: null, exercise_count: 2, deleted: false } : null,
+  workout: workout ? { id: workout.id, name: workout.name, est_duration_min: null, exercise_count: 2, deleted: false, cover_url: null } : null,
 })
 
 const latest: { drafts: DayDraft[]; weeks: number } = { drafts: [], weeks: 0 }

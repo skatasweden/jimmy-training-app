@@ -33,6 +33,8 @@ export interface AssignmentProgramSummary {
   length_weeks: number | null
   /** The program was soft-deleted after this assignment ended (open ones block the delete). */
   deleted: boolean
+  /** Signed URL (1 h) of the program's cover, read-time minted — null without a cover. */
+  cover_url: string | null
 }
 
 export interface AssignmentDto {

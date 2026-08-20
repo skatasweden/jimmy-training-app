@@ -4,6 +4,7 @@
  * construction: `athlete_user_id = userId`; the route has already checked membership (G2).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { signCovers } from '../media/cover.js'
 import { toWorkoutSummaryDto, WORKOUT_SUMMARY_SELECT, type WorkoutRowRecord, type WorkoutSummaryDto } from '../workout/shared.js'
 
 export const FAVORITES_LIMIT = 500
@@ -30,9 +31,12 @@ export async function listMyFavorites(supabase: SupabaseClient, orgId: string, u
     console.error('[favorites] list failed', error.message)
     return null
   }
-  const rows = ((data ?? []) as unknown as FavoriteRecord[]).flatMap((r) => {
-    const w = Array.isArray(r.workout) ? r.workout[0] : r.workout
-    return w ? [{ workout_id: r.workout_id, created_at: r.created_at, workout: toWorkoutSummaryDto(w) }] : []
+  const records = (data ?? []) as unknown as FavoriteRecord[]
+  const embed = (r: FavoriteRecord) => (Array.isArray(r.workout) ? r.workout[0] : r.workout) ?? null
+  const urls = await signCovers(supabase, records.map((r) => embed(r)?.cover))
+  const rows = records.flatMap((r) => {
+    const w = embed(r)
+    return w ? [{ workout_id: r.workout_id, created_at: r.created_at, workout: toWorkoutSummaryDto(w, urls) }] : []
   })
   rows.sort((a, b) => a.workout.name.localeCompare(b.workout.name, 'sv'))
   return rows

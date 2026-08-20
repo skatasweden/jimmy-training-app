@@ -6,7 +6,7 @@ import { dayMeta, dayName, formatShortDate, isDayDone, isOpen, progressLabel } f
 
 const day = (over: Partial<ProgramDay> = {}): ProgramDay => ({
   id: 'd1', workout_id: 'w1', sequence_index: 1, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false,
-  workout: { id: 'w1', name: 'Pass A', est_duration_min: 45, exercise_count: 3, deleted: false }, ...over,
+  workout: { id: 'w1', name: 'Pass A', est_duration_min: 45, exercise_count: 3, deleted: false, cover_url: null }, ...over,
 })
 const sched = (over: Partial<Schedule> = {}): Schedule => ({ mode: 'sequence', phase: 'active', next: day(), next_date: null, today: [day()], progress: { done: 2, total: 12 }, week: null, weekday: null, cursor: 2, ...over })
 
@@ -26,7 +26,7 @@ describe('schedule presentation helpers (slice 6)', () => {
     expect(dayName(day({ label: 'Ben — tungt' }), t)).toBe('Ben — tungt')
     expect(dayName(day({ workout_id: null, workout: null }), t)).toBe('Vila')
     expect(dayMeta(day(), t)).toBe('3 övningar · 45 min')
-    expect(dayMeta(day({ workout: { id: 'w', name: 'x', est_duration_min: null, exercise_count: 1, deleted: false } }), t)).toBe('1 övning')
+    expect(dayMeta(day({ workout: { id: 'w', name: 'x', est_duration_min: null, exercise_count: 1, deleted: false, cover_url: null } }), t)).toBe('1 övning')
     expect(dayMeta(day({ workout_id: null, workout: null }), t)).toBe('')
   })
   it('isOpen / isDayDone', () => {

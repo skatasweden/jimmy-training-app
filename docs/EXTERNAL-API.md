@@ -93,6 +93,11 @@ Phase 1 surface (frozen shapes, one error envelope `{error, code, message, detai
 | `POST /sessions` (import a completed session with logs) | `server/session/*` — same snapshot + immutability path | `sessions:write` |
 | `GET /members` | members list without emails unless owner/coach | `members:read` |
 
+- **Cover images (additive 2026-08-20, slice 3b):** `Workout`/`WorkoutSummary`/`Program`/`ProgramSummary`
+  carry `cover` (`{mime, size_bytes}` | null) and `cover_url` (signed, valid 1 h, minted at read
+  time); a program day's embedded `workout` carries `cover_url`; `Session` carries
+  `workout_cover_url`. Read-only in v1 — covers are uploaded in the app (`PUT …/cover`); a v1
+  upload route would be an additive change later. Purely additive → no lifecycle event.
 - **Idempotency:** `Idempotency-Key` header (≤200 chars) on POSTs; claim-row INSERT into
   `api_idempotency_keys` UNIQUE `(org_id, idempotency_key)`; same fingerprint → stored response
   replayed, different fingerprint → 409.

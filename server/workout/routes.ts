@@ -7,6 +7,8 @@
  *   PUT    /:orgId/:workoutId/rows          G2 + G4 + G3 + G5 (row allow-list) + G3 (rows)  rows.ts
  *   DELETE /:orgId/:workoutId               G2 + G4 + G3 — soft delete                     update.ts
  *   POST   /:orgId/:workoutId/duplicate     G2 + G4 + G3 → create.ts                        duplicate.ts
+ *   PUT    /:orgId/:workoutId/cover         G2 + G4 + G3 + G8 (raw image body → sniff)       media/cover.ts
+ *   DELETE /:orgId/:workoutId/cover         G2 + G4 + G3                                    media/cover.ts
  * Athletes read (slice 2 rule); every mutation is owner/coach. Denials are uniform: 403
  * non-member/role, 404 foreign or missing object, 400 for a foreign exercise/row id in a body.
  */
@@ -14,6 +16,8 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { requireBoundObject, requireMembership, requireRole } from '../middleware/org-access.js'
+import { MEDIA_LIMITS } from '../media/engine.js'
+import { removeCover, uploadCover } from '../media/cover.js'
 import { createWorkout } from './create.js'
 import { duplicateWorkout } from './duplicate.js'
 import { listWorkouts, readWorkout } from './read.js'
@@ -71,6 +75,27 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
     const r = await duplicateWorkout(supabase, c.get('orgId'), c.get('userId'), c.req.param('workoutId'))
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.workout, 201)
+  })
+
+  // The cover is ONE image through the shared engine (G8): declared length pre-check, then the
+  // engine re-checks the real byte count + magic bytes. Both verbs answer the full DTO (cover_url).
+  app.put('/:orgId/:workoutId/cover', m, coach, bound, async (c) => {
+    const declared = Number(c.req.header('content-length') ?? '0')
+    if (Number.isFinite(declared) && declared > MEDIA_LIMITS.image) return c.json({ error: 'payload_too_large' }, 413)
+    const bytes = await c.req.arrayBuffer()
+    const r = await uploadCover(supabase, { owner: 'workout', orgId: c.get('orgId'), id: c.req.param('workoutId'), bytes })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    const w = await readWorkout(supabase, c.get('orgId'), c.req.param('workoutId'))
+    if (!w) return c.json({ error: 'not_found' }, 404)
+    return c.json(w)
+  })
+
+  app.delete('/:orgId/:workoutId/cover', m, coach, bound, async (c) => {
+    const r = await removeCover(supabase, { owner: 'workout', orgId: c.get('orgId'), id: c.req.param('workoutId') })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    const w = await readWorkout(supabase, c.get('orgId'), c.req.param('workoutId'))
+    if (!w) return c.json({ error: 'not_found' }, 404)
+    return c.json(w)
   })
 
   return app

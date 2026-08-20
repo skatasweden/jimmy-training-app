@@ -45,6 +45,8 @@ describe('athlete scope', () => {
     expect((await api('PUT', `/api/workouts/${orgId}/${w.id}/rows`, ath1.token, { rows: [] })).status).toBe(403)
     expect((await api('DELETE', `/api/workouts/${orgId}/${w.id}`, ath1.token)).status).toBe(403)
     expect((await api('POST', `/api/workouts/${orgId}/${w.id}/duplicate`, ath1.token)).status).toBe(403)
+    expect((await apiUpload(`/api/workouts/${orgId}/${w.id}/cover`, ath1.token, PNG_1X1)).status).toBe(403)
+    expect((await api('DELETE', `/api/workouts/${orgId}/${w.id}/cover`, ath1.token)).status).toBe(403)
     const still = (await (await api('GET', `/api/workouts/${orgId}/${w.id}`, owner.token)).json()) as { name: string; rows: unknown[] }
     expect(still.name).toBe('Scope pass')
     expect(still.rows).toHaveLength(1)
@@ -60,6 +62,8 @@ describe('athlete scope', () => {
     expect((await api('PUT', `/api/programs/${orgId}/${p.id}/days`, ath1.token, { days: [] })).status).toBe(403)
     expect((await api('DELETE', `/api/programs/${orgId}/${p.id}`, ath1.token)).status).toBe(403)
     expect((await api('POST', `/api/programs/${orgId}/${p.id}/duplicate`, ath1.token)).status).toBe(403)
+    expect((await apiUpload(`/api/programs/${orgId}/${p.id}/cover`, ath1.token, PNG_1X1)).status).toBe(403)
+    expect((await api('DELETE', `/api/programs/${orgId}/${p.id}/cover`, ath1.token)).status).toBe(403)
     const still = (await (await api('GET', `/api/programs/${orgId}/${p.id}`, owner.token)).json()) as { name: string; days: unknown[] }
     expect(still.name).toBe('Scope program')
     expect(still.days).toHaveLength(1)

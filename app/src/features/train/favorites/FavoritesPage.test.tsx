@@ -38,7 +38,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
 import { FavoritesPage } from './FavoritesPage'
 
 const wo = (over: Partial<WorkoutSummary>): WorkoutSummary => ({
-  id: 'w1', org_id: 'o1', slug: 'ben', name: 'Ben', description: null, est_duration_min: 45, tags: [], exercise_count: 5, created_by: null, created_at: '', updated_at: '', ...over,
+  id: 'w1', org_id: 'o1', slug: 'ben', name: 'Ben', description: null, est_duration_min: 45, tags: [], exercise_count: 5, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
 function renderPage() {
@@ -61,17 +61,20 @@ describe('FavoritesPage (slice 7b)', () => {
 
   it('splits favourites from "Alla pass", renders meta, and the star toggles PUT (on) / DELETE (off)', async () => {
     workouts.push(wo({}), wo({ id: 'w2', slug: 'armar', name: 'Armar', est_duration_min: null, exercise_count: 1 }))
-    favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
+    favorites.push({ workout_id: 'w1', created_at: '', workout: wo({ cover: { mime: 'image/jpeg', size_bytes: 10 }, cover_url: 'https://x/ben.jpg' }) })
     renderPage()
     expect(screen.getByRole('heading', { level: 1, name: 'Favoritpass' })).toBeTruthy()
     const favRows = screen.getAllByTestId('favorite-row')
     expect(favRows).toHaveLength(1)
     expect(within(favRows[0]).getByText('Ben')).toBeTruthy()
     expect(within(favRows[0]).getByText('5 övningar · 45 min')).toBeTruthy()
+    // slice 3b: the cover thumb — image when the workout has a cover, the initial placeholder otherwise
+    expect(within(favRows[0]).getByTestId('cover-thumb').querySelector('img')?.getAttribute('src')).toBe('https://x/ben.jpg')
     const allRows = screen.getAllByTestId('workout-row')
     expect(allRows).toHaveLength(1)
     expect(within(allRows[0]).getByText('Armar')).toBeTruthy()
     expect(within(allRows[0]).getByText('1 övning')).toBeTruthy()
+    expect(within(allRows[0]).getByTestId('cover-thumb').textContent).toBe('A')
     // stars
     const onStar = within(favRows[0]).getByRole('button', { name: 'Ta bort favorit' })
     expect(onStar.getAttribute('aria-pressed')).toBe('true')

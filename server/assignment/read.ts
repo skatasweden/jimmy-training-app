@@ -25,7 +25,7 @@ type ProgramMap = Map<string, ProgramDto & { deleted: boolean }>
 
 function summaryOf(p: (ProgramDto & { deleted: boolean }) | undefined): AssignmentProgramSummary | null {
   if (!p) return null
-  return { id: p.id, name: p.name, slug: p.slug, schedule_mode: p.schedule_mode, length_weeks: p.length_weeks, deleted: p.deleted }
+  return { id: p.id, name: p.name, slug: p.slug, schedule_mode: p.schedule_mode, length_weeks: p.length_weeks, deleted: p.deleted, cover_url: p.cover_url }
 }
 
 async function displayNames(supabase: SupabaseClient, userIds: string[]): Promise<Map<string, string>> {

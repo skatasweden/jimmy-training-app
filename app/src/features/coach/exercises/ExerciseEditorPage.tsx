@@ -11,7 +11,7 @@ import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ExerciseForm, valuesFromExercise } from './ExerciseForm'
-import { MediaSlot } from './MediaSlot'
+import { MediaSlot } from '@/components/media/MediaSlot'
 
 /**
  * `/coach/exercises/new` and `/coach/exercises/:exerciseId` — ONE editor. Create → POST → lands on
@@ -138,6 +138,9 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
               current={exercise.media.image}
               url={urls.data?.image}
               busy={mediaBusy}
+              label={t('exercises:media.image')}
+              hint={t('exercises:media.imageHint')}
+              inputId="exMedia-image"
               onUpload={async (file) => { await upload.mutateAsync({ kind: 'image', file }) }}
               onRemove={async () => { await removeMedia.mutateAsync('image') }}
             />
@@ -146,6 +149,9 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
               current={exercise.media.video}
               url={urls.data?.video}
               busy={mediaBusy}
+              label={t('exercises:media.video')}
+              hint={t('exercises:media.videoHint')}
+              inputId="exMedia-video"
               onUpload={async (file) => { await upload.mutateAsync({ kind: 'video', file }) }}
               onRemove={async () => { await removeMedia.mutateAsync('video') }}
             />

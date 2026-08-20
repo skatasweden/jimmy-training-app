@@ -12,6 +12,7 @@ import type { ProgramDay } from '@/hooks/usePrograms'
 import { Badge } from '@/components/ui/Badge'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { CoverImage } from '@/components/media/CoverImage'
 
 /**
  * The athlete's home ("Idag"): one card per open assignment — program name, where you are, and
@@ -163,13 +164,18 @@ function DayCard({ day, muted = false, children }: { day: ProgramDay; muted?: bo
   const meta = dayMeta(day, t)
   return (
     <div className={`rounded border border-line p-5 ${muted ? 'opacity-70' : ''}`} data-testid="day-card">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="font-display text-[1.6rem] leading-[1.1] text-ink">{dayName(day, t)}</p>
-        {!day.workout ? <Badge variant="faint">{t('day.rest')}</Badge> : null}
-        {day.is_optional ? <Badge variant="faint">{t('day.optional')}</Badge> : null}
+      <div className="flex items-start gap-4">
+        {day.workout ? <CoverImage variant="thumb" url={day.workout.cover_url} name={day.workout.name} /> : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-display text-[1.6rem] leading-[1.1] text-ink">{dayName(day, t)}</p>
+            {!day.workout ? <Badge variant="faint">{t('day.rest')}</Badge> : null}
+            {day.is_optional ? <Badge variant="faint">{t('day.optional')}</Badge> : null}
+          </div>
+          {meta ? <p className="mt-2 font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta}</p> : null}
+          {day.notes ? <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted whitespace-pre-line">{day.notes}</p> : null}
+        </div>
       </div>
-      {meta ? <p className="mt-2 font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta}</p> : null}
-      {day.notes ? <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted whitespace-pre-line">{day.notes}</p> : null}
       {children ? <div className="mt-5 space-y-2">{children}</div> : null}
     </div>
   )

@@ -4,8 +4,9 @@
  * definition (in-app routes now, /api/v1 later).
  */
 import type { Prescription } from './prescription.js'
+import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 
-export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, est_duration_min, tags, created_by, created_at, updated_at, deleted_at'
+export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, est_duration_min, tags, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Rows with an embedded exercise summary (PostgREST resource embedding over the FK). */
 export const ROW_SELECT = 'id, position, exercise_id, superset_group, prescription, exercise:exercises(id, name, load_type, movement_pattern, deleted_at)'
@@ -24,6 +25,8 @@ export interface WorkoutRowRecord {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  /** Server-owned (server/media/cover.ts) — never writable through PATCH. */
+  cover: MediaObject | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -65,6 +68,9 @@ export interface WorkoutDto {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
+  cover_url: string | null
   rows: WorkoutRowDto[]
   created_by: string | null
   created_at: string
@@ -79,10 +85,20 @@ export interface WorkoutSummaryDto {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  cover: MediaSummary | null
+  /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
+  cover_url: string | null
   exercise_count: number
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+const NO_URLS: ReadonlyMap<string, string> = new Map()
+
+/** The signed URL of a stored cover from a path → url map (server/media/cover.ts signCovers). */
+export function coverUrlOf(cover: MediaObject | null | undefined, urls: ReadonlyMap<string, string>): string | null {
+  return cover?.path ? urls.get(cover.path) ?? null : null
 }
 
 function one<T>(v: T | T[] | null | undefined): T | null {
@@ -102,7 +118,7 @@ export function toRowDto(r: WorkoutExerciseRecord): WorkoutRowDto {
   }
 }
 
-export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRecord[] | null }): WorkoutDto {
+export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRecord[] | null }, urls: ReadonlyMap<string, string> = NO_URLS): WorkoutDto {
   const rows = [...(row.rows ?? [])].sort((a, b) => a.position - b.position).map(toRowDto)
   return {
     id: row.id,
@@ -112,6 +128,8 @@ export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRec
     description: row.description,
     est_duration_min: row.est_duration_min,
     tags: row.tags ?? [],
+    cover: toMediaSummary(row.cover),
+    cover_url: coverUrlOf(row.cover, urls),
     rows,
     created_by: row.created_by,
     created_at: row.created_at,
@@ -119,7 +137,7 @@ export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRec
   }
 }
 
-export function toWorkoutSummaryDto(row: WorkoutRowRecord & { rows?: Array<{ count: number }> | null }): WorkoutSummaryDto {
+export function toWorkoutSummaryDto(row: WorkoutRowRecord & { rows?: Array<{ count: number }> | null }, urls: ReadonlyMap<string, string> = NO_URLS): WorkoutSummaryDto {
   return {
     id: row.id,
     org_id: row.org_id,
@@ -128,6 +146,8 @@ export function toWorkoutSummaryDto(row: WorkoutRowRecord & { rows?: Array<{ cou
     description: row.description,
     est_duration_min: row.est_duration_min,
     tags: row.tags ?? [],
+    cover: toMediaSummary(row.cover),
+    cover_url: coverUrlOf(row.cover, urls),
     exercise_count: row.rows?.[0]?.count ?? 0,
     created_by: row.created_by,
     created_at: row.created_at,
