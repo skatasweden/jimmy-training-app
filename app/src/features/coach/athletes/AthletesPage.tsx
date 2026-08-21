@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { progressLabel } from '@/lib/schedule'
+import { apiErrorText } from '@/lib/api-errors'
 import { useMembers, type Member } from '@/hooks/useMembers'
 import { useAssignments, type Assignment } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
@@ -37,7 +38,7 @@ export function AthletesPage() {
     <>
       <PageHeader title={t('assignments:athletes.title')} eyebrow={members.data ? t('assignments:athletes.count', { count: list.length }) : undefined} />
       {members.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-      {members.isError || open.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+      {members.isError || open.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(members.error ?? open.error)}</p> : null}
       {members.data && list.length === 0 ? <EmptyState text={t('assignments:athletes.empty')} /> : null}
       {list.length > 0 ? (
         <Rows className="animate-fade-up">

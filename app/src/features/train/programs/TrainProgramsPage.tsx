@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
+import { apiErrorText } from '@/lib/api-errors'
 import { usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
 import { localToday, useMyAssignments, useSelfAssign } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
@@ -27,7 +28,7 @@ export function TrainProgramsPage() {
     <>
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('assignments:trainPrograms.title')}</h1>
       {programs.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {programs.isError ? <p className="text-[0.9rem] text-danger">{t('common:error.generic')}</p> : null}
+      {programs.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(programs.error)}</p> : null}
       {programs.data && list.length === 0 ? <EmptyState text={t('assignments:trainPrograms.empty')} /> : null}
       {list.length > 0 ? (
         <ul className="border-t border-line list-none p-0 m-0 animate-fade-up">

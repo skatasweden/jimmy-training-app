@@ -5,6 +5,7 @@ import i18next from 'i18next'
 import { useAuth } from '@/lib/auth'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth-errors'
 import { changePassword, requestReauthCode } from '@/lib/password-change'
+import { apiErrorText } from '@/lib/api-errors'
 import { downloadGdprExport, useProfile, useUpdateProfile, useUserEvents } from '@/hooks/useProfile'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -55,16 +56,16 @@ function ProfileCard() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false); setError(null)
-    try { await update.mutateAsync({ display_name: name.trim() }); setSaved(true) } catch { setError(t('common:error.generic')) }
+    try { await update.mutateAsync({ display_name: name.trim() }); setSaved(true) } catch (err) { setError(apiErrorText(err)) }
   }
   async function onLocale(locale: 'sv' | 'en') {
     const previous = i18next.resolvedLanguage
     await i18next.changeLanguage(locale)
     try {
       await update.mutateAsync({ locale })
-    } catch {
+    } catch (err) {
       if (previous) await i18next.changeLanguage(previous)
-      setError(t('common:error.generic'))
+      setError(apiErrorText(err))
     }
   }
 
@@ -161,7 +162,7 @@ function GdprCard() {
   const [error, setError] = useState<string | null>(null)
   async function onDownload() {
     setBusy(true); setError(null)
-    try { await downloadGdprExport() } catch { setError(t('common:error.generic')) } finally { setBusy(false) }
+    try { await downloadGdprExport() } catch (err) { setError(apiErrorText(err)) } finally { setBusy(false) }
   }
   return (
     <Card>

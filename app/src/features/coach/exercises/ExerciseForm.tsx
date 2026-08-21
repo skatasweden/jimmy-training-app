@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/lib/api-client'
+import { apiErrorText } from '@/lib/api-errors'
 import { EQUIPMENT, LOAD_TYPES, MOVEMENT_PATTERNS, type Equipment, type Exercise, type ExerciseInput, type LoadType, type MovementPattern } from '@/hooks/useExercises'
 import { Button } from '@/components/ui/Button'
 import { ChipGroup, ChipMultiGroup } from '@/components/ui/ChipGroup'
@@ -89,7 +90,7 @@ export function ExerciseForm({
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('exercises:errors.invalidName') })
       else if (err instanceof ApiError && err.code === 'invalid_video_url') setError({ field: 'video_url', text: t('exercises:errors.invalidVideoUrl') })
-      else setError({ field: null, text: t('common:error.generic') })
+      else setError({ field: null, text: apiErrorText(err) })
     }
   }
 

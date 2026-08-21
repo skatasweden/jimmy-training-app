@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { formatDate, sessionTitle, summaryLabel } from '@/lib/session'
+import { apiErrorText } from '@/lib/api-errors'
 import { useMySessions, type SessionListItem } from '@/hooks/useSessions'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -20,7 +21,7 @@ export function HistoryPage() {
     <>
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('sessions:history.title')}</h1>
       {list.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {list.isError ? <p className="text-[0.9rem] text-danger">{t('common:error.generic')}</p> : null}
+      {list.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(list.error)}</p> : null}
       {list.data && rows.length === 0 ? <EmptyState text={t('sessions:history.empty')} /> : null}
       {rows.length > 0 ? (
         <ul className="border-t border-line list-none p-0 m-0 animate-fade-up">

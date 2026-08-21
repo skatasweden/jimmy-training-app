@@ -113,7 +113,8 @@ app/                          React SPA (Vite root; served by the same Worker; c
       auth-errors.ts          loginErrorText/signupErrorText/passwordErrorText, PASSWORD_MIN_LENGTH
       safe-redirect.ts        safeRedirectPath() — open-redirect guard (+ .test.ts)
       password-change.ts      changePassword()/requestReauthCode() — shared reauth-aware flow (+ .test.ts)
-      api-client.ts           authFetch()/apiJson()/ApiError — relative /api/... only (same origin, no API base URL)
+      api-client.ts           authFetch()/apiJson()/ApiError/NetworkError — relative /api/... only (same origin, no API base URL); GET retried once on a network failure
+      api-errors.ts           apiErrorText(err) — the translated fallback sentence (network vs generic)
       org-context.tsx         OrgProvider + useActiveOrg() (URL-owned; GET /api/organizations/:orgId + /my-role, not /me) (+ .test.tsx)
       org-href.ts             useOrgHref()
       query-keys.ts           qk — key factory (orgId in every org-scoped key)

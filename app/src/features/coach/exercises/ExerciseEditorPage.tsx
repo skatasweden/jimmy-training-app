@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
+import { apiErrorText } from '@/lib/api-errors'
 import {
   useCreateExercise, useDeleteExercise, useExercise, useExerciseMediaUrls, useRemoveExerciseMedia, useUpdateExercise, useUploadExerciseMedia,
   type Exercise, type ExerciseInput,
@@ -96,8 +97,8 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
     try {
       await remove.mutateAsync(exercise.id)
       navigate(href('/coach/exercises'), { replace: true })
-    } catch {
-      setDeleteError(t('common:error.generic'))
+    } catch (err) {
+      setDeleteError(apiErrorText(err))
       setConfirming(false)
     }
   }

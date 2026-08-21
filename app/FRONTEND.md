@@ -68,7 +68,8 @@ uploads go through the Worker (`PUT …/media/:kind`, `PUT …/cover`), never st
 | File | Exports | Purpose |
 |---|---|---|
 | `lib/supabase.ts` | `supabase` | Singleton client (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) |
-| `lib/api-client.ts` | `authFetch(input, init?)`, `apiJson<T>(path, init?)`, `ApiError` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`) |
+| `lib/api-client.ts` | `authFetch(input, init?)`, `apiJson<T>(path, init?)`, `ApiError`, `NetworkError` | Adds `Authorization: Bearer <jwt>` to a **relative** `/api/...` call. There is no `API_BASE` / `api-base.ts`: the Worker serves the SPA and the API on one origin in dev and prod (`docs/RUNTIME-PARITY.md`). A network failure (fetch `TypeError`) on GET/HEAD is retried once after 300 ms; a persisting one — or one on a write, which is never replayed — rejects with `NetworkError` |
+| `lib/api-errors.ts` | `apiErrorText(err)` | The one translated fallback sentence for a failed call: `common:error.network` ("Ingen anslutning — försök igen.") for `NetworkError`, `common:error.generic` for everything else. Pages use it in every `catch` / `isError` branch they do not handle by error code |
 | `lib/query-client.ts` | `queryClient` | staleTime 60 s, gcTime 10 min, retry 1, no refetch on focus |
 | `lib/auth.tsx` | `AuthProvider`, `useAuth()`, `roleLanding` | `session`, `user`, `loading`, `signIn`, `signUp`, `signOut`; `roleLanding(orgId, role)` picks the surface for `/o/:orgId` index and the org picker |
 | `lib/LocaleSync.tsx` | `LocaleSync` | Mounted once in `main.tsx` inside `AuthProvider`; applies `profile.locale` to i18next after login — the profile is the source of truth across devices |

@@ -8,6 +8,7 @@ import { useMembers } from '@/hooks/useMembers'
 import { useAssignments } from '@/hooks/useAssignments'
 import { useSessions } from '@/hooks/useSessions'
 import { formatDate, sessionTitle, summaryLabel } from '@/lib/session'
+import { apiErrorText } from '@/lib/api-errors'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -53,7 +54,7 @@ export function AthletePage() {
         </div>
       ) : null}
       {list.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-      {list.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+      {list.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(list.error)}</p> : null}
       {member && list.data ? (
         <>
           <p className="eyebrow eyebrow--faint mb-3">{t('assignments:athlete.assignments')}</p>

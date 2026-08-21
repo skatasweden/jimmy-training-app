@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ApiError } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth'
 import { useActiveOrg } from '@/lib/org-context'
+import { apiErrorText } from '@/lib/api-errors'
 import { useChangeMemberRole, useMembers, useRemoveMember, type Member } from '@/hooks/useMembers'
 import type { MemberRole } from '@/hooks/useOrganizations'
 import { Badge } from '@/components/ui/Badge'
@@ -27,7 +28,7 @@ export function MembersPage() {
     <>
       <PageHeader title={t('org:members.title')} />
       {members.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-      {members.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+      {members.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(members.error)}</p> : null}
       {!members.isLoading && list.length === 0 ? <EmptyState text={t('org:members.empty')} /> : null}
       {list.length > 0 ? (
         <Rows className="animate-fade-up">

@@ -12,7 +12,8 @@
     "tagline": "Training that counts."
   },
   "error": {
-    "generic": "Something went wrong. Please try again."
+    "generic": "Something went wrong. Please try again.",
+    "network": "No connection — try again."
   },
   "loading": "Loading …",
   "media": {

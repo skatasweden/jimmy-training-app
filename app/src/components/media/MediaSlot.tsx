@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/lib/api-client'
 import { compressImage } from '@/lib/image-compress'
 import { MEDIA_LIMITS, type MediaKind, type MediaSummary } from '@/lib/media'
+import { apiErrorText } from '@/lib/api-errors'
 import { Button } from '@/components/ui/Button'
 
 const ACCEPT: Record<MediaKind, string> = {
@@ -66,7 +67,7 @@ export function MediaSlot({
     } catch (err) {
       if (err instanceof ApiError && err.code === 'unsupported_media_type') setError(t('media.errors.unsupportedMediaType'))
       else if (err instanceof ApiError && err.code === 'payload_too_large') setError(t('media.errors.payloadTooLarge'))
-      else setError(t('error.generic'))
+      else setError(apiErrorText(err))
     } finally {
       setPhase('idle')
       if (inputRef.current) inputRef.current.value = ''
@@ -77,8 +78,8 @@ export function MediaSlot({
     setError(null)
     try {
       await onRemove()
-    } catch {
-      setError(t('error.generic'))
+    } catch (err) {
+      setError(apiErrorText(err))
     }
   }
 
