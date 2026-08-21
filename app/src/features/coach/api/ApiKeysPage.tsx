@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
 import { useActiveOrg } from '@/lib/org-context'
 import { copyToClipboard } from '@/lib/clipboard'
+import { apiErrorText } from '@/lib/api-errors'
 import { SCOPE_RESOURCES, useApiKeys, useApiPrompt, useMintApiKey, useRevokeApiKey, type ApiKeyRecord, type MintedKey, type ScopeResource } from '@/hooks/useApiKeys'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -76,7 +77,7 @@ export function ApiKeysPage() {
       <section className="mt-10">
         <h2 className="mb-3 font-display text-[1.35rem] leading-[1.15] text-ink">{t('api:list.title')}</h2>
         {keys.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-        {keys.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+        {keys.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(keys.error)}</p> : null}
         {!keys.isLoading && list.length === 0 ? <EmptyState text={t('api:list.empty')} /> : null}
         {list.length > 0 ? (
           <Rows className="animate-fade-up">
@@ -262,7 +263,7 @@ function PromptCard({ orgId }: { orgId: string }) {
           <p className="text-[0.9rem] leading-[1.6] text-muted">{t('api:prompt.intro')}</p>
           <p className="font-mono text-[0.8rem] text-faint">{t('api:prompt.openapi')} {`${window.location.origin}/api/v1/openapi.json`}</p>
           {prompt.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-          {prompt.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+          {prompt.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(prompt.error)}</p> : null}
           {prompt.data ? (
             <>
               <pre data-testid="prompt-text" className="max-h-[320px] overflow-auto whitespace-pre-wrap rounded border border-line bg-paper-2 p-3 font-mono text-[0.78rem] leading-[1.5] text-ink">{prompt.data}</pre>

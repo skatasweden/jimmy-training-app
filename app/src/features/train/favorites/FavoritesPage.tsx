@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
+import { apiErrorText } from '@/lib/api-errors'
 import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { useMyFavorites } from '@/hooks/useFavorites'
 import { useMySessions, useStartSession } from '@/hooks/useSessions'
@@ -42,7 +43,7 @@ export function FavoritesPage() {
         </p>
       ) : null}
       {loading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {failed ? <p className="text-[0.9rem] text-danger">{t('common:error.generic')}</p> : null}
+      {failed ? <p className="text-[0.9rem] text-danger">{apiErrorText(favorites.error ?? workouts.error)}</p> : null}
       {favorites.data && favList.length === 0 ? <EmptyState text={t('favorites:empty')} /> : null}
       {favList.length > 0 ? (
         <ul className="border-t border-line list-none p-0 m-0 animate-fade-up">

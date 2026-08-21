@@ -5,6 +5,7 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayDraft } from '@/lib/program-days'
+import { apiErrorText } from '@/lib/api-errors'
 import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program } from '@/hooks/usePrograms'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -53,7 +54,7 @@ function CreateProgram() {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('programs:errors.invalidName') })
       else if (err instanceof ApiError && err.code === 'invalid_length_weeks') setError({ field: 'length_weeks', text: t('programs:errors.invalidLengthWeeks') })
-      else setError({ field: null, text: t('common:error.generic') })
+      else setError({ field: null, text: apiErrorText(err) })
     }
   }
 
@@ -149,7 +150,7 @@ export function EditLoaded({ program }: { program: Program }) {
       else if (err instanceof ApiError && (err.code === 'invalid_length_weeks' || err.code === 'invalid_week')) setError({ field: 'length_weeks', text: t('programs:errors.invalidLengthWeeks') })
       else if (err instanceof ApiError && err.code === 'mode_locked') setError({ field: 'schedule_mode', text: t('programs:errors.modeLocked') })
       else if (err instanceof ApiError && err.code === 'invalid_workout') setActionError(t('programs:errors.invalidWorkout'))
-      else setActionError(t('common:error.generic'))
+      else setActionError(apiErrorText(err))
     }
   }
 
@@ -159,7 +160,7 @@ export function EditLoaded({ program }: { program: Program }) {
       await remove.mutateAsync(program.id)
       navigate(href('/coach/programs'), { replace: true })
     } catch (err) {
-      setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : t('common:error.generic'))
+      setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : apiErrorText(err))
       setConfirming(false)
     }
   }
@@ -170,8 +171,8 @@ export function EditLoaded({ program }: { program: Program }) {
       const copy = await duplicate.mutateAsync(program.id)
       navigate(href(`/coach/programs/${copy.id}`))
       window.scrollTo({ top: 0 })
-    } catch {
-      setActionError(t('common:error.generic'))
+    } catch (err) {
+      setActionError(apiErrorText(err))
     }
   }
 

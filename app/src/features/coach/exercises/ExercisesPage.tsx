@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
+import { apiErrorText } from '@/lib/api-errors'
 import { EQUIPMENT, LOAD_TYPES, MOVEMENT_PATTERNS, useExercises, type Equipment, type Exercise, type LoadType, type MovementPattern } from '@/hooks/useExercises'
 import { Badge } from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
@@ -68,7 +69,7 @@ export function ExercisesPage() {
       </div>
 
       {list.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-      {list.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+      {list.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(list.error)}</p> : null}
       {list.data && items.length === 0 ? (
         <EmptyState
           text={filtered ? t('exercises:list.emptyFiltered') : t('exercises:list.empty')}

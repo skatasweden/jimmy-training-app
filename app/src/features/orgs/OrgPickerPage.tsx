@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { roleLanding, useAuth } from '@/lib/auth'
+import { apiErrorText } from '@/lib/api-errors'
 import { useCreateOrganization, useJoinOrganization, useOpenOrganizations, useOrganizations, type OpenOrgSummary } from '@/hooks/useOrganizations'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -50,7 +51,7 @@ export function OrgPickerPage() {
         />
 
         {loading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
-        {orgs.isError ? <p className="text-[0.85rem] text-danger">{t('common:error.generic')}</p> : null}
+        {orgs.isError ? <p className="text-[0.85rem] text-danger">{apiErrorText(orgs.error)}</p> : null}
 
         {list.length > 0 ? (
           <Rows className="animate-fade-up">

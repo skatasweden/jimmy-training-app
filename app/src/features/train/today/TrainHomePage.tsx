@@ -6,6 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { dayMeta, dayName, formatShortDate, progressLabel } from '@/lib/schedule'
 import { formatTime, sessionTitle } from '@/lib/session'
+import { apiErrorText } from '@/lib/api-errors'
 import { useAdvanceAssignment, useMyAssignments, type Assignment } from '@/hooks/useAssignments'
 import { useAbandonSession, useMySessions, useStartSession, type SessionListItem } from '@/hooks/useSessions'
 import type { ProgramDay } from '@/hooks/usePrograms'
@@ -38,7 +39,7 @@ export function TrainHomePage() {
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('org:train.title')}</h1>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
       {mine.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {mine.isError ? <p className="text-[0.9rem] text-danger">{t('common:error.generic')}</p> : null}
+      {mine.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(mine.error)}</p> : null}
       {mine.data && list.length === 0 ? (
         <EmptyState text={t('org:train.empty')} action={<Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost' })}>{t('assignments:today.browse')}</Link>} />
       ) : null}

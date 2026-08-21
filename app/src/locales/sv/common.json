@@ -12,7 +12,8 @@
     "tagline": "Träning som räknas."
   },
   "error": {
-    "generic": "Något gick fel. Försök igen."
+    "generic": "Något gick fel. Försök igen.",
+    "network": "Ingen anslutning — försök igen."
   },
   "loading": "Laddar …",
   "media": {

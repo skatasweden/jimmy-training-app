@@ -57,28 +57,13 @@ _(empty)_
       the session-indexed "Pass 1–8" progression had to be approximated as weekly A/B workout variants +
       8 per-week knäböj workouts — real-world confirmation of the per-session progression gap (app
       `docs/DOMAIN-MODEL.md` §6); review the imported program with Jimmy (added 2026-08-19)
-- [ ] **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19 ~10:26 UTC):** the
-      POST never reached Cloudflare (Workers analytics: 0 requests that minute, no Supabase row) — the
-      second click gave 201. Likely a browser-side fetch failure (stale HTTP/2 connection or
-      `supabase.auth.getSession()` refresh hiccup). To do in the app: (a) make `apiJson` in
-      `app/src/lib/api-client.ts` retry ONCE on a network `TypeError` for idempotent GETs and surface a
-      distinct "Ingen anslutning — försök igen" message (new `common.error.network` key, sv+en) instead of
-      the generic sentence for POSTs; (b) confirm no Worker 5xx via the Cloudflare GraphQL
-      `workersInvocationsAdaptive` query used 2026-08-19 (see session notes in
-      `PENDING-SECURITY-REVIEW.md` deploy-log row `4daae0f`). Not reproduced in the other 50 calls (added 2026-08-19)
-- [ ] **Test data left in the prod org "Finsksisu" by the 2026-08-19 live check** (org
-      `e5cec273-940d-4782-b6bf-ae0f7c6bc1c6`): exercise "Test — Knäböj", workout "Test — Benpass", program
-      "Test — Grundprogram", 1 completed assignment, 2 sessions (1 completed RPE 8, 1 abandoned), 1 favourite
-      — all owned by Erik's user. Erik decides: keep as Jimmy's reference, or clean. Cleaning recipe (service
-      role via Supabase MCP `execute_sql` on project `vttihgjpwlotrjwrxrfo`): `UPDATE workout_sessions SET
-      deleted_at = now() WHERE org_id = … AND workout_id = <Test — Benpass id>` (completed rows allow only
-      `deleted_at` — by design), `DELETE FROM workout_favorites WHERE org_id = …`, then soft-delete program →
-      workout → exercise through the coach UI ("Ta bort") or `DELETE /api/...` — never hard-delete sessions
-      (trigger) and never `db reset` (added 2026-08-19)
-- [ ] **Verify the GDPR export in prod as a real user (JT-F007 closure):** log in on finsksisu.app → `/konto`
-      → "Ladda ner mina data" → the JSON must contain non-empty `assignments`, `sessions` (2), `set_logs`,
-      `favorites` (1) for Erik after the live check; then set JT-F007 in `PENDING-SECURITY-REVIEW.md` to
-      "verified in prod <date>". Code is live (tag `4daae0f`); the same artifact passed on staging (added 2026-08-19)
+- [ ] 🟡 **Verify the GDPR export in prod as a real user (JT-F007 closure):** log in on finsksisu.app → `/konto`
+      → "Ladda ner mina data". Pre-checked in the prod DB 2026-08-21 (Management API, read-only): Erik's rows are
+      `assignments` 2 (Test — Grundprogram completed, Friåkaren active), `sessions` 4 (2 test sessions now
+      soft-deleted — still exported by design — + 1 abandoned + 1 in_progress on Friåkaren), `set_logs` ≥ 3,
+      `favorites` 0 (the test favourite was removed in the cleanup); the export route answers 401 unauthenticated
+      from the edge. The click itself needs Erik's login (Claude does not log in as him); then set JT-F007 in
+      `PENDING-SECURITY-REVIEW.md` to "verified in prod <date>". Code is live (tag `4daae0f`) (added 2026-08-19)
 - [ ] **vitest `hookTimeout` raised to 30 s (PR #39)** because `beforeAll` fixtures (GoTrue sign-ins + API
       seeding in `tests/integration/sessions.test.ts`, `gdpr-export.test.ts`, `tests/security/cross-org.test.ts`)
       crossed the 10 s default under full-suite load on a laptop. If `vitest (server)` in CI creeps past ~4 min,
@@ -154,6 +139,19 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19):** (a) `authFetch` in
+      `app/src/lib/api-client.ts` now retries ONCE (300 ms) on a network `TypeError` for GET/HEAD and throws a
+      `NetworkError` (writes are never replayed); every page shows "Ingen anslutning — försök igen." for it via
+      `apiErrorText()` (`common.error.network`, sv+en, 28 call sites) — PR #__PR__; (b) Cloudflare GraphQL
+      `workersInvocationsAdaptive` 2026-08-19 10:20–10:35 UTC re-read 2026-08-21: every minute `success`, 0 errors,
+      10:26 = 1 request — no Worker 5xx, the first click never left the browser (added 2026-08-19, done 2026-08-21)
+- [x] ✅ **Test data left in the prod org "Finsksisu" by the 2026-08-19 live check:** cleaned 2026-08-21 (Erik away,
+      decision delegated — the "Test — …" rows were clutter next to the real Friåkaren program): one transaction via
+      the Management API — 2 sessions soft-deleted (`736a11de…` completed, `43b008ff…` abandoned; 3 set_logs kept),
+      the favourite deleted, program `34843b2d…` → workout `041988d9…` → exercise `9765cf1b…` soft-deleted
+      (same `deleted_at` write as the engines; 0 active assignments, no other workout/program referenced them).
+      Org now 24 exercises / 18 workouts / 1 program live. Reversible: `UPDATE … SET deleted_at = NULL` on those ids
+      (added 2026-08-19, done 2026-08-21)
 - [x] ✅ **JT-F010 fixed — a user with a membership could not be deleted in prod:** `api_keys_membership_revoke()`
       is SECURITY DEFINER now (migration `20260820000014`), proven by `tests/integration/user-delete-cascade.test.ts`
       (reproduced the prod error locally, then green). Unblocks the future delete-account / GDPR-erase slice; **live in prod

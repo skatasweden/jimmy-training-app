@@ -5,6 +5,7 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/prescription'
+import { apiErrorText } from '@/lib/api-errors'
 import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout } from '@/hooks/useWorkouts'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -50,7 +51,7 @@ function CreateWorkout() {
       window.scrollTo({ top: 0 })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('workouts:errors.invalidName') })
-      else setError({ field: null, text: t('common:error.generic') })
+      else setError({ field: null, text: apiErrorText(err) })
     }
   }
 
@@ -136,7 +137,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('workouts:errors.invalidName') })
       else if (err instanceof ApiError && err.code === 'invalid_est_duration_min') setError({ field: 'est_duration_min', text: t('workouts:errors.invalidDuration') })
       else if (err instanceof ApiError && err.code === 'invalid_exercise') setActionError(t('workouts:errors.invalidExercise'))
-      else setActionError(t('common:error.generic'))
+      else setActionError(apiErrorText(err))
     }
   }
 
@@ -145,8 +146,8 @@ export function EditLoaded({ workout }: { workout: Workout }) {
     try {
       await remove.mutateAsync(workout.id)
       navigate(href('/coach/workouts'), { replace: true })
-    } catch {
-      setActionError(t('common:error.generic'))
+    } catch (err) {
+      setActionError(apiErrorText(err))
       setConfirming(false)
     }
   }
@@ -157,8 +158,8 @@ export function EditLoaded({ workout }: { workout: Workout }) {
       const copy = await duplicate.mutateAsync(workout.id)
       navigate(href(`/coach/workouts/${copy.id}`))
       window.scrollTo({ top: 0 })
-    } catch {
-      setActionError(t('common:error.generic'))
+    } catch (err) {
+      setActionError(apiErrorText(err))
     }
   }
 
