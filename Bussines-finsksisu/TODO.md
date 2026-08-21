@@ -57,13 +57,6 @@ _(empty)_
       the session-indexed "Pass 1–8" progression had to be approximated as weekly A/B workout variants +
       8 per-week knäböj workouts — real-world confirmation of the per-session progression gap (app
       `docs/DOMAIN-MODEL.md` §6); review the imported program with Jimmy (added 2026-08-19)
-- [ ] 🟡 **Verify the GDPR export in prod as a real user (JT-F007 closure):** log in on finsksisu.app → `/konto`
-      → "Ladda ner mina data". Pre-checked in the prod DB 2026-08-21 (Management API, read-only): Erik's rows are
-      `assignments` 2 (Test — Grundprogram completed, Friåkaren active), `sessions` 4 (2 test sessions now
-      soft-deleted — still exported by design — + 1 abandoned + 1 in_progress on Friåkaren), `set_logs` ≥ 3,
-      `favorites` 0 (the test favourite was removed in the cleanup); the export route answers 401 unauthenticated
-      from the edge. The click itself needs Erik's login (Claude does not log in as him); then set JT-F007 in
-      `PENDING-SECURITY-REVIEW.md` to "verified in prod <date>". Code is live (tag `4daae0f`) (added 2026-08-19)
 - [ ] **vitest `hookTimeout` raised to 30 s (PR #39)** because `beforeAll` fixtures (GoTrue sign-ins + API
       seeding in `tests/integration/sessions.test.ts`, `gdpr-export.test.ts`, `tests/security/cross-org.test.ts`)
       crossed the 10 s default under full-suite load on a laptop. If `vitest (server)` in CI creeps past ~4 min,
@@ -139,6 +132,11 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 
 ## Klart-logg
 
+- [x] ✅ **GDPR export verified in prod as a real user (JT-F007 closed):** downloaded as Erik on finsksisu.app
+      (`/konto` → "Ladda ner mina uppgifter") 2026-08-21 — 200, `finsksisu-export-2026-08-21.json`, 2 assignments,
+      4 sessions (2 soft-deleted included), 8 set_logs, 0 favourites, 1 membership, 7 events, 1 api_key; matches
+      the DB pre-check; `PENDING-SECURITY-REVIEW.md` JT-F007 row set to "verified in prod 2026-08-21" (added
+      2026-08-19, done 2026-08-21)
 - [x] ✅ **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19):** (a) `authFetch` in
       `app/src/lib/api-client.ts` now retries ONCE (300 ms) on a network `TypeError` for GET/HEAD and throws a
       `NetworkError` (writes are never replayed); every page shows "Ingen anslutning — försök igen." for it via
