@@ -142,7 +142,7 @@ _(none yet — one folder per client under `kunden/real/`, gitignored)_
 - [x] ✅ **Transient "Något gick fel" on the first "Skapa pass" click in prod (2026-08-19):** (a) `authFetch` in
       `app/src/lib/api-client.ts` now retries ONCE (300 ms) on a network `TypeError` for GET/HEAD and throws a
       `NetworkError` (writes are never replayed); every page shows "Ingen anslutning — försök igen." for it via
-      `apiErrorText()` (`common.error.network`, sv+en, 28 call sites) — PR #__PR__; (b) Cloudflare GraphQL
+      `apiErrorText()` (`common.error.network`, sv+en, 28 call sites) — PR #52; (b) Cloudflare GraphQL
       `workersInvocationsAdaptive` 2026-08-19 10:20–10:35 UTC re-read 2026-08-21: every minute `success`, 0 errors,
       10:26 = 1 request — no Worker 5xx, the first click never left the browser (added 2026-08-19, done 2026-08-21)
 - [x] ✅ **Test data left in the prod org "Finsksisu" by the 2026-08-19 live check:** cleaned 2026-08-21 (Erik away,
