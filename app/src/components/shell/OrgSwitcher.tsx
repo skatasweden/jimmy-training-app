@@ -6,9 +6,9 @@ import { useOrganizations, type MemberRole } from '@/hooks/useOrganizations'
 
 /**
  * The organization's name IS the switcher (keyholder's pattern, Jimmy's tokens): display-font
- * name + chevron; open → every membership (role in mono eyebrow), current one marked, and one
- * row to `/` for open/new organizations. `inline` (Meny sheet) expands in place; otherwise a
- * paper popover on a hairline.
+ * name + chevron; open → every membership (role in mono eyebrow), current one marked. The
+ * "all organizations" page (`/`) is a visible row in the account footer, not hidden in here.
+ * `inline` (Meny sheet) expands in place; otherwise a paper popover on a hairline.
  */
 export function OrgSwitcher({ current, inline = false, onNavigate }: { current: { id: string; name: string }; inline?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation(['common', 'org'])
@@ -40,11 +40,6 @@ export function OrgSwitcher({ current, inline = false, onNavigate }: { current: 
           </li>
         )
       })}
-      <li>
-        <Link to="/" onClick={go} className="flex min-h-[44px] items-center py-2 text-[0.95rem] text-muted transition-colors duration-200 hover:text-ink">
-          {t('common:nav.orgs')} →
-        </Link>
-      </li>
     </ul>
   )
 

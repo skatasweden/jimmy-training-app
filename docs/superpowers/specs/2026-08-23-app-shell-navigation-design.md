@@ -41,7 +41,7 @@ design world.
 | `nav-tree.ts` | `buildNavTree(t, ctx)` → `NavGroup[]`; `filterNavByRole(groups, role)`; `NavLeaf { key, label, to, end?, roles? }`, `NavGroup { id, label, leaves }`. Pure, unit-tested. |
 | `AppShell.tsx` | Layout: `<div class="lg:flex min-h-[100dvh]">` → `<Sidebar>` (hidden < lg) + `<main>`; `<MobileTopRow>` + `<BottomBar>` (hidden ≥ lg). Props: `surface: 'coach' \| 'train' \| 'none'` (picks the bottom tabs via `surfaceTabs()`), `column: 'wide' \| 'narrow'` (coach 1180 / train 520), `children`. Reads the URL's org via `useOptionalActiveOrg()`; outside `/o/:orgId` (`/`, `/konto`) it uses the **nav org** — the last visited org (`lib/nav-org.ts`, `localStorage['nav:orgId']`, remembered whenever an org page renders), else the first membership — so the chrome is the SAME everywhere (Erik, 2026-08-23: "organisationsmenyn borde ha samma meny som coach"). Zero memberships → only the account footer. Page content never reads the nav org; a chrome link is an explicit click into `/o/:orgId/…`, so the URL still owns the tenant. |
 | `Sidebar` / `BottomBar` / `MenuSheet` (in `AppShell.tsx`) + `NavLinks.tsx` | Wordmark (Link `/`), `<OrgSwitcher>`, groups with eyebrow headings, `NavLink`s, footer (email, Konto, Logga ut). |
-| `OrgSwitcher.tsx` | Org name (display font) + chevron → popover (desktop) / inline list (sheet) of `useOrganizations()` with role eyebrow, current one marked; one row "Organisationer →" to `/` (open orgs + create live there). Each org links to `roleLanding(org.id, org.role)`. |
+| `OrgSwitcher.tsx` | Org name (display font) + chevron → popover (desktop) / inline list (sheet) of `useOrganizations()` with role eyebrow, current one marked; the "all organizations" page (`/`) is a visible footer row, not hidden in the switcher (Erik, 2026-08-23). Each org links to `roleLanding(org.id, org.role)`. |
 | `BottomBar` | `fixed inset-x-0 bottom-0 border-t border-line bg-paper`, `pb-[env(safe-area-inset-bottom)]`, 5 equal tabs `min-h-[56px] text-[0.8rem]`, active `text-ink` idle `text-faint`; 5th = Meny button. |
 | `MenuSheet` | `role="dialog"` bottom sheet: scrim `fixed inset-0 bg-ink/20`, panel `bg-paper border-t border-line max-h-[85dvh] overflow-y-auto`, rounded 3 px top; content = `<OrgSwitcher inline>` + every filtered group + Konto + Logga ut; closes on scrim tap, Esc, and on navigation. |
 
@@ -56,12 +56,12 @@ design world.
   Coach   (roles owner|coach)  Hem · Övningar · Pass · Program · Atleter · Medlemmar · API · Inställningar
   Träna                        Idag · Program · Favoriter · Historik
   ——
-  Konto · Logga ut            (footer)
+  Organisationer · Konto · Logga ut   (footer — `/` lists memberships, open orgs, create)
 
 [`/`, `/konto`]                 the SAME tree for the nav org (last visited, else first membership)
 [zero memberships]             nothing above the footer
   ——
-  Konto · Logga ut
+  Organisationer · Konto · Logga ut
 ```
 
 Bottom tabs per surface (4 + Meny): coach → Hem · Atleter · Pass · Program; train → Idag ·

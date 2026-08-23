@@ -50,6 +50,7 @@ describe('AppShell', () => {
     expect(sb.getByRole('link', { name: 'Idag' }).getAttribute('href')).toBe('/o/o1/train')
     expect(sb.getByRole('link', { name: 'Atleter' }).getAttribute('aria-current')).toBe('page')
     expect(sb.getByRole('button', { name: 'Byt organisation' }).textContent).toContain('Skidklubben')
+    expect(sb.getByRole('link', { name: 'Organisationer' }).getAttribute('href')).toBe('/')
     expect(sb.getByRole('link', { name: 'Konto' }).getAttribute('href')).toBe('/konto')
     expect(sb.getByRole('button', { name: 'Logga ut' })).toBeTruthy()
     const bb = within(bottomBar())
@@ -83,7 +84,7 @@ describe('AppShell', () => {
     // org switcher inline
     fireEvent.click(sheet.getByRole('button', { name: 'Byt organisation' }))
     expect(sheet.getByRole('link', { name: /Klubben Atlet/ }).getAttribute('href')).toBe('/o/o2/train')
-    expect(sheet.getByRole('link', { name: /Organisationer →/ }).getAttribute('href')).toBe('/')
+    expect(sheet.getByRole('link', { name: 'Organisationer' }).getAttribute('href')).toBe('/')
     // navigating closes
     fireEvent.click(sheet.getByRole('link', { name: 'Medlemmar' }))
     expect(screen.getByTestId('loc').textContent).toBe('/o/o1/coach/members')
@@ -123,6 +124,7 @@ describe('AppShell', () => {
     localStorage.setItem('nav:orgId', 'gone')
     renderShell('/')
     expect(within(sidebar()).getByRole('button', { name: 'Byt organisation' }).textContent).toContain('Skidklubben')
+    expect(within(sidebar()).getByRole('link', { name: 'Organisationer' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('zero memberships: no groups, no switcher, bar = Organisationer + Konto, footer still there', () => {

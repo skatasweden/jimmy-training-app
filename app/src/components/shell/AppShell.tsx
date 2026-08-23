@@ -59,6 +59,7 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
+/** User-scoped rows under every tree: Organisationer (`/` — all memberships, open orgs, create) · Konto · Logga ut. */
 function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation('common')
   const { user, signOut } = useAuth()
@@ -66,6 +67,9 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
+      <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+        {t('nav.orgs')}
+      </NavLink>
       <NavLink to="/konto" onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {t('nav.account')}
       </NavLink>
