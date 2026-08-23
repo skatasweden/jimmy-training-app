@@ -74,7 +74,7 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 
 | Component | Classes / rule |
 |---|---|
-| App shell (`components/shell/AppShell`) | THE signed-in chrome (`/`, `/konto`, `/o/:orgId/*`). ≥ `lg`: paper sidebar `w-[248px] sticky top-0 h-[100dvh] border-r border-line-soft` — wordmark, `OrgSwitcher`, nav groups from `nav-tree.ts` (role-filtered), account footer. < `lg`: quiet top row + bottom bar (4 surface tabs + Meny → sheet with everything). Column `wide` (1180) or `narrow` (520). Full spec in `DESIGN.md` |
+| App shell (`components/shell/AppShell`) | THE signed-in chrome (`/`, `/konto`, `/o/:orgId/*` — outside an org URL it shows the last visited org's menu, `lib/nav-org.ts`). ≥ `lg`: paper sidebar `w-[248px] sticky top-0 h-[100dvh] border-r border-line-soft` — wordmark, `OrgSwitcher`, nav groups from `nav-tree.ts` (role-filtered), account footer. < `lg`: quiet top row + bottom bar (4 surface tabs + Meny → sheet with everything). Column `wide` (1180) or `narrow` (520). Full spec in `DESIGN.md` |
 | Panel (`Card`) | `bg-paper border border-line rounded p-6 md:p-8` — forms and decisions, never data lists |
 | Rows (`Rows` / `Row`) | list `border-t border-line`; row `border-b border-line py-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-8` — every data list |
 | Button (`Button`, `buttonClass()`) | start.css `.btn`: `text-[0.9rem] font-medium px-[1.5em] py-[0.85em] rounded border` · `primary` = `bg-accent text-paper hover:bg-ink` · `ghost` = `border-line text-ink hover:border-ink` · `light` (on dark) · `danger` = `text-danger border-danger/40` (confirm-remove only) |
@@ -184,7 +184,7 @@ Each of these was earned by a real complaint in an earlier product — none is n
   position), `AthletePage` (`AssignmentRow` with status `Badge` + ghost/danger actions and inline
   confirm; the `AssignForm` panel in a hairline frame with the `ProgramPicker` list recipe).
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
-  `features/account/AccountPage.tsx` (AppShell in no-org mode, stacked panels, activity rows).
+  `features/account/AccountPage.tsx` (AppShell with the nav org's menu, stacked panels, activity rows).
 - **Org picker:** `features/orgs/OrgPickerPage.tsx` (rows with a `buttonClass()` link).
 
 Rule: `Segmented` instead of a native `<select>` for ≤4 options — reference `MembersPage`'s role

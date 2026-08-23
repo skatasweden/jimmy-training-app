@@ -100,7 +100,9 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 **One chrome — `app/src/components/shell/AppShell.tsx` (2026-08-23).** Every signed-in page
 (`/` picker, `/konto`, coach, train) renders inside it: desktop ≥ `lg` a paper sidebar (wordmark →
 `OrgSwitcher` → role-filtered groups → Konto/Logga ut), mobile a bottom bar with the surface's 4
-tabs + **Meny** (a sheet with the whole tree). The tree is declared ONCE in
+tabs + **Meny** (a sheet with the whole tree). Outside `/o/:orgId` the chrome points at the *nav
+org* (last visited, else first membership — `app/src/lib/nav-org.ts`); page content never reads it,
+so the URL still owns the tenant. The tree is declared ONCE in
 `components/shell/nav-tree.ts` (`buildNavTree` / `filterNavByRole` / `surfaceTabs`) — a new page
 gets its link there, nowhere else. Spec: `docs/superpowers/specs/2026-08-23-app-shell-navigation-design.md`.
 

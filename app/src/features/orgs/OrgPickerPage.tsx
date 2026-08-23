@@ -32,7 +32,7 @@ export function OrgPickerPage() {
   const showCreate = !loading && (!hasChoices || creating)
 
   return (
-    <AppShell surface="none" column="wide">
+    <AppShell column="wide">
       <div className="max-w-[760px]">
 
         <PageHeader

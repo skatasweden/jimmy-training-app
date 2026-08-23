@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next'
 import type { MemberRole } from '@/hooks/useOrganizations'
-import { roleLanding } from '@/lib/auth'
 
 /**
  * THE navigation tree (spec `docs/superpowers/specs/2026-08-23-app-shell-navigation-design.md`).
@@ -18,20 +17,21 @@ export interface NavLeaf {
 }
 
 export interface NavGroup {
-  id: 'coach' | 'train' | 'orgs'
+  id: 'coach' | 'train'
   label: string
   leaves: NavLeaf[]
   /** Roles that may see the group. Undefined = everyone. */
   roles?: readonly MemberRole[]
 }
 
-export type Surface = 'coach' | 'train' | 'none'
+export type Surface = 'coach' | 'train'
+
+/** Outside `/o/:orgId` the bottom bar shows the nav org's landing surface. */
+export function surfaceForRole(role: MemberRole): Surface {
+  return role === 'athlete' ? 'train' : 'coach'
+}
 
 export interface NavOrgRef { id: string; name: string; role: MemberRole }
-
-export type NavContext =
-  | { orgId: string }
-  | { orgId: null; orgs: readonly NavOrgRef[] }
 
 const COACH_ROLES: readonly MemberRole[] = ['owner', 'coach']
 
@@ -62,40 +62,34 @@ function trainLeaves(t: T, orgId: string): NavLeaf[] {
   ]
 }
 
-export function buildNavTree(t: T, ctx: NavContext): NavGroup[] {
-  if (ctx.orgId === null) {
-    return [
-      {
-        id: 'orgs',
-        label: t('nav.orgs'),
-        leaves: ctx.orgs.map((o) => ({ key: `org:${o.id}`, label: o.name, to: roleLanding(o.id, o.role) })),
-      },
-    ]
-  }
+/** The tree for ONE org (the URL's org, or the chrome's nav org outside `/o/:orgId` — see `lib/nav-org.ts`). No org → no groups, only the account footer. */
+export function buildNavTree(t: T, orgId: string | null): NavGroup[] {
+  if (orgId === null) return []
   return [
-    { id: 'coach', label: t('nav.coachSection'), roles: COACH_ROLES, leaves: coachLeaves(t, ctx.orgId) },
-    { id: 'train', label: t('nav.trainSection'), leaves: trainLeaves(t, ctx.orgId) },
+    { id: 'coach', label: t('nav.coachSection'), roles: COACH_ROLES, leaves: coachLeaves(t, orgId) },
+    { id: 'train', label: t('nav.trainSection'), leaves: trainLeaves(t, orgId) },
   ]
 }
 
-/** Drops groups/leaves the role may not see; a group with no leaves left disappears. `role === null` = no org → nothing filtered. */
-export function filterNavByRole(groups: NavGroup[], role: MemberRole | null): NavGroup[] {
-  if (role === null) return groups
+/** Drops groups/leaves the role may not see; a group with no leaves left disappears. */
+export function filterNavByRole(groups: NavGroup[], role: MemberRole): NavGroup[] {
   return groups
     .filter((g) => !g.roles || g.roles.includes(role))
     .map((g) => ({ ...g, leaves: g.leaves.filter((l) => !l.roles || l.roles.includes(role)) }))
     .filter((g) => g.leaves.length > 0)
 }
 
-/** The 4 bottom-bar tabs of a surface (the 5th, Meny, is added by the bar itself). */
+/** The 4 bottom-bar tabs of a surface (the 5th, Meny, is added by the bar itself). No org (zero memberships) → Organisationer · Konto. */
 export function surfaceTabs(t: T, surface: Surface, orgId: string | null): NavLeaf[] {
-  if (surface === 'coach' && orgId) {
+  if (orgId === null) {
+    return [
+      { key: 'orgs', label: t('nav.orgs'), to: '/', end: true },
+      { key: 'account', label: t('nav.account'), to: '/konto' },
+    ]
+  }
+  if (surface === 'coach') {
     const all = coachLeaves(t, orgId)
     return ['home', 'athletes', 'workouts', 'programs'].map((k) => all.find((l) => l.key === k)!)
   }
-  if (surface === 'train' && orgId) return trainLeaves(t, orgId)
-  return [
-    { key: 'orgs', label: t('nav.orgs'), to: '/', end: true },
-    { key: 'account', label: t('nav.account'), to: '/konto' },
-  ]
+  return trainLeaves(t, orgId)
 }

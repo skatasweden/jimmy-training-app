@@ -17,7 +17,7 @@ import { AppShell } from '@/components/shell/AppShell'
 export function AccountPage() {
   const { t } = useTranslation(['account', 'common'])
   return (
-    <AppShell surface="none" column="wide">
+    <AppShell column="wide">
       <div className="max-w-[760px]">
           <PageHeader title={t('account:title')} />
           <div className="space-y-6">

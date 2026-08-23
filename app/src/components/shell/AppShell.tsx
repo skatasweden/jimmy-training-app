@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
 import { useOptionalActiveOrg } from '@/lib/org-context'
 import { useOrganizations } from '@/hooks/useOrganizations'
-import { buildNavTree, filterNavByRole, surfaceTabs, type NavGroup, type NavLeaf, type Surface } from './nav-tree'
+import { pickNavOrg, rememberNavOrg } from '@/lib/nav-org'
+import { buildNavTree, filterNavByRole, surfaceForRole, surfaceTabs, type NavGroup, type NavLeaf, type NavOrgRef, type Surface } from './nav-tree'
 import { NavGroups } from './NavLinks'
 import { OrgSwitcher } from './OrgSwitcher'
 
@@ -12,20 +13,26 @@ import { OrgSwitcher } from './OrgSwitcher'
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-08-23-app-shell-navigation-design.md`).
  * One nav tree, two renderings: ≥ lg a paper sidebar (wordmark → org switcher → groups → account
  * footer); < lg a slim top row + the surface's bottom bar whose 5th tab, Meny, opens a sheet with
- * everything. No dark chrome, no icons, no green in the nav — `accent` stays for the page's one
- * primary action.
+ * everything. The chrome ALWAYS points at an org: the URL's inside `/o/:orgId`, else the nav org
+ * (last visited, else first membership — `lib/nav-org.ts`) so `/` and `/konto` carry the same menu.
+ * No dark chrome, no icons, no green in the nav — `accent` stays for the page's one primary action.
  */
-export function AppShell({ surface, column, children }: { surface: Surface; column: 'wide' | 'narrow'; children: ReactNode }) {
+export function AppShell({ surface, column, children }: { surface?: Surface; column: 'wide' | 'narrow'; children: ReactNode }) {
   const { t } = useTranslation('common')
   const active = useOptionalActiveOrg()
   const orgs = useOrganizations()
-  const orgId = active?.orgId ?? null
 
-  const groups = useMemo<NavGroup[]>(() => {
-    const tree = orgId ? buildNavTree(t, { orgId }) : buildNavTree(t, { orgId: null, orgs: orgs.data ?? [] })
-    return filterNavByRole(tree, active?.role ?? null)
-  }, [t, orgId, active?.role, orgs.data])
-  const tabs = useMemo(() => surfaceTabs(t, surface, orgId), [t, surface, orgId])
+  const navOrg = useMemo<NavOrgRef | null>(
+    () => (active ? { id: active.orgId, name: active.org.name, role: active.role } : pickNavOrg(orgs.data ?? [])),
+    [active, orgs.data],
+  )
+  const activeId = active?.orgId
+  useEffect(() => { if (activeId) rememberNavOrg(activeId) }, [activeId])
+
+  const orgId = navOrg?.id ?? null
+  const groups = useMemo<NavGroup[]>(() => (navOrg ? filterNavByRole(buildNavTree(t, navOrg.id), navOrg.role) : []), [t, navOrg])
+  const effectiveSurface: Surface = surface ?? (navOrg ? surfaceForRole(navOrg.role) : 'coach')
+  const tabs = useMemo(() => surfaceTabs(t, effectiveSurface, orgId), [t, effectiveSurface, orgId])
 
   const mainColumn = column === 'narrow'
     ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
@@ -33,12 +40,12 @@ export function AppShell({ surface, column, children }: { surface: Surface; colu
 
   return (
     <div className="min-h-[100dvh] lg:flex">
-      <Sidebar groups={groups} org={active ? { id: active.orgId, name: active.org.name } : null} />
+      <Sidebar groups={groups} org={navOrg} />
       <div className="min-w-0 flex-1">
         <MobileTopRow label={active?.org.name ?? null} />
         <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
       </div>
-      <BottomBar tabs={tabs} groups={groups} org={active ? { id: active.orgId, name: active.org.name } : null} />
+      <BottomBar tabs={tabs} groups={groups} org={navOrg} />
     </div>
   )
 }

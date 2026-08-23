@@ -22,7 +22,7 @@ and on emphasis. Hierarchy comes from **type and hairlines**, never from boxes: 
 in Bricolage Grotesque, labels are small uppercase monospace with wide tracking, and content is
 separated by 1px `line` rules (12 % ink). Corners are almost square (**3px**). Nothing casts a
 shadow. Panels, when a form needs a field to stand on, are the paper itself framed by a
-hairline. Signed-in surfaces share ONE chrome, `AppShell` (2026-08-23): on desktop a *paper*
+hairline. Signed-in surfaces share ONE chrome, `AppShell` (2026-08-23, identical on `/`, `/konto` and inside an org — the last visited org's menu outside an org URL): on desktop a *paper*
 sidebar on a right hairline — wordmark, the organization's name as the switcher, grouped quiet
 links, account footer; on mobile a paper bottom bar whose last tab, Meny, opens a sheet with the
 same tree. **No dark chrome**: the one dark surface is `dark` (`#21231d`), the start page's

@@ -39,7 +39,7 @@ design world.
 | File | Responsibility |
 |---|---|
 | `nav-tree.ts` | `buildNavTree(t, ctx)` → `NavGroup[]`; `filterNavByRole(groups, role)`; `NavLeaf { key, label, to, end?, roles? }`, `NavGroup { id, label, leaves }`. Pure, unit-tested. |
-| `AppShell.tsx` | Layout: `<div class="lg:flex min-h-[100dvh]">` → `<Sidebar>` (hidden < lg) + `<main>`; `<MobileTopRow>` + `<BottomBar>` (hidden ≥ lg). Props: `surface: 'coach' \| 'train' \| 'none'` (picks the bottom tabs via `surfaceTabs()`), `column: 'wide' \| 'narrow'` (coach 1180 / train 520), `children`. Reads org via `useOptionalActiveOrg()`; in no-org mode the tree has only the "Organisationer" group (user's orgs) + footer. |
+| `AppShell.tsx` | Layout: `<div class="lg:flex min-h-[100dvh]">` → `<Sidebar>` (hidden < lg) + `<main>`; `<MobileTopRow>` + `<BottomBar>` (hidden ≥ lg). Props: `surface: 'coach' \| 'train' \| 'none'` (picks the bottom tabs via `surfaceTabs()`), `column: 'wide' \| 'narrow'` (coach 1180 / train 520), `children`. Reads the URL's org via `useOptionalActiveOrg()`; outside `/o/:orgId` (`/`, `/konto`) it uses the **nav org** — the last visited org (`lib/nav-org.ts`, `localStorage['nav:orgId']`, remembered whenever an org page renders), else the first membership — so the chrome is the SAME everywhere (Erik, 2026-08-23: "organisationsmenyn borde ha samma meny som coach"). Zero memberships → only the account footer. Page content never reads the nav org; a chrome link is an explicit click into `/o/:orgId/…`, so the URL still owns the tenant. |
 | `Sidebar` / `BottomBar` / `MenuSheet` (in `AppShell.tsx`) + `NavLinks.tsx` | Wordmark (Link `/`), `<OrgSwitcher>`, groups with eyebrow headings, `NavLink`s, footer (email, Konto, Logga ut). |
 | `OrgSwitcher.tsx` | Org name (display font) + chevron → popover (desktop) / inline list (sheet) of `useOrganizations()` with role eyebrow, current one marked; one row "Organisationer →" to `/` (open orgs + create live there). Each org links to `roleLanding(org.id, org.role)`. |
 | `BottomBar` | `fixed inset-x-0 bottom-0 border-t border-line bg-paper`, `pb-[env(safe-area-inset-bottom)]`, 5 equal tabs `min-h-[56px] text-[0.8rem]`, active `text-ink` idle `text-faint`; 5th = Meny button. |
@@ -58,14 +58,15 @@ design world.
   ——
   Konto · Logga ut            (footer)
 
-[no-org mode: `/`, `/konto`]
-  Organisationer               one leaf per membership → roleLanding
+[`/`, `/konto`]                 the SAME tree for the nav org (last visited, else first membership)
+[zero memberships]             nothing above the footer
   ——
   Konto · Logga ut
 ```
 
 Bottom tabs per surface (4 + Meny): coach → Hem · Atleter · Pass · Program; train → Idag ·
-Program · Favoriter · Historik; no-org → Organisationer (`/`) · Konto.
+Program · Favoriter · Historik; outside `/o/:orgId` the nav org's role decides (athlete → train,
+else coach); zero memberships → Organisationer (`/`) · Konto.
 
 Active state: `NavLink` `aria-current` → `text-ink font-medium` + a 1 px ink marker on the left
 (sidebar) / underline (bottom bar). One green per screen stays reserved for the page's primary
@@ -77,7 +78,7 @@ action — the nav never uses `accent`.
   org-name eyebrow above content on desktop; it moves to the top row on mobile).
 - `TrainLayout` → `<AppShell surface="train" column="narrow"><Outlet/></AppShell>`. Athlete
   rules unchanged: ≥44 px targets, ≥16 px inputs, `100dvh`, `pb` clears the bar.
-- `OrgPickerPage` and `AccountPage` → `<AppShell surface="none" column="wide">`; `AppHeader`
+- `OrgPickerPage` and `AccountPage` → `<AppShell column="wide">` (surface derived from the nav org); `AppHeader`
   is no longer used by signed-in pages (component deleted once unused — single source).
 - `roleLanding()` unchanged. Route tree in `App.tsx` unchanged.
 - Locale keys added (sv + en): `nav.menu`, `nav.orgs`, `nav.switchOrg`, `nav.coachSection`,
@@ -85,11 +86,11 @@ action — the nav never uses `accent`.
 
 ## 6. Tests (`app/src/components/shell/*.test.tsx`, jsdom)
 
-- `nav-tree`: coach/owner gets both groups; athlete gets only Träna; no-org mode lists orgs with
-  role landings.
+- `nav-tree`: coach/owner gets both groups; athlete gets only Träna; no org → no groups.
 - `AppShell`: renders sidebar + bottom bar + Meny (both DOM branches present; visibility is CSS);
   Meny opens on click, lists every filtered link, closes on navigation and Esc; `OrgSwitcher`
-  lists orgs and links to `roleLanding`.
+  lists orgs and links to `roleLanding`; outside `/o/:orgId` the last visited org's menu shows (first
+  membership as fallback; stale remembered id falls back; zero memberships → footer only).
 - Existing `OrgPickerPage.test.tsx` scopes its org-name lookup to `<main>` (the sidebar lists the same name).
 - `npm run typecheck`, `npm run test:app`, `npx vite build` green.
 
