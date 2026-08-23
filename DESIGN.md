@@ -22,10 +22,13 @@ and on emphasis. Hierarchy comes from **type and hairlines**, never from boxes: 
 in Bricolage Grotesque, labels are small uppercase monospace with wide tracking, and content is
 separated by 1px `line` rules (12 % ink). Corners are almost square (**3px**). Nothing casts a
 shadow. Panels, when a form needs a field to stand on, are the paper itself framed by a
-hairline. Signed-in surfaces carry the start page's header (wordmark left, quiet nav links
-right, paper on a soft hairline) — no sidebar. The one dark surface is `dark` (`#21231d`), the
-start page's footer; it never becomes a chrome element inside the app (Erik, 2026-08-18: a dark
-sidebar read as "green" and broke the resemblance to the start page).
+hairline. Signed-in surfaces share ONE chrome, `AppShell` (2026-08-23, identical on `/`, `/konto` and inside an org — the last visited org's menu outside an org URL): on desktop a *paper*
+sidebar on a right hairline — wordmark, the organization's name as the switcher, grouped quiet
+links, account footer; on mobile a paper bottom bar whose last tab, Meny, opens a sheet with the
+same tree. **No dark chrome**: the one dark surface is `dark` (`#21231d`), the start page's
+footer; it never becomes a chrome element inside the app (Erik, 2026-08-18: a dark sidebar read
+as "green" and broke the resemblance to the start page — the sidebar returned on 2026-08-23 in
+paper, not dark).
 
 **Three layers:**
 
@@ -118,9 +121,9 @@ Numbers are always `tabular-nums lining-nums`, right-aligned in columns, Swedish
 | Segmented (`Segmented.tsx`) | frame `inline-flex rounded border border-line p-[2px]`; segment `rounded-sm px-3 py-1 text-[0.85rem] font-medium`; active `bg-ink text-paper`, idle `text-muted hover:text-ink`; `role="group"` + `aria-pressed` — **the replacement for native `<select>` up to 4 options** |
 | PageHeader (`PageHeader.tsx`) | `mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6` — eyebrow + `h1` + actions |
 | EmptyState (`EmptyState.tsx`) | `border-y border-line py-9 text-center` + body text `max-w-[46ch]` + optional one action |
-| App header (`AppHeader.tsx`) | `sticky top-0 z-40 border-b border-line-soft bg-paper/90 backdrop-blur-[10px]`; inner `max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] min-h-[68px]`; wordmark + `.nav-link` links (`text-ink`, active via `aria-current`); `Wrap` = the same column for content |
+| App shell (`components/shell/AppShell.tsx`) | Desktop ≥ `lg`: sidebar `sticky top-0 h-[100dvh] w-[248px] border-r border-line-soft bg-paper px-6 py-6` — wordmark, `OrgSwitcher` (display-font name + chevron, paper popover on a hairline), groups as `.eyebrow--faint` heading + links `border-l pl-3` (active `border-ink text-ink font-medium`, idle `border-transparent text-muted`), account footer on a top hairline. Content column: coach `max-w-[1180px]`, athlete `max-w-[520px]`. No icons, no `accent` in the nav |
 | Dark surface (start page footer only) | `bg-dark text-paper`; hairlines `border-line-on-dark`; quiet links `text-paper/70 hover:text-paper` |
-| Athlete bottom bar | `fixed inset-x-0 bottom-0 border-t border-line bg-paper`; tab `min-h-[56px] text-[0.9rem] font-medium`, active `text-ink`, idle `text-faint` |
+| Bottom bar + Meny sheet (mobile < `lg`, every surface) | `fixed inset-x-0 bottom-0 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]`; 4 surface tabs + Meny, tab `min-h-[56px] text-[0.8rem] font-medium`, active `text-ink`, idle `text-faint`. Meny sheet: scrim `bg-ink/20`, panel `rounded-t-[3px] border-t border-line bg-paper max-h-[85dvh]` with the org switcher inline, every group as rows on hairlines, Konto · Logga ut |
 
 Buttons — `app/src/components/ui/Button.tsx` is start.css `.btn` verbatim. `buttonClass()` is
 exported for `<Link>`s that must look like buttons:
@@ -159,7 +162,8 @@ Inputs replace it with the hairline turning ink (`focus:border-ink`, no ring).
   invent, and add it here.
 - **Hairlines, not boxes.** Lists are rows on rules; forms get a hairline-framed panel on the
   paper; nothing gets a fill *and* a border *and* a shadow. Rounded 18px cards, white sheets on
-  beige, drop shadows and the dark sidebar are retired — do not bring them back.
+  beige, drop shadows and the *dark* sidebar are retired — do not bring them back (the paper
+  sidebar is the chrome).
 - **Contrast first.** Text never lighter than `faint` for anything that must be read; numbers
   in rows or panels, large on the phone.
 - **No AI-slop.** Gradient heroes, three-icon feature grids, purple accents, coloured focus
@@ -205,14 +209,15 @@ Inputs replace it with the hairline turning ink (`focus:border-ink`, no ring).
 
 Same tokens, same laws — different density:
 
-- **Coach dashboard** (`/o/:orgId/coach/*`) — desktop-first, the start page header
-  (`AppHeader`: wordmark, section links, user links) over a `Wrap` column with the org name as
-  a faint eyebrow; hairline rows for data (members, exercise library, logs), hairline panels for
-  builders and settings, `.btn` default size.
+- **Coach dashboard** (`/o/:orgId/coach/*`) — desktop-first, `AppShell` (paper sidebar ≥ lg;
+  bottom bar Hem · Atleter · Pass · Program + Meny below) around a `max-w-[1180px]` column with
+  the org name as a faint eyebrow; hairline rows for data (members, exercise library, logs),
+  hairline panels for builders and settings, `.btn` default size.
 - **Athlete surface** (`/o/:orgId/train/*`) — mobile-first, one thing per screen,
   `max-w-[520px]`, mono eyebrow header, rows and panels, numbers in Bricolage, inputs
   `text-[16px]`, targets ≥44px, one green button per screen (`size="athlete"`: "Starta passet",
-  "Klar", "Nästa"), paper bottom bar on a hairline.
+  "Klar", "Nästa"), `AppShell` with the bottom bar Idag · Program · Favoriter · Historik + Meny
+  (the same sidebar on desktop — a coach who taps Träna is never locked in).
 - **Wordmark** — Bricolage Grotesque 700, `tracking-[0.04em]`, "Finsk Sisu" (start.css
   `.wordmark`).
 
@@ -304,7 +309,7 @@ Checklist for a fresh surface:
 
 - [ ] ground `paper`, no white, no shadow
 - [ ] `h1` via `PageHeader` (eyebrow + Bricolage + hairline)
-- [ ] header via `AppHeader` + `Wrap`; data as `Rows`, forms in `Card` (hairline panel)
+- [ ] chrome via `AppShell` (the page never draws its own header/nav); data as `Rows`, forms in `Card` (hairline panel)
 - [ ] one `primary` button; secondaries `ghost`; errors `text-danger`
 - [ ] labels as `.eyebrow--faint`, meta in `font-mono`
 - [ ] Swedish `t()` keys, English added

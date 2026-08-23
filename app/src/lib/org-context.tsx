@@ -34,3 +34,8 @@ export function useActiveOrg(): ActiveOrg {
   if (!ctx) throw new Error('useActiveOrg must be used under /o/:orgId (OrgProvider)')
   return ctx
 }
+
+/** Same as `useActiveOrg()` but returns `null` outside `/o/:orgId` — for chrome that serves both org-scoped and user-scoped pages (`AppShell`). */
+export function useOptionalActiveOrg(): ActiveOrg | null {
+  return useContext(OrgContext)
+}

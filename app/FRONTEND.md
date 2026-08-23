@@ -29,8 +29,8 @@ StrictMode
                   ├─ ProtectedRoute → / (OrgPickerPage — explicit choice, never auto-jump)
                   └─ ProtectedRoute → /o/:orgId/*
                        └─ OrgProvider (org from URL param; membership + role loaded via /api)
-                            ├─ /o/:orgId/coach/*  → RoleGate(owner|coach) → CoachLayout (sidebar) → page
-                            └─ /o/:orgId/train/*  → TrainLayout (bottom bar, mobile-first) → page
+                            ├─ /o/:orgId/coach/*  → RoleGate(owner|coach) → CoachLayout (AppShell, wide) → page
+                            └─ /o/:orgId/train/*  → TrainLayout (AppShell, narrow) → page
 ```
 
 **Key rules:** `OrgProvider` reads `orgId` from the URL — never from localStorage as truth (a
@@ -107,7 +107,7 @@ Planned (later slices):
 | `useApiKeys(orgId)` + `useMintApiKey`/`useRevokeApiKey`, `useApiPrompt(orgId)` | `/api/api-keys/:orgId[/:keyId]`, `GET /api/v1/prompt?org_id=` (text) | key shown once (slice 8, `features/coach/api/ApiKeysPage.tsx`) |
 
 `components/ui/` first set: `Badge`, `Button`, `Card`, `EmptyState`, `Field`, `Input`,
-`PageHeader`, `Rows`/`Row`, `Segmented`, `AppHeader`/`Wrap`; slice 3 added `ChipGroup` /
+`PageHeader`, `Rows`/`Row`, `Segmented`, `components/shell/AppShell` (+ `nav-tree.ts`, `OrgSwitcher`); slice 3 added `ChipGroup` /
 `ChipMultiGroup` (toggle chips for >4 options) and `Textarea`; slice 3b added `components/media/`
 (`MediaSlot`, `CoverImage`). `lib/image-compress.ts`
 (`compressImage(file)` — canvas ≤1600 px JPEG before upload, falls back to the original file). Plus `components/ProtectedRoute.tsx`, `components/RoleGate.tsx`,
@@ -124,7 +124,7 @@ Invalidate by prefix after mutations. Athlete-scoped keys include the athlete us
 
 1. Create `app/src/features/<surface>/<name>/<Name>Page.tsx` (`coach/` or `train/`).
 2. Register the route in `App.tsx` under `/o/:orgId/coach/*` or `/o/:orgId/train/*`.
-3. Nav: `CoachLayout` sidebar or `TrainLayout` bottom bar.
+3. Nav: add the leaf to `components/shell/nav-tree.ts` — the sidebar, bottom bar and Meny sheet render from it.
 4. `useActiveOrg()` for `orgId`; `useOrgHref()` for links.
 5. Hook in `hooks/` with a key in `query-keys.ts`; `authFetch` only.
 6. All text via `t('feature.x.y')` in `locales/sv/*.json` + `en/*.json`.

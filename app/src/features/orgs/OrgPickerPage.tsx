@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { roleLanding, useAuth } from '@/lib/auth'
+import { roleLanding } from '@/lib/auth'
 import { apiErrorText } from '@/lib/api-errors'
 import { useCreateOrganization, useJoinOrganization, useOpenOrganizations, useOrganizations, type OpenOrgSummary } from '@/hooks/useOrganizations'
 import { Badge } from '@/components/ui/Badge'
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Row, Rows } from '@/components/ui/Rows'
 import { buttonClass } from '@/components/ui/Button'
-import { AppHeader, Wrap } from '@/components/ui/AppHeader'
+import { AppShell } from '@/components/shell/AppShell'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -22,7 +22,6 @@ import { PageHeader } from '@/components/ui/PageHeader'
  */
 export function OrgPickerPage() {
   const { t } = useTranslation(['org', 'common'])
-  const { signOut } = useAuth()
   const orgs = useOrganizations()
   const openOrgs = useOpenOrganizations()
   const [creating, setCreating] = useState(false)
@@ -33,17 +32,8 @@ export function OrgPickerPage() {
   const showCreate = !loading && (!hasChoices || creating)
 
   return (
-    <div className="min-h-[100dvh]">
-      <AppHeader
-        aside={
-          <>
-            <Link to="/konto" className="nav-link text-ink">{t('common:nav.account')}</Link>
-            <button type="button" onClick={() => void signOut()} className="nav-link text-ink cursor-pointer">{t('common:actions.logout')}</button>
-          </>
-        }
-      />
-      <main className="py-10 md:py-14">
-      <Wrap className="max-w-[calc(760px+2*clamp(1.25rem,5vw,3.5rem))]">
+    <AppShell column="wide">
+      <div className="max-w-[760px]">
 
         <PageHeader
           title={t('org:picker.title')}
@@ -70,9 +60,8 @@ export function OrgPickerPage() {
         ) : null}
         {open.length > 0 ? <OpenOrgsSection orgs={open} className={list.length > 0 ? 'mt-10' : ''} /> : null}
         {showCreate ? <div className={hasChoices ? 'mt-8' : ''}><CreateOrgCard onCancel={hasChoices ? () => setCreating(false) : undefined} /></div> : null}
-      </Wrap>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }
 
