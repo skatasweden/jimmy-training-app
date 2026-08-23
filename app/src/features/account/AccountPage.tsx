@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import i18next from 'i18next'
-import { useAuth } from '@/lib/auth'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth-errors'
 import { changePassword, requestReauthCode } from '@/lib/password-change'
 import { apiErrorText } from '@/lib/api-errors'
@@ -13,24 +11,14 @@ import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Segmented } from '@/components/ui/Segmented'
-import { AppHeader, Wrap } from '@/components/ui/AppHeader'
+import { AppShell } from '@/components/shell/AppShell'
 
 /** `/konto` — USER-scoped (the documented exception to /o/:orgId): profile, language, password, GDPR export, activity. */
 export function AccountPage() {
   const { t } = useTranslation(['account', 'common'])
-  const { signOut } = useAuth()
   return (
-    <div className="min-h-[100dvh]">
-      <AppHeader
-        aside={
-          <>
-            <Link to="/" className="nav-link text-ink">← {t('common:actions.back')}</Link>
-            <button type="button" onClick={() => void signOut()} className="nav-link text-ink cursor-pointer">{t('common:actions.logout')}</button>
-          </>
-        }
-      />
-      <main className="py-10 md:py-14">
-        <Wrap className="max-w-[calc(760px+2*clamp(1.25rem,5vw,3.5rem))]">
+    <AppShell surface="none" column="wide">
+      <div className="max-w-[760px]">
           <PageHeader title={t('account:title')} />
           <div className="space-y-6">
             <ProfileCard />
@@ -38,9 +26,8 @@ export function AccountPage() {
             <GdprCard />
             <ActivityCard />
           </div>
-        </Wrap>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }
 

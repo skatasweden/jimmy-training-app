@@ -40,7 +40,8 @@ delete any rule it replaces.
   meta. Never one where the other belongs.
 - **Hairlines, not boxes.** Lists are rows on 1px `line` rules; forms sit in a hairline-framed
   panel on the paper; nothing has a fill *and* a border *and* a shadow. Nothing casts a shadow.
-  No dark chrome: signed-in pages carry the start page's light header, never a sidebar.
+  No dark chrome: signed-in pages share `AppShell` — a *paper* sidebar on a hairline (desktop)
+  and a paper bottom bar + Meny sheet (mobile). Never a dark sidebar.
 - **Calm and legible over decorative.** Training happens in gyms, on phones, in sweat and bad
   light — contrast and size beat cleverness. High-contrast text, generous targets.
 - **Numbers are the content.** Sets, reps, kilos, seconds: `tabular-nums`, large, aligned. The
@@ -73,7 +74,7 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 
 | Component | Classes / rule |
 |---|---|
-| App header (`AppHeader`, `Wrap`) | `sticky top-0 z-40 border-b border-line-soft bg-paper/90 backdrop-blur-[10px]`, inner `max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] min-h-[68px]`: wordmark + `.nav-link text-ink` links; `Wrap` is the same column for content — every signed-in surface |
+| App shell (`components/shell/AppShell`) | THE signed-in chrome (`/`, `/konto`, `/o/:orgId/*`). ≥ `lg`: paper sidebar `w-[248px] sticky top-0 h-[100dvh] border-r border-line-soft` — wordmark, `OrgSwitcher`, nav groups from `nav-tree.ts` (role-filtered), account footer. < `lg`: quiet top row + bottom bar (4 surface tabs + Meny → sheet with everything). Column `wide` (1180) or `narrow` (520). Full spec in `DESIGN.md` |
 | Panel (`Card`) | `bg-paper border border-line rounded p-6 md:p-8` — forms and decisions, never data lists |
 | Rows (`Rows` / `Row`) | list `border-t border-line`; row `border-b border-line py-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-8` — every data list |
 | Button (`Button`, `buttonClass()`) | start.css `.btn`: `text-[0.9rem] font-medium px-[1.5em] py-[0.85em] rounded border` · `primary` = `bg-accent text-paper hover:bg-ink` · `ghost` = `border-line text-ink hover:border-ink` · `light` (on dark) · `danger` = `text-danger border-danger/40` (confirm-remove only) |
@@ -98,7 +99,7 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 
 ## Rules — both surfaces
 
-- Ground is `paper`; no white surfaces, no shadows, no rounded-18px cards, no dark sidebar. Data = rows, forms = hairline panel.
+- Ground is `paper`; no white surfaces, no shadows, no rounded-18px cards, no dark chrome (the sidebar is paper). Data = rows, forms = hairline panel.
 - No native `<select>`; `Segmented` for ≤4 options, `ChipGroup`/`ChipMultiGroup` above that.
 - Focus = the global 2px green outline (`:focus-visible` in globals.css); inputs turn their hairline ink. Never a coloured border, never a glow.
 - One green per screen (`primary`); never two primary buttons side by side, never green as decoration; errors are `text-danger`, never a red button.
@@ -132,10 +133,11 @@ Each of these was earned by a real complaint in an earlier product — none is n
 
 ## Rules — coach dashboard (`/o/:orgId/coach/*`)
 
-- Navigation is the start page header (`AppHeader`): wordmark left, section links (Hem,
-  Övningar, Medlemmar, Inställningar) + user links (Träna, Konto, Logga ut) right as `.nav-link`, active
-  link keeps its underline via `aria-current`. Content in `Wrap`, org name as `.eyebrow
-  .eyebrow--faint` above the `PageHeader`. No sidebar, no dark surface.
+- Navigation is `AppShell` — the nav tree in `components/shell/nav-tree.ts` is the ONLY place a
+  link is declared (sidebar, bottom bar and Meny sheet all render it). Coach group: Hem, Övningar,
+  Pass, Program, Atleter, Medlemmar, API, Inställningar (owner/coach); Träna group for everyone;
+  Konto · Logga ut in the footer. Org name as `.eyebrow .eyebrow--faint` above the `PageHeader`
+  on desktop (it is the mobile top row). No dark surface.
 - Builders (workout rows, program days) are drag-to-reorder `Rows` with inline prescription
   editors — no modals-in-modals.
 - Weekly programs render as a **week × weekday grid** (hairline cells); sequence programs as
@@ -147,7 +149,7 @@ Each of these was earned by a real complaint in an earlier product — none is n
 
 - **The start page:** `features/start/StartPage.tsx` + `start.css` — header, eyebrows, section
   heads, program-log rows, footer.
-- **Coach:** `features/coach/CoachLayout.tsx` (AppHeader + Wrap) + `features/coach/members/MembersPage.tsx`
+- **Coach:** `features/coach/CoachLayout.tsx` (AppShell, wide column) and `components/shell/*` + `features/coach/members/MembersPage.tsx`
   (rows + `Segmented` role control + ghost/danger confirm) + `features/coach/exercises/*` (search +
   chip filters + rows with meta and media marks; the ONE editor form with sections as eyebrows,
   media slots, inline delete confirm in the page header) + `features/coach/workouts/*` (the
@@ -182,7 +184,7 @@ Each of these was earned by a real complaint in an earlier product — none is n
   position), `AthletePage` (`AssignmentRow` with status `Badge` + ghost/danger actions and inline
   confirm; the `AssignForm` panel in a hairline frame with the `ProgramPicker` list recipe).
 - **Auth / user-scoped:** `features/auth/AuthShell.tsx` (panel on paper) +
-  `features/account/AccountPage.tsx` (AppHeader, stacked panels, activity rows).
+  `features/account/AccountPage.tsx` (AppShell in no-org mode, stacked panels, activity rows).
 - **Org picker:** `features/orgs/OrgPickerPage.tsx` (rows with a `buttonClass()` link).
 
 Rule: `Segmented` instead of a native `<select>` for ≤4 options — reference `MembersPage`'s role

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import i18n from '../../locales'
 
@@ -37,10 +37,10 @@ describe('OrgPickerPage (D9: explicit choice, never auto-jump)', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv'); orgs.length = 0; openOrgs.length = 0; joinMutate.mockReset() })
 
   it('with exactly one org it still shows the list and stays on / (no auto-navigate)', () => {
-    // Not "Finsk Sisu" — the wordmark in the top bar carries that text too (getByText must be unique).
+    // Scoped to <main>: the AppShell sidebar lists the same org name in its "Organisationer" group.
     orgs.push({ id: 'o1', name: 'Skidklubben', slug: 'skidklubben', role: 'owner', created_at: '2026-08-18' })
     renderPicker()
-    expect(screen.getByText('Skidklubben')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText('Skidklubben')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Öppna' }).getAttribute('href')).toBe('/o/o1/coach')
     expect(screen.getByTestId('loc').textContent).toBe('/')
     expect(screen.queryByText('org page')).toBeNull()
