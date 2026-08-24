@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeDays, type DayInput, type ScheduleMode } from './validate.js'
 import { readProgram } from './read.js'
 import type { ProgramDto } from './shared.js'
+import { syncPlansForProgram } from '../assignment-plan/sync.js'
 
 export type ReplaceDaysResult =
   | { ok: true; program: ProgramDto }
@@ -87,5 +88,9 @@ export async function replaceProgramDays(
   if (data !== true) return { ok: false, status: 404, error: 'not_found' }
   const program = await readProgram(supabase, orgId, programId)
   if (!program) return { ok: false, status: 404, error: 'not_found' }
+  // Template sync (spec §2.4, plan DV2): every open follower's queue follows the new days.
+  if (!(await syncPlansForProgram(supabase, orgId, programId, program))) {
+    return { ok: false, status: 500, error: 'days_failed' }
+  }
   return { ok: true, program }
 }
