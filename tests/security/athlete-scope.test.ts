@@ -69,7 +69,7 @@ describe('athlete scope', () => {
     expect(still.days).toHaveLength(1)
   })
 
-  it('athlete owns their assignment: self-assign, read/pause/advance own; another athlete\'s row is 404 on every verb; cannot assign others (403) or PATCH (403) (G6, slice 6)', async () => {
+  it('athlete owns their assignment: self-assign, read/pause/resume own; another athlete\'s row is 404 on every verb; cannot assign others (403) or PATCH (403) (G6, slice 6)', async () => {
     const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope assign pass' })).json()) as { id: string }
     const p = (await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Scope assign', days: [{ workout_id: w.id }, { workout_id: w.id }] })).json()) as { id: string; days: Array<{ id: string }> }
     // ath1 follows; ath2 gets a coach assignment
@@ -77,11 +77,10 @@ describe('athlete scope', () => {
     expect(mine.status).toBe(201)
     const a1 = ((await mine.json()) as { id: string; athlete_user_id: string }).id
     const a2 = ((await (await api('POST', `/api/assignments/${orgId}`, owner.token, { program_id: p.id, athlete_user_id: ath2.id })).json()) as { id: string }).id
-    // own: read, pause, resume, advance
+    // own: read, pause, resume
     expect((await api('GET', `/api/assignments/${orgId}/${a1}`, ath1.token)).status).toBe(200)
     expect((await api('POST', `/api/assignments/${orgId}/${a1}/pause`, ath1.token)).status).toBe(200)
     expect((await api('POST', `/api/assignments/${orgId}/${a1}/resume`, ath1.token)).status).toBe(200)
-    expect((await api('POST', `/api/assignments/${orgId}/${a1}/advance`, ath1.token, { program_day_id: p.days[0].id })).status).toBe(200)
     // list + mine show only own rows
     const list = (await (await api('GET', `/api/assignments/${orgId}`, ath1.token)).json()) as Array<{ athlete_user_id: string }>
     expect(list.length).toBeGreaterThan(0)
@@ -99,7 +98,6 @@ describe('athlete scope', () => {
       ['POST', `/api/assignments/${orgId}/${a2}/pause`],
       ['POST', `/api/assignments/${orgId}/${a2}/complete`],
       ['POST', `/api/assignments/${orgId}/${a2}/cancel`],
-      ['POST', `/api/assignments/${orgId}/${a2}/advance`, { program_day_id: p.days[0].id }],
       // the plan queue
       ['GET', `/api/assignments/${orgId}/${a2}/plan`],
       ['POST', `/api/assignments/${orgId}/${a2}/plan/reorder`, { item_ids: [item2], plan_version: 1 }],

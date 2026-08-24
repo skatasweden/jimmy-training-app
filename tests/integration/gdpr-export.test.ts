@@ -22,7 +22,7 @@ interface ExportBody {
  */
 describe('GDPR export completeness (JT-F007)', () => {
   let owner: TestUser, alva: TestUser, bo: TestUser, orgId: string
-  let workoutId: string, programId: string, dayId: string, assignmentId: string, sessionId: string, correctedId: string
+  let workoutId: string, programId: string, assignmentId: string, sessionId: string, correctedId: string
   let skippedItemId: string
   beforeAll(async () => {
     ;[owner, alva, bo] = await Promise.all([createTestUser('gdpr-own'), createTestUser('gdpr-alva', 'Alva'), createTestUser('gdpr-bo', 'Bo')])
@@ -34,10 +34,10 @@ describe('GDPR export completeness (JT-F007)', () => {
     workoutId = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'GDPR pass', rows: [{ exercise_id: ex.id, prescription: P }] }))).id
     const p = await json<{ id: string; days: Array<{ id: string }> }>(await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'GDPR program', days: [{ workout_id: workoutId }, { workout_id: workoutId }] }))
     programId = p.id
-    dayId = p.days[0].id
     // Alva: follows the program, completes a pass with one logged row, corrects it (the source becomes soft-deleted), stars the pass
     assignmentId = (await json<{ id: string }>(await api('POST', `/api/assignments/${orgId}/self`, alva.token, { program_id: programId }))).id
-    sessionId = (await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}`, alva.token, { assignment_id: assignmentId, program_day_id: dayId }))).id
+    const assignmentPlan = await json<{ next: { id: string } }>(await api('GET', `/api/assignments/${orgId}/${assignmentId}/plan`, alva.token))
+    sessionId = (await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}`, alva.token, { assignment_id: assignmentId, plan_item_id: assignmentPlan.next.id }))).id
     expect((await api('PUT', `/api/sessions/${orgId}/${sessionId}/rows/0`, alva.token, { outcome: 'adjusted', sets: [{ reps: 4, weight_kg: 82.5 }], adjustment_note: 'tungt' })).status).toBe(200)
     expect((await api('POST', `/api/sessions/${orgId}/${sessionId}/complete`, alva.token, { rpe_session: 8, athlete_notes: 'bra pass' })).status).toBe(200)
     correctedId = (await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}/${sessionId}/correct`, alva.token))).id
@@ -65,7 +65,10 @@ describe('GDPR export completeness (JT-F007)', () => {
     expect(body.memberships.map((m) => m.org_name)).toEqual(['GDPR Org'])
 
     expect(body.assignments).toHaveLength(1)
-    expect(body.assignments[0]).toMatchObject({ id: assignmentId, org_id: orgId, org_name: 'GDPR Org', program_id: programId, program_name: 'GDPR program', status: 'active' })
+    // both of this assignment's plan items are now finished (item 0 via the session, item 1 via the
+    // direct skip below) — plan_autocomplete marks the assignment 'completed' (Task 6: completing a
+    // session started from a plan item finishes that item in the same transaction).
+    expect(body.assignments[0]).toMatchObject({ id: assignmentId, org_id: orgId, org_name: 'GDPR Org', program_id: programId, program_name: 'GDPR program', status: 'completed' })
 
     expect(body.plan_items).toHaveLength(2) // the engine copied both program days on create
     expect(body.plan_items.every((i) => i.assignment_id === assignmentId)).toBe(true)

@@ -113,8 +113,8 @@ describe('cover images', () => {
     const one = (await (await api('GET', `/api/assignments/${orgId}/${asg.id}`, athlete.token)).json()) as { days: Array<{ workout: { cover_url: string | null } | null }> }
     expect(one.days[0]?.workout?.cover_url).toMatch(HTTP)
     // session detail → workout_cover_url
-    const dayId = p.days[0]!.id
-    const s = (await (await api('POST', `/api/sessions/${orgId}`, athlete.token, { assignment_id: asg.id, program_day_id: dayId })).json()) as { id: string }
+    const asgPlan = (await (await api('GET', `/api/assignments/${orgId}/${asg.id}/plan`, athlete.token)).json()) as { next: { id: string } }
+    const s = (await (await api('POST', `/api/sessions/${orgId}`, athlete.token, { assignment_id: asg.id, plan_item_id: asgPlan.next.id })).json()) as { id: string }
     const detail = (await (await api('GET', `/api/sessions/${orgId}/${s.id}`, athlete.token)).json()) as { workout_cover_url: string | null }
     expect(detail.workout_cover_url).toMatch(HTTP)
     expect((await api('POST', `/api/sessions/${orgId}/${s.id}/abandon`, athlete.token)).status).toBe(200)

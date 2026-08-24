@@ -38,8 +38,9 @@ const NIL = '00000000-0000-0000-0000-000000000000'
 
 /**
  * Slice 6 — assignments + the next-workout engine (docs/ROADMAP.md row 6): coach assign +
- * self-assign through ONE engine, the one-open rule, the status machine, the cursor engine
- * (advance), the computed schedule on every read, and the program locks (mode + delete).
+ * self-assign through ONE engine, the one-open rule, the status machine, the computed schedule
+ * on every read, and the program locks (mode + delete). The plan queue itself (server/assignment-plan/)
+ * has its own test file.
  */
 describe('assignments', () => {
   let owner: TestUser, coach: TestUser, alva: TestUser, bo: TestUser, outsider: TestUser

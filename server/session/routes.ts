@@ -2,7 +2,7 @@
  * /api/sessions — the athlete's ledger. Gate per route (docs/security/ACCESS-CONTROL-GATE.md):
  *   GET  /:orgId                          G2 (+G6: an athlete gets ONLY their own rows)              read.ts list
  *   GET  /:orgId/mine                     G2 + G6 (self by construction)                               read.ts mine
- *   POST /:orgId                          G2 + G6 (self: athlete = caller) + G5 + G3 (assignment own+in org, day ∈ program, workout live)  start.ts
+ *   POST /:orgId                          G2 + G6 (self: athlete = caller) + G5 + G3 (assignment own+in org, item ∈ assignment, workout live)  start.ts
  *   GET  /:orgId/:sessionId               G2 + G3+G6 (requireBoundOwnedObject — coach or owner)        read.ts one
  *   PUT  /:orgId/:sessionId/rows/:position G2 + G3+G6 + SELF-ONLY write + G5 (VERDICT_FIELDS)          log.ts
  *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
@@ -11,7 +11,9 @@
  * Denials are uniform: 403 non-member, 404 foreign / missing / another athlete's row, 403 for a
  * coach on a write verb (a coach reads every session in the org, writes none — DOMAIN §2),
  * 400 for a foreign/bad id in a body, 409 for the one-in-progress rule (with the open session's
- * id), a non-in-progress session and a moved cursor. `?date=` on complete = the caller's local day.
+ * id) and a non-in-progress session. `?date=` on complete is parsed for the v1 contract but no
+ * longer used for plan maths — completing a session finishes the plan item it started from
+ * (server/session/complete.ts), not a cursor.
  */
 import { Hono } from 'hono'
 import type { Context } from 'hono'

@@ -29,6 +29,7 @@ export async function correctSession(supabase: SupabaseClient, orgId: string, so
       athlete_user_id: actorUserId,
       assignment_id: source.assignment_id,
       program_day_id: source.program_day_id,
+      plan_item_id: source.plan_item_id,
       workout_id: source.workout_id,
       prescription_snapshot: source.prescription_snapshot,
       corrects_session_id: source.id,

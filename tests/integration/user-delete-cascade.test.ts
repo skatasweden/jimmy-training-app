@@ -34,7 +34,8 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
     const mint = await api('POST', `/api/api-keys/${orgId}`, athlete.token, { label: 'Alva', scopes: ['sessions:read', 'sessions:write'] })
     expect(mint.status).toBe(201)
     const asg = (await (await api('POST', `/api/assignments/${orgId}/self`, athlete.token, { program_id: pr.id })).json()) as { id: string }
-    const session = (await (await api('POST', `/api/sessions/${orgId}`, athlete.token, { assignment_id: asg.id, program_day_id: pr.days[0]!.id })).json()) as { id: string }
+    const asgPlan = (await (await api('GET', `/api/assignments/${orgId}/${asg.id}/plan`, athlete.token)).json()) as { next: { id: string } }
+    const session = (await (await api('POST', `/api/sessions/${orgId}`, athlete.token, { assignment_id: asg.id, plan_item_id: asgPlan.next.id })).json()) as { id: string }
     expect((await api('PUT', `/api/sessions/${orgId}/${session.id}/rows/0`, athlete.token, { outcome: 'done' })).status).toBe(200)
     expect((await api('POST', `/api/sessions/${orgId}/${session.id}/complete`, athlete.token, { rpe_session: 7 })).status).toBe(200)
     expect((await api('PUT', `/api/favorites/${orgId}/${wo.id}`, athlete.token)).status).toBe(200)

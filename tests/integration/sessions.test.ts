@@ -8,16 +8,17 @@ interface LogDto {
   rpe: number | null; rir: number | null; adjustment_note: string | null; prescribed: { reps?: number; load?: { kind: string; value?: number } } | null
 }
 interface SessionDto {
-  id: string; org_id: string; athlete_user_id: string; assignment_id: string | null; program_day_id: string | null; workout_id: string | null
+  id: string; org_id: string; athlete_user_id: string; assignment_id: string | null; program_day_id: string | null; plan_item_id: string | null; workout_id: string | null
   status: 'in_progress' | 'completed' | 'abandoned'; started_at: string; completed_at: string | null; athlete_notes: string | null; rpe_session: number | null
   corrects_session_id: string | null
-  workout: { id: string; name: string }; day: { id: string; label: string | null; sequence_index: number | null } | null; program: { id: string; name: string; schedule_mode: string } | null
+  workout: { id: string; name: string }; day: { id: string; label: string | null; sequence_index: number | null; plan_item_id: string | null } | null; program: { id: string; name: string; schedule_mode: string } | null
   summary: { rows_total: number; rows_logged: number; done: number; adjusted: number; skipped: number }
   athlete: { user_id: string; display_name: string }
   snapshot?: { workout: { id: string; name: string }; rows: Array<{ position: number; workout_exercise_id: string; exercise_id: string; exercise: { name: string }; prescription: { sets: unknown[] } }> }
   logs?: LogDto[]
 }
-interface AssignmentDto { id: string; status: string; cursor_sequence_index: number; schedule: { next: DayDto | null } | null }
+interface PlanItemDto { id: string; position: number; status: string; session_id: string | null; program_day_id: string | null; workout: { id: string; name: string } | null }
+interface PlanDto { next: PlanItemDto | null; upcoming: PlanItemDto[]; finished: PlanItemDto[]; optional: PlanItemDto[]; plan_version: number }
 
 const P2 = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 85 } }] }
 const P1 = { sets: [{ reps_range: { min: 6, max: 8 }, load: { kind: 'percent_rm', value: 75, rm_reps: 1 }, rir: 2 }] }
@@ -28,9 +29,10 @@ const NIL = '00000000-0000-0000-0000-000000000000'
 const json = async <T,>(res: Response) => (await res.json()) as T
 
 /**
- * Slice 7 — sessions + set logs (docs/ROADMAP.md row 7): start (snapshot), the per-exercise verdict
- * (D6), complete through the atomic RPC (D8) with the cursor rule (D9), abandon, correction (D11),
- * the immutability + hard-delete triggers (D12/D13), and the read models.
+ * Slice 7 — sessions + set logs (docs/ROADMAP.md row 7): start FROM A PLAN ITEM (the athlete's
+ * queue, server/assignment-plan/ — not a cursor: any planned item may be started, out of order),
+ * the per-exercise verdict (D6), complete through the atomic RPC (D8) which finishes THAT item,
+ * abandon, correction (D11), the immutability + hard-delete triggers (D12/D13), and the read models.
  */
 describe('sessions', () => {
   let owner: TestUser, coach: TestUser, alva: TestUser, bo: TestUser
@@ -38,9 +40,12 @@ describe('sessions', () => {
   let squat: string, lunge: string
   let passA: string, passB: string, passRows: Array<{ id: string; position: number }>
   let seqProgram: string, seqDays: DayDto[]
-  let weeklyProgram: string, weeklyDays: DayDto[]
+  let weeklyProgram: string
+  let queueProgram: string
   let alvaSeq: string
   const stamp = crypto.randomUUID().slice(0, 6)
+
+  const plan = async (assignmentId: string, token = alva.token): Promise<PlanDto> => json<PlanDto>(await get(`/api/assignments/${orgId}/${assignmentId}/plan`, token))
 
   beforeAll(async () => {
     ;[owner, coach, alva, bo] = await Promise.all([
@@ -63,23 +68,31 @@ describe('sessions', () => {
     }))
     seqProgram = seq.id
     seqDays = seq.days
-    const weekly = await json<{ id: string; days: DayDto[] }>(await post(`/api/programs/${orgId}`, owner.token, {
+    const weekly = await json<{ id: string }>(await post(`/api/programs/${orgId}`, owner.token, {
       name: 'Veckor', schedule_mode: 'weekly', length_weeks: 1, days: [{ workout_id: passA, week_number: 1, weekday: 1 }],
     }))
     weeklyProgram = weekly.id
-    weeklyDays = weekly.days
+    // an all-workout, no-rest-marker, 5-day sequence program — dedicated to the plan-queue tests
+    // (out-of-order start, non-planned refusal, race tolerance) so they never fight over which
+    // item is a rest marker or exhaust the queue into an auto-completed assignment.
+    queueProgram = (await json<{ id: string }>(await post(`/api/programs/${orgId}`, owner.token, {
+      name: 'Kö', days: Array.from({ length: 5 }, () => ({ workout_id: passA })),
+    }))).id
     alvaSeq = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: seqProgram }))).id
   })
   afterAll(async () => {
-    await deleteOrg(orgId) // cascades sessions + logs (the hard-delete guard lets cascades through)
+    await deleteOrg(orgId) // cascades sessions + logs + plan items (the hard-delete guard lets cascades through)
     await Promise.all([owner, coach, alva, bo].map((u) => deleteTestUser(u.id)))
   })
 
   let s1: string
+  let s1ItemId: string
 
-  it('start from a program day: 201, snapshot freezes workout + rows (template ids) + day + program; athlete = caller (G5); server keys dropped', async () => {
+  it('start from the next plan item: 201, snapshot freezes workout + rows (template ids) + day (+ plan_item_id) + program; athlete = caller (G5); server keys dropped', async () => {
+    const p0 = await plan(alvaSeq)
+    s1ItemId = p0.next!.id
     const res = await post(`/api/sessions/${orgId}`, alva.token, {
-      assignment_id: alvaSeq, program_day_id: seqDays[0].id,
+      assignment_id: alvaSeq, plan_item_id: s1ItemId,
       athlete_user_id: bo.id, status: 'completed', prescription_snapshot: { pwned: true }, org_id: NIL, completed_at: '2020-01-01',
     })
     expect(res.status).toBe(201)
@@ -90,12 +103,14 @@ describe('sessions', () => {
     expect(s.athlete.display_name).toBe('Alva')
     expect(s.assignment_id).toBe(alvaSeq)
     expect(s.program_day_id).toBe(seqDays[0].id)
+    expect(s.plan_item_id).toBe(s1ItemId)
     expect(s.workout_id).toBe(passA)
     expect(s.status).toBe('in_progress')
     expect(s.completed_at).toBeNull()
     expect(s.workout.name).toBe('Pass A')
     expect(s.day?.label).toBe('Dag 1 — Ben')
     expect(s.day?.sequence_index).toBe(1)
+    expect(s.day?.plan_item_id).toBe(s1ItemId)
     expect(s.program).toEqual({ id: seqProgram, name: 'Grund', schedule_mode: 'sequence' })
     expect(s.snapshot?.rows.map((r) => [r.position, r.workout_exercise_id, r.exercise_id, r.exercise.name, r.prescription.sets.length])).toEqual([
       [0, passRows[0].id, squat, 'Knäböj', 2], [1, passRows[1].id, lunge, 'Utfall', 1],
@@ -105,37 +120,80 @@ describe('sessions', () => {
   })
 
   it('a second start while one is in progress → 409 session_in_progress + the open session id (D3)', async () => {
-    const res = await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: alvaSeq, program_day_id: seqDays[0].id })
+    const res = await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: alvaSeq, plan_item_id: s1ItemId })
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'session_in_progress', session_id: s1 })
     const adhoc = await post(`/api/sessions/${orgId}`, alva.token, { workout_id: passB })
     expect(adhoc.status).toBe(409)
   })
 
-  it('start refusals: rest day 400, day of another program 400, bad body 400, non-own assignment 404, paused 409, deleted workout 409', async () => {
+  it('start refusals: rest day 400, foreign/unknown item 404, bad body 400, non-own assignment 404, paused 409, deleted workout 409', async () => {
     // Bo has no open session — use him for the refusals
     const boSeq = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, bo.token, { program_id: seqProgram }))).id
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[1].id }))).error)).toBe('rest_day')
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: weeklyDays[0].id }))).error)).toBe('invalid_program_day')
+    const boPlan0 = await plan(boSeq, bo.token)
+    // starting a non-next item is allowed — probe the rest marker (day 2) directly, out of order
+    const restItem = [boPlan0.next, ...boPlan0.upcoming].find((i) => i?.program_day_id === seqDays[1].id) as PlanItemDto
+    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, plan_item_id: restItem.id }))).error)).toBe('rest_day')
+    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, plan_item_id: NIL }))).error)).toBe('not_found')
     expect((await post(`/api/sessions/${orgId}`, bo.token, {})).status).toBe(400)
-    expect((await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[0].id, workout_id: passB })).status).toBe(400)
+    expect((await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, plan_item_id: boPlan0.next!.id, workout_id: passB })).status).toBe(400)
     expect((await post(`/api/sessions/${orgId}`, bo.token, 'x')).status).toBe(400)
     // Alva's assignment from Bo → uniform 404 (G6 in the engine)
-    const foreign = await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: alvaSeq, program_day_id: seqDays[0].id })
+    const foreign = await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: alvaSeq, plan_item_id: s1ItemId })
     expect(foreign.status).toBe(404)
     expect(await foreign.json()).toEqual({ error: 'not_found' })
     // a coach cannot start on Bo's behalf either — the assignment is Bo's, so 404 from the coach's point of view
-    expect((await post(`/api/sessions/${orgId}`, coach.token, { assignment_id: boSeq, program_day_id: seqDays[0].id })).status).toBe(404)
+    expect((await post(`/api/sessions/${orgId}`, coach.token, { assignment_id: boSeq, plan_item_id: boPlan0.next!.id })).status).toBe(404)
     // paused → 409 not_active
     expect((await post(`/api/assignments/${orgId}/${boSeq}/pause`, bo.token)).status).toBe(200)
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[0].id }))).error)).toBe('not_active')
+    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, plan_item_id: boPlan0.next!.id }))).error)).toBe('not_active')
     expect((await post(`/api/assignments/${orgId}/${boSeq}/resume`, bo.token)).status).toBe(200)
     // deleted workout on the day → 409 workout_unavailable (soft delete Pass B, then restore via service role)
     expect((await api('DELETE', `/api/workouts/${orgId}/${passB}`, owner.token)).status).toBe(204)
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[2].id }))).error)).toBe('workout_unavailable')
+    const boPlan1 = await plan(boSeq, bo.token)
+    const passBItem = boPlan1.upcoming.find((i) => i.workout?.id === passB || i.program_day_id === seqDays[2].id) as PlanItemDto
+    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, plan_item_id: passBItem.id }))).error)).toBe('workout_unavailable')
     expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, bo.token, { workout_id: passB }))).error)).toBe('invalid_workout')
     await admin.from('workouts').update({ deleted_at: null }).eq('id', passB)
     expect((await post(`/api/assignments/${orgId}/${boSeq}/cancel`, bo.token)).status).toBe(200)
+  })
+
+  it('the plan queue (bo, dedicated 5-item program): starting a non-next item is allowed; completing it finishes THAT item and next stays; a non-planned item refuses (409); race tolerance — skip meanwhile, then complete still succeeds', async () => {
+    // fresh queue: bo has no open session and no open assignment on queueProgram yet
+    const boQueue = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, bo.token, { program_id: queueProgram }))).id
+    const p0 = await plan(boQueue, bo.token)
+    expect(p0.upcoming.length).toBeGreaterThanOrEqual(2)
+
+    // 1) out-of-order start is allowed and completes THAT item — the whole point of the queue
+    const later = p0.upcoming[1]
+    const s = await json<{ id: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boQueue, plan_item_id: later.id }))
+    expect((await post(`/api/sessions/${orgId}/${s.id}/complete`, bo.token, {})).status).toBe(200)
+    const p1 = await plan(boQueue, bo.token)
+    expect(p1.next?.id).toBe(p0.next?.id) // next did not move
+    const finishedLater = p1.finished.find((i) => i.id === later.id)
+    expect(finishedLater?.status).toBe('done')
+    expect(finishedLater?.session_id).toBe(s.id)
+
+    // 2) a non-planned item refuses to start (409 item_not_planned) — skip the (still untouched) next item
+    const nextItem = p1.next!
+    expect((await post(`/api/assignments/${orgId}/${boQueue}/plan/items/${nextItem.id}/skip`, bo.token, { reason: 'Testar' })).status).toBe(200)
+    const refused = await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boQueue, plan_item_id: nextItem.id })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'item_not_planned' })
+
+    // 3) race tolerance: start a session from the new next item, skip it via the plan route while
+    // the session is open (another tab), then complete — 200, the item stays 'skipped' untouched
+    // (the RPC's tolerant branch: a logged workout is never lost to a race)
+    const p2 = await plan(boQueue, bo.token)
+    const raceItem = p2.next!
+    const raceSession = await json<{ id: string }>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boQueue, plan_item_id: raceItem.id }))
+    expect((await post(`/api/assignments/${orgId}/${boQueue}/plan/items/${raceItem.id}/skip`, bo.token, { reason: 'Ombokad' })).status).toBe(200)
+    const raceDone = await post(`/api/sessions/${orgId}/${raceSession.id}/complete`, bo.token, {})
+    expect(raceDone.status).toBe(200)
+    expect((await json<SessionDto>(raceDone)).status).toBe('completed')
+    const { data: raceRow } = await admin.from('assignment_plan_items').select('status, session_id').eq('id', raceItem.id).single()
+    expect(raceRow?.status).toBe('skipped')
+    expect(raceRow?.session_id).toBeNull()
   })
 
   it('verdicts: done copies the prescription, adjusted takes the athlete\'s sets, skipped logs nulls; re-tapping replaces; coach → 403; bad position 404', async () => {
@@ -183,9 +241,9 @@ describe('sessions', () => {
     expect(await coachWrite.json()).toEqual({ error: 'forbidden' })
   })
 
-  it('complete on the current next day moves the assignment cursor in the same call (D8/D9); RPE + note stored; a second complete → 409', async () => {
-    const before = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${alvaSeq}`, alva.token))
-    expect(before.cursor_sequence_index).toBe(0)
+  it('complete finishes the started plan item (D8): the plan shows it done with this session id; RPE + note stored; a second complete → 409', async () => {
+    const before = await plan(alvaSeq)
+    expect(before.next?.id).toBe(s1ItemId)
     const res = await post(`/api/sessions/${orgId}/${s1}/complete`, alva.token, { athlete_notes: ' Bra pass ', rpe_session: 7.5, status: 'abandoned' })
     expect(res.status).toBe(200)
     const s = await json<SessionDto>(res)
@@ -193,14 +251,45 @@ describe('sessions', () => {
     expect(s.completed_at).not.toBeNull()
     expect(s.athlete_notes).toBe('Bra pass')
     expect(s.rpe_session).toBe(7.5)
-    const after = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${alvaSeq}`, alva.token))
-    expect(after.cursor_sequence_index).toBe(1)
-    expect(after.status).toBe('active')
-    expect(after.schedule?.next?.id).toBe(seqDays[1].id) // the rest marker is next
+    const after = await plan(alvaSeq)
+    expect(after.finished.some((i) => i.id === s1ItemId && i.status === 'done' && i.session_id === s1)).toBe(true)
+    expect(after.next?.id).not.toBe(s1ItemId)
     // terminal: no more verdicts, no second complete, no abandon
     expect((await put(`/api/sessions/${orgId}/${s1}/rows/0`, alva.token, { outcome: 'done' })).status).toBe(409)
     expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}/${s1}/complete`, alva.token, {}))).error)).toBe('not_in_progress')
     expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}/${s1}/abandon`, alva.token))).error)).toBe('invalid_transition')
+  })
+
+  it('weekly + ad hoc sessions complete without touching any plan item beyond their own; abandon keeps the logs', async () => {
+    const wk = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: weeklyProgram }))).id
+    const wp0 = await plan(wk)
+    const ws = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: wk, plan_item_id: wp0.next!.id }))
+    expect(ws.program?.schedule_mode).toBe('weekly')
+    expect((await put(`/api/sessions/${orgId}/${ws.id}/rows/0`, alva.token, { outcome: 'done' })).status).toBe(200)
+    expect((await post(`/api/sessions/${orgId}/${ws.id}/complete`, alva.token, {})).status).toBe(200)
+    const wp1 = await plan(wk)
+    expect(wp1.finished.some((i) => i.id === wp0.next!.id && i.status === 'done')).toBe(true)
+    // ad hoc → abandon
+    const ad = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { workout_id: passB }))
+    expect(ad.assignment_id).toBeNull()
+    expect(ad.plan_item_id).toBeNull()
+    expect(ad.program).toBeNull()
+    expect(ad.day).toBeNull()
+    expect((await put(`/api/sessions/${orgId}/${ad.id}/rows/0`, alva.token, { outcome: 'skipped' })).status).toBe(200)
+    const ab = await json<SessionDto>(await post(`/api/sessions/${orgId}/${ad.id}/abandon`, alva.token))
+    expect(ab.status).toBe('abandoned')
+    expect(ab.logs?.length).toBe(2)
+    expect(ab.completed_at).toBeNull()
+    // abandoned: no verdicts, no complete, no correction
+    expect((await put(`/api/sessions/${orgId}/${ad.id}/rows/0`, alva.token, { outcome: 'done' })).status).toBe(409)
+    expect((await post(`/api/sessions/${orgId}/${ad.id}/complete`, alva.token, {})).status).toBe(409)
+    expect((await post(`/api/sessions/${orgId}/${ad.id}/correct`, alva.token)).status).toBe(409)
+    // the DB refuses a late insert into an abandoned session too
+    const late = await admin.from('set_logs').insert({ session_id: ad.id, exercise_id: squat, position: 5, set_number: 1, outcome: 'done' })
+    expect(late.error?.message).toContain('session_not_in_progress')
+    // Alva has no open session now → a start works again
+    const again = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { workout_id: passB }))
+    expect((await post(`/api/sessions/${orgId}/${again.id}/abandon`, alva.token)).status).toBe(200)
   })
 
   it('immutability + hard-delete triggers (D12/D13): service-role UPDATE/INSERT/DELETE on a completed session\'s logs and record fields fail; soft delete allowed; direct DELETE refused', async () => {
@@ -229,91 +318,9 @@ describe('sessions', () => {
     expect(exDel.error).not.toBeNull()
   })
 
-  it('a redone day (not the current next) completes WITHOUT moving the cursor; the rest marker still advances via /advance; the last day auto-completes the assignment', async () => {
-    // Alva redoes day 1 (cursor is at 1, next is the rest marker)
-    const redo = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: alvaSeq, program_day_id: seqDays[0].id }))
-    expect((await post(`/api/sessions/${orgId}/${redo.id}/complete`, alva.token, {})).status).toBe(200)
-    let a = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${alvaSeq}`, alva.token))
-    expect(a.cursor_sequence_index).toBe(1)
-    // rest marker → the slice 6 advance
-    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/advance`, alva.token, { program_day_id: seqDays[1].id })).status).toBe(200)
-    // day 3 = last: session complete → cursor 3 + assignment completed in the SAME transaction
-    const last = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: alvaSeq, program_day_id: seqDays[2].id }))
-    expect(last.workout.name).toBe('Pass B')
-    expect((await post(`/api/sessions/${orgId}/${last.id}/complete`, alva.token, { rpe_session: 8 })).status).toBe(200)
-    a = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${alvaSeq}`, alva.token))
-    expect(a.cursor_sequence_index).toBe(3)
-    expect(a.status).toBe('completed')
-    // now the assignment is terminal → starting on it is 409 not_active
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: alvaSeq, program_day_id: seqDays[0].id }))).error)).toBe('not_active')
-  })
-
-  it('weekly + ad hoc sessions complete without touching any cursor; abandon keeps the logs', async () => {
-    const wk = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: weeklyProgram }))).id
-    const ws = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { assignment_id: wk, program_day_id: weeklyDays[0].id }))
-    expect(ws.program?.schedule_mode).toBe('weekly')
-    expect((await put(`/api/sessions/${orgId}/${ws.id}/rows/0`, alva.token, { outcome: 'done' })).status).toBe(200)
-    expect((await post(`/api/sessions/${orgId}/${ws.id}/complete`, alva.token, {})).status).toBe(200)
-    const a = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${wk}`, alva.token))
-    expect(a.cursor_sequence_index).toBe(0)
-    expect(a.status).toBe('active')
-    // ad hoc → abandon
-    const ad = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { workout_id: passB }))
-    expect(ad.assignment_id).toBeNull()
-    expect(ad.program).toBeNull()
-    expect(ad.day).toBeNull()
-    expect((await put(`/api/sessions/${orgId}/${ad.id}/rows/0`, alva.token, { outcome: 'skipped' })).status).toBe(200)
-    const ab = await json<SessionDto>(await post(`/api/sessions/${orgId}/${ad.id}/abandon`, alva.token))
-    expect(ab.status).toBe('abandoned')
-    expect(ab.logs?.length).toBe(2)
-    expect(ab.completed_at).toBeNull()
-    // abandoned: no verdicts, no complete, no correction
-    expect((await put(`/api/sessions/${orgId}/${ad.id}/rows/0`, alva.token, { outcome: 'done' })).status).toBe(409)
-    expect((await post(`/api/sessions/${orgId}/${ad.id}/complete`, alva.token, {})).status).toBe(409)
-    expect((await post(`/api/sessions/${orgId}/${ad.id}/correct`, alva.token)).status).toBe(409)
-    // the DB refuses a late insert into an abandoned session too
-    const late = await admin.from('set_logs').insert({ session_id: ad.id, exercise_id: squat, position: 5, set_number: 1, outcome: 'done' })
-    expect(late.error?.message).toContain('session_not_in_progress')
-    // Alva has no open session now → a start works again
-    const again = await json<SessionDto>(await post(`/api/sessions/${orgId}`, alva.token, { workout_id: passB }))
-    expect((await post(`/api/sessions/${orgId}/${again.id}/abandon`, alva.token)).status).toBe(200)
-  })
-
-  it('correction (D11): a new in-progress session with the copied logs; completing it soft-deletes the source; history hides the source; the coach cannot correct', async () => {
-    const before = await json<SessionDto>(await get(`/api/sessions/${orgId}/${s1}`, alva.token))
-    expect((await post(`/api/sessions/${orgId}/${s1}/correct`, coach.token)).status).toBe(403)
-    const res = await post(`/api/sessions/${orgId}/${s1}/correct`, alva.token)
-    expect(res.status).toBe(201)
-    const c = await json<SessionDto>(res)
-    expect(c.status).toBe('in_progress')
-    expect(c.corrects_session_id).toBe(s1)
-    expect(c.assignment_id).toBe(alvaSeq)
-    expect(c.program_day_id).toBe(seqDays[0].id)
-    expect(c.snapshot).toEqual(before.snapshot)
-    expect(c.logs?.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.weight_kg])).toEqual(before.logs?.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.weight_kg]))
-    expect(c.logs?.every((l) => !before.logs?.some((b) => b.id === l.id))).toBe(true) // fresh ids
-    // a second correction while this one is open → 409 session_in_progress
-    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}/${s1}/correct`, alva.token))).error)).toBe('session_in_progress')
-    // the source is untouched while the correction is open
-    expect((await get(`/api/sessions/${orgId}/${s1}`, alva.token)).status).toBe(200)
-    // fix a row, complete → the source is superseded (assignment already completed → no cursor plan → still fine)
-    expect((await put(`/api/sessions/${orgId}/${c.id}/rows/1`, alva.token, { outcome: 'done' })).status).toBe(200)
-    const done = await json<SessionDto>(await post(`/api/sessions/${orgId}/${c.id}/complete`, alva.token, { athlete_notes: 'rättad' }))
-    expect(done.status).toBe('completed')
-    expect(done.summary.skipped).toBe(0)
-    expect((await get(`/api/sessions/${orgId}/${s1}`, alva.token)).status).toBe(404)
-    const { data: src } = await admin.from('workout_sessions').select('deleted_at, status').eq('id', s1).single()
-    expect(src?.status).toBe('completed')
-    expect(src?.deleted_at).not.toBeNull()
-    // history: the correction is listed, the source is not
-    const mine = await json<SessionDto[]>(await get(`/api/sessions/${orgId}/mine`, alva.token))
-    expect(mine.some((x) => x.id === c.id)).toBe(true)
-    expect(mine.some((x) => x.id === s1)).toBe(false)
-  })
-
   it('read models: mine (newest first, summaries, no logs), coach list with filters, athlete list = own only, single read, limits', async () => {
     const mine = await json<SessionDto[]>(await get(`/api/sessions/${orgId}/mine`, alva.token))
-    expect(mine.length).toBeGreaterThanOrEqual(5)
+    expect(mine.length).toBeGreaterThanOrEqual(4) // s1, the weekly session, the ad hoc + its abandoned successor
     expect(mine.every((x) => x.athlete_user_id === alva.id)).toBe(true)
     expect(mine[0].logs).toBeUndefined()
     expect(mine[0].snapshot).toBeUndefined()
@@ -331,7 +338,7 @@ describe('sessions', () => {
     expect(alvaOnly.length).toBe(mine.length)
     const byAssignment = await json<SessionDto[]>(await get(`/api/sessions/${orgId}?assignment_id=${alvaSeq}`, coach.token))
     expect(byAssignment.every((x) => x.assignment_id === alvaSeq)).toBe(true)
-    expect(byAssignment.length).toBeGreaterThanOrEqual(3)
+    expect(byAssignment.length).toBeGreaterThanOrEqual(1) // s1 (the correction test below adds a second, later)
     expect((await get(`/api/sessions/${orgId}?athlete_user_id=nope`, coach.token)).status).toBe(400)
     // athlete list = own only; a foreign athlete filter → uniform 404
     const boList = await json<SessionDto[]>(await get(`/api/sessions/${orgId}`, bo.token))
@@ -346,25 +353,42 @@ describe('sessions', () => {
     expect((await get(`/api/sessions/${orgId}/not-a-uuid`, alva.token)).status).toBe(404)
   })
 
-  it('a completed session with a raced cursor converges: the day is no longer next → the retry completes without a move (D9)', async () => {
-    // Bo follows the sequence program fresh; starts day 1; meanwhile "another tab" advances the cursor via /advance
-    const boSeq = (await json<{ id: string }>(await post(`/api/assignments/${orgId}/self`, bo.token, { program_id: seqProgram }))).id
-    const s = await json<SessionDto>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[0].id }))
-    expect((await post(`/api/assignments/${orgId}/${boSeq}/advance`, bo.token, { program_day_id: seqDays[0].id })).status).toBe(200)
-    // complete: the server re-plans — day 1 is not next any more → completes, cursor stays 1
-    expect((await post(`/api/sessions/${orgId}/${s.id}/complete`, bo.token, {})).status).toBe(200)
-    const a = await json<AssignmentDto>(await get(`/api/assignments/${orgId}/${boSeq}`, bo.token))
-    expect(a.cursor_sequence_index).toBe(1)
-    // and the raw RPC path: a stale plan is refused atomically (cursor_moved) — probed directly with the service role
-    const s2 = await json<SessionDto>(await post(`/api/sessions/${orgId}`, bo.token, { assignment_id: boSeq, program_day_id: seqDays[2].id }))
-    const stale = await admin.rpc('session_complete', {
-      p_session_id: s2.id, p_org_id: orgId, p_athlete_notes: null, p_rpe: null,
-      p_advance: { assignment_id: boSeq, expected_cursor: 0, new_cursor: 1, complete: false }, p_supersedes: null,
-    })
-    expect(stale.error?.message).toContain('cursor_moved')
-    const { data: still } = await admin.from('workout_sessions').select('status').eq('id', s2.id).single()
-    expect(still?.status).toBe('in_progress') // rolled back
-    expect((await post(`/api/sessions/${orgId}/${s2.id}/abandon`, bo.token)).status).toBe(200)
+  it('correction (D11): a new in-progress session with the copied logs + plan_item_id; completing it soft-deletes the source and does NOT touch the plan (already finished by the original); the coach cannot correct', async () => {
+    const before = await json<SessionDto>(await get(`/api/sessions/${orgId}/${s1}`, alva.token))
+    expect((await post(`/api/sessions/${orgId}/${s1}/correct`, coach.token)).status).toBe(403)
+    const res = await post(`/api/sessions/${orgId}/${s1}/correct`, alva.token)
+    expect(res.status).toBe(201)
+    const c = await json<SessionDto>(res)
+    expect(c.status).toBe('in_progress')
+    expect(c.corrects_session_id).toBe(s1)
+    expect(c.assignment_id).toBe(alvaSeq)
+    expect(c.plan_item_id).toBe(s1ItemId)
+    expect(c.snapshot).toEqual(before.snapshot)
+    expect(c.logs?.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.weight_kg])).toEqual(before.logs?.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.weight_kg]))
+    expect(c.logs?.every((l) => !before.logs?.some((b) => b.id === l.id))).toBe(true) // fresh ids
+    // a second correction while this one is open → 409 session_in_progress
+    expect(((await json<{ error: string }>(await post(`/api/sessions/${orgId}/${s1}/correct`, alva.token))).error)).toBe('session_in_progress')
+    // the source is untouched while the correction is open
+    expect((await get(`/api/sessions/${orgId}/${s1}`, alva.token)).status).toBe(200)
+    const planBefore = await plan(alvaSeq)
+    // fix a row, complete → the source is superseded; the plan item (already 'done' from the original) is untouched
+    expect((await put(`/api/sessions/${orgId}/${c.id}/rows/1`, alva.token, { outcome: 'done' })).status).toBe(200)
+    const done = await json<SessionDto>(await post(`/api/sessions/${orgId}/${c.id}/complete`, alva.token, { athlete_notes: 'rättad' }))
+    expect(done.status).toBe('completed')
+    expect(done.summary.skipped).toBe(0)
+    expect((await get(`/api/sessions/${orgId}/${s1}`, alva.token)).status).toBe(404)
+    const { data: src } = await admin.from('workout_sessions').select('deleted_at, status').eq('id', s1).single()
+    expect(src?.status).toBe('completed')
+    expect(src?.deleted_at).not.toBeNull()
+    const planAfter = await plan(alvaSeq)
+    const itemFinished = planAfter.finished.find((i) => i.id === s1ItemId)
+    expect(itemFinished?.status).toBe('done')
+    expect(itemFinished?.session_id).toBe(s1) // still the ORIGINAL session — the correction never touches the plan
+    expect(planAfter.finished.length).toBe(planBefore.finished.length)
+    // history: the correction is listed, the source is not
+    const mine = await json<SessionDto[]>(await get(`/api/sessions/${orgId}/mine`, alva.token))
+    expect(mine.some((x) => x.id === c.id)).toBe(true)
+    expect(mine.some((x) => x.id === s1)).toBe(false)
   })
 
   it('unauthenticated → 401; a non-member → 403 on every verb', async () => {

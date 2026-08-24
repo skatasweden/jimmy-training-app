@@ -12,7 +12,7 @@ const W = '33333333-3333-4333-8333-333333333333'
 /** server/session/validate.ts — start / verdict / complete normalisers + list filters (slice 7). */
 describe('session validate', () => {
   it('allow-lists are positive and small (G5); the registry knows the owner column (G6)', () => {
-    expect([...START_FIELDS]).toEqual(['assignment_id', 'program_day_id', 'workout_id'])
+    expect([...START_FIELDS]).toEqual(['assignment_id', 'plan_item_id', 'workout_id'])
     expect([...VERDICT_FIELDS]).toEqual(['outcome', 'sets', 'adjustment_note'])
     expect([...COMPLETE_FIELDS]).toEqual(['athlete_notes', 'rpe_session'])
     expect(pickAllowed({ athlete_user_id: 'x', status: 'completed', prescription_snapshot: {}, workout_id: W, org_id: 'y' }, START_FIELDS)).toEqual({ workout_id: W })
@@ -22,14 +22,14 @@ describe('session validate', () => {
     expect([...OUTCOMES]).toEqual(['done', 'adjusted', 'skipped'])
   })
 
-  it('normalizeStart: exactly one shape — {assignment_id, program_day_id} or {workout_id}', () => {
-    expect(normalizeStart({ assignment_id: A, program_day_id: D })).toEqual({ ok: true, value: { kind: 'day', assignment_id: A, program_day_id: D } })
+  it('normalizeStart: exactly one shape — {assignment_id, plan_item_id} or {workout_id}', () => {
+    expect(normalizeStart({ assignment_id: A, plan_item_id: D })).toEqual({ ok: true, value: { kind: 'plan_item', assignment_id: A, plan_item_id: D } })
     expect(normalizeStart({ workout_id: W })).toEqual({ ok: true, value: { kind: 'adhoc', workout_id: W } })
     expect(normalizeStart({})).toEqual({ ok: false, error: 'invalid_body' })
-    expect(normalizeStart({ assignment_id: A, program_day_id: D, workout_id: W })).toEqual({ ok: false, error: 'invalid_body' })
-    expect(normalizeStart({ assignment_id: A })).toEqual({ ok: false, error: 'invalid_program_day' })
-    expect(normalizeStart({ program_day_id: D })).toEqual({ ok: false, error: 'invalid_assignment' })
-    expect(normalizeStart({ assignment_id: 'nope', program_day_id: D })).toEqual({ ok: false, error: 'invalid_assignment' })
+    expect(normalizeStart({ assignment_id: A, plan_item_id: D, workout_id: W })).toEqual({ ok: false, error: 'invalid_body' })
+    expect(normalizeStart({ assignment_id: A })).toEqual({ ok: false, error: 'invalid_plan_item' })
+    expect(normalizeStart({ plan_item_id: D })).toEqual({ ok: false, error: 'invalid_assignment' })
+    expect(normalizeStart({ assignment_id: 'nope', plan_item_id: D })).toEqual({ ok: false, error: 'invalid_assignment' })
     expect(normalizeStart({ workout_id: 42 })).toEqual({ ok: false, error: 'invalid_workout' })
   })
 

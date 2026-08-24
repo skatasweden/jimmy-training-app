@@ -7,16 +7,18 @@
  *   GET    /:orgId/:assignmentId         G2 + G3+G6 (requireBoundOwnedObject)                   read.ts one (+days)
  *   PATCH  /:orgId/:assignmentId         G2 + G4 owner|coach + G3+G6 + G5 (WRITABLE_FIELDS)     update.ts
  *   POST   …/pause|resume|complete|cancel G2 + G3+G6                                            status.ts
- *   POST   …/advance {program_day_id}    G2 + G3+G6 + G3 (day ∈ program, = current next)        advance.ts
+ * The athlete's queue (plan) is mounted separately — server/assignment-plan/routes.ts — under the
+ * same `:orgId/:assignmentId` bind. There is no cursor any more: "next" is computed from the plan
+ * (server/assignment-plan/next.ts); sessions start from a plan item (server/session/start.ts) and
+ * completing one finishes that item (server/session/complete.ts) — the old `/advance` route is gone.
  * Denials are uniform: 403 non-member/role, 404 foreign / missing / another athlete's row,
- * 400 for a foreign program / non-member athlete in a body, 409 for the one-open rule, illegal
- * transitions and a moved cursor. `?date=YYYY-MM-DD` = the caller's local day (schedule maths).
+ * 400 for a foreign program / non-member athlete in a body, 409 for the one-open rule and illegal
+ * transitions. `?date=YYYY-MM-DD` = the caller's local day (schedule maths).
  */
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { MEMBERSHIP_DENIED_BODY, objectDenied, requireBoundOwnedObject, requireMembership, requireRole } from '../middleware/org-access.js'
-import { advanceAssignmentCursor } from './advance.js'
 import { createAssignment } from './create.js'
 import { listAssignments, listMyAssignments, readAssignment } from './read.js'
 import { transitionAssignment } from './status.js'
@@ -142,16 +144,6 @@ export function createAssignmentRoutes(deps: AppDeps): Hono<AppEnv> {
       return c.json(r.assignment)
     })
   }
-
-  app.post('/:orgId/:assignmentId/advance', m, bound, async (c) => {
-    const date = parseDateParam(c.req.query('date'))
-    if (!date.ok) return c.json({ error: date.error }, 400)
-    const body = (await c.req.json().catch(() => null)) as { program_day_id?: unknown } | null
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ error: 'invalid_body' }, 400)
-    const r = await advanceAssignmentCursor(supabase, { orgId: c.get('orgId'), assignmentId: c.req.param('assignmentId'), programDayId: body.program_day_id, date: date.value })
-    if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json(r.assignment)
-  })
 
   return app
 }

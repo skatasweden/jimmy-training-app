@@ -26,8 +26,8 @@ describe('cross-org denial', () => {
     asB = ((await (await api('POST', `/api/assignments/${orgB}/self`, b.token, { program_id: prB })).json()) as { id: string }).id
     // the plan queue — B's first (only) plan item, copied from the program day at assign time
     itemB = ((await (await api('GET', `/api/assignments/${orgB}/${asB}/plan`, b.token)).json()) as { next: { id: string } }).next.id
-    // slice 7 — B has a session in progress on that day
-    seB = ((await (await api('POST', `/api/sessions/${orgB}`, b.token, { assignment_id: asB, program_day_id: dayB })).json()) as { id: string }).id
+    // slice 7 — B has a session in progress, started from B's next plan item
+    seB = ((await (await api('POST', `/api/sessions/${orgB}`, b.token, { assignment_id: asB, plan_item_id: itemB })).json()) as { id: string }).id
   })
   afterAll(async () => { await deleteOrg(orgA); await deleteOrg(orgB); await deleteTestUser(a.id); await deleteTestUser(b.id) })
 
@@ -76,7 +76,6 @@ describe('cross-org denial', () => {
       ['POST', `/api/assignments/${orgB}/${asB}/resume`],
       ['POST', `/api/assignments/${orgB}/${asB}/complete`],
       ['POST', `/api/assignments/${orgB}/${asB}/cancel`],
-      ['POST', `/api/assignments/${orgB}/${asB}/advance`, { program_day_id: dayB }],
       // the plan queue
       ['GET', `/api/assignments/${orgB}/${asB}/plan`],
       ['POST', `/api/assignments/${orgB}/${asB}/plan/reorder`, { item_ids: [itemB], plan_version: 1 }],
@@ -90,7 +89,7 @@ describe('cross-org denial', () => {
       ['GET', `/api/sessions/${orgB}`],
       ['GET', `/api/sessions/${orgB}/mine`],
       ['POST', `/api/sessions/${orgB}`, { workout_id: woB }],
-      ['POST', `/api/sessions/${orgB}`, { assignment_id: asB, program_day_id: dayB }],
+      ['POST', `/api/sessions/${orgB}`, { assignment_id: asB, plan_item_id: itemB }],
       ['GET', `/api/sessions/${orgB}/${seB}`],
       ['PUT', `/api/sessions/${orgB}/${seB}/rows/0`, { outcome: 'done' }],
       ['POST', `/api/sessions/${orgB}/${seB}/complete`, {}],
@@ -224,7 +223,6 @@ describe('cross-org denial', () => {
       ['POST', `/api/assignments/${orgA}/${asB}/pause`],
       ['POST', `/api/assignments/${orgA}/${asB}/complete`],
       ['POST', `/api/assignments/${orgA}/${asB}/cancel`],
-      ['POST', `/api/assignments/${orgA}/${asB}/advance`, { program_day_id: dayB }],
       // the plan queue
       ['GET', `/api/assignments/${orgA}/${asB}/plan`],
       ['POST', `/api/assignments/${orgA}/${asB}/plan/reorder`, { item_ids: [itemB], plan_version: 1 }],
@@ -274,7 +272,7 @@ describe('cross-org denial', () => {
       expect(await res.json()).toEqual({ error: 'not_found' })
     }
     // B's assignment planted in A's start body → 404 (bound to A + owner)
-    const plantAssignment = await api('POST', `/api/sessions/${orgA}`, a.token, { assignment_id: asB, program_day_id: dayB })
+    const plantAssignment = await api('POST', `/api/sessions/${orgA}`, a.token, { assignment_id: asB, plan_item_id: itemB })
     expect(plantAssignment.status).toBe(404)
     expect(await plantAssignment.json()).toEqual({ error: 'not_found' })
     // B's workout planted in A's ad hoc start → 400 invalid_workout

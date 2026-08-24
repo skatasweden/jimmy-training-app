@@ -23,7 +23,18 @@ export interface SnapshotRow {
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
   rows: SnapshotRow[]
-  day: { id: string; label: string | null; notes: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; is_optional: boolean } | null
+  day: {
+    id: string
+    label: string | null
+    notes: string | null
+    sequence_index: number | null
+    week_number: number | null
+    weekday: number | null
+    is_optional: boolean
+    /** slice "plan queue": the queue item this prescription was started from (history truth). */
+    plan_item_id: string | null
+    plan_position: number | null
+  } | null
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null
 }
 
@@ -31,6 +42,7 @@ export function buildSnapshot(
   workout: WorkoutDto,
   day: ProgramDayDto | null,
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null,
+  planItem: { id: string; position: number; label: string | null; notes: string | null; is_optional: boolean } | null = null,
 ): Snapshot {
   return {
     workout: { id: workout.id, name: workout.name, slug: workout.slug, description: workout.description ?? null, est_duration_min: workout.est_duration_min ?? null },
@@ -45,8 +57,10 @@ export function buildSnapshot(
       prescription: r.prescription,
     })),
     day: day
-      ? { id: day.id, label: day.label, notes: day.notes, sequence_index: day.sequence_index, week_number: day.week_number, weekday: day.weekday, is_optional: day.is_optional }
-      : null,
+      ? { id: day.id, label: planItem?.label ?? day.label, notes: planItem?.notes ?? day.notes, sequence_index: day.sequence_index, week_number: day.week_number, weekday: day.weekday, is_optional: planItem?.is_optional ?? day.is_optional, plan_item_id: planItem?.id ?? null, plan_position: planItem?.position ?? null }
+      : planItem
+        ? { id: planItem.id, label: planItem.label, notes: planItem.notes, sequence_index: null, week_number: null, weekday: null, is_optional: planItem.is_optional, plan_item_id: planItem.id, plan_position: planItem.position }
+        : null,
     program: program ? { id: program.id, name: program.name, schedule_mode: program.schedule_mode } : null,
   }
 }

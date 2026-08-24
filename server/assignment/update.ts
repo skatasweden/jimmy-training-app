@@ -1,7 +1,8 @@
 /**
  * PATCH an assignment's meta (coach only, D14). G5: the body is copied through WRITABLE_FIELDS
- * (start_date, notes) — status lives in status.ts, the cursor in advance.ts, org/program/athlete
- * are never writable. Works on any status (a coach may fix the note on a completed one).
+ * (start_date, notes) — status lives in status.ts, the plan queue in server/assignment-plan/,
+ * org/program/athlete are never writable. Works on any status (a coach may fix the note on a
+ * completed one).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'

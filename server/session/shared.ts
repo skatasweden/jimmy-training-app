@@ -7,7 +7,7 @@ import type { SetTarget } from '../workout/prescription.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
 
-export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, deleted_at, created_at, updated_at'
+export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, deleted_at, created_at, updated_at'
 export const LOG_COLUMNS = 'id, session_id, exercise_id, workout_exercise_id, position, set_number, outcome, reps, weight_kg, time_s, distance_m, rpe, rir, adjustment_note, prescribed, logged_at'
 
 export interface SessionRowRecord {
@@ -16,6 +16,7 @@ export interface SessionRowRecord {
   athlete_user_id: string
   assignment_id: string | null
   program_day_id: string | null
+  plan_item_id: string | null
   workout_id: string | null
   status: SessionStatus
   prescription_snapshot: unknown
@@ -82,6 +83,7 @@ export interface SessionSummaryDto {
   athlete_user_id: string
   assignment_id: string | null
   program_day_id: string | null
+  plan_item_id: string | null
   workout_id: string | null
   status: SessionStatus
   started_at: string
@@ -153,6 +155,7 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
     athlete_user_id: row.athlete_user_id,
     assignment_id: row.assignment_id ?? null,
     program_day_id: row.program_day_id ?? null,
+    plan_item_id: row.plan_item_id ?? null,
     workout_id: row.workout_id ?? null,
     status: row.status,
     started_at: row.started_at,
