@@ -3,7 +3,6 @@
     "abandon": "Abandon session",
     "abandonConfirm": "Abandon the session? What you logged is kept as abandoned.",
     "adjust": "Adjust",
-    "advanceWithout": "Mark as done without logging",
     "back": "Back",
     "changeVerdict": "Change",
     "close": "Close",
@@ -43,7 +42,6 @@
     "video": "Video"
   },
   "errors": {
-    "cursor_moved": "The program was updated — try again.",
     "generic": "Something went wrong. Please try again.",
     "invalid_transition": "That is no longer possible.",
     "not_active": "The program is paused or finished.",

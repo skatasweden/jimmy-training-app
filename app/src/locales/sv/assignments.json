@@ -29,7 +29,8 @@
     "empty": "Inget program tilldelat ännu.",
     "history": "Avslutade",
     "notFound": "Medlemmen finns inte i organisationen.",
-    "start": "Start {{date}}"
+    "start": "Start {{date}}",
+    "viewPlan": "Visa plan"
   },
   "athletes": {
     "count_one": "{{count}} medlem",
@@ -70,6 +71,50 @@
     "sequence": "Dag {{done}} av {{total}}",
     "upcoming": "Börjar {{date}}",
     "weekly": "Vecka {{week}} av {{total}}"
+  },
+  "queue": {
+    "addToPlan": "Lägg in i planen",
+    "allWorkouts": "Alla pass",
+    "changed": "Planen ändrades — laddar om.",
+    "doneOutside": "Gjort utanför appen",
+    "doneTitle": "Klara",
+    "edit": "Ändra",
+    "editDone": "Klart",
+    "errors": {
+      "generic": "Något gick fel. Försök igen.",
+      "item_not_planned": "Passet är redan avklarat — laddar om.",
+      "item_not_removable": "Bara egna tillagda pass kan tas bort.",
+      "not_active": "Programmet är pausat eller avslutat.",
+      "plan_changed": "Planen ändrades — laddar om."
+    },
+    "favorites": "Favoriter",
+    "findNew": "Hitta ett nytt program",
+    "finishedTitle": "Du är igenom {{name}}. Bra jobbat!",
+    "fromDate": "från {{date}}",
+    "moveDate": "Flytta till annan dag",
+    "moveDateSave": "Flytta",
+    "moveToNext": "Flytta upp till nästa",
+    "next": "Nästa",
+    "optionalTitle": "Valfritt när som helst",
+    "planTitle": "Plan",
+    "progress": "{{done}} av {{total}} klara",
+    "removeItem": "Ta bort",
+    "restDone": "Klar",
+    "restart": "Börja om",
+    "showAll": "Visa alla ({{count}})",
+    "skip": "Hoppa över",
+    "skipReasonLabel": "Anledning (valfritt)",
+    "skipReasons": {
+      "annat": "Annat",
+      "ingentid": "Ingen tid",
+      "ont": "Ont",
+      "sjuk": "Sjuk"
+    },
+    "skippedRow": "Hoppade över",
+    "somethingElse": "Gör ett annat",
+    "startNow": "Starta nu",
+    "upcoming": "Kommande",
+    "upcomingInPlan": "Kommande i planen"
   },
   "status": {
     "active": "Aktivt",
