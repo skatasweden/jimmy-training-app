@@ -1,0 +1,22 @@
+{
+  "_template": "Three-file Loop-Spec (best for sweeps/audits/lighter builds). Loopbyggaren fills this in and saves it as Loop-Ramverk/loopar/<feature>/TASKS.json + PROGRESS.md + guardrails.md. Rule for the build loop: ONLY flip 'passes'. Never remove or rewrite a task. Done = every task passes:true — count them, don't guess.",
+  "goal": "<one sentence: what must be built when the loop is done (the target picture)>",
+  "goal_validation": "<how the whole target picture is checked when all tasks pass — the overarching OUTCOME test>",
+  "rules": "Only flip 'passes' to true, and only with evidence logged in PROGRESS.md. Never remove/rewrite a task.",
+  "tasks": [
+    {
+      "id": "T-001",
+      "phase": "1-<phase>",
+      "vad": "<one small, buildable unit>",
+      "outcome": "<observable target state when the unit is done>",
+      "validering": {
+        "command": "<exact command Claude runs, e.g. `npx vitest run tests/x.test.ts` / `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:<port>/api/...`>",
+        "expected": "<exact expected result: exit 0 / HTTP 403 / 'all green' / grep hit N rows>",
+        "negative_control": "<how do we know the validation fails when the outcome is false? e.g. the test is red against the base commit>",
+        "type": "<build | test | http | db-read | file/grep | cli | browser — see VALIDATION-TAXONOMY.md>"
+      },
+      "passes": false,
+      "evidence": ""
+    }
+  ]
+}
