@@ -1,7 +1,5 @@
 {
   "actions": {
-    "advance": "Mark as done",
-    "advanceRest": "Rest — done",
     "cancel": "Cancel program",
     "cancelConfirm": "Cancel {{name}} for {{athlete}}? This cannot be undone.",
     "complete": "Finish program",
@@ -29,7 +27,8 @@
     "empty": "No program assigned yet.",
     "history": "Finished",
     "notFound": "The member is not in the organization.",
-    "start": "Start {{date}}"
+    "start": "Start {{date}}",
+    "viewPlan": "View plan"
   },
   "athletes": {
     "count_one": "{{count}} member",
@@ -48,7 +47,6 @@
   },
   "errors": {
     "already_assigned": "The program is already assigned.",
-    "cursor_moved": "That day was already marked — reloading.",
     "generic": "Something went wrong. Try again.",
     "invalid_athlete": "The person is not a member of the organization.",
     "invalid_program": "The program no longer exists.",
@@ -59,7 +57,7 @@
   "plan": {
     "dayN": "Day {{n}}",
     "done": "Done",
-    "empty": "The program has no days yet.",
+    "empty": "The plan is empty so far.",
     "notFound": "The program was not found.",
     "startDate": "Start {{date}}",
     "todayMarker": "Today",
@@ -71,6 +69,50 @@
     "upcoming": "Starts {{date}}",
     "weekly": "Week {{week}} of {{total}}"
   },
+  "queue": {
+    "addToPlan": "Add to plan",
+    "allWorkouts": "All workouts",
+    "changed": "The plan changed — reloading.",
+    "doneOutside": "Done outside the app",
+    "doneTitle": "Done",
+    "edit": "Edit",
+    "editDone": "Done",
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "item_not_planned": "This workout is already settled — reloading.",
+      "item_not_removable": "Only workouts you added yourself can be removed.",
+      "not_active": "The program is paused or finished.",
+      "plan_changed": "The plan changed — reloading."
+    },
+    "favorites": "Favourites",
+    "findNew": "Find a new program",
+    "finishedTitle": "You made it through {{name}}. Well done!",
+    "fromDate": "since {{date}}",
+    "moveDate": "Move to another day",
+    "moveDateSave": "Move",
+    "moveToNext": "Move up to next",
+    "next": "Next",
+    "optionalTitle": "Optional anytime",
+    "planTitle": "Plan",
+    "progress": "{{done}} of {{total}} done",
+    "removeItem": "Remove",
+    "restDone": "Done",
+    "restart": "Start over",
+    "showAll": "Show all ({{count}})",
+    "skip": "Skip",
+    "skipReasonLabel": "Reason (optional)",
+    "skipReasons": {
+      "annat": "Other",
+      "ingentid": "No time",
+      "ont": "Pain",
+      "sjuk": "Sick"
+    },
+    "skippedRow": "Skipped",
+    "somethingElse": "Do another",
+    "startNow": "Start now",
+    "upcoming": "Up next",
+    "upcomingInPlan": "Up next in the plan"
+  },
   "status": {
     "active": "Active",
     "cancelled": "Cancelled",
@@ -81,11 +123,8 @@
     "browse": "Find a program",
     "coachNote": "From Jimmy",
     "ended": "The program is done. Well done!",
-    "endedWeekly": "The program's last week has passed.",
-    "nextOn": "Next: {{date}}",
     "noPlan": "The program has no workouts yet.",
     "paused": "Paused — resume when you are ready.",
-    "restToday": "Rest day today.",
     "title": "Today",
     "upcoming": "Starts {{date}}."
   },

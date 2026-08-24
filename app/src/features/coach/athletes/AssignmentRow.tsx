@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { ApiError } from '@/lib/api-client'
-import { dayName, formatShortDate, isOpen, progressLabel } from '@/lib/schedule'
+import { formatShortDate, isOpen, progressLabel } from '@/lib/schedule'
+import { useOrgHref } from '@/lib/org-href'
 import { useAssignmentTransition, type Assignment, type Transition } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClass } from '@/components/ui/Button'
 import { Row } from '@/components/ui/Rows'
 
 /**
@@ -15,6 +17,7 @@ import { Row } from '@/components/ui/Rows'
  */
 export function AssignmentRow({ orgId, assignment: a }: { orgId: string; assignment: Assignment }) {
   const { t, i18n } = useTranslation(['assignments', 'common'])
+  const href = useOrgHref()
   const transition = useAssignmentTransition(orgId)
   const [confirming, setConfirming] = useState<Transition | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -31,8 +34,7 @@ export function AssignmentRow({ orgId, assignment: a }: { orgId: string; assignm
   }
 
   const meta = [t('assignments:athlete.start', { date: formatShortDate(a.start_date, i18n.language) })]
-  if (open && a.schedule) meta.push(progressLabel(a.schedule, t))
-  if (open && a.schedule?.next && a.status === 'active') meta.push(dayName(a.schedule.next, t))
+  if (open && a.plan) meta.push(progressLabel(a.plan, t))
   const badgeVariant = a.status === 'active' ? 'accent' : a.status === 'paused' ? 'ink' : 'faint'
 
   return (
@@ -56,6 +58,7 @@ export function AssignmentRow({ orgId, assignment: a }: { orgId: string; assignm
             </>
           ) : (
             <>
+              <Link to={href(`/coach/athletes/${a.athlete_user_id}/plan/${a.id}`)} className={buttonClass({ variant: 'ghost' })}>{t('assignments:athlete.viewPlan')}</Link>
               {a.status === 'active' ? <Button type="button" variant="ghost" onClick={() => void run('pause')} loading={transition.isPending}>{t('assignments:actions.pause')}</Button> : null}
               {a.status === 'paused' ? <Button type="button" variant="ghost" onClick={() => void run('resume')} loading={transition.isPending}>{t('assignments:actions.resume')}</Button> : null}
               <Button type="button" variant="ghost" onClick={() => setConfirming('complete')}>{t('assignments:actions.complete')}</Button>

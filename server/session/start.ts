@@ -1,11 +1,14 @@
 /**
- * Start a session — THE engine for both shapes (D4): a program day of the caller's own assignment
- * or an ad hoc workout (slice 7b favourites). Self-only: `athlete_user_id = caller`, never from
- * the body; the local service bypass (userId null) has no self → 403. Binds (G3): the assignment
- * must be inside the org AND owned by the caller (uniform 404 — same rule as
- * requireBoundOwnedObject), the day must belong to its program, the workout must be live. The
- * snapshot is built from the SAME readWorkout() the coach builder uses. The one-in-progress rule
- * (D3) is the partial UNIQUE → 409 session_in_progress + the open session's id.
+ * Start a session — THE engine for both shapes (D4): a plan item of the caller's own assignment
+ * (the athlete's queue — server/assignment-plan/) or an ad hoc workout (slice 7b favourites).
+ * Self-only: `athlete_user_id = caller`, never from the body; the local service bypass (userId
+ * null) has no self → 403. Binds (G3): the assignment must be inside the org AND owned by the
+ * caller (uniform 404 — same rule as requireBoundOwnedObject), the item must belong to that
+ * assignment (uniform 404), the workout must be live. Starting a NON-NEXT item is allowed by
+ * design — the queue is not a cursor, any planned item may be started out of order; completing the
+ * session finishes THAT item (server/session/complete.ts). The snapshot is built from the SAME
+ * readWorkout() the coach builder uses. The one-in-progress rule (D3) is the partial UNIQUE → 409
+ * session_in_progress + the open session's id.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
@@ -35,25 +38,40 @@ export async function startSession(supabase: SupabaseClient, orgId: string, acto
   let programDayId: string | null = null
   let day: ProgramDayDto | null = null
   let program: { id: string; name: string; schedule_mode: 'sequence' | 'weekly' } | null = null
+  let planItem: { id: string; position: number; label: string | null; notes: string | null; is_optional: boolean } | null = null
 
   const input = v.value
-  if (input.kind === 'day') {
+  if (input.kind === 'plan_item') {
     const a = await readAssignmentRow(supabase, orgId, input.assignment_id)
     // G3 + G6: inside the org AND the caller's own — anything else is the uniform object denial.
     if (!a || a.athlete_user_id.toLowerCase() !== actorUserId.toLowerCase()) return { ok: false, status: 404, error: 'not_found' }
     if (a.status !== 'active') return { ok: false, status: 409, error: 'not_active' }
+    const { data: item, error: itemErr } = await supabase
+      .from('assignment_plan_items')
+      .select('id, assignment_id, program_day_id, workout_id, position, label, notes, is_optional, status')
+      .eq('id', input.plan_item_id)
+      .eq('assignment_id', a.id)
+      .eq('org_id', orgId)
+      .maybeSingle()
+    if (itemErr) {
+      console.error('[session] plan item read failed', itemErr.message)
+      return { ok: false, status: 500, error: 'create_failed' }
+    }
+    if (!item) return { ok: false, status: 404, error: 'not_found' } // G3: foreign/missing item — uniform
+    const it = item as { id: string; assignment_id: string; program_day_id: string | null; workout_id: string | null; position: number; label: string | null; notes: string | null; is_optional: boolean; status: string }
+    if (it.status !== 'planned') return { ok: false, status: 409, error: 'item_not_planned' }
+    if (!it.workout_id) return { ok: false, status: 400, error: 'rest_day' }
     const programs = await readProgramsWithDays(supabase, orgId, [a.program_id])
     if (!programs) return { ok: false, status: 500, error: 'create_failed' }
     const p = programs.get(a.program_id)
     if (!p || p.deleted) return { ok: false, status: 404, error: 'not_found' }
-    const d = p.days.find((x) => x.id === input.program_day_id) ?? null
-    if (!d) return { ok: false, status: 400, error: 'invalid_program_day' }
-    if (!d.workout_id) return { ok: false, status: 400, error: 'rest_day' }
-    if (d.workout?.deleted) return { ok: false, status: 409, error: 'workout_unavailable' }
-    workoutId = d.workout_id
+    const d = it.program_day_id ? (p.days.find((x) => x.id === it.program_day_id) ?? null) : null
+    if (d?.workout?.deleted) return { ok: false, status: 409, error: 'workout_unavailable' }
+    workoutId = it.workout_id
     assignmentId = a.id
-    programDayId = d.id
+    programDayId = it.program_day_id
     day = d
+    planItem = { id: it.id, position: it.position, label: it.label, notes: it.notes, is_optional: it.is_optional }
     program = { id: p.id, name: p.name, schedule_mode: p.schedule_mode }
   } else {
     workoutId = input.workout_id
@@ -61,9 +79,9 @@ export async function startSession(supabase: SupabaseClient, orgId: string, acto
 
   // G3: a live workout of the org (readWorkout filters org_id + deleted_at IS NULL).
   const workout = await readWorkout(supabase, orgId, workoutId)
-  if (!workout) return { ok: false, status: input.kind === 'day' ? 409 : 400, error: input.kind === 'day' ? 'workout_unavailable' : 'invalid_workout' }
+  if (!workout) return { ok: false, status: input.kind === 'plan_item' ? 409 : 400, error: input.kind === 'plan_item' ? 'workout_unavailable' : 'invalid_workout' }
 
-  const snapshot = buildSnapshot(workout, day, program)
+  const snapshot = buildSnapshot(workout, day, program, planItem)
   const { data, error } = await supabase
     .from('workout_sessions')
     .insert({
@@ -72,6 +90,7 @@ export async function startSession(supabase: SupabaseClient, orgId: string, acto
       assignment_id: assignmentId,
       program_day_id: programDayId,
       workout_id: workout.id,
+      plan_item_id: planItem?.id ?? null,
       prescription_snapshot: snapshot,
     })
     .select('id')

@@ -42,7 +42,8 @@
     "sectionDays": "Dagar i programmet",
     "sectionWeeks": "Veckoschema",
     "submitCreate": "Skapa program",
-    "submitSave": "Spara"
+    "submitSave": "Spara",
+    "syncNote": "Ändringar når alla som följer programmet — bara pass de inte gjort än."
   },
   "errors": {
     "dayNeedsContent": "En dag behöver ett pass eller en rubrik.",

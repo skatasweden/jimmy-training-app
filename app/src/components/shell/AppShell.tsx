@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth'
 import { useOptionalActiveOrg } from '@/lib/org-context'
 import { useOrganizations } from '@/hooks/useOrganizations'
 import { pickNavOrg, rememberNavOrg } from '@/lib/nav-org'
+import { Sheet } from '@/components/ui/Sheet'
 import { buildNavTree, filterNavByRole, surfaceForRole, surfaceTabs, type NavGroup, type NavLeaf, type NavOrgRef, type Surface } from './nav-tree'
 import { NavGroups } from './NavLinks'
 import { OrgSwitcher } from './OrgSwitcher'
@@ -143,45 +144,19 @@ function BottomBar({ tabs, groups, org }: { tabs: NavLeaf[]; groups: NavGroup[];
 /** The "everything" sheet behind Meny — same tree as the sidebar, plus the org switcher inline and the account links. */
 function MenuSheet({ groups, org, onClose }: { groups: NavGroup[]; org: { id: string; name: string } | null; onClose: () => void }) {
   const { t } = useTranslation('common')
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
-  }, [onClose])
-
   return (
-    <div className="lg:hidden">
-      <button type="button" aria-label={t('nav.closeMenu')} onClick={onClose} className="fixed inset-0 z-40 bg-ink/20" />
-      <div
-        id="app-menu-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('nav.menu')}
-        className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-[3px] border-t border-line bg-paper px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3"
-      >
-        <div className="mx-auto w-full max-w-[560px]">
-          <div className="flex items-center justify-between border-b border-line-soft pb-3">
-            <span className="eyebrow eyebrow--faint">{t('nav.menu')}</span>
-            <button type="button" onClick={onClose} autoFocus className="min-h-[44px] text-[0.9rem] text-muted hover:text-ink">
-              {t('nav.closeMenu')}
-            </button>
-          </div>
-          {org ? (
-            <div className="border-b border-line-soft py-2">
-              <OrgSwitcher current={org} inline onNavigate={onClose} />
-            </div>
-          ) : null}
-          <div className="space-y-6 py-5">
-            <NavGroups groups={groups} onNavigate={onClose} />
-          </div>
-          <div className="border-t border-line-soft pt-4">
-            <AccountLinks onNavigate={onClose} />
-          </div>
+    <Sheet id="app-menu-sheet" label={t('nav.menu')} closeLabel={t('nav.closeMenu')} onClose={onClose} mobileOnly>
+      {org ? (
+        <div className="border-b border-line-soft py-2">
+          <OrgSwitcher current={org} inline onNavigate={onClose} />
         </div>
+      ) : null}
+      <div className="space-y-6 py-5">
+        <NavGroups groups={groups} onNavigate={onClose} />
       </div>
-    </div>
+      <div className="border-t border-line-soft pt-4">
+        <AccountLinks onNavigate={onClose} />
+      </div>
+    </Sheet>
   )
 }

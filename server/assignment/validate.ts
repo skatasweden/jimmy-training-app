@@ -14,7 +14,7 @@ export const OPEN_STATUSES: readonly AssignmentStatus[] = ['active', 'paused']
 export const NOTES_MAX = 1000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Client-writable on PATCH (G5). status → transition routes only; cursor → advance only. */
+/** Client-writable on PATCH (G5). status → transition routes only; the plan → server/assignment-plan/. */
 export const WRITABLE_FIELDS = ['start_date', 'notes'] as const
 /** Client-writable on POST /:orgId (coach). POST /self accepts program_id + start_date only. */
 export const CREATE_FIELDS = ['program_id', 'athlete_user_id', 'start_date', 'notes'] as const

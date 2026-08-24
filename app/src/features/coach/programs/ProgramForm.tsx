@@ -104,6 +104,7 @@ export function ProgramMetaFields({
           ) : (
             <p className="mt-2 text-[0.85rem] text-muted">{modeLocked ? t('editor.modeLocked') : t('fields.modeHint')}</p>
           )}
+          <p className="text-[0.85rem] text-muted">{t('editor.syncNote')}</p>
         </div>
         {values.schedule_mode === 'weekly' ? (
           <Field label={t('fields.lengthWeeks')} htmlFor="prWeeks" error={error?.field === 'length_weeks' ? error.text : null}>

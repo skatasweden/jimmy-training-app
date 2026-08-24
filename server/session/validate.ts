@@ -28,7 +28,7 @@ export const SESSION_LIMITS = {
 } as const
 
 /** Client-writable on POST /:orgId (G5). athlete_user_id / status / snapshot are server-owned. */
-export const START_FIELDS = ['assignment_id', 'program_day_id', 'workout_id'] as const
+export const START_FIELDS = ['assignment_id', 'plan_item_id', 'workout_id'] as const
 /** Client-writable on PUT …/rows/:position (G5). */
 export const VERDICT_FIELDS = ['outcome', 'sets', 'adjustment_note'] as const
 /** Client-writable on POST …/complete (G5). completed_at / status are server-owned. */
@@ -66,18 +66,18 @@ function normalizeText(raw: unknown, max: number, error: string): Validation<str
 // ── start ──────────────────────────────────────────────────────────────────────────────────
 
 export type StartInput =
-  | { kind: 'day'; assignment_id: string; program_day_id: string }
+  | { kind: 'plan_item'; assignment_id: string; plan_item_id: string }
   | { kind: 'adhoc'; workout_id: string }
 
-/** Body already copied through START_FIELDS. Exactly one shape: {assignment_id, program_day_id} or {workout_id}. */
+/** Body already copied through START_FIELDS. Exactly one shape: {assignment_id, plan_item_id} or {workout_id}. */
 export function normalizeStart(body: Record<string, unknown>): Validation<StartInput> {
-  const hasDay = body.assignment_id !== undefined || body.program_day_id !== undefined
+  const hasItem = body.assignment_id !== undefined || body.plan_item_id !== undefined
   const hasWorkout = body.workout_id !== undefined
-  if (hasDay && hasWorkout) return { ok: false, error: 'invalid_body' }
-  if (hasDay) {
+  if (hasItem && hasWorkout) return { ok: false, error: 'invalid_body' }
+  if (hasItem) {
     if (!isUuid(body.assignment_id)) return { ok: false, error: 'invalid_assignment' }
-    if (!isUuid(body.program_day_id)) return { ok: false, error: 'invalid_program_day' }
-    return { ok: true, value: { kind: 'day', assignment_id: body.assignment_id, program_day_id: body.program_day_id } }
+    if (!isUuid(body.plan_item_id)) return { ok: false, error: 'invalid_plan_item' }
+    return { ok: true, value: { kind: 'plan_item', assignment_id: body.assignment_id, plan_item_id: body.plan_item_id } }
   }
   if (hasWorkout) {
     if (!isUuid(body.workout_id)) return { ok: false, error: 'invalid_workout' }

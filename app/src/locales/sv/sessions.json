@@ -3,7 +3,6 @@
     "abandon": "Avbryt passet",
     "abandonConfirm": "Avbryta passet? Det du loggat sparas som avbrutet.",
     "adjust": "Justera",
-    "advanceWithout": "Markera som klar utan att logga",
     "back": "Tillbaka",
     "changeVerdict": "Ändra",
     "close": "Stäng",
@@ -43,7 +42,6 @@
     "video": "Video"
   },
   "errors": {
-    "cursor_moved": "Programmet har uppdaterats — försök igen.",
     "generic": "Något gick fel. Försök igen.",
     "invalid_transition": "Det går inte längre.",
     "not_active": "Programmet är pausat eller avslutat.",

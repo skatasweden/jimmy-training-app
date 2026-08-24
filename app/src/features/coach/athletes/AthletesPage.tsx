@@ -63,7 +63,7 @@ function AthleteRow({ member, assignments, to }: { member: Member; assignments: 
         </Link>
         <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">
           {t(`org:roles.${member.role}`)}
-          {shown ? ` · ${shown.program?.name ?? ''} · ${progressLabel(shown.schedule, t)}` : ` · ${t('assignments:athletes.noProgram')}`}
+          {shown ? ` · ${shown.program?.name ?? ''} · ${progressLabel(shown.plan, t)}` : ` · ${t('assignments:athletes.noProgram')}`}
           {assignments.length > 1 ? ` · +${assignments.length - 1}` : ''}
         </div>
       </div>

@@ -23,6 +23,10 @@ export const qk = {
   /** The caller's open assignments (Today). Keyed by the local date so midnight rolls over. */
   myAssignments: (orgId: string, date?: string) => (date ? (['org', orgId, 'assignments', 'mine', date] as const) : (['org', orgId, 'assignments', 'mine'] as const)),
   assignment: (orgId: string, assignmentId: string) => ['org', orgId, 'assignments', 'one', assignmentId] as const,
+  /** One assignment's plan queue (program page + coach plan page; Idag reads the embedded assignment.plan). */
+  plan: (orgId: string, assignmentId: string) => ['org', orgId, 'assignments', 'plan', assignmentId] as const,
+  /** The caller's skipped items (history). Under assignmentsRoot so plan mutations invalidate it. */
+  skippedItems: (orgId: string) => ['org', orgId, 'assignments', 'skipped', 'mine'] as const,
   /** Prefix of every session query in the org (list · mine · one) — invalidate after any session mutation. */
   sessionsRoot: (orgId: string) => ['org', orgId, 'sessions'] as const,
   sessions: (orgId: string, filters?: Record<string, string | undefined>) =>

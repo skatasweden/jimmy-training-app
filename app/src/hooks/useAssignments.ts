@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
-import type { ProgramDay, ScheduleMode } from './usePrograms'
+import type { ScheduleMode } from './usePrograms'
 
 /** Mirrors server/assignment/validate.ts. */
 export const ASSIGNMENT_STATUSES = ['active', 'paused', 'completed', 'cancelled'] as const
@@ -10,17 +10,43 @@ export const TRANSITIONS = ['pause', 'resume', 'complete', 'cancel'] as const
 export type Transition = (typeof TRANSITIONS)[number]
 export const ASSIGNMENT_LIMITS = { notesMax: 1000 } as const
 
-/** Mirrors server/program-schedule/next.ts ScheduleDto — computed by the server, never here. */
-export interface Schedule {
+/** Mirrors server/assignment-plan/shared.ts + next.ts — computed by the server, never here. */
+export type PlanItemStatus = 'planned' | 'done' | 'skipped'
+export type PlanItemSource = 'program' | 'athlete' | 'coach'
+export interface PlanItem {
+  id: string
+  position: number
+  status: PlanItemStatus
+  source: PlanItemSource
+  program_day_id: string | null
+  workout: { id: string; name: string; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
+  label: string | null
+  notes: string | null
+  is_optional: boolean
+  scheduled_date: string | null
+  scheduled_date_overridden: boolean
+  skip_note: string | null
+  session_id: string | null
+  status_changed_at: string | null
+}
+export interface Plan {
   mode: ScheduleMode
   phase: 'upcoming' | 'active' | 'ended'
-  next: ProgramDay | null
+  plan_version: number
+  next: PlanItem | null
+  today: PlanItem[]
+  upcoming: PlanItem[]
+  optional: PlanItem[]
+  finished: PlanItem[]
+  done_count: number
+  skipped_count: number
+  total_required: number
   next_date: string | null
-  today: ProgramDay[]
-  progress: { done: number; total: number }
-  week: number | null
-  weekday: number | null
-  cursor: number | null
+}
+/** Mirrors server/assignment-plan/read.ts SkippedItemDto (history rows). */
+export interface SkippedItem extends PlanItem {
+  assignment_id: string
+  program: { id: string; name: string } | null
 }
 
 export interface Assignment {
@@ -31,16 +57,14 @@ export interface Assignment {
   assigned_by: string | null
   status: AssignmentStatus
   start_date: string
-  cursor_sequence_index: number
   notes: string | null
   ended_at: string | null
   created_at: string
   updated_at: string
   program: { id: string; name: string; slug: string; schedule_mode: ScheduleMode; length_weeks: number | null; deleted: boolean; cover_url: string | null } | null
   athlete: { user_id: string; display_name: string }
-  schedule: Schedule | null
-  /** Single read only. */
-  days?: ProgramDay[]
+  plan_version: number
+  plan: Plan | null
 }
 
 export interface AssignmentFilters {
@@ -148,18 +172,6 @@ export function useAssignmentTransition(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (p: { assignmentId: string; transition: Transition }) => apiJson<Assignment>(`/api/assignments/${orgId}/${p.assignmentId}/${p.transition}?date=${localToday()}`, { method: 'POST' }),
-    onSuccess: (a) => {
-      qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
-    },
-  })
-}
-
-/** Sequence programs: mark the CURRENT next day done (the ONE cursor writer; slice 7 sessions call the same engine). */
-export function useAdvanceAssignment(orgId: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (p: { assignmentId: string; programDayId: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/${p.assignmentId}/advance?date=${localToday()}`, { method: 'POST', body: JSON.stringify({ program_day_id: p.programDayId }) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
       invalidateAll(qc, orgId)

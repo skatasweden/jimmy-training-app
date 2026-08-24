@@ -38,12 +38,13 @@ import { listPrograms, readProgram } from '../program/read.js'
 import { replaceProgramDays } from '../program/days.js'
 import { softDeleteProgram, updateProgram } from '../program/update.js'
 import { createAssignment } from '../assignment/create.js'
-import { listAssignments, readAssignment } from '../assignment/read.js'
+import { listAssignments, readAssignment, readAssignmentRow } from '../assignment/read.js'
 import { transitionAssignment } from '../assignment/status.js'
 import { updateAssignment } from '../assignment/update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
 import { listSessions, readSession } from '../session/read.js'
 import { startSession } from '../session/start.js'
+import { findPlannedItemForDay } from '../assignment-plan/read.js'
 import { recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { abandonSession } from '../session/status.js'
@@ -457,7 +458,20 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!userId) return apiError(c, 'forbidden', 'A session needs a person (no service caller)')
     const orgId = c.get('orgId')
 
-    const started = await startSession(supabase, orgId, userId, { assignment_id: body.assignment_id, program_day_id: body.program_day_id, workout_id: body.workout_id })
+    // Frozen import contract (docs/EXTERNAL-API.md): program_day_id is still accepted and resolved
+    // to the caller's first PLANNED item for that day; plan_item_id is the additive alternative
+    // (and wins when both are present). Ownership is bound BEFORE resolving so a foreign assignment
+    // always dies with the uniform 404 — never a 409 that would leak whether it has planned items.
+    let planItemId = body.plan_item_id ?? undefined
+    if (planItemId == null && body.program_day_id != null) {
+      if (!isUuid(body.assignment_id) || !isUuid(body.program_day_id)) return apiError(c, 'validation_error', 'assignment_id and program_day_id must be uuids', { reason: 'invalid_plan_item' })
+      const a = await readAssignmentRow(supabase, orgId, body.assignment_id as string)
+      if (!a || a.athlete_user_id.toLowerCase() !== userId.toLowerCase()) return engineError(c, { status: 404, error: 'not_found' })
+      const resolved = await findPlannedItemForDay(supabase, orgId, body.assignment_id as string, body.program_day_id as string)
+      if (!resolved) return engineError(c, { status: 409, error: 'item_not_planned' })
+      planItemId = resolved
+    }
+    const started = await startSession(supabase, orgId, userId, { assignment_id: body.assignment_id, plan_item_id: planItemId, workout_id: body.workout_id })
     if (!started.ok) return engineError(c, started)
     const sessionId = started.session.id
     const fail = async (failure: { status: number; error: string }) => {

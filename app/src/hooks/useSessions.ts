@@ -24,7 +24,7 @@ export interface SnapshotRow {
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
   rows: SnapshotRow[]
-  day: { id: string; label: string | null; notes: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; is_optional: boolean } | null
+  day: { id: string; label: string | null; notes: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; is_optional: boolean; plan_item_id: string | null; plan_position: number | null } | null
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null
 }
 
@@ -55,6 +55,7 @@ export interface SessionListItem {
   athlete_user_id: string
   assignment_id: string | null
   program_day_id: string | null
+  plan_item_id: string | null
   workout_id: string | null
   status: SessionStatus
   started_at: string
@@ -145,9 +146,9 @@ function invalidateAll(qc: ReturnType<typeof useQueryClient>, orgId: string) {
   void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
 }
 
-export type StartSessionInput = { assignment_id: string; program_day_id: string } | { workout_id: string }
+export type StartSessionInput = { assignment_id: string; plan_item_id: string } | { workout_id: string }
 
-/** "Starta passet" — a program day of my assignment, or an ad hoc workout. */
+/** "Starta passet" — a plan item of my assignment, or an ad hoc workout. */
 export function useStartSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({

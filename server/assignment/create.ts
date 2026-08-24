@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkMembership, pickAllowed } from '../middleware/org-access.js'
 import { todayIso } from '../program-schedule/next.js'
 import { readAssignment } from './read.js'
-import { ASSIGNMENT_COLUMNS, type AssignmentDto } from './shared.js'
+import type { AssignmentDto } from './shared.js'
 import { CREATE_FIELDS, normalizeCreate, SELF_CREATE_FIELDS } from './validate.js'
 
 const UNIQUE_VIOLATION = '23505'
@@ -55,25 +55,22 @@ export async function createAssignment(
   // G3 for a body-carried user id: a current member of THIS org (self is a member by G2).
   if (!opts.self && !(await checkMembership(supabase, athleteUserId, orgId))) return { ok: false, status: 400, error: 'invalid_athlete' }
 
-  const { data, error } = await supabase
-    .from('program_assignments')
-    .insert({
-      org_id: orgId,
-      program_id: v.value.program_id,
-      athlete_user_id: athleteUserId,
-      assigned_by: actorUserId,
-      // default start = the caller's local day (?date=), else the UTC day (D7)
-      start_date: v.value.start_date ?? opts.date ?? todayIso(),
-      notes: v.value.notes,
-    })
-    .select(ASSIGNMENT_COLUMNS)
-    .single()
+  const { data, error } = await supabase.rpc('assignment_create_with_plan', {
+    p_org_id: orgId,
+    p_program_id: v.value.program_id,
+    p_athlete_user_id: athleteUserId,
+    p_assigned_by: actorUserId,
+    // default start = the caller's local day (?date=), else the UTC day (D7)
+    p_start_date: v.value.start_date ?? opts.date ?? todayIso(),
+    p_notes: v.value.notes,
+  })
   if (error || !data) {
-    if (error?.code === UNIQUE_VIOLATION) return { ok: false, status: 409, error: 'already_assigned' }
+    if (error?.code === UNIQUE_VIOLATION || (error?.message ?? '').includes('duplicate key')) return { ok: false, status: 409, error: 'already_assigned' }
+    if ((error?.message ?? '').includes('invalid_program')) return { ok: false, status: 400, error: 'invalid_program' }
     console.error('[assignment] create failed', error?.message)
     return { ok: false, status: 500, error: 'create_failed' }
   }
-  const dto = await readAssignment(supabase, orgId, (data as { id: string }).id, opts.date ?? null)
+  const dto = await readAssignment(supabase, orgId, data as string, opts.date ?? null)
   if (!dto) return { ok: false, status: 500, error: 'create_failed' }
   return { ok: true, assignment: dto }
 }

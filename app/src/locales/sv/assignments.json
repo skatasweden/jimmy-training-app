@@ -1,7 +1,5 @@
 {
   "actions": {
-    "advance": "Markera som klar",
-    "advanceRest": "Vila — klar",
     "cancel": "Avbryt program",
     "cancelConfirm": "Avbryta {{name}} för {{athlete}}? Det går inte att ångra.",
     "complete": "Avsluta program",
@@ -29,7 +27,8 @@
     "empty": "Inget program tilldelat ännu.",
     "history": "Avslutade",
     "notFound": "Medlemmen finns inte i organisationen.",
-    "start": "Start {{date}}"
+    "start": "Start {{date}}",
+    "viewPlan": "Visa plan"
   },
   "athletes": {
     "count_one": "{{count}} medlem",
@@ -48,7 +47,6 @@
   },
   "errors": {
     "already_assigned": "Programmet är redan tilldelat.",
-    "cursor_moved": "Dagen har redan markerats — laddar om.",
     "generic": "Något gick fel. Försök igen.",
     "invalid_athlete": "Personen är inte medlem i organisationen.",
     "invalid_program": "Programmet finns inte längre.",
@@ -59,7 +57,7 @@
   "plan": {
     "dayN": "Dag {{n}}",
     "done": "Klar",
-    "empty": "Programmet har inga dagar ännu.",
+    "empty": "Planen är tom ännu.",
     "notFound": "Programmet hittades inte.",
     "startDate": "Start {{date}}",
     "todayMarker": "Idag",
@@ -71,6 +69,50 @@
     "upcoming": "Börjar {{date}}",
     "weekly": "Vecka {{week}} av {{total}}"
   },
+  "queue": {
+    "addToPlan": "Lägg in i planen",
+    "allWorkouts": "Alla pass",
+    "changed": "Planen ändrades — laddar om.",
+    "doneOutside": "Gjort utanför appen",
+    "doneTitle": "Klara",
+    "edit": "Ändra",
+    "editDone": "Klart",
+    "errors": {
+      "generic": "Något gick fel. Försök igen.",
+      "item_not_planned": "Passet är redan avklarat — laddar om.",
+      "item_not_removable": "Bara egna tillagda pass kan tas bort.",
+      "not_active": "Programmet är pausat eller avslutat.",
+      "plan_changed": "Planen ändrades — laddar om."
+    },
+    "favorites": "Favoriter",
+    "findNew": "Hitta ett nytt program",
+    "finishedTitle": "Du är igenom {{name}}. Bra jobbat!",
+    "fromDate": "från {{date}}",
+    "moveDate": "Flytta till annan dag",
+    "moveDateSave": "Flytta",
+    "moveToNext": "Flytta upp till nästa",
+    "next": "Nästa",
+    "optionalTitle": "Valfritt när som helst",
+    "planTitle": "Plan",
+    "progress": "{{done}} av {{total}} klara",
+    "removeItem": "Ta bort",
+    "restDone": "Klar",
+    "restart": "Börja om",
+    "showAll": "Visa alla ({{count}})",
+    "skip": "Hoppa över",
+    "skipReasonLabel": "Anledning (valfritt)",
+    "skipReasons": {
+      "annat": "Annat",
+      "ingentid": "Ingen tid",
+      "ont": "Ont",
+      "sjuk": "Sjuk"
+    },
+    "skippedRow": "Hoppade över",
+    "somethingElse": "Gör ett annat",
+    "startNow": "Starta nu",
+    "upcoming": "Kommande",
+    "upcomingInPlan": "Kommande i planen"
+  },
   "status": {
     "active": "Aktivt",
     "cancelled": "Avbrutet",
@@ -81,11 +123,8 @@
     "browse": "Hitta program",
     "coachNote": "Från Jimmy",
     "ended": "Programmet är klart. Bra jobbat!",
-    "endedWeekly": "Programmets sista vecka har passerat.",
-    "nextOn": "Nästa: {{date}}",
     "noPlan": "Programmet har inga pass ännu.",
     "paused": "Pausat — återuppta när du är redo.",
-    "restToday": "Vilodag idag.",
     "title": "Idag",
     "upcoming": "Börjar {{date}}."
   },

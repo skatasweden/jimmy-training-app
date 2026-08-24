@@ -36,7 +36,7 @@ describe('lib/session (slice 7)', () => {
     expect(verdictOf([], 0)).toBeNull()
     expect(summaryLabel({ rows_total: 6, rows_logged: 5, done: 3, adjusted: 2, skipped: 0 }, t)).toBe('5 av 6 klara')
     const base = { workout: { id: 'w', name: 'Pass A', slug: 'a', description: null, est_duration_min: null }, program: null }
-    expect(sessionTitle({ ...base, day: { id: 'd', label: 'Dag 2 — Ben', notes: null, sequence_index: 2, week_number: null, weekday: null, is_optional: false } }, t)).toBe('Dag 2 — Ben')
+    expect(sessionTitle({ ...base, day: { id: 'd', label: 'Dag 2 — Ben', notes: null, sequence_index: 2, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null } }, t)).toBe('Dag 2 — Ben')
     expect(sessionTitle({ ...base, day: null }, t)).toBe('Pass A')
     expect(sessionTitle({ ...base, workout: { ...base.workout, name: '' }, day: null }, t)).toBe('Fritt pass')
     expect(actualsLabel(log({ reps: 8, weight_kg: 82.5, rpe: 9 }), t)).toBe('8 × 82.5 kg · RPE 9')

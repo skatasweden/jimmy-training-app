@@ -2,22 +2,19 @@ import { describe, it, expect } from 'vitest'
 import { actualsFromPrescribed, logsForVerdict } from '../../server/session/derive'
 import { buildSnapshot, readSnapshot } from '../../server/session/snapshot'
 import { summarize } from '../../server/session/shared'
-import { planCursorAdvance } from '../../server/assignment/advance'
 import type { WorkoutDto } from '../../server/workout/shared'
 import type { ProgramDayDto } from '../../server/program/shared'
 
 const EX = '11111111-1111-4111-8111-111111111111'
 const WE = '22222222-2222-4222-8222-222222222222'
 const D1 = '33333333-3333-4333-8333-333333333333'
-const D2 = '44444444-4444-4444-8444-444444444444'
-const D3 = '55555555-5555-4555-8555-555555555555'
 
 const row = (prescription: unknown) => ({
   position: 0, workout_exercise_id: WE, exercise_id: EX, exercise: { id: EX, name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null,
   prescription: prescription as never,
 })
 
-/** server/session/derive.ts — the D6 copy rules; snapshot.ts; summarize(); planCursorAdvance (D9). */
+/** server/session/derive.ts — the D6 copy rules; snapshot.ts; summarize(). */
 describe('session derive', () => {
   it('done copies the prescribed values: reps / range→min / kg only for kind kg / rpe+rir from set or load / time / distance', () => {
     expect(actualsFromPrescribed({ reps: 5, load: { kind: 'kg', value: 80 } })).toEqual({ reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null })
@@ -71,12 +68,24 @@ describe('session derive', () => {
     const s = buildSnapshot(workout, day, { id: 'p1', name: 'Grund', schedule_mode: 'sequence' })
     expect(s.workout).toEqual({ id: 'w1', name: 'Pass A', slug: 'pass-a', description: 'Ben', est_duration_min: 45 })
     expect(s.rows.map((r) => [r.position, r.workout_exercise_id, r.exercise.name, r.superset_group])).toEqual([[1, 'r2', 'Utfall', 'A'], [0, 'r1', '', null]])
-    expect(s.day).toEqual({ id: D1, label: 'Dag 2 — Ben', notes: 'Lugnt', sequence_index: 2, week_number: null, weekday: null, is_optional: false })
+    expect(s.day).toEqual({ id: D1, label: 'Dag 2 — Ben', notes: 'Lugnt', sequence_index: 2, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null })
     expect(s.program).toEqual({ id: 'p1', name: 'Grund', schedule_mode: 'sequence' })
     expect(readSnapshot(s).rows.map((r) => r.position)).toEqual([0, 1])
     expect(readSnapshot('junk').rows).toEqual([])
     expect(readSnapshot(null).day).toBeNull()
     expect(buildSnapshot(workout, null, null).day).toBeNull()
+  })
+
+  it('buildSnapshot: a plan item overrides the day\'s label/notes/is_optional and stamps plan_item_id/plan_position; no day (rest-marker-less item) still carries the item', () => {
+    const workout: WorkoutDto = {
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', rows: [],
+    }
+    const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, workout: null }
+    const item = { id: 'item-1', position: 3, label: 'Extra pass', notes: 'Lagt till', is_optional: true }
+    const withDay = buildSnapshot(workout, day, { id: 'p1', name: 'Grund', schedule_mode: 'sequence' }, item)
+    expect(withDay.day).toEqual({ id: D1, label: 'Extra pass', notes: 'Lagt till', sequence_index: 2, week_number: null, weekday: null, is_optional: true, plan_item_id: 'item-1', plan_position: 3 })
+    const withoutDay = buildSnapshot(workout, null, null, item)
+    expect(withoutDay.day).toEqual({ id: 'item-1', label: 'Extra pass', notes: 'Lagt till', sequence_index: null, week_number: null, weekday: null, is_optional: true, plan_item_id: 'item-1', plan_position: 3 })
   })
 
   it('summarize counts distinct positions per outcome (all sets of a row share it)', () => {
@@ -85,22 +94,5 @@ describe('session derive', () => {
     expect(summarize(snap, [
       { position: 0, outcome: 'done' }, { position: 0, outcome: 'done' }, { position: 2, outcome: 'skipped' },
     ])).toEqual({ rows_total: 3, rows_logged: 2, done: 1, adjusted: 0, skipped: 1 })
-  })
-
-  it('planCursorAdvance (pure D9/D10): only the current next day of an active sequence assignment advances; last day completes', () => {
-    const days = [
-      { id: D1, workout_id: 'w', sequence_index: 1, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false, workout: null },
-      { id: D2, workout_id: null, sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Vila', notes: null, is_optional: false, workout: null },
-      { id: D3, workout_id: 'w', sequence_index: 3, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false, workout: null },
-    ] as ProgramDayDto[]
-    const seq = { schedule_mode: 'sequence' as const, days }
-    const active = { id: 'a', status: 'active' as const, start_date: '2026-08-10', cursor_sequence_index: 0 }
-    expect(planCursorAdvance(seq, active, D1, '2026-08-19')).toEqual({ ok: true, plan: { assignmentId: 'a', expected: 0, next: 1, complete: false } })
-    expect(planCursorAdvance(seq, active, D2, '2026-08-19')).toEqual({ ok: false, status: 409, error: 'cursor_moved' })
-    expect(planCursorAdvance(seq, { ...active, cursor_sequence_index: 2 }, D3, '2026-08-19')).toEqual({ ok: true, plan: { assignmentId: 'a', expected: 2, next: 3, complete: true } })
-    expect(planCursorAdvance(seq, { ...active, cursor_sequence_index: 3 }, D3, '2026-08-19')).toEqual({ ok: false, status: 409, error: 'cursor_moved' })
-    expect(planCursorAdvance(seq, { ...active, status: 'paused' }, D1, '2026-08-19')).toEqual({ ok: false, status: 409, error: 'not_active' })
-    expect(planCursorAdvance({ schedule_mode: 'weekly', days: [] }, active, D1, '2026-08-19')).toEqual({ ok: false, status: 400, error: 'not_sequence' })
-    expect(planCursorAdvance(seq, active, 'nope', '2026-08-19')).toEqual({ ok: false, status: 400, error: 'invalid_program_day' })
   })
 })

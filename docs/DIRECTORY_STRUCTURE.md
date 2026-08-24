@@ -73,15 +73,26 @@ server/                       Hono route modules + engines — ALL business logi
                               create.ts, read.ts (list + q/mode filters), update.ts (patch + mode lock + soft delete),
                               days.ts (day engine → RPC program_replace_days), duplicate.ts (→ createProgram), routes.ts
   program-schedule/           next.ts (THE pure next/today engine + date helpers — slice 6); calendar.ts later
-  assignment/                 validate.ts (statuses, allow-lists, transition table, date/status params), shared.ts (DTO),
-                              read.ts (list / mine / one — batched program+days read), create.ts (coach + self, ONE engine),
-                              status.ts (pause/resume/complete/cancel), advance.ts (THE cursor engine), update.ts, routes.ts
+  assignment/                 validate.ts (statuses, allow-lists, transition table, date/status params), shared.ts (DTO,
+                              plan embedded + schedule/cursor_sequence_index derived-deprecated),
+                              read.ts (list / mine / one — batched program+days read), create.ts (coach + self via RPC
+                              assignment_create_with_plan), status.ts (pause/resume/complete/cancel), update.ts, routes.ts
+                              (+ mine/skipped, skipped — the queue's history reads); advance.ts DELETED 2026-08-24
+                              (cursor gone, replaced by assignment-plan/)
+  assignment-plan/             THE plan-queue engine (2026-08-24, spec 2026-08-23-athlete-plan-queue-design.md): shared.ts
+                              (PlanItemDto), validate.ts (normalizeSkip/Add/Move/Reorder), next.ts (computePlan — pure),
+                              order.ts (mergeOrder/insertAt — the rank rule), read.ts (readPlan, readSkippedItems,
+                              findPlannedItemForDay), finish.ts (skipPlanItem/completePlanItem → RPC plan_item_finish),
+                              reorder.ts (→ RPC plan_apply_items), add.ts/remove.ts/move.ts, sync.ts (template-edit
+                              propagation → RPC plan_apply_items), routes.ts (mounted under
+                              /api/assignments/:orgId/:assignmentId/plan)
   session/                    validate.ts (statuses, outcomes, allow-lists, verdict/complete normalisers, filters),
                               snapshot.ts (buildSnapshot from the workout DTO), derive.ts (pure D6 copy rules →
                               set_log rows), shared.ts (DTOs, summarize), read.ts (list / mine / one + logs),
-                              start.ts (THE engine: program day of own assignment OR ad hoc), log.ts (verdict →
-                              RPC session_replace_row_logs), complete.ts (RPC session_complete + planCursorAdvance),
-                              status.ts (abandon), correct.ts, routes.ts — slice 7
+                              start.ts (THE engine: plan item of own assignment OR ad hoc; /api/v1 resolves the
+                              legacy program_day_id shape), log.ts (verdict →
+                              RPC session_replace_row_logs), complete.ts (RPC session_complete — finishes the linked
+                              plan item, no cursor since 2026-08-24), status.ts (abandon), correct.ts, routes.ts — slice 7
   favorites/                  read.ts (listMyFavorites — own rows + embedded workout summary, live only), toggle.ts
                               (addFavorite upsert / removeFavorite — idempotent, keyed on the workout), routes.ts — slice 7b
   athlete/                    (not needed so far — assignments/mine + sessions/mine carry Today and history)
@@ -132,15 +143,20 @@ app/                          React SPA (Vite root; served by the same Worker; c
                               useProfile/useUpdateProfile/useUserEvents (+ downloadGdprExport) — built;
                               useExercises (slice 3), useWorkouts (slice 4), usePrograms (slice 5), useOpenOrganizations/
                               useJoinOrganization (slice 2), useAssignments/useMyAssignments/useAssignment/
-                              useCreateAssignment/useSelfAssign/useAssignmentTransition/useAdvanceAssignment (slice 6) — built;
-                              useSessions, useApiKeys — planned; useInvitations (slice 2b, deferred)
+                              useCreateAssignment/useSelfAssign/useAssignmentTransition (slice 6) — built;
+                              useSessions, useApiKeys — built; useInvitations (slice 2b, deferred);
+                              usePlan.ts (2026-08-24): usePlan/useSkipPlanItem/useCompletePlanItem/useReorderPlan/
+                              useAddPlanItem/useRemovePlanItem/useMovePlanItem/useMySkippedItems/plannedIds —
+                              useAdvanceAssignment DELETED (replaced by skip/done)
     components/
       ProtectedRoute.tsx      (+ .test.tsx)
       RoleGate.tsx            (+ .test.tsx)
       NotFoundPage.tsx        uniform denial rendering (403/404/no-org)
       layout/                 CoachLayout (sidebar), TrainLayout (bottom bar, mobile-first) — planned dir;
                               built as features/coach/CoachLayout.tsx, features/train/TrainLayout.tsx
-      ui/                     Badge, Button, Card, EmptyState, Field, Input, PageHeader
+      ui/                     Badge, Button, Card, EmptyState, Field, Input, PageHeader, ChipGroup, Textarea,
+                              Rows, Segmented; Sheet.tsx + SortableRows.tsx (2026-08-24, the plan queue's
+                              overlay + drag-to-reorder primitives — @dnd-kit, see app/FRONTEND.md)
     features/
       start/                  StartPage.tsx + start.css — public landing at / (TUR reference design, scoped
                               under .start-page; NOT the app design system), instagram-posts.ts (curated
@@ -156,15 +172,19 @@ app/                          React SPA (Vite root; served by the same Worker; c
                    ExercisePicker, PrescriptionEditor — slice 4)
         programs/ (ProgramsPage, ProgramEditorPage, ProgramForm (ProgramMetaFields), SequenceDaysBuilder,
                    WeeklyGridEditor, DayFields, WorkoutPicker — slice 5)
-        athletes/ (AthletesPage, AthletePage (+ "Senaste pass"), AssignmentRow, AssignForm, ProgramPicker — slice 6;
-                   CoachSessionPage — slice 7)
+        athletes/ (AthletesPage, AthletePage (+ "Senaste pass", "Visa plan" link), AssignmentRow, AssignForm,
+                   ProgramPicker — slice 6; CoachSessionPage — slice 7; CoachAthletePlanPage — 2026-08-24,
+                   renders the shared features/train/plan/PlanList editable by the coach)
       sessions/ (SessionRecord — the read-only record shared by athlete + coach — slice 7)
         (api/ — later slice)
       train/
-        TrainLayout.tsx, today/TrainHomePage.tsx (Idag — slice 6), programs/TrainProgramsPage.tsx (Följ program — slice 6),
-        program/TrainProgramPage.tsx (the plan — slice 6),
+        TrainLayout.tsx, today/TrainHomePage.tsx (Idag, rewritten 2026-08-24 for the queue — slice 6),
+        programs/TrainProgramsPage.tsx (Följ program — slice 6),
+        program/TrainProgramPage.tsx (the plan, rewritten 2026-08-24 for the queue — slice 6),
+        plan/ (2026-08-24, shared by athlete + coach: PlanList, PlanItemRow, PlanItemPanel, SkipPanel,
+               DoSomethingElseSheet — see app/FRONTEND.md),
         session/ (SessionPage, SessionRow, AdjustForm, ExerciseDetail — slice 7),
-        history/ (HistoryPage, SessionRecordPage — slice 7),
+        history/ (HistoryPage, SessionRecordPage — slice 7; HistoryPage merges skipped items since 2026-08-24),
         favorites/ (FavoritesPage, FavoriteStar — slice 7b)
 
 supabase/

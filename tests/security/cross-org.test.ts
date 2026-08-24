@@ -4,7 +4,7 @@ import { PNG_1X1 } from '../helpers/media'
 
 /** Cross-org denial (Definition of Done): a full member of org A must get uniform 403/404 on org B. */
 describe('cross-org denial', () => {
-  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string, asB: string, seB: string
+  let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string, asB: string, seB: string, itemB: string
   const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
   beforeAll(async () => {
     ;[a, b] = await Promise.all([createTestUser('xa'), createTestUser('xb')])
@@ -24,8 +24,10 @@ describe('cross-org denial', () => {
     prA = ((await (await api('POST', `/api/programs/${orgA}`, a.token, { name: 'A program' })).json()) as { id: string }).id
     // slice 6 — B follows B's program
     asB = ((await (await api('POST', `/api/assignments/${orgB}/self`, b.token, { program_id: prB })).json()) as { id: string }).id
-    // slice 7 — B has a session in progress on that day
-    seB = ((await (await api('POST', `/api/sessions/${orgB}`, b.token, { assignment_id: asB, program_day_id: dayB })).json()) as { id: string }).id
+    // the plan queue — B's first (only) plan item, copied from the program day at assign time
+    itemB = ((await (await api('GET', `/api/assignments/${orgB}/${asB}/plan`, b.token)).json()) as { next: { id: string } }).next.id
+    // slice 7 — B has a session in progress, started from B's next plan item
+    seB = ((await (await api('POST', `/api/sessions/${orgB}`, b.token, { assignment_id: asB, plan_item_id: itemB })).json()) as { id: string }).id
   })
   afterAll(async () => { await deleteOrg(orgA); await deleteOrg(orgB); await deleteTestUser(a.id); await deleteTestUser(b.id) })
 
@@ -74,12 +76,20 @@ describe('cross-org denial', () => {
       ['POST', `/api/assignments/${orgB}/${asB}/resume`],
       ['POST', `/api/assignments/${orgB}/${asB}/complete`],
       ['POST', `/api/assignments/${orgB}/${asB}/cancel`],
-      ['POST', `/api/assignments/${orgB}/${asB}/advance`, { program_day_id: dayB }],
+      // the plan queue
+      ['GET', `/api/assignments/${orgB}/${asB}/plan`],
+      ['POST', `/api/assignments/${orgB}/${asB}/plan/reorder`, { item_ids: [itemB], plan_version: 1 }],
+      ['POST', `/api/assignments/${orgB}/${asB}/plan/items`, { workout_id: woB }],
+      ['POST', `/api/assignments/${orgB}/${asB}/plan/items/${itemB}/skip`],
+      ['POST', `/api/assignments/${orgB}/${asB}/plan/items/${itemB}/done`],
+      ['POST', `/api/assignments/${orgB}/${asB}/plan/items/${itemB}/move`, { scheduled_date: '2026-08-26' }],
+      ['DELETE', `/api/assignments/${orgB}/${asB}/plan/items/${itemB}`],
+      ['GET', `/api/assignments/${orgB}/skipped?athlete_user_id=${b.id}`],
       // slice 7 — sessions
       ['GET', `/api/sessions/${orgB}`],
       ['GET', `/api/sessions/${orgB}/mine`],
       ['POST', `/api/sessions/${orgB}`, { workout_id: woB }],
-      ['POST', `/api/sessions/${orgB}`, { assignment_id: asB, program_day_id: dayB }],
+      ['POST', `/api/sessions/${orgB}`, { assignment_id: asB, plan_item_id: itemB }],
       ['GET', `/api/sessions/${orgB}/${seB}`],
       ['PUT', `/api/sessions/${orgB}/${seB}/rows/0`, { outcome: 'done' }],
       ['POST', `/api/sessions/${orgB}/${seB}/complete`, {}],
@@ -207,13 +217,20 @@ describe('cross-org denial', () => {
   })
 
   it("an owner of A cannot address B's assignment inside A on any verb (G3 bind → 404), nor assign B's program / B's user inside A (400)", async () => {
-    const probes: Array<['GET' | 'POST' | 'PATCH', string, unknown?]> = [
+    const probes: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string, unknown?]> = [
       ['GET', `/api/assignments/${orgA}/${asB}`],
       ['PATCH', `/api/assignments/${orgA}/${asB}`, { notes: 'pwned' }],
       ['POST', `/api/assignments/${orgA}/${asB}/pause`],
       ['POST', `/api/assignments/${orgA}/${asB}/complete`],
       ['POST', `/api/assignments/${orgA}/${asB}/cancel`],
-      ['POST', `/api/assignments/${orgA}/${asB}/advance`, { program_day_id: dayB }],
+      // the plan queue
+      ['GET', `/api/assignments/${orgA}/${asB}/plan`],
+      ['POST', `/api/assignments/${orgA}/${asB}/plan/reorder`, { item_ids: [itemB], plan_version: 1 }],
+      ['POST', `/api/assignments/${orgA}/${asB}/plan/items`, { workout_id: woB }],
+      ['POST', `/api/assignments/${orgA}/${asB}/plan/items/${itemB}/skip`],
+      ['POST', `/api/assignments/${orgA}/${asB}/plan/items/${itemB}/done`],
+      ['POST', `/api/assignments/${orgA}/${asB}/plan/items/${itemB}/move`, { scheduled_date: '2026-08-26' }],
+      ['DELETE', `/api/assignments/${orgA}/${asB}/plan/items/${itemB}`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
@@ -236,10 +253,9 @@ describe('cross-org denial', () => {
     const byProgram = (await (await api('GET', `/api/assignments/${orgA}?program_id=${prB}`, a.token)).json()) as unknown[]
     expect(byProgram).toEqual([])
     // B's assignment is untouched
-    const still = (await (await api('GET', `/api/assignments/${orgB}/${asB}`, b.token)).json()) as { status: string; notes: string | null; cursor_sequence_index: number }
+    const still = (await (await api('GET', `/api/assignments/${orgB}/${asB}`, b.token)).json()) as { status: string; notes: string | null }
     expect(still.status).toBe('active')
     expect(still.notes).toBeNull()
-    expect(still.cursor_sequence_index).toBe(0)
   })
 
   it("an owner of A cannot address B's session inside A on any verb (G3 bind → 404), nor start on B's assignment/workout inside A (404/400)", async () => {
@@ -256,7 +272,7 @@ describe('cross-org denial', () => {
       expect(await res.json()).toEqual({ error: 'not_found' })
     }
     // B's assignment planted in A's start body → 404 (bound to A + owner)
-    const plantAssignment = await api('POST', `/api/sessions/${orgA}`, a.token, { assignment_id: asB, program_day_id: dayB })
+    const plantAssignment = await api('POST', `/api/sessions/${orgA}`, a.token, { assignment_id: asB, plan_item_id: itemB })
     expect(plantAssignment.status).toBe(404)
     expect(await plantAssignment.json()).toEqual({ error: 'not_found' })
     // B's workout planted in A's ad hoc start → 400 invalid_workout

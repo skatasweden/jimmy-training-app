@@ -2,7 +2,10 @@
   "actions": {
     "back": "Tillbaka",
     "cancel": "Avbryt",
+    "drag": "Dra för att flytta",
     "logout": "Logga ut",
+    "moveDown": "Flytta ner",
+    "moveUp": "Flytta upp",
     "retry": "Försök igen",
     "save": "Spara",
     "saving": "Sparar …"
