@@ -3,7 +3,11 @@
  * (docs/security/ACCESS-CONTROL-GATE.md):
  *   ALL routes                 G1 (auth wall) + G2 (requireMembership) + G3+G6 (requireBoundOwnedObject
  *                              assignment — the caller's own, or coach/owner; uniform 404 otherwise)
- *   item ids in the path/body  re-bound to the assignment inside the engine (uniform 404) — G3
+ *   item ids in the path/body  the assignment bind owns EVERY 404; an item id inside a bound
+ *                              assignment that's foreign/missing/already-finished is an item-level
+ *                              issue, never a second existence oracle — 409 (skip/done/reorder/move/
+ *                              remove) or 400 invalid_item (add's body-referenced after_item_id,
+ *                              same convention as invalid_workout) — controller ruling, fix round 1
  *   POST bodies                G5 positive allow-lists (validate.ts)
  * Every mutation answers the fresh AssignmentDto (plan embedded). ?date= = the caller's local day.
  * The athlete-vs-coach distinction only decides `source` on add — both may act on the plan.

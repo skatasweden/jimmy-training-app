@@ -71,6 +71,7 @@ export async function reorderPlanItems(
     console.error('[assignment-plan] reorder apply failed', applied.error.message)
     return { ok: false, status: 500, error: 'update_failed' }
   }
+  if (applied.data === false) return { ok: false, status: 404, error: 'not_found' } // assignment row gone between the read above and the RPC
   const dto = await readAssignment(supabase, orgId, assignmentId, date)
   if (!dto) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true, assignment: dto }

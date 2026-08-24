@@ -127,6 +127,14 @@ describe('assignment plan queue — routes + engines', () => {
     expect(bad.status).toBe(400)
     expect(((await bad.json()) as { error: string }).error).toBe('invalid_workout')
     await deleteOrg(other.id)
+    // after_item_id from a DIFFERENT assignment → 400 invalid_item (a body-carried reference id,
+    // not the path-level assignment bind — never a second existence oracle, per controller ruling)
+    const otherProgram = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: `Other ${stamp}`, days: [{ workout_id: passA }] })).json()) as { id: string }).id
+    const otherAssignment = (await (await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: otherProgram })).json()) as Dto
+    const foreignItemId = (otherAssignment.plan?.next as ItemDto).id
+    const badItem = await post(`/api/assignments/${orgId}/${a.id}/plan/items`, alva.token, { workout_id: passB, after_item_id: foreignItemId })
+    expect(badItem.status).toBe(400)
+    expect(((await badItem.json()) as { error: string }).error).toBe('invalid_item')
   })
 
   it('remove: athlete-added planned only; template items answer 409 item_not_removable', async () => {
@@ -191,6 +199,9 @@ describe('assignment plan queue — routes + engines', () => {
     expect(byCoach.length).toBe(mine.length)
     // an athlete asking for another athlete's skips → 404 (requireSelfOrCoach)
     expect((await api('GET', `/api/assignments/${orgId}/skipped?athlete_user_id=${alva.id}`, bo.token)).status).toBe(404)
+    // /mine/skipped: unauthenticated → 401, non-member → 403 (same G1/G2 wall as every route)
+    expect((await api('GET', `/api/assignments/${orgId}/mine/skipped`, null)).status).toBe(401)
+    expect((await api('GET', `/api/assignments/${orgId}/mine/skipped`, outsider.token)).status).toBe(403)
   })
 
   it('authorization wall: cross-org 404/403, other-athlete 404, foreign item ids 404, unauth 401', async () => {
