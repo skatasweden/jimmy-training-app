@@ -186,10 +186,13 @@ writes back to it.
   `planned` item positioned after its template neighbour (sequence) or by date (weekly).
   Athlete-added items (`source = 'athlete'`) are never touched. Sync NEVER touches `done`/`skipped`
   rows — "gjort är gjort".
-- **Terminal immutability.** A `done`/`skipped` item may never return to `planned`, and never
-  changes `position`/`workout_id` again (`assignment_plan_items_terminal_guard`) — a finished item
-  IS the athlete's history, not a pointer that can drift. Skip is explicit and visible: it leaves
-  the queue as `skipped`, distinct from `done`, with an optional `skip_note` (≤ 280, e.g. "Sjuk").
+- **Terminal immutability.** A `done`/`skipped` item may never change `status`/`workout_id`/
+  `skip_note`/`status_changed_at` again (`assignment_plan_items_terminal_guard`) — a finished item
+  IS the athlete's history, not a pointer that can drift. Its numeric `position` is deliberately
+  NOT frozen: `plan_apply_items` renumbers every row 1..N on each write, but the engine always
+  preserves a finished item's RANK relative to the others (spec DV1) — the number may shift, the
+  order never does. Skip is explicit and visible: it leaves the queue as `skipped`, distinct from
+  `done`, with an optional `skip_note` (≤ 280, e.g. "Sjuk").
 - **Spec-note (§2.4.2):** `program_replace_days` hard-deletes removed template days in practice
   (soft-remove was the original assumption); a finished item's `program_day_id` then goes to NULL
   via the FK's `ON DELETE SET NULL`. This is harmless — history reads through the item's own
