@@ -25,6 +25,9 @@
     "deploy:staging": "echo 'Deploys go through .claude/skills/deploy-to-production/SKILL.md (build → staging → prod, --tag SHA). Not from npm scripts.' && exit 1"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@supabase/supabase-js": "^2.112.3",
     "@tanstack/react-query": "^5.101.4",
     "hono": "^4.13.2",

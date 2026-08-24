@@ -96,6 +96,8 @@ text-faint`, eyebrow `.eyebrow` / `.eyebrow--faint`. Numbers always `tabular-num
 | InfoDot (when built) | `w-[26px] h-[26px] rounded-full flex items-center justify-center text-faint hover:text-ink` + Swedish `aria-label`; opens on **tap** |
 | Number pad / stepper (athlete) | value `font-display font-medium text-[clamp(2.5rem,2rem+2vw,4rem)] leading-[0.9] tabular-nums text-ink` in a row, ± buttons `min-h-[52px] min-w-[52px] rounded border border-line` |
 | Set row (athlete) | one `Row` per set: `min-h-[56px]`, prescribed → editable actual, single tap to mark done (done = `text-accent` mono check) |
+| Bottom sheet (`components/ui/Sheet.tsx`) | THE overlay primitive: ink/20 scrim + `fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-[3px] border-t border-line bg-paper`, dialog semantics, Escape/scrim close, body-scroll lock, content in `max-w-[560px]`. AppShell's Meny and the athlete "Gör ett annat ▸" use it. Never a centered modal, never a second overlay implementation. |
+| Sortable rows (`components/ui/SortableRows.tsx`) | THE drag-to-reorder list: dnd-kit Pointer+Touch+Keyboard sensors, ⋮⋮ handle (`[touch-action:none]`, ≥44px), ↑/↓ hairline buttons as the keyboard/test path, hairline rows. Used by the athlete queue and (PR 2) the coach builders — native HTML5 DnD is forbidden (dead on touch). |
 
 ## Rules — both surfaces
 
@@ -130,6 +132,8 @@ Each of these was earned by a real complaint in an earlier product — none is n
    without leaving the set row.
 8. **Works offline-tolerant:** optimistic set logging with retry; a dropped connection mid-set
    never loses the tap (queue + replay in the hook).
+9. **One overlay per surface:** the bottom `Sheet` — everything else is an inline panel (the
+   complete-sheet pattern). Drag reorder always via `SortableRows`.
 
 ## Rules — coach dashboard (`/o/:orgId/coach/*`)
 
