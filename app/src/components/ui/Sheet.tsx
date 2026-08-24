@@ -5,6 +5,9 @@ import { useEffect, type ReactNode } from 'react'
  * paper sheet on a top hairline, dvh-capped, safe-area padded, dialog semantics, closes on
  * Escape/scrim, locks body scroll. This is the ONLY overlay primitive; everything else on the
  * athlete surface is an inline panel. `mobileOnly` keeps the AppShell menu < lg.
+ *
+ * The Escape/body-lock effect below re-runs whenever `onClose` changes identity — consumers with
+ * hot re-renders should memoize `onClose` (e.g. `useCallback`) to avoid needless re-subscribes.
  */
 export function Sheet({
   label,

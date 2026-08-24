@@ -2,7 +2,10 @@
   "actions": {
     "back": "Back",
     "cancel": "Cancel",
+    "drag": "Drag to move",
     "logout": "Log out",
+    "moveDown": "Move down",
+    "moveUp": "Move up",
     "retry": "Try again",
     "save": "Save",
     "saving": "Saving …"
