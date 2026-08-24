@@ -75,6 +75,13 @@ describe('template sync — coach edits reach every follower (D5)', () => {
     expect(p.finished.find((i) => i.id === i1.id)?.status).toBe('done')
     expect(p.finished.find((i) => i.id === i2.id)?.skip_note).toBe('Sjuk')
 
+    // DV1 pinned: finished items keep their absolute rank; before removing anything, the done
+    // item is rank 1 and the skipped item is rank 2 (nothing precedes them yet).
+    const i1PosBefore = p.finished.find((i) => i.id === i1.id)!.position
+    const i2PosBefore = p.finished.find((i) => i.id === i2.id)!.position
+    expect(i1PosBefore).toBe(1)
+    expect(i2PosBefore).toBe(2)
+
     // Jimmy removes day 1 (whose item is done) and day 3 (planned)
     const put2 = await api('PUT', `/api/programs/${orgId}/${program}/days`, owner.token, {
       days: [
@@ -88,6 +95,87 @@ describe('template sync — coach edits reach every follower (D5)', () => {
     expect(allPlanned(p).some((i) => i.id === day3Item.id)).toBe(false)
     // athlete item still there
     expect(allPlanned(p).some((i) => i.source === 'athlete')).toBe(true)
+
+    // DV1: positions form one full 1..N sequence over finished + planned, no gaps; the finished
+    // items' absolute rank (both relative to each other and to their planned neighbour) is
+    // unchanged from before the removal — only planned items were re-slotted by sync.
+    const allItems = [...p.finished, ...allPlanned(p)]
+    const positions = allItems.map((i) => i.position).sort((a, b) => a - b)
+    expect(positions).toEqual(Array.from({ length: allItems.length }, (_, idx) => idx + 1))
+    const i1After = p.finished.find((i) => i.id === i1.id)!
+    const i2After = p.finished.find((i) => i.id === i2.id)!
+    expect(i1After.position).toBe(i1PosBefore) // done item's rank unchanged
+    expect(i2After.position).toBe(i2PosBefore) // skipped item's rank unchanged
+    expect(i1After.position).toBeLessThan(i2After.position) // relative order preserved
+    const athleteAfter = allPlanned(p).find((i) => i.source === 'athlete')!
+    expect(athleteAfter.position).toBeGreaterThan(i2After.position) // planned neighbour still ordered after the finished history
+  })
+
+  it('two consecutive brand-new template days anchor to EACH OTHER, not to the end, even past an athlete-added item (CRITICAL regression)', async () => {
+    const p3 = (await (await post(`/api/programs/${orgId}`, owner.token, {
+      name: `Konsekutiv ${stamp}`,
+      days: [{ workout_id: passA, label: 'D1' }, { workout_id: passB, label: 'D2' }, { workout_id: passA, label: 'D3' }],
+    })).json()) as { id: string; days: DayDto[] }
+    const assign3 = ((await (await post(`/api/assignments/${orgId}`, owner.token, { program_id: p3.id, athlete_user_id: alva.id })).json()) as { id: string }).id
+    const plan3 = async () => (await (await api('GET', `/api/assignments/${orgId}/${assign3}/plan`, alva.token)).json()) as PlanDto
+
+    let pp = await plan3()
+    const d3item = allPlanned(pp)[2]
+    // Alva adds her own item at the very end
+    expect((await post(`/api/assignments/${orgId}/${assign3}/plan/items`, alva.token, { workout_id: passC, after_item_id: d3item.id })).status).toBe(200)
+
+    // Jimmy appends TWO new days after day 3, in one PUT
+    const put3 = await api('PUT', `/api/programs/${orgId}/${p3.id}/days`, owner.token, {
+      days: [
+        { id: p3.days[0].id, workout_id: passA, label: 'D1' },
+        { id: p3.days[1].id, workout_id: passB, label: 'D2' },
+        { id: p3.days[2].id, workout_id: passA, label: 'D3' },
+        { workout_id: passB, label: 'D4 (ny)' },
+        { workout_id: passA, label: 'D5 (ny)' },
+      ],
+    })
+    expect(put3.status).toBe(200)
+
+    pp = await plan3()
+    const orderedLabels = allPlanned(pp).map((i) => i.label ?? i.workout?.name)
+    // both new days land between D3 and the athlete's own item, in template order — the second
+    // new day anchors after the FIRST new day (a 'new' slot), not after the last existing item
+    expect(orderedLabels).toEqual(['D1', 'D2', 'D3', 'D4 (ny)', 'D5 (ny)', 'Pass C'])
+    expect(allPlanned(pp).at(-1)?.source).toBe('athlete')
+  })
+
+  it('a brand-new template day whose predecessor item is already finished goes to the END, not adjacent to the finished item (rule 3, untested branch)', async () => {
+    const p4 = (await (await post(`/api/programs/${orgId}`, owner.token, {
+      name: `Avslutad-foregangare ${stamp}`,
+      days: [{ workout_id: passA, label: 'E1' }, { workout_id: passB, label: 'E2' }, { workout_id: passA, label: 'E3' }],
+    })).json()) as { id: string; days: DayDto[] }
+    const assign4 = ((await (await post(`/api/assignments/${orgId}`, owner.token, { program_id: p4.id, athlete_user_id: alva.id })).json()) as { id: string }).id
+    const plan4 = async () => (await (await api('GET', `/api/assignments/${orgId}/${assign4}/plan`, alva.token)).json()) as PlanDto
+
+    let pp = await plan4()
+    const [e1item, e2item] = allPlanned(pp)
+    // Alva finishes E2's item before Jimmy edits the template
+    expect((await post(`/api/assignments/${orgId}/${assign4}/plan/items/${e2item.id}/done`, alva.token)).status).toBe(200)
+
+    // Jimmy inserts a brand-new day directly after E2 in the template array (between E2 and E3)
+    const put4 = await api('PUT', `/api/programs/${orgId}/${p4.id}/days`, owner.token, {
+      days: [
+        { id: p4.days[0].id, workout_id: passA, label: 'E1' },
+        { id: p4.days[1].id, workout_id: passB, label: 'E2' },
+        { workout_id: passB, label: 'E4 (ny, efter avslutad E2)' },
+        { id: p4.days[2].id, workout_id: passA, label: 'E3' },
+      ],
+    })
+    expect(put4.status).toBe(200)
+
+    pp = await plan4()
+    // E2's item is frozen (done), untouched by the insertion
+    expect(pp.finished.find((i) => i.id === e2item.id)?.status).toBe('done')
+    // the new day is NOT adjacent to E2 (the finished item) — it lands at the END of the planned
+    // queue, after E3, because rule 3 only anchors after a PLANNED predecessor
+    const orderedLabels = allPlanned(pp).map((i) => i.label ?? i.workout?.name)
+    expect(orderedLabels).toEqual(['E1', 'E3', 'E4 (ny, efter avslutad E2)'])
+    expect(allPlanned(pp).find((i) => i.id === e1item.id)).toBeDefined()
   })
 
   it('weekly: sync recomputes dates from the template EXCEPT where the athlete moved the item', async () => {

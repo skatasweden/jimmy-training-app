@@ -82,7 +82,11 @@ export function computeSyncTarget(
       if (prevDay) {
         const prevItem = itemByDayId.get(prevDay.id)
         if (prevItem && prevItem.status === 'planned') {
-          const idx = slots.findIndex((s) => s.kind === 'existing' && s.item.id === prevItem.id)
+          // prevItem may itself be a synthetic entry for a 'new' slot just inserted this pass
+          // (two-or-more consecutive brand-new template days) — the anchor lookup must match
+          // BOTH slot kinds, keyed the same way itemByDayId was populated below (`new-${dayId}`).
+          const keyOf = (s: Slot) => (s.kind === 'existing' ? s.item.id : `new-${s.dayId}`)
+          const idx = slots.findIndex((s) => keyOf(s) === prevItem.id)
           if (idx >= 0) insertAt = idx + 1
         }
       } else {
