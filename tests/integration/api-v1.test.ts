@@ -23,7 +23,7 @@ async function v1(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: str
  * import, members, prompt + openapi, the audit row, and the management routes.
  */
 describe('/api/v1 facade', () => {
-  let owner: TestUser, alva: TestUser
+  let owner: TestUser, alva: TestUser, vera: TestUser
   let orgId: string
   let key: string
   let keyId: string
@@ -31,16 +31,17 @@ describe('/api/v1 facade', () => {
   const stamp = crypto.randomUUID().slice(0, 6)
 
   beforeAll(async () => {
-    ;[owner, alva] = await Promise.all([createTestUser('v1-owner', 'Jimmy'), createTestUser('v1-alva', 'Alva')])
+    ;[owner, alva, vera] = await Promise.all([createTestUser('v1-owner', 'Jimmy'), createTestUser('v1-alva', 'Alva'), createTestUser('v1-vera', 'Vera')])
     orgId = (await createOrgAs(owner, `V1 ${stamp}`)).id
     await addMember(orgId, alva.id, 'athlete')
+    await addMember(orgId, vera.id, 'athlete')
     const m = await json<MintResponse>(await api('POST', `/api/api-keys/${orgId}`, owner.token, { label: 'Claude', scopes: ['read', 'write'] }))
     key = m.key
     keyId = m.record.id
   })
   afterAll(async () => {
     await deleteOrg(orgId)
-    await Promise.all([owner, alva].map((u) => deleteTestUser(u.id)))
+    await Promise.all([owner, alva, vera].map((u) => deleteTestUser(u.id)))
   })
 
   it('POST /exercises → 201 { data }; the row is created_by the key owner and visible in-app', async () => {
@@ -251,6 +252,45 @@ describe('/api/v1 facade', () => {
     const reimport = await v1('POST', '/sessions', alvaKey, { assignment_id: assignmentIdV1, program_day_id: days[0].id, rows: [] })
     expect(reimport.status).toBe(409)
     expect((await json<ErrorBody>(reimport)).details?.reason).toBe('item_not_planned')
+  })
+
+  it('POST /sessions import: plan_item_id: null is treated as absent — program_day_id resolution still fires', async () => {
+    const alvaKey = (await json<MintResponse>(await api('POST', `/api/api-keys/${orgId}`, alva.token, { label: 'Alva null pin', scopes: ['sessions:read', 'sessions:write'] }))).key
+    const prog = await json<One<{ id: string; days: Array<{ id: string }> }>>(await v1('POST', '/programs', key, { name: 'V1 Null Pin', days: [{ workout_id: workoutId }] }))
+    const asg = await json<One<{ id: string }>>(await v1('POST', '/assignments', key, { program_id: prog.data.id, athlete_user_id: alva.id }))
+    const res = await v1('POST', '/sessions', alvaKey, {
+      assignment_id: asg.data.id, plan_item_id: null, program_day_id: prog.data.days[0].id,
+      rows: [{ position: 0, outcome: 'done' }, { position: 1, outcome: 'done' }],
+    })
+    expect(res.status).toBe(201)
+    expect((await json<One<{ status: string }>>(res)).data.status).toBe('completed')
+  })
+
+  it('POST /sessions import: a foreign assignment_id always 404s regardless of the day\'s plan state (ownership binds before day-resolution)', async () => {
+    const veraKey = (await json<MintResponse>(await api('POST', `/api/api-keys/${orgId}`, vera.token, { label: 'Vera', scopes: ['sessions:read', 'sessions:write'] }))).key
+    const prog = await json<One<{ id: string; days: Array<{ id: string }> }>>(await v1('POST', '/programs', key, {
+      name: 'V1 Foreign', days: [{ workout_id: workoutId }, { workout_id: workoutId }],
+    }))
+    const veraDays = prog.data.days
+    const veraAsg = await json<One<{ id: string }>>(await v1('POST', '/assignments', key, { program_id: prog.data.id, athlete_user_id: vera.id }))
+    const veraAssignmentId = veraAsg.data.id
+    // Vera completes day 1 herself so it's exhausted; day 2 stays planned.
+    const veraCompletes = await v1('POST', '/sessions', veraKey, {
+      assignment_id: veraAssignmentId, program_day_id: veraDays[0].id,
+      rows: [{ position: 0, outcome: 'done' }, { position: 1, outcome: 'done' }],
+    })
+    expect(veraCompletes.status).toBe(201)
+
+    const alvaKey = (await json<MintResponse>(await api('POST', `/api/api-keys/${orgId}`, alva.token, { label: 'Alva foreign probe', scopes: ['sessions:read', 'sessions:write'] }))).key
+    // Alva tries Vera's assignment against the still-planned day.
+    const stillPlanned = await v1('POST', '/sessions', alvaKey, { assignment_id: veraAssignmentId, program_day_id: veraDays[1].id, rows: [] })
+    expect(stillPlanned.status).toBe(404)
+    expect((await json<ErrorBody>(stillPlanned)).code).toBe('not_found')
+    // ...and against the already-exhausted day — same uniform 404, never the 409 that would leak
+    // whether the day still had a planned item (the ownership bind runs before day-resolution).
+    const exhausted = await v1('POST', '/sessions', alvaKey, { assignment_id: veraAssignmentId, program_day_id: veraDays[0].id, rows: [] })
+    expect(exhausted.status).toBe(404)
+    expect((await json<ErrorBody>(exhausted)).code).toBe('not_found')
   })
 
   it('frozen v1 fields survive the cursor drop: cursor_sequence_index + schedule are derived, plan is additive', async () => {

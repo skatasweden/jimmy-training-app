@@ -397,7 +397,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const assignment = obj({
     id: uuid, org_id: uuid, program_id: uuid, athlete_user_id: uuid, assigned_by: nullable(uuid),
     status: { type: 'string', enum: [...ASSIGNMENT_STATUSES] }, start_date: { type: 'string', format: 'date' },
-    cursor_sequence_index: { type: 'integer', deprecated: true, description: 'DERIVED since 1.1.0 (the plan queue replaced the cursor): sequence = number of done required plan items; weekly = 0. Sunset per the version lifecycle; read plan instead.' },
+    cursor_sequence_index: { type: 'integer', deprecated: true, description: 'DERIVED since 1.1.0 (the plan queue replaced the cursor): sequence = number of done required plan items; weekly = 0 — derived from the plan; read plan instead.' },
     plan_version: { type: 'integer', description: 'Optimistic-concurrency token of the athlete plan queue (1.1.0).' },
     plan: nullable({ type: 'object', additionalProperties: true, description: 'The athlete plan queue, server-computed (next/upcoming/optional/finished) — additive since 1.1.0.' }),
     notes: nullable(str()), ended_at: nullable(ts), created_at: ts, updated_at: ts,
@@ -442,7 +442,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const sessionImport = obj({
     workout_id: { ...uuid, description: 'Ad hoc session on a workout (exactly one of workout_id OR assignment_id + (plan_item_id | program_day_id)).' },
     assignment_id: { ...uuid, description: 'Together with plan_item_id (or the legacy program_day_id): an item of the key owner\'s own active assignment plan.' },
-    program_day_id: { ...uuid, description: 'Legacy: resolved server-side to the first planned plan item for this day (409 item_not_planned when none).' },
+    program_day_id: { ...uuid, description: 'Legacy: resolved server-side to the first planned plan item for this day (409 item_not_planned when none). Ignored when plan_item_id is present.' },
     plan_item_id: { ...uuid, description: 'A planned item of the assignment\'s queue (1.1.0).' },
     rows: { type: 'array', items: sessionImportRow, description: 'Verdict per exercise row; rows not listed stay unlogged.' },
     athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
