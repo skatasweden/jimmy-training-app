@@ -320,7 +320,7 @@ describe('sessions', () => {
 
   it('read models: mine (newest first, summaries, no logs), coach list with filters, athlete list = own only, single read, limits', async () => {
     const mine = await json<SessionDto[]>(await get(`/api/sessions/${orgId}/mine`, alva.token))
-    expect(mine.length).toBeGreaterThanOrEqual(4) // s1, the weekly session, the ad hoc + its abandoned successor
+    expect(mine.length).toBe(4) // s1, the weekly session, the ad hoc + its abandoned successor
     expect(mine.every((x) => x.athlete_user_id === alva.id)).toBe(true)
     expect(mine[0].logs).toBeUndefined()
     expect(mine[0].snapshot).toBeUndefined()
@@ -338,7 +338,7 @@ describe('sessions', () => {
     expect(alvaOnly.length).toBe(mine.length)
     const byAssignment = await json<SessionDto[]>(await get(`/api/sessions/${orgId}?assignment_id=${alvaSeq}`, coach.token))
     expect(byAssignment.every((x) => x.assignment_id === alvaSeq)).toBe(true)
-    expect(byAssignment.length).toBeGreaterThanOrEqual(1) // s1 (the correction test below adds a second, later)
+    expect(byAssignment.length).toBe(1) // s1 (the correction test below adds a second, later)
     expect((await get(`/api/sessions/${orgId}?athlete_user_id=nope`, coach.token)).status).toBe(400)
     // athlete list = own only; a foreign athlete filter → uniform 404
     const boList = await json<SessionDto[]>(await get(`/api/sessions/${orgId}`, bo.token))
@@ -353,7 +353,7 @@ describe('sessions', () => {
     expect((await get(`/api/sessions/${orgId}/not-a-uuid`, alva.token)).status).toBe(404)
   })
 
-  it('correction (D11): a new in-progress session with the copied logs + plan_item_id; completing it soft-deletes the source and does NOT touch the plan (already finished by the original); the coach cannot correct', async () => {
+  it('correction (D11): a new in-progress session with the copied logs + plan_item_id; completing it soft-deletes the source and re-points the plan item\'s session link at the correction (fix round 1, IMPORTANT 2 — the original is soft-deleted, the queue must never link a 404); the coach cannot correct', async () => {
     const before = await json<SessionDto>(await get(`/api/sessions/${orgId}/${s1}`, alva.token))
     expect((await post(`/api/sessions/${orgId}/${s1}/correct`, coach.token)).status).toBe(403)
     const res = await post(`/api/sessions/${orgId}/${s1}/correct`, alva.token)
@@ -371,7 +371,9 @@ describe('sessions', () => {
     // the source is untouched while the correction is open
     expect((await get(`/api/sessions/${orgId}/${s1}`, alva.token)).status).toBe(200)
     const planBefore = await plan(alvaSeq)
-    // fix a row, complete → the source is superseded; the plan item (already 'done' from the original) is untouched
+    // fix a row, complete → the source is superseded; the plan item stays 'done' (already finished by
+    // the original) but its session_id is re-pointed at the correction (fix round 1, IMPORTANT 2) —
+    // the original is about to be soft-deleted, and the queue must never link to a 404.
     expect((await put(`/api/sessions/${orgId}/${c.id}/rows/1`, alva.token, { outcome: 'done' })).status).toBe(200)
     const done = await json<SessionDto>(await post(`/api/sessions/${orgId}/${c.id}/complete`, alva.token, { athlete_notes: 'rättad' }))
     expect(done.status).toBe('completed')
@@ -383,8 +385,10 @@ describe('sessions', () => {
     const planAfter = await plan(alvaSeq)
     const itemFinished = planAfter.finished.find((i) => i.id === s1ItemId)
     expect(itemFinished?.status).toBe('done')
-    expect(itemFinished?.session_id).toBe(s1) // still the ORIGINAL session — the correction never touches the plan
+    expect(itemFinished?.session_id).toBe(c.id) // re-pointed at the CORRECTION, not the soft-deleted original
     expect(planAfter.finished.length).toBe(planBefore.finished.length)
+    // the queue link resolves — the athlete can actually open the session it points to
+    expect((await get(`/api/sessions/${orgId}/${itemFinished!.session_id}`, alva.token)).status).toBe(200)
     // history: the correction is listed, the source is not
     const mine = await json<SessionDto[]>(await get(`/api/sessions/${orgId}/mine`, alva.token))
     expect(mine.some((x) => x.id === c.id)).toBe(true)

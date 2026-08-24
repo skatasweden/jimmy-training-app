@@ -53,7 +53,10 @@ export async function startSession(supabase: SupabaseClient, orgId: string, acto
       .eq('assignment_id', a.id)
       .eq('org_id', orgId)
       .maybeSingle()
-    if (itemErr) return { ok: false, status: 500, error: 'create_failed' }
+    if (itemErr) {
+      console.error('[session] plan item read failed', itemErr.message)
+      return { ok: false, status: 500, error: 'create_failed' }
+    }
     if (!item) return { ok: false, status: 404, error: 'not_found' } // G3: foreign/missing item — uniform
     const it = item as { id: string; assignment_id: string; program_day_id: string | null; workout_id: string | null; position: number; label: string | null; notes: string | null; is_optional: boolean; status: string }
     if (it.status !== 'planned') return { ok: false, status: 409, error: 'item_not_planned' }

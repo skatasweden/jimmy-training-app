@@ -477,6 +477,13 @@ BEGIN
     UPDATE public.workout_sessions
        SET deleted_at = now()
      WHERE id = p_supersedes AND org_id = p_org_id AND athlete_user_id = v_athlete AND deleted_at IS NULL;
+    -- fix round 1, IMPORTANT 2: re-point the plan item's session link at the correction — the item
+    -- was already finished by the ORIGINAL session (p_supersedes); leaving session_id on the
+    -- soft-deleted original would 404 the athlete's own queue. session_id is cascade-mutable on a
+    -- finished item (the terminal guard does not freeze it), so this UPDATE is legal.
+    UPDATE public.assignment_plan_items
+       SET session_id = p_session_id
+     WHERE session_id = p_supersedes AND org_id = p_org_id;
   END IF;
 
   RETURN true;
