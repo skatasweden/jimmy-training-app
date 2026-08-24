@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import i18n from '../../../locales'
 import type { Member } from '@/hooks/useMembers'
-import type { Assignment } from '@/hooks/useAssignments'
+import type { Assignment, Plan } from '@/hooks/useAssignments'
 
 const members: Member[] = []
 const open: Assignment[] = []
@@ -16,10 +16,14 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
 
 import { AthletesPage } from './AthletesPage'
 
+const pl = (over: Partial<Plan> = {}): Plan => ({
+  mode: 'sequence', phase: 'active', plan_version: 1, next: null, today: [], upcoming: [], optional: [], finished: [],
+  done_count: 2, skipped_count: 0, total_required: 12, next_date: null, ...over,
+})
 const asg = (over: Partial<Assignment>): Assignment => ({
-  id: 'a1', org_id: 'o1', program_id: 'p1', athlete_user_id: 'u1', assigned_by: 'c', status: 'active', start_date: '2026-08-19', cursor_sequence_index: 2, notes: null, ended_at: null,
+  id: 'a1', org_id: 'o1', program_id: 'p1', athlete_user_id: 'u1', assigned_by: 'c', status: 'active', start_date: '2026-08-19', plan_version: 1, notes: null, ended_at: null,
   created_at: '', updated_at: '', program: { id: 'p1', name: 'Grund', slug: 'grund', schedule_mode: 'sequence', length_weeks: null, deleted: false, cover_url: null }, athlete: { user_id: 'u1', display_name: 'Alva' },
-  schedule: { mode: 'sequence', phase: 'active', next: null, next_date: null, today: [], progress: { done: 2, total: 12 }, week: null, weekday: null, cursor: 2 }, ...over,
+  plan: pl(), ...over,
 })
 
 describe('AthletesPage (slice 6)', () => {
@@ -36,13 +40,13 @@ describe('AthletesPage (slice 6)', () => {
       { user_id: 'u1', role: 'athlete', display_name: 'Alva', email: null, created_at: '' },
       { user_id: 'u2', role: 'athlete', display_name: 'Bo', email: null, created_at: '' },
     )
-    open.push(asg({}), asg({ id: 'a2', athlete_user_id: 'u2', status: 'paused', program: { id: 'p2', name: 'Veckor', slug: 'v', schedule_mode: 'weekly', length_weeks: 6, deleted: false, cover_url: null }, schedule: { mode: 'weekly', phase: 'active', next: null, next_date: null, today: [], progress: { done: 2, total: 6 }, week: 2, weekday: 3, cursor: null } }))
+    open.push(asg({}), asg({ id: 'a2', athlete_user_id: 'u2', status: 'paused', program: { id: 'p2', name: 'Veckor', slug: 'v', schedule_mode: 'weekly', length_weeks: 6, deleted: false, cover_url: null }, plan: pl({ mode: 'weekly', done_count: 2, total_required: 6 }) }))
     render(<MemoryRouter><AthletesPage /></MemoryRouter>)
     expect(screen.getByText('3 medlemmar')).toBeTruthy()
     const names = screen.getAllByRole('link', { name: /Alva|Bo|Jimmy/ }).map((l) => l.textContent)
     expect(names).toEqual(['Alva', 'Bo', 'Jimmy'])
-    expect(screen.getByText('Atlet · Grund · Dag 3 av 12')).toBeTruthy()
-    expect(screen.getByText('Atlet · Veckor · Vecka 2 av 6')).toBeTruthy()
+    expect(screen.getByText('Atlet · Grund · 2 av 12 klara')).toBeTruthy()
+    expect(screen.getByText('Atlet · Veckor · 2 av 6 klara')).toBeTruthy()
     expect(screen.getByText('Ägare · Inget program')).toBeTruthy()
     expect(screen.getByText('Pausat')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Alva' }).getAttribute('href')).toBe('/o/o1/coach/athletes/u1')

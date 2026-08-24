@@ -34,6 +34,7 @@ import { FavoritesPage } from './features/train/favorites/FavoritesPage'
 import { CoachSessionPage } from './features/coach/athletes/CoachSessionPage'
 import { AthletesPage } from './features/coach/athletes/AthletesPage'
 import { AthletePage } from './features/coach/athletes/AthletePage'
+import { CoachAthletePlanPage } from './features/coach/athletes/CoachAthletePlanPage'
 
 /** `/` — public start page signed out, the org picker signed in (explicit choice, D9). */
 function HomeRoute() {
@@ -65,6 +66,7 @@ function OrgRoutes() {
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
         <Route path="athletes" element={<AthletesPage />} />
         <Route path="athletes/:userId" element={<AthletePage />} />
+        <Route path="athletes/:userId/plan/:assignmentId" element={<CoachAthletePlanPage />} />
         <Route path="athletes/:userId/sessions/:sessionId" element={<CoachSessionPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<OrgSettingsPage />} />

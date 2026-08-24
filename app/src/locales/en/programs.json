@@ -42,7 +42,8 @@
     "sectionDays": "Days in the program",
     "sectionWeeks": "Weekly schedule",
     "submitCreate": "Create program",
-    "submitSave": "Save"
+    "submitSave": "Save",
+    "syncNote": "Changes reach everyone following the program — only workouts they haven't done yet."
   },
   "errors": {
     "dayNeedsContent": "A day needs a workout or a label.",
