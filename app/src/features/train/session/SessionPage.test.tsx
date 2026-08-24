@@ -34,10 +34,10 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 import { SessionPage } from './SessionPage'
 
 const base = (): Session => ({
-  id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: '2026-08-19T10:00:00Z', completed_at: null,
+  id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: '2026-08-19T10:00:00Z', completed_at: null,
   athlete_notes: null, rpe_session: null, corrects_session_id: null,
   workout: { id: 'w1', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 },
-  day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false },
+  day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
   program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
   summary: { rows_total: 2, rows_logged: 0, done: 0, adjusted: 0, skipped: 0 }, athlete: { user_id: 'u1', display_name: 'Alva' }, created_at: '', updated_at: '',
   snapshot: {
@@ -46,7 +46,7 @@ const base = (): Session => ({
       { position: 0, workout_exercise_id: 'we1', exercise_id: 'ex1', exercise: { id: 'ex1', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] } },
       { position: 1, workout_exercise_id: 'we2', exercise_id: 'ex2', exercise: { id: 'ex2', name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat' }, superset_group: 'A', prescription: { sets: [{ reps: 10, load: { kind: 'bodyweight' } }] } },
     ],
-    day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false },
+    day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
     program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
   },
   logs: [],

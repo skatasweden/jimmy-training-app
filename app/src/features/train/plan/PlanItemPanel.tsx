@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/lib/api-client'
-import type { Plan, PlanItem } from '@/hooks/useAssignments'
+import type { Assignment, Plan, PlanItem } from '@/hooks/useAssignments'
 import { plannedIds, useCompletePlanItem, useMovePlanItem, useRemovePlanItem, useReorderPlan, useSkipPlanItem } from '@/hooks/usePlan'
 import { Button } from '@/components/ui/Button'
 import { SkipPanel } from './SkipPanel'
@@ -13,7 +13,7 @@ import { SkipPanel } from './SkipPanel'
  * calm inline sentence. Never a modal.
  */
 export function PlanItemPanel({
-  orgId, assignmentId, plan, item, startBlocked, onStart, onClose,
+  orgId, assignmentId, plan, item, startBlocked, onStart, onClose, onChanged,
 }: {
   orgId: string
   assignmentId: string
@@ -22,6 +22,8 @@ export function PlanItemPanel({
   startBlocked: boolean
   onStart: (item: PlanItem) => void
   onClose: () => void
+  /** Fired with the fresh Assignment after any successful panel mutation (skip/done/remove/move/reorder) — lets the caller notice e.g. plan completion. */
+  onChanged?: (next: Assignment) => void
 }) {
   const { t } = useTranslation(['assignments', 'common'])
   const skip = useSkipPlanItem(orgId, assignmentId)
@@ -40,9 +42,13 @@ export function PlanItemPanel({
     const known = ['item_not_planned', 'plan_changed', 'item_not_removable', 'not_active']
     setError(t(`assignments:queue.errors.${known.includes(code) ? code : 'generic'}`))
   }
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<Assignment>) {
     setError(null)
-    try { await fn(); onClose() } catch (err) { fail(err) }
+    try {
+      const next = await fn()
+      onChanged?.(next)
+      onClose()
+    } catch (err) { fail(err) }
   }
 
   return (

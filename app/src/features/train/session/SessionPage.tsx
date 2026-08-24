@@ -65,7 +65,7 @@ function ActiveSession({ orgId, session: s }: { orgId: string; session: Session 
 
   function fail(err: unknown) {
     const code = err instanceof ApiError ? err.code : 'generic'
-    setError(t(`sessions:errors.${['cursor_moved', 'not_in_progress', 'invalid_transition'].includes(code) ? code : 'generic'}`))
+    setError(t(`sessions:errors.${['not_in_progress', 'invalid_transition'].includes(code) ? code : 'generic'}`))
   }
 
   async function onVerdict(position: number, v: VerdictInput) {
