@@ -13,6 +13,7 @@ const skippedCalls: unknown[] = []
 const openSessions: SessionListItem[] = []
 let startImpl: (p: unknown) => Promise<{ id: string }> = async (p) => { started.push(p); return { id: 's-new' } }
 let doneImpl: (p: unknown) => Promise<Assignment> = async (p) => { finished.push(p); return mine[0] }
+let selfAssignImpl: (p: unknown) => Promise<Assignment> = async () => mine[0]
 
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
 vi.mock('@/hooks/useAssignments', async (importOriginal) => {
@@ -20,7 +21,7 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
   return {
     ...mod,
     useMyAssignments: () => ({ data: mine, isLoading: false, isError: false }),
-    useSelfAssign: () => ({ isPending: false, mutateAsync: async () => mine[0] }),
+    useSelfAssign: () => ({ isPending: false, mutateAsync: (p: unknown) => selfAssignImpl(p) }),
   }
 })
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
@@ -98,6 +99,7 @@ describe('TrainHomePage (plan queue)', () => {
     mine.length = 0; started.length = 0; finished.length = 0; skippedCalls.length = 0; openSessions.length = 0
     startImpl = async (p) => { started.push(p); return { id: 's-new' } }
     doneImpl = async (p) => { finished.push(p); return mine[0] }
+    selfAssignImpl = async () => mine[0]
   })
 
   it('no open assignment: calm sentence + link (never a coach page)', () => {
@@ -168,7 +170,12 @@ describe('TrainHomePage (plan queue)', () => {
     renderPage()
     expect(screen.getByText('Pågående pass')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Starta passet' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Starta nu' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Hoppa över' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Gör ett annat/ }))
+    const sheet = screen.getByRole('dialog')
+    expect(within(sheet).queryByRole('button', { name: 'Starta passet' })).toBeNull()
+    expect(within(sheet).getAllByRole('button', { name: 'Lägg in i planen' }).length).toBeGreaterThan(0)
   })
 
   it('a 409 session_in_progress on start navigates to the open session', async () => {
@@ -179,15 +186,32 @@ describe('TrainHomePage (plan queue)', () => {
     await waitFor(() => expect(screen.getByText('session page')).toBeTruthy())
   })
 
-  it('completion celebration: when a mutation returns status completed, the card becomes "Du är igenom …" with Börja om + Hitta ett nytt program', async () => {
+  it('completion celebration: when a mutation returns status completed, the card becomes "Du är igenom …" with Börja om + Hitta ett nytt program, and survives a /mine refetch that drops the assignment', async () => {
     mine.push(asg())
-    doneImpl = async () => asg({ status: 'completed', ended_at: '2026-08-24T10:00:00Z', plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) })
+    doneImpl = async () => {
+      mine.length = 0 // simulate the completing mutation's own invalidation refetching /mine and dropping the now-completed assignment
+      return asg({ status: 'completed', ended_at: '2026-08-24T10:00:00Z', plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) })
+    }
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: /Pass B/ }))
     fireEvent.click(within(screen.getByTestId('plan-item-panel')).getByRole('button', { name: 'Gjort utanför appen' }))
     await waitFor(() => expect(screen.getByText('Du är igenom Friåkaren. Bra jobbat!')).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Börja om' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Hitta ett nytt program' })).toBeTruthy()
+    expect(screen.queryByTestId('assignment-card')).toBeNull()
+    expect(screen.queryByText('Jimmy har inte tilldelat ett program än.')).toBeNull()
+  })
+
+  it('a failed Börja om leaves the calm sentence visible on the celebration card (not silent)', async () => {
+    mine.push(asg())
+    doneImpl = async () => asg({ status: 'completed', ended_at: '2026-08-24T10:00:00Z', plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: /Pass B/ }))
+    fireEvent.click(within(screen.getByTestId('plan-item-panel')).getByRole('button', { name: 'Gjort utanför appen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Börja om' })).toBeTruthy())
+    selfAssignImpl = async () => { throw new ApiError(500, 'generic', { error: 'generic' }) }
+    fireEvent.click(screen.getByRole('button', { name: 'Börja om' }))
+    await waitFor(() => expect(within(screen.getByTestId('completion-card')).getByText('Något gick fel. Försök igen.')).toBeTruthy())
   })
 
   it('weekly: the card shows the date; an overdue next shows the quiet from-sentence; paused shows the paused sentence', () => {
@@ -196,6 +220,13 @@ describe('TrainHomePage (plan queue)', () => {
     mine.push(asg({ id: 'a2', status: 'paused' }))
     renderPage()
     expect(screen.getByText(/från/)).toBeTruthy()
+    expect(screen.queryByText(/17 aug.*från/)).toBeNull() // the date is not printed twice
     expect(screen.getByText('Pausat — återuppta när du är redo.')).toBeTruthy()
+  })
+
+  it('ended-but-still-active plan (transient state before refetch) shows the calm ended sentence, never silent', () => {
+    mine.push(asg({ plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) }))
+    renderPage()
+    expect(screen.getByText('Programmet är klart. Bra jobbat!')).toBeTruthy()
   })
 })

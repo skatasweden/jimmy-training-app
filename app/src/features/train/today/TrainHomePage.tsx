@@ -29,9 +29,13 @@ import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
  * (start/skip/move up/done outside/move date/remove) and a "Visa alla" link to the program page.
  * VALFRITT lists items the athlete can do any time. Jimmy's coach note sits below. If a session is
  * already in progress, the resume card comes first and every start action is hidden (an athlete is
- * in one pass at a time — spec D3/D20); skip stays available. Finishing the last required item
- * shows a completion card (Börja om / Hitta ett nytt program). No open assignment → a calm
- * sentence + a link to the org's programs. Never a coach page.
+ * in one pass at a time — spec D3/D20); skip stays available. Completion lives at PAGE level (not
+ * inside the assignment card): any mutation that returns an assignment with status 'completed'
+ * (from the card's own next-item actions or from a KOMMANDE row's panel) calls `onCompleted`, and
+ * the celebration card (Börja om / Hitta ett nytt program) renders independent of the /mine list —
+ * so it survives the list refetch that the completing mutation itself triggers (which can drop the
+ * now-completed assignment from /mine within the same round-trip). No open assignment (and no
+ * pending celebration) → a calm sentence + a link to the org's programs. Never a coach page.
  */
 export function TrainHomePage() {
   const { t } = useTranslation(['assignments', 'sessions', 'org', 'common'])
@@ -41,18 +45,20 @@ export function TrainHomePage() {
   const open = useMySessions(orgId, { status: 'in_progress', limit: '1' })
   const list = mine.data ?? []
   const inProgress = open.data?.[0] ?? null
+  const [finished, setFinished] = useState<Assignment | null>(null)
 
   return (
     <>
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('org:train.title')}</h1>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
+      {finished ? <CompletionCard orgId={orgId} assignment={finished} onDismiss={() => setFinished(null)} /> : null}
       {mine.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
       {mine.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(mine.error)}</p> : null}
-      {mine.data && list.length === 0 ? (
+      {mine.data && list.length === 0 && !finished ? (
         <EmptyState text={t('org:train.empty')} action={<Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost' })}>{t('assignments:today.browse')}</Link>} />
       ) : null}
       <div className="space-y-10">
-        {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} startBlocked={!!inProgress} />)}
+        {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} startBlocked={!!inProgress} onCompleted={setFinished} />)}
       </div>
     </>
   )
@@ -85,19 +91,49 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
   )
 }
 
-function AssignmentCard({ orgId, assignment: a, startBlocked }: { orgId: string; assignment: Assignment; startBlocked: boolean }) {
+/** Page-level completion card (spec §4.1) — deliberately independent of the /mine list, which the
+ * completing mutation's own invalidation can empty out within the same round-trip. */
+function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; assignment: Assignment; onDismiss: () => void }) {
+  const { t } = useTranslation(['assignments', 'common'])
+  const href = useOrgHref()
+  const selfAssign = useSelfAssign(orgId)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onRestart() {
+    setError(null)
+    try {
+      await selfAssign.mutateAsync({ program_id: a.program_id })
+      onDismiss()
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : 'generic'
+      const known = ['item_not_planned', 'plan_changed', 'item_not_removable', 'not_active']
+      setError(t(`assignments:queue.errors.${known.includes(code) ? code : 'generic'}`))
+    }
+  }
+
+  return (
+    <section className="mb-10 rounded border border-accent/40 p-5 space-y-4 animate-fade-up" data-testid="completion-card">
+      <p className="font-display text-[1.4rem] leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program?.name ?? '' })}</p>
+      <div className="space-y-3">
+        <Button type="button" size="athlete" loading={selfAssign.isPending} onClick={() => void onRestart()}>{t('assignments:queue.restart')}</Button>
+        <Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost', size: 'athlete' })}>{t('assignments:queue.findNew')}</Link>
+      </div>
+      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+    </section>
+  )
+}
+
+function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { orgId: string; assignment: Assignment; startBlocked: boolean; onCompleted: (next: Assignment) => void }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
   const href = useOrgHref()
   const navigate = useNavigate()
   const start = useStartSession(orgId)
   const skip = useSkipPlanItem(orgId, a.id)
   const done = useCompletePlanItem(orgId, a.id)
-  const selfAssign = useSelfAssign(orgId)
   const [error, setError] = useState<string | null>(null)
   const [skipOpen, setSkipOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [openRow, setOpenRow] = useState<string | null>(null)
-  const [completed, setCompleted] = useState(false)
   const plan = a.plan
 
   function fail(err: unknown) {
@@ -106,11 +142,14 @@ function AssignmentCard({ orgId, assignment: a, startBlocked }: { orgId: string;
       const open = (err instanceof ApiError ? (err.body as { session_id?: string } | undefined) : undefined)?.session_id
       if (open) { navigate(href(`/train/session/${open}`)); return }
     }
-    const known = ['item_not_planned', 'plan_changed', 'item_not_removable', 'not_active']
-    setError(t(`assignments:queue.errors.${known.includes(code) ? code : 'generic'}`))
+    const sessionCodes = ['workout_unavailable', 'rest_day', 'session_in_progress', 'not_active', 'not_in_progress']
+    const queueCodes = ['item_not_planned', 'plan_changed', 'item_not_removable']
+    if (sessionCodes.includes(code)) { setError(t(`sessions:errors.${code}`)); return }
+    if (queueCodes.includes(code)) { setError(t(`assignments:queue.errors.${code}`)); return }
+    setError(t('assignments:queue.errors.generic'))
   }
   function afterMutation(next: Assignment) {
-    if (next.status === 'completed') setCompleted(true)
+    if (next.status === 'completed') onCompleted(next)
   }
   async function onStart(item: PlanItem) {
     setError(null)
@@ -150,26 +189,20 @@ function AssignmentCard({ orgId, assignment: a, startBlocked }: { orgId: string;
 
       {a.status === 'paused' ? <p className="mt-4 text-[0.95rem] text-muted">{t('assignments:today.paused')}</p> : null}
 
-      {completed ? (
-        <div className="mt-4 space-y-4 rounded border border-accent/40 p-5">
-          <p className="font-display text-[1.4rem] leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program?.name ?? '' })}</p>
-          <Button type="button" size="athlete" loading={selfAssign.isPending} onClick={() => void selfAssign.mutateAsync({ program_id: a.program_id }).then(() => setCompleted(false)).catch(fail)}>{t('assignments:queue.restart')}</Button>
-          <Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost', size: 'athlete' })}>{t('assignments:queue.findNew')}</Link>
-        </div>
-      ) : null}
-
-      {a.status === 'active' && plan && !completed ? (
+      {a.status === 'active' && plan ? (
         <div className="mt-4 space-y-6">
           {plan.total_required === 0 ? <p className="text-[0.95rem] text-muted">{t('assignments:today.noPlan')}</p> : null}
           {plan.phase === 'upcoming' && plan.next_date ? <p className="text-[0.95rem] text-muted">{t('assignments:today.upcoming', { date: formatShortDate(plan.next_date, i18n.language) })}</p> : null}
+          {plan.phase === 'ended' && plan.total_required > 0 ? <p className="text-[0.95rem] text-muted">{t('assignments:today.ended')}</p> : null}
 
           {plan.next ? (
             <div className="rounded border border-line p-5" data-testid="next-card">
               <p className="eyebrow eyebrow--faint mb-2">{t('assignments:queue.next')}</p>
               {plan.mode === 'weekly' && plan.next.scheduled_date ? (
                 <p className="mb-1 font-mono text-[0.8rem] uppercase tracking-[0.04em] text-faint">
-                  {formatShortDate(plan.next.scheduled_date, i18n.language)}
-                  {plan.next.scheduled_date < localToday() ? ` · ${t('assignments:queue.fromDate', { date: formatShortDate(plan.next.scheduled_date, i18n.language) })}` : ''}
+                  {plan.next.scheduled_date < localToday()
+                    ? t('assignments:queue.fromDate', { date: formatShortDate(plan.next.scheduled_date, i18n.language) })
+                    : formatShortDate(plan.next.scheduled_date, i18n.language)}
                 </p>
               ) : null}
               <button type="button" onClick={() => setOpenRow(openRow === plan.next!.id ? null : plan.next!.id)} className="w-full text-left [touch-action:manipulation]" aria-expanded={openRow === plan.next.id}>
