@@ -5,6 +5,7 @@ import i18n from '../../../locales'
 import type { Assignment, Plan, PlanItem } from '@/hooks/useAssignments'
 
 const skipped: unknown[] = []
+let assignmentAthleteUserId = 'u1'
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'coach' }) }))
 vi.mock('@/hooks/useMembers', () => ({ useMembers: () => ({ data: [{ user_id: 'u1', display_name: 'Alva', email: 'a@x.se', role: 'athlete' }], isLoading: false }) }))
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
@@ -39,14 +40,14 @@ const plan = (): Plan => ({
   done_count: 1, skipped_count: 0, total_required: 3, next_date: null,
 })
 const asg = (): Assignment => ({
-  id: 'a1', org_id: 'o1', program_id: 'p1', athlete_user_id: 'u1', assigned_by: 'c', status: 'active',
+  id: 'a1', org_id: 'o1', program_id: 'p1', athlete_user_id: assignmentAthleteUserId, assigned_by: 'c', status: 'active',
   start_date: '2026-08-19', plan_version: 1, notes: null, ended_at: null, created_at: '', updated_at: '',
   program: { id: 'p1', name: 'Friåkaren', slug: 'f', schedule_mode: 'sequence', length_weeks: null, deleted: false, cover_url: null },
-  athlete: { user_id: 'u1', display_name: 'Alva' }, plan: plan(),
+  athlete: { user_id: assignmentAthleteUserId, display_name: 'Alva' }, plan: plan(),
 })
 
 describe('CoachAthletePlanPage', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); skipped.length = 0 })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); skipped.length = 0; assignmentAthleteUserId = 'u1' })
 
   it('renders the athlete + program header, the shared PlanList, done links to the COACH session page, and the coach can skip', async () => {
     render(
@@ -65,5 +66,20 @@ describe('CoachAthletePlanPage', () => {
     fireEvent.click(within(sp).getByRole('button', { name: 'Hoppa över' }))
     await screen.findByText('Kommande')
     expect(skipped).toEqual([{ itemId: 'b', reason: null }])
+  })
+
+  it('assignment belongs to a DIFFERENT athlete than the route :userId → notFound only, no plan content leaks', () => {
+    assignmentAthleteUserId = 'u2'
+    render(
+      <MemoryRouter initialEntries={['/o/o1/coach/athletes/u1/plan/a1']}>
+        <Routes><Route path="/o/o1/coach/athletes/:userId/plan/:assignmentId" element={<CoachAthletePlanPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Programmet hittades inte.')).toBeTruthy()
+    expect(screen.queryByText('Pass A')).toBeNull()
+    expect(screen.queryByText('Friåkaren')).toBeNull()
+    expect(screen.queryByText('Kommande')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Klara/ })).toBeNull()
+    expect(screen.queryByTestId('finished-z')).toBeNull()
   })
 })

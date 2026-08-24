@@ -26,15 +26,23 @@ export function CoachAthletePlanPage() {
   const q = useAssignment(orgId, assignmentId)
   const planQ = usePlan(orgId, assignmentId)
   const a = q.data
+  // The assignment is fetched by id alone — a stale/mistyped :assignmentId belonging to a
+  // DIFFERENT athlete must never render that athlete's plan under this :userId. Treat it exactly
+  // like "not found": nothing but the back link + the calm sentence.
+  const mismatch = !!a && a.athlete_user_id !== userId
   return (
     <div>
       <Link to={href(`/coach/athletes/${userId}`)} className="link-arrow">{t('common:actions.back')}</Link>
-      <div className="mt-6">
-        <PageHeader title={member?.display_name || '…'} eyebrow={a ? (a.program?.name ?? '—') : undefined} />
-      </div>
-      {a ? <p className="-mt-4 mb-6 font-mono text-[0.85rem] tracking-[0.02em] text-faint">{progressLabel(a.plan, t)}</p> : null}
-      {q.isError || (a && a.athlete_user_id !== userId) ? <EmptyState text={t('assignments:plan.notFound')} /> : null}
-      {a && planQ.data ? (
+      {!mismatch ? (
+        <>
+          <div className="mt-6">
+            <PageHeader title={member?.display_name || '…'} eyebrow={a ? (a.program?.name ?? '—') : undefined} />
+          </div>
+          {a ? <p className="-mt-4 mb-6 font-mono text-[0.85rem] tracking-[0.02em] text-faint">{progressLabel(a.plan, t)}</p> : null}
+        </>
+      ) : null}
+      {q.isError || mismatch ? <EmptyState text={t('assignments:plan.notFound')} /> : null}
+      {a && planQ.data && !mismatch ? (
         <PlanList
           orgId={orgId}
           assignmentId={assignmentId}
@@ -45,7 +53,7 @@ export function CoachAthletePlanPage() {
           sessionHref={(id) => href(`/coach/athletes/${userId}/sessions/${id}`)}
         />
       ) : null}
-      {planQ.isLoading || q.isLoading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
+      {(planQ.isLoading || q.isLoading) && !mismatch ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
     </div>
   )
 }
