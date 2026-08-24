@@ -27,6 +27,10 @@ describe('assignment_plan_items — DB protection', () => {
   let passA: string
   let seqAssignment: string
   let seqItems: Array<{ id: string; position: number; status: string }>
+  let weeklyAssignment: string
+  let weeklyItems: Array<{ id: string; position: number; status: string }>
+  let foreignOrgId: string
+  let foreignWorkoutId: string
   const stamp = crypto.randomUUID().slice(0, 6)
 
   beforeAll(async () => {
@@ -54,9 +58,39 @@ describe('assignment_plan_items — DB protection', () => {
       .select('id, position, status')
     if (seeded.error) throw new Error(`seed assignment_plan_items: ${seeded.error.message}`)
     seqItems = (seeded.data as typeof seqItems).sort((a, b) => a.position - b.position)
+
+    // weekly-mode fixture (fix round 1, finding 5): the seq fixture above is shape-degenerate
+    // (NULL program_day_id/workout_id/scheduled_date throughout) — a real weekly item needs a
+    // scheduled_date and a real workout_id to exercise the shape/org guards meaningfully.
+    const weeklyProg = ((await (
+      await post(`/api/programs/${orgId}`, owner.token, {
+        name: 'Veckor', schedule_mode: 'weekly', length_weeks: 1,
+        days: [{ workout_id: passA, week_number: 1, weekday: 1 }],
+      })
+    ).json()) as { id: string }).id
+    const weeklyAsgRow = await admin
+      .from('program_assignments')
+      .insert({ org_id: orgId, program_id: weeklyProg, athlete_user_id: alva.id, assigned_by: owner.id, start_date: '2026-08-24' })
+      .select('id')
+      .single()
+    if (weeklyAsgRow.error) throw new Error(`seed weekly program_assignments: ${weeklyAsgRow.error.message}`)
+    weeklyAssignment = (weeklyAsgRow.data as { id: string }).id
+    const weeklySeeded = await admin
+      .from('assignment_plan_items')
+      .insert([{ org_id: orgId, assignment_id: weeklyAssignment, workout_id: passA, position: 1, scheduled_date: '2026-08-24', source: 'program' }])
+      .select('id, position, status')
+    if (weeklySeeded.error) throw new Error(`seed weekly assignment_plan_items: ${weeklySeeded.error.message}`)
+    weeklyItems = weeklySeeded.data as typeof weeklyItems
+
+    // a workout that belongs to a DIFFERENT org, to probe plan_item_workout_org_mismatch
+    const fo = await createOrgAs(owner, `PlanDb C ${stamp}`)
+    foreignOrgId = fo.id
+    const fex = ((await (await post(`/api/exercises/${foreignOrgId}`, owner.token, { name: 'Marklyft' })).json()) as { id: string }).id
+    foreignWorkoutId = ((await (await post(`/api/workouts/${foreignOrgId}`, owner.token, { name: 'Foreign', rows: [{ exercise_id: fex, prescription: P }] })).json()) as { id: string }).id
   })
   afterAll(async () => {
     await deleteOrg(orgId)
+    await deleteOrg(foreignOrgId)
     await Promise.all([owner, alva].map((u) => deleteTestUser(u.id)))
   })
 
@@ -68,6 +102,16 @@ describe('assignment_plan_items — DB protection', () => {
   it('shape guard: a sequence item may not carry a scheduled_date', async () => {
     const r = await admin.from('assignment_plan_items').update({ scheduled_date: '2026-08-24' }).eq('id', seqItems[0].id)
     expect(r.error?.message ?? '').toContain('plan_item_shape')
+  })
+
+  it('shape guard: a weekly item may not go without a scheduled_date', async () => {
+    const r = await admin.from('assignment_plan_items').update({ scheduled_date: null }).eq('id', weeklyItems[0].id)
+    expect(r.error?.message ?? '').toContain('plan_item_shape')
+  })
+
+  it('org guard: a workout from a foreign org is refused (plan_item_workout_org_mismatch)', async () => {
+    const r = await admin.from('assignment_plan_items').update({ workout_id: foreignWorkoutId }).eq('id', weeklyItems[0].id)
+    expect(r.error?.message ?? '').toContain('plan_item_workout_org_mismatch')
   })
 
   it('org guard: an item bound to a foreign org / foreign workout is refused', async () => {
@@ -118,5 +162,37 @@ describe('assignment_plan_items — DB protection', () => {
   it('plan_apply_items: stale version raises plan_changed', async () => {
     const r = await admin.rpc('plan_apply_items', { p_assignment_id: seqAssignment, p_org_id: orgId, p_expected_version: 0, p_items: [] })
     expect(r.error?.message ?? '').toContain('plan_changed')
+  })
+
+  it('plan_apply_items on a weekly assignment: a finished row {id, position, status} + a new planned row succeeds (regression, fix round 1 finding 1)', async () => {
+    const fin = await admin.rpc('plan_item_finish', {
+      p_item_id: weeklyItems[0].id, p_org_id: orgId, p_assignment_id: weeklyAssignment,
+      p_status: 'done', p_skip_note: null, p_session_id: null,
+    })
+    expect(fin.error).toBeNull()
+    const before = (await admin.from('program_assignments').select('plan_version').eq('id', weeklyAssignment).single()).data as { plan_version: number }
+
+    const r = await admin.rpc('plan_apply_items', {
+      p_assignment_id: weeklyAssignment,
+      p_org_id: orgId,
+      p_expected_version: before.plan_version,
+      p_items: [
+        { id: weeklyItems[0].id, position: 1, status: 'done' },
+        { position: 2, workout_id: passA, scheduled_date: '2026-08-31', is_optional: false, label: null, notes: null, source: 'program' },
+      ],
+    })
+    expect(r.error).toBeNull()
+    expect(r.data).toBe(true)
+
+    const { data: items } = await admin
+      .from('assignment_plan_items')
+      .select('position, status, scheduled_date')
+      .eq('assignment_id', weeklyAssignment)
+      .order('position')
+    expect(items?.map((i) => [i.position, i.status])).toEqual([
+      [1, 'done'],
+      [2, 'planned'],
+    ])
+    expect((items ?? [])[1]?.scheduled_date).toBe('2026-08-31')
   })
 })

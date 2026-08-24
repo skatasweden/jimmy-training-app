@@ -96,6 +96,11 @@ REVOKE EXECUTE ON FUNCTION public.assignment_plan_items_shape_guard() FROM PUBLI
 -- again (incl. back to planned), workout_id/skip_note/status_changed_at are frozen. position is
 -- NOT frozen (plan DV1): the engine preserves the finished item's RANK while renumbering 1..N.
 -- session_id stays cascade-mutable (ON DELETE SET NULL), same reasoning as the sessions guard.
+-- workout_id is depth-gated the same way: a direct write is still frozen, but the FK's own
+-- ON DELETE SET NULL (workouts → assignment_plan_items.workout_id, line ~13) must still be able
+-- to null it out on a finished item when the workout is deleted — same precedent as the sessions
+-- immutability guard (20260819000010_workout_sessions.sql), which lets its own cascades through
+-- at pg_trigger_depth() > 1.
 CREATE OR REPLACE FUNCTION public.assignment_plan_items_terminal_guard()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -104,7 +109,7 @@ AS $$
 BEGIN
   IF OLD.status <> 'planned' THEN
     IF NEW.status IS DISTINCT FROM OLD.status
-       OR NEW.workout_id IS DISTINCT FROM OLD.workout_id
+       OR (NEW.workout_id IS DISTINCT FROM OLD.workout_id AND pg_trigger_depth() = 1)
        OR NEW.skip_note IS DISTINCT FROM OLD.skip_note
        OR NEW.status_changed_at IS DISTINCT FROM OLD.status_changed_at THEN
       RAISE EXCEPTION 'plan_item_terminal' USING ERRCODE = 'check_violation';
@@ -329,7 +334,10 @@ GRANT  EXECUTE ON FUNCTION public.plan_item_finish(uuid, uuid, uuid, text, text,
 
 -- whole-list apply (reorder / add / remove / template-sync) — the plan-queue twin of
 -- program_replace_days. p_items = the FULL target list, every existing row present:
---   finished rows: {"id": …, "position": n}                      (position update only)
+--   finished rows: {"id": …, "position": n, "status": "done"|"skipped"}   (position update only —
+--                   the "status" key is REQUIRED so the planned-rows INSERT below can tell a
+--                   finished row apart from a planned one without touching the row itself; the
+--                   engine always sends it since it read the row's real status to build the list)
 --   planned rows:  {"id": …, "position": n, "program_day_id": …, "workout_id": …,
 --                   "scheduled_date": …, "is_optional": …, "label": …, "notes": …, "source": …}
 --   new rows:      same as planned but no "id" (fresh uuid)
@@ -357,8 +365,6 @@ BEGIN
   IF v_version <> p_expected_version THEN
     RAISE EXCEPTION 'plan_changed' USING ERRCODE = 'check_violation';
   END IF;
-
-  SET CONSTRAINTS ALL DEFERRED;
 
   DELETE FROM public.assignment_plan_items i
    WHERE i.assignment_id = p_assignment_id
@@ -391,6 +397,15 @@ BEGIN
          COALESCE(NULLIF(r->>'source', ''), 'program')
     FROM jsonb_array_elements(COALESCE(p_items, '[]'::jsonb)) r
    WHERE COALESCE(NULLIF(r->>'status', ''), 'planned') = 'planned'
+     -- belt-and-braces: even if a caller mislabels a finished row as "planned" (or omits
+     -- "status"), never attempt to insert/upsert a row whose id already belongs to a finished
+     -- item — the shape/terminal guards would reject it anyway, but this keeps the proposed
+     -- tuple (e.g. scheduled_date NULL on a weekly row) from ever reaching the BEFORE INSERT
+     -- shape guard in the first place. A brand-new row (no "id") always passes (NULL <> anything).
+     AND NOT EXISTS (
+       SELECT 1 FROM public.assignment_plan_items x
+        WHERE x.id = (r->>'id')::uuid AND x.status <> 'planned'
+     )
   ON CONFLICT (id) DO UPDATE
      SET program_day_id = EXCLUDED.program_day_id,
          workout_id     = EXCLUDED.workout_id,
@@ -439,7 +454,13 @@ BEGIN
     RAISE EXCEPTION 'session_not_in_progress' USING ERRCODE = 'check_violation';
   END IF;
 
-  IF p_advance IS NOT NULL AND jsonb_typeof(p_advance) = 'object' THEN
+  -- shape-checked before the ::uuid casts: a malformed p_advance (bad ids, wrong keys) is
+  -- IGNORED, not raised — the session has already completed above, and a logged workout must
+  -- never be lost to a malformed advance payload.
+  IF p_advance IS NOT NULL AND jsonb_typeof(p_advance) = 'object'
+     AND (p_advance->>'item_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+     AND (p_advance->>'assignment_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+  THEN
     UPDATE public.assignment_plan_items
        SET status = 'done', status_changed_at = now(), session_id = p_session_id
      WHERE id = (p_advance->>'item_id')::uuid
