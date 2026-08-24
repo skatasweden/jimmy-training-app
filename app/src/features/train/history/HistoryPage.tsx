@@ -1,31 +1,46 @@
+import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { formatDate, sessionTitle, summaryLabel } from '@/lib/session'
+import { itemName } from '@/lib/schedule'
 import { apiErrorText } from '@/lib/api-errors'
 import { useMySessions, type SessionListItem } from '@/hooks/useSessions'
+import { useMySkippedItems } from '@/hooks/usePlan'
+import type { SkippedItem } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 
 /**
- * `/train/history` — my sessions newest first as stacked rows (title · date · "5 av 6 klara" ·
- * a badge for abandoned / in progress). Tapping opens the record; an in-progress row resumes.
+ * `/train/history` — my sessions AND skipped plan items merged into one chronological timeline
+ * (newest first), stacked rows (title · date · "5 av 6 klara" · a badge for abandoned / in
+ * progress). Tapping a session opens the record; an in-progress one resumes. Skipped items render
+ * as a quiet, unlinked row (spec §4.2) — they never had a session.
  */
 export function HistoryPage() {
-  const { t } = useTranslation(['sessions', 'common'])
+  const { t } = useTranslation(['sessions', 'assignments', 'common'])
   const { orgId } = useActiveOrg()
   const list = useMySessions(orgId, { limit: '100' })
-  const rows = list.data ?? []
+  const skipped = useMySkippedItems(orgId)
+  const isLoading = list.isLoading || skipped.isLoading
+  const isError = list.isError || skipped.isError
+
+  const rows: Array<{ at: string; el: ReactElement }> = [
+    ...(list.data ?? []).map((s) => ({ at: s.started_at, el: <HistoryRow key={`s-${s.id}`} orgId={orgId} session={s} /> })),
+    ...(skipped.data ?? []).map((i) => ({ at: i.status_changed_at ?? '', el: <SkippedRow key={`k-${i.id}`} item={i} /> })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+
+  const loaded = list.data && skipped.data
   return (
     <>
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('sessions:history.title')}</h1>
-      {list.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {list.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(list.error)}</p> : null}
-      {list.data && rows.length === 0 ? <EmptyState text={t('sessions:history.empty')} /> : null}
+      {isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
+      {isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(list.error ?? skipped.error)}</p> : null}
+      {loaded && rows.length === 0 ? <EmptyState text={t('sessions:history.empty')} /> : null}
       {rows.length > 0 ? (
         <ul className="border-t border-line list-none p-0 m-0 animate-fade-up">
-          {rows.map((s) => <HistoryRow key={s.id} orgId={orgId} session={s} />)}
+          {rows.map((r) => r.el)}
         </ul>
       ) : null}
     </>
@@ -48,6 +63,25 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
         </span>
         <span className="shrink-0 font-mono text-[0.8rem] text-muted">{summaryLabel(s.summary, t)}</span>
       </Link>
+    </li>
+  )
+}
+
+/** Quiet "Hoppade över · Träning 5 · Sjuk" row merged into the timeline — never a session, never a link. */
+function SkippedRow({ item }: { item: SkippedItem }) {
+  const { t, i18n } = useTranslation(['assignments', 'sessions'])
+  return (
+    <li className="border-b border-line" data-testid="skipped-row">
+      <div className="flex min-h-[56px] items-center justify-between gap-4 py-4 opacity-70">
+        <span className="min-w-0">
+          <span className="text-[0.95rem] text-muted">
+            {t('assignments:queue.skippedRow')} · {itemName(item, t)}{item.skip_note ? ` · ${item.skip_note}` : ''}
+          </span>
+          <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">
+            {item.status_changed_at ? formatDate(item.status_changed_at, i18n.language) : ''}{item.program ? ` · ${item.program.name}` : ''}
+          </span>
+        </span>
+      </div>
     </li>
   )
 }

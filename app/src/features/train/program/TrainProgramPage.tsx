@@ -1,30 +1,54 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
-import { dayMeta, dayName, formatShortDate, isDayDone, isOpen, progressLabel } from '@/lib/schedule'
-import { useAssignment, useAssignmentTransition, type Assignment, type Transition } from '@/hooks/useAssignments'
-import type { ProgramDay } from '@/hooks/usePrograms'
-import { Badge } from '@/components/ui/Badge'
+import { formatShortDate, isOpen, progressLabel } from '@/lib/schedule'
+import { useAssignment, useAssignmentTransition, type Assignment, type PlanItem, type Transition } from '@/hooks/useAssignments'
+import { usePlan } from '@/hooks/usePlan'
+import { useMySessions, useStartSession } from '@/hooks/useSessions'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CoverImage } from '@/components/media/CoverImage'
+import { PlanList } from '../plan/PlanList'
 
 /**
- * `/train/program/:assignmentId` — the whole plan for one assignment. Sequence: "Dag N" rows with
- * a done mark up to the cursor and the next one highlighted. Weekly: week headings with stacked
- * weekday rows, today's cell marked. Pausa / Återuppta / Avsluta for the athlete's own assignment
- * (inline confirm on Avsluta). Stacked, no grid, no horizontal scroll (athlete rule 5).
+ * `/train/program/:assignmentId` — the whole plan-queue for one assignment (spec §4.2): Klara
+ * (collapsed) · Nästa · Kommande · Valfria, shared with the coach's plan page via PlanList.
+ * Pausa / Återuppta / Avsluta for the athlete's own assignment (inline confirm on Avsluta).
+ * Stacked, no grid, no horizontal scroll (athlete rule 5).
  */
 export function TrainProgramPage() {
   const { assignmentId } = useParams<{ assignmentId: string }>()
-  const { t, i18n } = useTranslation(['assignments', 'common'])
+  const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
+  const navigate = useNavigate()
   const q = useAssignment(orgId, assignmentId)
   const a = q.data
+  const planQ = usePlan(orgId, assignmentId)
+  const open = useMySessions(orgId, { status: 'in_progress', limit: '1' })
+  const start = useStartSession(orgId)
+  const startBlocked = (open.data?.length ?? 0) > 0
+  const [startError, setStartError] = useState<string | null>(null)
+
+  async function onStart(item: PlanItem) {
+    if (!assignmentId) return
+    setStartError(null)
+    try {
+      const session = await start.mutateAsync({ assignment_id: assignmentId, plan_item_id: item.id })
+      navigate(href(`/train/session/${session.id}`))
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : 'generic'
+      if (code === 'session_in_progress') {
+        const openId = err instanceof ApiError ? (err.body as { session_id?: string } | undefined)?.session_id : undefined
+        if (openId) { navigate(href(`/train/session/${openId}`)); return }
+      }
+      const sessionCodes = ['workout_unavailable', 'rest_day', 'session_in_progress', 'not_active', 'not_in_progress']
+      setStartError(t(`sessions:errors.${sessionCodes.includes(code) ? code : 'generic'}`))
+    }
+  }
 
   return (
     <>
@@ -36,12 +60,27 @@ export function TrainProgramPage() {
           <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-3 mb-2">{a.program?.name ?? '—'}</h1>
           <p className="font-mono text-[0.85rem] tracking-[0.02em] text-faint mb-6">
             {t('assignments:plan.startDate', { date: formatShortDate(a.start_date, i18n.language) })}
-            {' · '}{a.status === 'active' ? progressLabel(a.schedule, t) : t(`assignments:status.${a.status}`)}
+            {' · '}{a.status === 'active' ? progressLabel(a.plan, t) : t(`assignments:status.${a.status}`)}
           </p>
           <CoverImage variant="hero" url={a.program?.cover_url} name={a.program?.name ?? ''} className="mb-6" />
           <Actions orgId={orgId} assignment={a} />
           <div className="mt-8">
-            {(a.days ?? []).length === 0 ? <EmptyState text={t('assignments:plan.empty')} /> : a.program?.schedule_mode === 'weekly' ? <WeeklyPlan a={a} /> : <SequencePlan a={a} />}
+            {planQ.data ? (
+              planQ.data.total_required === 0 && planQ.data.optional.length === 0 && planQ.data.finished.length === 0 ? (
+                <EmptyState text={t('assignments:plan.empty')} />
+              ) : (
+                <PlanList
+                  orgId={orgId}
+                  assignmentId={a.id}
+                  plan={planQ.data}
+                  canEdit={a.status === 'active'}
+                  startBlocked={startBlocked}
+                  onStart={(i) => void onStart(i)}
+                  sessionHref={(id) => href(`/train/history/${id}`)}
+                />
+              )
+            ) : planQ.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
+            {startError ? <p role="alert" className="mt-4 text-[0.9rem] text-danger">{startError}</p> : null}
           </div>
         </>
       ) : null}
@@ -78,60 +117,6 @@ function Actions({ orgId, assignment: a }: { orgId: string; assignment: Assignme
         </div>
       )}
       {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
-    </div>
-  )
-}
-
-function DayLine({ day, done, current, todayMark }: { day: ProgramDay; done?: boolean; current?: boolean; todayMark?: boolean }) {
-  const { t } = useTranslation('assignments')
-  const meta = dayMeta(day, t)
-  return (
-    <li className={`border-b border-line py-4 flex items-start gap-4 ${done ? 'opacity-55' : ''}`} data-testid="plan-day" aria-current={current ? 'step' : undefined}>
-      <span className={`font-mono text-[0.8rem] tracking-[0.04em] uppercase w-[3.5rem] shrink-0 pt-1 ${done ? 'text-accent' : current ? 'text-ink' : 'text-faint'}`}>
-        {done ? `✓ ${t('plan.done')}` : day.sequence_index !== null ? t('plan.dayN', { n: day.sequence_index }) : t(`weekday.${day.weekday ?? 1}`).slice(0, 3)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-[1.05rem] leading-[1.3] ${current ? 'font-medium text-ink' : 'text-ink'}`}>{dayName(day, t)}</span>
-          {!day.workout ? <Badge variant="faint">{t('day.rest')}</Badge> : null}
-          {day.is_optional ? <Badge variant="faint">{t('day.optional')}</Badge> : null}
-          {todayMark ? <Badge variant="accent">{t('plan.todayMarker')}</Badge> : null}
-        </div>
-        {meta ? <p className="mt-1 font-mono text-[0.8rem] tracking-[0.02em] text-faint">{meta}</p> : null}
-        {day.notes ? <p className="mt-2 text-[0.9rem] leading-[1.55] text-muted whitespace-pre-line">{day.notes}</p> : null}
-      </div>
-    </li>
-  )
-}
-
-function SequencePlan({ a }: { a: Assignment }) {
-  const nextId = a.schedule?.next?.id ?? null
-  return (
-    <ul className="border-t border-line list-none p-0 m-0" data-testid="sequence-plan">
-      {(a.days ?? []).map((d) => <DayLine key={d.id} day={d} done={isDayDone(d, a.schedule)} current={d.id === nextId} />)}
-    </ul>
-  )
-}
-
-function WeeklyPlan({ a }: { a: Assignment }) {
-  const { t } = useTranslation('assignments')
-  const weeks = a.program?.length_weeks ?? 0
-  const s = a.schedule
-  return (
-    <div className="space-y-8" data-testid="weekly-plan">
-      {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => {
-        const days = (a.days ?? []).filter((d) => d.week_number === week)
-        return (
-          <section key={week}>
-            <p className={`eyebrow mb-2 ${s?.week === week ? '' : 'eyebrow--faint'}`}>{t('plan.week', { n: week })}</p>
-            {days.length === 0 ? <p className="text-[0.9rem] text-faint border-t border-line pt-3">—</p> : (
-              <ul className="border-t border-line list-none p-0 m-0">
-                {days.map((d) => <DayLine key={d.id} day={d} todayMark={s?.week === week && s?.weekday === d.weekday} current={s?.next?.id === d.id} />)}
-              </ul>
-            )}
-          </section>
-        )
-      })}
     </div>
   )
 }
