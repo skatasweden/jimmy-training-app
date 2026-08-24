@@ -4839,12 +4839,12 @@ Merge (`gh pr merge --merge --delete-branch`) only after green checks AND Erik's
 - Consumes: `SortableRows` from PR 1 (labels `{ drag, moveUp, moveDown }`; the builders pass their existing i18n strings `programs:days.drag/moveUp/moveDown` resp. `workouts:rows.*`).
 - Produces: zero native HTML5 DnD left in the repo (`grep -rn "onDragStart\|dataTransfer" app/src` → empty).
 
-- [ ] **Step 1: Run the existing builder tests as the safety net**
+- [x] **Step 1: Run the existing builder tests as the safety net**
 
 Run: `npm run test:app -- src/features/coach/programs/SequenceDaysBuilder.test.tsx src/features/coach/workouts/WorkoutRowsBuilder.test.tsx`
 Expected: PASS before touching anything (baseline).
 
-- [ ] **Step 2: Rewrite `SequenceDaysBuilder`'s list rendering**
+- [x] **Step 2: Rewrite `SequenceDaysBuilder`'s list rendering**
 
 Delete the four DnD handlers (`onDragStart`/`onDragOver`/`onDrop`/`onDragEnd`), the `dragKey`/`overKey` state and the `draggable` handle span. Replace the `<ol data-testid="program-days">…</ol>` block with `SortableRows` — the row body keeps its exact current markup minus handle and ↑/↓/× cluster; × moves inside `renderItem` (SortableRows owns handle + ↑/↓ only):
 
@@ -4865,14 +4865,14 @@ Delete the four DnD handlers (`onDragStart`/`onDragOver`/`onDrop`/`onDragEnd`), 
 
 **Test-compat constraints (do not break):** `data-testid="program-days"` on the list, `program-day-${i}` on each row's content wrapper (move it onto the `renderItem` root div — `within(getByTestId('program-day-0'))` must still find that row's `Flytta upp`), `day-title-${i}` on the title span, aria-labels unchanged (`Flytta upp`/`Flytta ner`/`Ta bort dagen`). BUT the ↑/↓ buttons now live OUTSIDE `program-day-${i}` (they belong to SortableRows' `<li>`): either (a) extend `SortableRows` with an optional `rowTestId?: (index: number) => string` that stamps the `<li>` so `program-day-${i}` targets the whole row, or (b) update the two tests to scope by `getAllByRole('listitem')[i]`. Choose (a) — primitives adapt, tests stay: add `rowTestId` to `SortableRows` (also update its own test to cover the prop) and pass `rowTestId={(i) => `program-day-${i}`}`.
 
-- [ ] **Step 3: Same surgery on `WorkoutRowsBuilder`** (`workout-rows`, `workout-row-${i}`, `row-summary-${i}`, `Ta bort raden`, `workouts:rows.drag/moveUp/moveDown`).
+- [x] **Step 3: Same surgery on `WorkoutRowsBuilder`** (`workout-rows`, `workout-row-${i}`, `row-summary-${i}`, `Ta bort raden`, `workouts:rows.drag/moveUp/moveDown`).
 
-- [ ] **Step 4: Verify + update the design doc reference**
+- [x] **Step 4: Verify + update the design doc reference**
 
 Run: `npm run test:app && npm run typecheck:app && grep -rn "DragEvent\|dataTransfer" app/src`
 Expected: tests green, grep empty. In `app/DESIGN_SYSTEM.md` update the builder-row recipe line: `⋮⋮ drag handle (native HTML5 DnD)` → `⋮⋮ drag handle (SortableRows / dnd-kit)`.
 
-- [ ] **Step 5: Commit + PR**
+- [x] **Step 5: Commit + PR**
 
 ```bash
 git add app/src app/DESIGN_SYSTEM.md
