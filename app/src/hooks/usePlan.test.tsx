@@ -3,7 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/api-client'
-import type { Plan, PlanItem } from '@/hooks/useAssignments'
+import { localToday, type Plan, type PlanItem } from '@/hooks/useAssignments'
 
 const apiJson = vi.fn()
 vi.mock('@/lib/api-client', async (importOriginal) => {
@@ -58,5 +58,32 @@ describe('useReorderPlan — optimistic with 409 rollback (state rule: never a d
     const { result } = renderHook(() => usePlan('o1', 'a1'), { wrapper })
     await waitFor(() => expect(result.current.data).toBeTruthy())
     expect(String(apiJson.mock.calls[0][0])).toMatch(/^\/api\/assignments\/o1\/a1\/plan\?date=\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('applyOrder (weekly): today stays date-matched and next stays the earliest-dated required item, regardless of the drag order', async () => {
+    const today = localToday()
+    const weeklyPlan: Plan = {
+      mode: 'weekly', phase: 'active', plan_version: 5,
+      next: item('a', 1, { scheduled_date: today }),
+      today: [item('a', 1, { scheduled_date: today })],
+      upcoming: [item('b', 2, { scheduled_date: '2099-01-02' })],
+      optional: [], finished: [],
+      done_count: 0, skipped_count: 0, total_required: 2, next_date: today,
+    }
+    qc.setQueryData(qk.plan('o1', 'a1'), weeklyPlan)
+    // a.plan is falsy here so primeAndInvalidate leaves the optimistic qk.plan cache alone —
+    // isolates what onMutate/applyOrder computed from what onSuccess would otherwise overwrite.
+    apiJson.mockResolvedValueOnce({ id: 'a1', plan: null })
+
+    const { result } = renderHook(() => useReorderPlan('o1', 'a1'), { wrapper })
+    // dragged to put 'b' (the far-future item) first — weekly grouping must still be date-driven, not order-driven.
+    await act(async () => {
+      await result.current.mutateAsync({ item_ids: ['b', 'a'], plan_version: 5 })
+    })
+
+    const after = qc.getQueryData<Plan>(qk.plan('o1', 'a1'))
+    expect(after?.next?.id).toBe('a')
+    expect(after?.today.map((i) => i.id)).toEqual(['a'])
+    expect(after?.upcoming.map((i) => i.id)).toEqual(['b'])
   })
 })

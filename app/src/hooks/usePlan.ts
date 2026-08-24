@@ -83,12 +83,18 @@ export function useMovePlanItem(orgId: string, assignmentId: string) {
   })
 }
 
-/** Optimistic apply of an id order onto a cached Plan (display groups recomputed like the server). */
+/** Optimistic apply of an id order onto a cached Plan (mirrors computePlan's grouping incl. the weekly date rules). */
 function applyOrder(plan: Plan, itemIds: string[]): Plan {
   const byId = new Map([plan.next, ...plan.upcoming, ...plan.optional].filter((i): i is PlanItem => !!i).map((i) => [i.id, i]))
   const ordered = itemIds.map((id) => byId.get(id)).filter((i): i is PlanItem => !!i)
-  const required = ordered.filter((i) => !i.is_optional)
-  return { ...plan, next: required[0] ?? null, today: required[0] ? [required[0]] : [], upcoming: required.slice(1), optional: ordered.filter((i) => i.is_optional) }
+  const required = plan.mode === 'weekly'
+    ? ordered.filter((i) => !i.is_optional).sort((a, b) => (a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? ''))
+    : ordered.filter((i) => !i.is_optional)
+  const next = required[0] ?? null
+  const today = plan.mode === 'weekly'
+    ? ordered.filter((i) => i.scheduled_date === localToday())
+    : next ? [next] : []
+  return { ...plan, next, today, upcoming: required.filter((i) => i !== next), optional: ordered.filter((i) => i.is_optional) }
 }
 
 export function useReorderPlan(orgId: string, assignmentId: string) {
