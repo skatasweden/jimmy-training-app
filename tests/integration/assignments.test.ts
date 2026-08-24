@@ -22,11 +22,13 @@ interface Dto {
   status: 'active' | 'paused' | 'completed' | 'cancelled'
   start_date: string
   cursor_sequence_index: number
+  plan_version: number
   notes: string | null
   ended_at: string | null
   program: { id: string; name: string; schedule_mode: string; length_weeks: number | null; deleted: boolean } | null
   athlete: { user_id: string; display_name: string }
   schedule: ScheduleDto | null
+  plan: { phase: string; next: { id: string; workout: { id: string } | null } | null; upcoming: unknown[]; optional: unknown[]; done_count: number; total_required: number; plan_version: number } | null
   days?: DayDto[]
 }
 
@@ -81,7 +83,7 @@ describe('assignments', () => {
   it('coach assigns: 201 with defaults, computed schedule, program summary + athlete name; server-owned keys from the body are dropped (G5)', async () => {
     const res = await post(`/api/assignments/${orgId}`, coach.token, {
       program_id: seqProgram, athlete_user_id: alva.id, notes: '  Kör lugnt.  ',
-      org_id: NIL, status: 'completed', cursor_sequence_index: 3, assigned_by: alva.id, ended_at: '2020-01-01',
+      org_id: NIL, status: 'completed', plan_version: 99, assigned_by: alva.id, ended_at: '2020-01-01',
     })
     expect(res.status).toBe(201)
     const a = (await res.json()) as Dto
@@ -92,6 +94,12 @@ describe('assignments', () => {
     expect(a.assigned_by).toBe(coach.id)
     expect(a.status).toBe('active')
     expect(a.cursor_sequence_index).toBe(0)
+    expect(a.plan_version).toBeGreaterThanOrEqual(1)
+    expect(a.plan_version).not.toBe(99)
+    expect(a.plan?.phase).toBe('active')
+    expect(a.plan?.next?.id).toBeTruthy()
+    expect(a.plan?.total_required).toBe(3) // 4 days, one optional
+    expect(a.plan?.optional).toHaveLength(1)
     expect(a.notes).toBe('Kör lugnt.')
     expect(a.ended_at).toBeNull()
     expect(a.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -208,61 +216,13 @@ describe('assignments', () => {
     expect(mine[0].days).toBeUndefined()
   })
 
-  it('advance: the cursor engine — happy path, rest marker, cursor_moved, invalid ids, auto-complete on the last day', async () => {
-    const path = `/api/assignments/${orgId}/${alvaSeq}/advance`
-    // wrong day (day 2 while next is day 1) → 409
-    let res = await post(path, alva.token, { program_day_id: seqDays[1].id })
-    expect(res.status).toBe(409)
-    expect(((await res.json()) as { error: string }).error).toBe('cursor_moved')
-    // not a uuid → 400
-    expect((await post(path, alva.token, { program_day_id: 'x' })).status).toBe(400)
-    expect((await post(path, alva.token, null)).status).toBe(400)
-    // day 1 done
-    res = await post(path, alva.token, { program_day_id: seqDays[0].id })
-    expect(res.status).toBe(200)
-    let a = (await res.json()) as Dto
-    expect(a.cursor_sequence_index).toBe(1)
-    expect(a.schedule?.next?.id).toBe(seqDays[1].id)
-    expect(a.schedule?.progress).toEqual({ done: 1, total: 4 })
-    // replaying day 1 → cursor_moved
-    expect((await post(path, alva.token, { program_day_id: seqDays[0].id })).status).toBe(409)
-    // the coach may advance too (day 2), then the rest marker (day 3)
-    a = (await (await post(path, coach.token, { program_day_id: seqDays[1].id })).json()) as Dto
-    expect(a.cursor_sequence_index).toBe(2)
-    expect(a.schedule?.next?.workout_id).toBeNull()
-    expect(a.schedule?.next?.label).toBe('Vila')
-    a = (await (await post(path, alva.token, { program_day_id: seqDays[2].id })).json()) as Dto
-    expect(a.cursor_sequence_index).toBe(3)
-    expect(a.status).toBe('active')
-    // paused → not_active
-    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/pause`, alva.token)).status).toBe(200)
-    res = await post(path, alva.token, { program_day_id: seqDays[3].id })
-    expect(res.status).toBe(409)
-    expect(((await res.json()) as { error: string }).error).toBe('not_active')
-    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/resume`, alva.token)).status).toBe(200)
-    // last day → completed in the same update
-    a = (await (await post(path, alva.token, { program_day_id: seqDays[3].id })).json()) as Dto
-    expect(a.cursor_sequence_index).toBe(4)
-    expect(a.status).toBe('completed')
-    expect(a.ended_at).not.toBeNull()
-    expect(a.schedule?.phase).toBe('ended')
-    expect(a.schedule?.progress).toEqual({ done: 4, total: 4 })
-    // completed → no more advancing, no more transitions
-    expect((await post(path, alva.token, { program_day_id: seqDays[3].id })).status).toBe(409)
-    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/pause`, alva.token)).status).toBe(409)
-    // and mine no longer lists it
+  it('mine excludes terminal assignments; a fresh assignment on the same program is allowed once terminal', async () => {
+    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/cancel`, alva.token)).status).toBe(200)
     const mine = (await (await api('GET', `/api/assignments/${orgId}/mine`, alva.token)).json()) as Dto[]
     expect(mine.map((x) => x.id)).not.toContain(alvaSeq)
-    // a fresh assignment on the same program is allowed again (terminal rows do not block)
     const again = await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: seqProgram })
     expect(again.status).toBe(201)
     alvaSeq = ((await again.json()) as Dto).id
-  })
-
-  it('advance on a weekly assignment → 400 not_sequence', async () => {
-    const res = await post(`/api/assignments/${orgId}/${boWeekly}/advance`, bo.token, { program_day_id: seqDays[0].id })
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toBe('not_sequence')
   })
 
   it('status machine: pause/resume/complete/cancel with 409 invalid_transition on illegal moves; ended_at set on terminal', async () => {
@@ -291,13 +251,13 @@ describe('assignments', () => {
 
   it('PATCH: coach edits start_date + notes (allow-list; status/cursor ignored → no_valid_fields when alone); athlete 403', async () => {
     const p = `/api/assignments/${orgId}/${alvaSeq}`
-    let res = await api('PATCH', p, coach.token, { start_date: '2026-09-01', notes: 'Ny plan', status: 'completed', cursor_sequence_index: 9, athlete_user_id: bo.id })
+    let res = await api('PATCH', p, coach.token, { start_date: '2026-09-01', notes: 'Ny plan', status: 'completed', plan_version: 9, athlete_user_id: bo.id })
     expect(res.status).toBe(200)
     const a = (await res.json()) as Dto
     expect(a.start_date).toBe('2026-09-01')
     expect(a.notes).toBe('Ny plan')
     expect(a.status).toBe('active')
-    expect(a.cursor_sequence_index).toBe(0)
+    expect(a.plan_version).not.toBe(9)
     expect(a.athlete_user_id).toBe(alva.id)
     res = await api('PATCH', p, coach.token, { status: 'completed' })
     expect(res.status).toBe(400)
@@ -310,7 +270,6 @@ describe('assignments', () => {
   it('athlete boundary: Bo cannot read / act on Alva\'s assignment (404), cannot assign to others (403); 401 without a token', async () => {
     expect((await api('GET', `/api/assignments/${orgId}/${alvaSeq}`, bo.token)).status).toBe(404)
     expect((await post(`/api/assignments/${orgId}/${alvaSeq}/pause`, bo.token)).status).toBe(404)
-    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/advance`, bo.token, { program_day_id: seqDays[0].id })).status).toBe(404)
     expect((await post(`/api/assignments/${orgId}`, bo.token, { program_id: seqProgram, athlete_user_id: bo.id })).status).toBe(403)
     expect((await api('GET', `/api/assignments/${orgId}`, null)).status).toBe(401)
     expect((await api('GET', `/api/assignments/${orgId}/mine`, null)).status).toBe(401)

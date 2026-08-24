@@ -6,6 +6,8 @@
  * server/program-schedule/next.ts from ONE batched program read per request.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { computePlan } from '../assignment-plan/next.js'
+import { readPlanItems } from '../assignment-plan/read.js'
 import { computeSchedule, todayIso } from '../program-schedule/next.js'
 import { readProgramsWithDays } from '../program/read.js'
 import type { ProgramDto } from '../program/shared.js'
@@ -37,15 +39,20 @@ async function displayNames(supabase: SupabaseClient, userIds: string[]): Promis
   return out
 }
 
-/** Decorate rows: program summary + schedule + display name, all batched. null on a DB error. */
+/** Decorate rows: program summary + plan + derived schedule/cursor + display name, all batched. */
 async function decorate(supabase: SupabaseClient, orgId: string, rows: AssignmentRowRecord[], date: string, withDays: boolean): Promise<AssignmentDto[] | null> {
   const programs: ProgramMap | null = await readProgramsWithDays(supabase, orgId, rows.map((r) => r.program_id))
   if (!programs) return null
   const names = await displayNames(supabase, rows.map((r) => r.athlete_user_id))
+  const itemsByAssignment = await readPlanItems(supabase, orgId, rows.map((r) => r.id))
+  if (!itemsByAssignment) return null
   return rows.map((row) => {
     const p = programs.get(row.program_id)
-    const schedule = p ? computeSchedule(p, { start_date: row.start_date, cursor_sequence_index: row.cursor_sequence_index }, date) : null
-    return toAssignmentDto(row, { program: summaryOf(p), displayName: names.get(row.athlete_user_id) ?? '', schedule, days: withDays ? (p?.days ?? []) : undefined })
+    const plan = p ? computePlan(p.schedule_mode, row.plan_version, itemsByAssignment.get(row.id) ?? [], date) : null
+    // /api/v1 freeze: cursor + schedule are DERIVED from the plan (docs/EXTERNAL-API.md).
+    const derivedCursor = plan && p?.schedule_mode === 'sequence' ? plan.done_count : 0
+    const schedule = p ? computeSchedule(p, { start_date: row.start_date, cursor_sequence_index: derivedCursor }, date) : null
+    return toAssignmentDto(row, { program: summaryOf(p), displayName: names.get(row.athlete_user_id) ?? '', schedule, plan, derivedCursor, days: withDays ? (p?.days ?? []) : undefined })
   })
 }
 
