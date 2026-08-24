@@ -150,6 +150,23 @@ describe('assignment plan queue — routes + engines', () => {
     expect([...(after.plan?.upcoming ?? []), ...(after.plan?.optional ?? [])].some((i) => i.id === own.id)).toBe(false)
   })
 
+  it('removing the last planned required item auto-completes the assignment (D4 on the apply path, regression)', async () => {
+    const prog = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: `Solo ${stamp}`, days: [{ workout_id: passA }] })).json()) as { id: string }).id
+    const asg = (await (await post(`/api/assignments/${orgId}/self`, bo.token, { program_id: prog })).json()) as Dto
+    // Bo adds a required item of his own, then finishes the single template day → still active
+    const added = (await (await post(`/api/assignments/${orgId}/${asg.id}/plan/items`, bo.token, { workout_id: passB })).json()) as Dto
+    const templateItem = added.plan?.next as ItemDto
+    expect((await post(`/api/assignments/${orgId}/${asg.id}/plan/items/${templateItem.id}/done`, bo.token)).status).toBe(200)
+    const mid = await readA(asg.id, bo.token)
+    expect(mid.status).toBe('active')
+    const ownItem = [mid.plan?.next, ...(mid.plan?.upcoming ?? [])].find((i) => i?.source === 'athlete') as ItemDto
+    // removing it leaves zero planned required items — the apply path must complete, like finish would
+    const res = await api('DELETE', `/api/assignments/${orgId}/${asg.id}/plan/items/${ownItem.id}`, bo.token)
+    expect(res.status).toBe(200)
+    const finalA = await readA(asg.id, bo.token)
+    expect(finalA.status).toBe('completed')
+  })
+
   it('coach acts on the athlete plan (source=coach); optional items never become next; auto-complete on the last required item', async () => {
     const added = (await (await post(`/api/assignments/${orgId}/${a.id}/plan/items`, coach.token, { workout_id: passA })).json()) as Dto
     const coachItem = [...(added.plan?.upcoming ?? [])].find((i) => i.source === 'coach')

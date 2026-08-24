@@ -72,7 +72,9 @@ export function PlanItemPanel({
             <Button type="button" variant="ghost" size="athlete" onClick={() => onStart(item)}>{t('assignments:queue.startNow')}</Button>
           ) : null}
           <Button type="button" variant="ghost" size="athlete" onClick={() => setMode('skip')}>{t('assignments:queue.skip')}</Button>
-          {!isNext ? (
+          {/* sequence only: weekly "next" is date-driven (positions are a tiebreak), so a
+              position reorder would 200 and visibly change nothing — weekly moves via moveDate */}
+          {!isNext && plan.mode === 'sequence' ? (
             <Button type="button" variant="ghost" size="athlete" loading={reorder.isPending} onClick={() => void run(() => reorder.mutateAsync({ item_ids: [item.id, ...plannedIds(plan).filter((id) => id !== item.id)], plan_version: plan.plan_version }))}>
               {t('assignments:queue.moveToNext')}
             </Button>

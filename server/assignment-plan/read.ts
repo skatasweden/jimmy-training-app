@@ -27,17 +27,28 @@ export async function readPlanItems(
   const out = new Map<string, PlanItemDto[]>()
   const unique = [...new Set(assignmentIds)]
   if (unique.length === 0) return out
-  const { data, error } = await supabase
-    .from('assignment_plan_items')
-    .select(PLAN_ITEM_SELECT)
-    .in('assignment_id', unique)
-    .eq('org_id', orgId)
-    .order('position', { ascending: true })
-  if (error) {
-    console.error('[assignment-plan] items read failed', error.message)
-    return null
+  // Page through explicitly: PostgREST caps a single response at max_rows (1000) and a coach
+  // list of many assignments can exceed it — a capped read would silently clip tail items and
+  // corrupt computePlan's counts. Stable order (position, id) makes the pages non-overlapping.
+  const PAGE = 1000
+  const rows: PlanItemRowRecord[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from('assignment_plan_items')
+      .select(PLAN_ITEM_SELECT)
+      .in('assignment_id', unique)
+      .eq('org_id', orgId)
+      .order('position', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+    if (error) {
+      console.error('[assignment-plan] items read failed', error.message)
+      return null
+    }
+    const page = (data ?? []) as unknown as PlanItemRowRecord[]
+    rows.push(...page)
+    if (page.length < PAGE) break
   }
-  const rows = (data ?? []) as unknown as PlanItemRowRecord[]
   const urls = await signCovers(supabase, planItemCovers(rows))
   for (const row of rows) {
     const list = out.get(row.assignment_id) ?? []

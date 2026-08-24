@@ -425,6 +425,12 @@ BEGIN
 
   -- covers the delete-only path (the AFTER trigger only fires on INSERT/UPDATE)
   UPDATE public.program_assignments SET plan_version = plan_version + 1 WHERE id = p_assignment_id;
+
+  -- D4 holds on every apply path too: removing (or syncing away) the last planned required item
+  -- must complete the assignment, exactly like finishing it would. No-op unless zero planned
+  -- required items remain, and plan_autocomplete only touches 'active' assignments (paused plans
+  -- stay silent, DV5).
+  PERFORM public.plan_autocomplete(p_assignment_id, p_org_id);
   RETURN true;
 END;
 $$;

@@ -130,7 +130,10 @@ two are ADDITIVE, and one legacy import path gets server-side resolution:
   item. The legacy `assignment_id + program_day_id` shape is KEPT and still works: the server
   resolves `program_day_id` to the first `planned` item with that `program_day_id` on the caller's
   active assignment (`server/assignment-plan/read.ts#findPlannedItemForDay`), 409
-  `item_not_planned` if none exists. **Precedence: `plan_item_id` wins when both are sent** —
+  `item_not_planned` if none exists. That 409 also fires when the day's item is already
+  done/skipped — a deliberate tightening vs pre-queue behavior (which accepted duplicate imports
+  of a finished day): it protects importers against accidental double-import; retries of the SAME
+  request should use an `Idempotency-Key` instead. **Precedence: `plan_item_id` wins when both are sent** —
   `program_day_id` is ignored when `plan_item_id` is present (documented on the field, not a new
   `validation_error` — the frozen shape accepts both, silently).
 - **`V1_VERSION = '1.1.0'`** (`server/api-v1/openapi.ts`) — purely additive change, so this does
