@@ -81,7 +81,12 @@ git worktree add /tmp/finsksisu-deploy origin/main
 # have them, `vite build` succeeds silently without them, and the SPA then throws
 # "VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set" on every page load
 # (INCIDENT 2026-08-24: prod down after the b27bbf0 deploy was built in a worktree without them).
+# The copy is SELF-VERIFYING: prove each file landed AND carries the right project before building.
+# If either file is missing on this machine, regenerate it (`npx supabase projects api-keys` /
+# `npx supabase branches get staging -o json` — see "Credentials"); NEVER build without both.
 cp app/.env.production app/.env.staging /tmp/finsksisu-deploy/app/
+grep -q "vttihgjpwlotrjwrxrfo"  /tmp/finsksisu-deploy/app/.env.production || { echo "FAIL: .env.production missing or wrong project — stop"; false; }
+grep -q "oharxgwazczhxfaidbia"  /tmp/finsksisu-deploy/app/.env.staging    || { echo "FAIL: .env.staging missing or wrong branch — stop"; false; }
 # ... run Step 2 from /tmp/finsksisu-deploy ...
 git worktree remove /tmp/finsksisu-deploy      # once the deploy is verified
 ```
@@ -215,6 +220,13 @@ into the output (name `finsksisu-app-staging`, `routes: []`, `workers_dev: true`
 worktree HEAD, same source, two builds** — one with the staging config, one with the production
 config. Never build prod from a different commit than the one that passed staging.
 
+⚠️ **A green build proves NOTHING about baked env.** Vite inlines `VITE_*` values at build time
+from `app/.env.production` / `app/.env.staging`; when they are absent the build still succeeds and
+every curl smoke check still passes (nothing executes the JS) — only a browser hits the runtime
+throw. That is exactly how the 2026-08-24 incident shipped through a fully green deploy. Hence the
+three mandatory gates in this skill: the self-verifying env copy (above), the bundle grep before
+each deploy (2a/2b), and the served-bundle grep after each deploy (2a smoke / Step 4).
+
 ### Secrets (only when they change — and once, at first deploy)
 
 Both environments carry the same NAMES with different VALUES. Staging points at the preview
@@ -289,6 +301,11 @@ Staging smoke (the branch DB is disposable, so this may create data):
 ```bash
 STG=https://finsksisu-app-staging.erikwennbergare.workers.dev
 curl -s -o /dev/null -w "SPA: %{http_code}\n"        "$STG/"
+# ⛔ Served-bundle env check — the bundle staging actually SERVES must carry the branch ref
+# (incident 2026-08-24: every status-code check below was green while the SPA was dead in browsers).
+BUNDLE=$(curl -s "$STG/?cb=$(date +%s)" | grep -o 'assets/index[^"]*\.js' | head -1)
+[ "$(curl -s "$STG/$BUNDLE?cb=$(date +%s)" | grep -c oharxgwazczhxfaidbia)" -ge 1 ] \
+  || { echo "FAIL: served staging bundle $BUNDLE has no baked Supabase env — stop, do NOT deploy prod"; false; }
 curl -s -o /dev/null -w "health: %{http_code}\n"     "$STG/api/health"
 curl -s -o /dev/null -w "auth wall: %{http_code}\n"  "$STG/api/organizations"        # 401
 curl -s -o /dev/null -w "service-role (expect 403): %{http_code}\n" "$STG/api/organizations" \
@@ -408,6 +425,13 @@ before any user existed, which is the only time the order does not matter:
 curl -s -o /dev/null -w "apex: %{http_code}\n" https://finsksisu.app/
 curl -s -o /dev/null -w "www:  %{http_code}\n" https://www.finsksisu.app/
 
+# 1b. ⛔ Served-bundle env check — the bundle prod actually SERVES must carry the prod project ref.
+#     A 200 above proves nothing: on 2026-08-24 every check in this step was green while the SPA
+#     threw "VITE_SUPABASE_URL … must be set" in every browser. This is the check that catches it.
+BUNDLE=$(curl -s "https://finsksisu.app/?cb=$(date +%s)" | grep -o 'assets/index[^"]*\.js' | head -1)
+[ "$(curl -s "https://finsksisu.app/$BUNDLE?cb=$(date +%s)" | grep -c vttihgjpwlotrjwrxrfo)" -ge 1 ] \
+  || { echo "FAIL: served prod bundle $BUNDLE has no baked Supabase env — prod is DOWN for browsers; rollback or redeploy with env files NOW"; false; }
+
 # 2. Worker health + auth wall
 curl -s -o /dev/null -w "health: %{http_code}\n"    https://finsksisu.app/api/health          # 200
 curl -s -o /dev/null -w "auth wall: %{http_code}\n" https://finsksisu.app/api/organizations   # 401
@@ -477,8 +501,9 @@ a token that has `Zone.Cache Purge` (wrangler's OAuth token does not).
 |---|---|---|
 | DB migrations (staging) | `echo "y" \| npx supabase db push --db-url "$STAGING_DB_URL"` | ledger tail on the branch |
 | DB migrations (prod) | `echo "y" \| npx supabase db push` (working dir; `git status supabase/migrations/` first) | ledger tail + health query |
-| Worker staging | `CLOUDFLARE_ENV=staging npx vite build --mode staging && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)"` | `$STG/`, `/api/health`, 401/403 |
-| Worker prod | `npx vite build && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ"` (same worktree HEAD) | Step 4 + `Tag:` = `$SHA` |
+| Env files → worktree | `cp app/.env.production app/.env.staging /tmp/finsksisu-deploy/app/` + grep each for its project ref | both greps hit — NEVER build without this |
+| Worker staging | `CLOUDFLARE_ENV=staging npx vite build --mode staging && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)"` | bundle grep (branch ref) before deploy; `$STG/`, served-bundle grep, `/api/health`, 401/403 |
+| Worker prod | `npx vite build && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ"` (same worktree HEAD) | bundle grep (prod ref) before deploy; Step 4 (incl. 1b served-bundle grep) + `Tag:` = `$SHA` |
 | Auth config | Management API check (Step 3) | all OK |
 
 ## Credentials — what deploys need, and where they live on Erik's Mac
