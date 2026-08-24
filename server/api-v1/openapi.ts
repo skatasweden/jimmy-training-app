@@ -26,7 +26,7 @@ import { SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.0.0'
+export const V1_VERSION = '1.1.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -392,12 +392,15 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const programDaysInput = obj({ days: { type: 'array', maxItems: DAYS_MAX, items: dayInput } }, ['days'])
 
   const schedule = obj({}, undefined)
-  ;(schedule as { description?: string }).description = 'Server-computed "today / next" for the assignment (the app\'s own schedule DTO).'
+  ;(schedule as { description?: string }).description = 'Server-computed "today / next" for the assignment (the app\'s own schedule DTO). Deprecated shape derived from the plan since 1.1.0.'
   ;(schedule as { additionalProperties?: boolean }).additionalProperties = true
   const assignment = obj({
     id: uuid, org_id: uuid, program_id: uuid, athlete_user_id: uuid, assigned_by: nullable(uuid),
     status: { type: 'string', enum: [...ASSIGNMENT_STATUSES] }, start_date: { type: 'string', format: 'date' },
-    cursor_sequence_index: { type: 'integer' }, notes: nullable(str()), ended_at: nullable(ts), created_at: ts, updated_at: ts,
+    cursor_sequence_index: { type: 'integer', deprecated: true, description: 'DERIVED since 1.1.0 (the plan queue replaced the cursor): sequence = number of done required plan items; weekly = 0. Sunset per the version lifecycle; read plan instead.' },
+    plan_version: { type: 'integer', description: 'Optimistic-concurrency token of the athlete plan queue (1.1.0).' },
+    plan: nullable({ type: 'object', additionalProperties: true, description: 'The athlete plan queue, server-computed (next/upcoming/optional/finished) — additive since 1.1.0.' }),
+    notes: nullable(str()), ended_at: nullable(ts), created_at: ts, updated_at: ts,
     program: nullable({ type: 'object', additionalProperties: true }), athlete: obj({ user_id: uuid, display_name: str() }),
     schedule: nullable(schedule), days: { type: 'array', items: day, description: 'Single read only.' },
   })
@@ -437,9 +440,10 @@ export function buildComponentSchemas(): Record<string, Schema> {
     adjustment_note: nullable(str(S.adjustmentNoteMax)),
   }, ['position', 'outcome'])
   const sessionImport = obj({
-    workout_id: { ...uuid, description: 'Ad hoc session on a workout (exactly one of workout_id OR assignment_id+program_day_id).' },
-    assignment_id: { ...uuid, description: 'Together with program_day_id: a day of the key owner\'s own active assignment.' },
-    program_day_id: uuid,
+    workout_id: { ...uuid, description: 'Ad hoc session on a workout (exactly one of workout_id OR assignment_id + (plan_item_id | program_day_id)).' },
+    assignment_id: { ...uuid, description: 'Together with plan_item_id (or the legacy program_day_id): an item of the key owner\'s own active assignment plan.' },
+    program_day_id: { ...uuid, description: 'Legacy: resolved server-side to the first planned plan item for this day (409 item_not_planned when none).' },
+    plan_item_id: { ...uuid, description: 'A planned item of the assignment\'s queue (1.1.0).' },
     rows: { type: 'array', items: sessionImportRow, description: 'Verdict per exercise row; rows not listed stay unlogged.' },
     athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
   })

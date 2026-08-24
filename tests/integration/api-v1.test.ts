@@ -219,6 +219,48 @@ describe('/api/v1 facade', () => {
     expect(coachList.data.map((s) => s.id)).toContain(data.id)
   })
 
+  it('POST /sessions import resolves the frozen program_day_id to the day\'s planned item; plan_item_id is the additive alternative; a day with no planned item left → 409 item_not_planned', async () => {
+    const alvaKey = (await json<MintResponse>(await api('POST', `/api/api-keys/${orgId}`, alva.token, { label: 'Alva import', scopes: ['sessions:read', 'sessions:write'] }))).key
+    const prog = await json<One<{ id: string; days: Array<{ id: string }> }>>(await v1('POST', '/programs', key, {
+      name: 'V1 Import', days: [{ workout_id: workoutId }, { workout_id: workoutId }],
+    }))
+    const days = prog.data.days
+    const asg = await json<One<{ id: string }>>(await v1('POST', '/assignments', key, { program_id: prog.data.id, athlete_user_id: alva.id }))
+    const assignmentIdV1 = asg.data.id
+    const rows = [{ position: 0, outcome: 'done' }, { position: 1, outcome: 'done' }]
+
+    // (a) legacy shape — assignment_id + program_day_id — MUST STILL PASS unchanged: resolved
+    // server-side to the day's (only) planned item.
+    const viaDay = await v1('POST', '/sessions', alvaKey, { assignment_id: assignmentIdV1, program_day_id: days[0].id, rows })
+    expect(viaDay.status).toBe(201)
+    expect((await json<One<{ status: string }>>(viaDay)).data.status).toBe('completed')
+    const { data: itemsAfterA } = await admin.from('assignment_plan_items').select('id, program_day_id, status').eq('assignment_id', assignmentIdV1).order('position')
+    const item1 = itemsAfterA!.find((i) => i.program_day_id === days[0].id)!
+    const item2 = itemsAfterA!.find((i) => i.program_day_id === days[1].id)!
+    expect(item1.status).toBe('done')
+    expect(item2.status).toBe('planned')
+
+    // (b) additive shape — assignment_id + plan_item_id.
+    const viaItem = await v1('POST', '/sessions', alvaKey, { assignment_id: assignmentIdV1, plan_item_id: item2.id, rows })
+    expect(viaItem.status).toBe(201)
+    expect((await json<One<{ status: string }>>(viaItem)).data.status).toBe('completed')
+    const { data: itemsAfterB } = await admin.from('assignment_plan_items').select('id, status').eq('id', item2.id)
+    expect(itemsAfterB![0].status).toBe('done')
+
+    // (c) both items of the assignment are now done — the day's item is no longer PLANNED.
+    const reimport = await v1('POST', '/sessions', alvaKey, { assignment_id: assignmentIdV1, program_day_id: days[0].id, rows: [] })
+    expect(reimport.status).toBe(409)
+    expect((await json<ErrorBody>(reimport)).details?.reason).toBe('item_not_planned')
+  })
+
+  it('frozen v1 fields survive the cursor drop: cursor_sequence_index + schedule are derived, plan is additive', async () => {
+    const a = (await (await v1('GET', `/assignments/${assignmentId}`, key)).json()) as { data: { cursor_sequence_index: number; schedule: { mode: string } | null; plan: { next: unknown } | null; plan_version: number } }
+    expect(typeof a.data.cursor_sequence_index).toBe('number')
+    expect(a.data.schedule?.mode).toBeTruthy()
+    expect(a.data.plan).toBeTruthy()
+    expect(a.data.plan_version).toBeGreaterThanOrEqual(1)
+  })
+
   it('GET /me, GET /openapi.json, GET /prompt — generated from the same constants; JWT may read the prompt with ?org_id=', async () => {
     const me = await json<One<{ organization: { id: string; name: string }; key: { scopes: string[] } }>>(await v1('GET', '/me', key))
     expect(me.data.organization).toMatchObject({ id: orgId, name: `V1 ${stamp}` })
