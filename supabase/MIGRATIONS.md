@@ -112,12 +112,37 @@ move old files to `_archive/` → `db reset` clean.
                                     index; hard delete — a toggle), protection trigger
                                     workout_favorites_workout_org_guard (cross-org), RLS SELECT own row OR
                                     is_org_coach, grants (slice 7b)
+20260824000015_athlete_plan_queue.sql   the athlete plan queue (spec 2026-08-23 §2, §6) — ONE migration
+                                    deliberately bundling table + backfill + cursor drop, because they must
+                                    land atomically (the backfill reads cursor_sequence_index moments before
+                                    dropping it): CREATES assignment_plan_items (position/status/source/
+                                    scheduled_date etc., §2.1), protection triggers
+                                    assignment_plan_items_shape_guard/_terminal_guard/_delete_guard, adds
+                                    workout_sessions.plan_item_id, BACKFILLS one item per existing
+                                    assignment's program_days (done/planned split from the old cursor /
+                                    completed sessions, per §6.3), then DROPS
+                                    program_assignments.cursor_sequence_index and ADDS plan_version; RPCs
+                                    assignment_create_with_plan, plan_item_finish, plan_apply_items,
+                                    plan_autocomplete, and session_complete REPLACED (finishes the linked
+                                    plan item instead of moving a cursor). The version-bump trigger
+                                    (assignment_plan_items_version_bump) is SECURITY DEFINER for the
+                                    JT-F010 reason (`20260820000014`): it also fires inside `auth.users`
+                                    delete cascades, where GoTrue's role has no grant on
+                                    program_assignments — `REVOKE … FROM PUBLIC, anon, authenticated` /
+                                    `GRANT … TO service_role` in the same migration, same as JT-F010.
+                                    Still in DEV MODE at the time of writing (not yet pushed) — edited in
+                                    place across its review/fix rounds; append-only starts the moment it
+                                    is first pushed
 ```
 
-**Post-deploy mode** for `0001`–`0011` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` and
-`0008`–`0011` pushed 2026-08-19 — to the `staging` branch and prod, see the deploy log in
-`PENDING-SECURITY-REVIEW.md`): append-only, fix-forward. Every new schema change from here is a
-new forward migration. There is currently no migration in dev mode.
+**Post-deploy mode** for `0001`–`0014` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` and
+`0008`–`0011` pushed 2026-08-19, `0012` (api_keys, slice 8) pushed 2026-08-19, `0013` (covers,
+slice 3b) pushed 2026-08-20, `0014` (JT-F010 trigger fix) pushed 2026-08-20 — to the `staging`
+branch and prod, see the deploy log in `PENDING-SECURITY-REVIEW.md`/`CLAUDE.md`): append-only,
+fix-forward. Every new schema change from here is a new forward migration. **`0015`
+(`20260824000015_athlete_plan_queue.sql`) is the one migration currently in dev mode** — the
+athlete plan queue branch has not deployed yet, so it may still be edited in place; it becomes
+append-only the moment it is first pushed.
 
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global

@@ -52,7 +52,7 @@ export function PlanItemPanel({
   }
 
   return (
-    <div className="rounded border border-line p-4 space-y-3 animate-fade-up" data-testid="plan-item-panel">
+    <div className="rounded border border-line p-4 space-y-3 animate-fade-up" data-testid="plan-item-panel" aria-busy={pending}>
       {mode === 'skip' ? (
         <SkipPanel pending={skip.isPending} onCancel={() => setMode('menu')} onSkip={(reason) => void run(() => skip.mutateAsync({ itemId: item.id, reason }))} />
       ) : mode === 'move' ? (
@@ -87,7 +87,6 @@ export function PlanItemPanel({
           <button type="button" onClick={onClose} className="block min-h-[44px] w-full text-center text-[0.9rem] text-muted hover:text-ink [touch-action:manipulation]">{t('common:actions.cancel')}</button>
         </div>
       )}
-      {pending && mode === 'menu' ? null : null}
       {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
     </div>
   )

@@ -153,21 +153,55 @@ below the highest planned week (400 `invalid_length_weeks`).
 |---|---|
 | `org_id`, `program_id`, `athlete_user_id` | FKs; `athlete_user_id` must be a CURRENT member of the org, any role — coaches train too (checked in TS, G3; the trigger `program_assignments_program_org_guard` refuses a program of another org) |
 | `start_date` | date — anchors weekly mode: **program week 1 = the ISO week (Mon–Sun) containing `start_date`**, so `weekday` stays a real calendar weekday; defaults to the caller's local day |
-| `status` | `active` ⇄ `paused` (pause/resume) → `completed` \| `cancelled` (terminal, final) — the machine lives in `server/assignment/status.ts`; `ended_at` is set exactly with a terminal status (CHECK) |
-| `cursor_sequence_index` | int ≥ 0 — sequence mode: the last completed `sequence_index` (0 = nothing done). Written ONLY by `advanceAssignmentCursor()` (`server/assignment/advance.ts`): the athlete's "Markera som klar" / rest-marker "Klar" today, slice 7's session-complete tomorrow; the last day auto-completes the assignment |
+| `status` | `active` ⇄ `paused` (pause/resume) → `completed` \| `cancelled` (terminal, final) — the machine lives in `server/assignment/status.ts`; `ended_at` is set exactly with a terminal status (CHECK). `completed` is now set by the plan engine (`plan_autocomplete`) the moment the last *required* item leaves `planned` |
+| `plan_version` | int NOT NULL DEFAULT 1 — the athlete plan queue's optimistic-concurrency token (2026-08-24, replaces `cursor_sequence_index`). Bumped by every write to `assignment_plan_items` (trigger `assignment_plan_items_version_bump`, plus `plan_apply_items` on DELETE). The client sends the version it last saw with `reorder`; a mismatch is `409 plan_changed` |
 | `notes` | text ≤ 1000 — the coach's note to the athlete, shown on Idag |
 | `assigned_by` | uuid — the coach, or the athlete themselves (**self-assign**, 2026-08-18: any member may follow any non-deleted program in an org they belong to; `POST /api/assignments/:orgId/self`, G6 self-scope, same `createAssignment()` engine as coach assignment) |
 
 Never deleted — a terminal status IS the history (rows go only with the org cascade).
 
+**The athlete plan queue (spec `docs/superpowers/specs/2026-08-23-athlete-plan-queue-design.md`,
+2026-08-24) replaced the single-integer cursor.** "The program is a suggestion, not a contract":
+following a program copies its `program_days` into `assignment_plan_items` — the athlete's OWN
+queue (D1). The coach's program stays the template; nothing the athlete does to their queue ever
+writes back to it.
+
+- **Copied at assign time.** `assignment_create_with_plan` creates the assignment and its initial
+  queue in one transaction: one `assignment_plan_items` row per template day, `source = 'program'`,
+  `position` = the day's order (sequence) or by `scheduled_date` (weekly, `dateOfCell(start_date,
+  week, weekday)`).
+- **"Next" is the first `planned`, non-optional item** — by `position` in sequence mode, by
+  `scheduled_date ≤ today` (else the earliest future one) in weekly mode — computed purely by
+  `server/assignment-plan/next.ts#computePlan(items, …)`, never by the client, never a stored
+  cursor. Optional items (`is_optional`) never become `next` and never block completion. The
+  athlete may start ANY planned item, not just `next` — starting completes THAT item; `next` stays
+  put until it is itself skipped/started/done.
+- **D4 — completion.** The program is done when the queue is empty: every *required* item is
+  `done` or `skipped`. No automatic loop; "start again" is a fresh assignment with a fresh queue.
+- **D5 — template sync.** When the coach edits `program_days`, every active/paused follower's
+  queue is updated in the same transaction (`server/assignment-plan/sync.ts` → RPC
+  `plan_apply_items`) for items still `planned`: a synced day updates `workout_id`/`label`/`notes`/
+  `is_optional` (and, in weekly mode, `scheduled_date` only if the athlete has not moved it — see
+  `scheduled_date_overridden`); a removed day deletes its `planned` item; a new day inserts a new
+  `planned` item positioned after its template neighbour (sequence) or by date (weekly).
+  Athlete-added items (`source = 'athlete'`) are never touched. Sync NEVER touches `done`/`skipped`
+  rows — "gjort är gjort".
+- **Terminal immutability.** A `done`/`skipped` item may never return to `planned`, and never
+  changes `position`/`workout_id` again (`assignment_plan_items_terminal_guard`) — a finished item
+  IS the athlete's history, not a pointer that can drift. Skip is explicit and visible: it leaves
+  the queue as `skipped`, distinct from `done`, with an optional `skip_note` (≤ 280, e.g. "Sjuk").
+- **Spec-note (§2.4.2):** `program_replace_days` hard-deletes removed template days in practice
+  (soft-remove was the original assumption); a finished item's `program_day_id` then goes to NULL
+  via the FK's `ON DELETE SET NULL`. This is harmless — history reads through the item's own
+  `label`/`workout`, never through `program_day_id`.
+
 **Invariant:** at most one **open** (`active` or `paused`) assignment per `(athlete_user_id,
 program_id)` — partial UNIQUE index — regardless of who created it (a paused assignment is still THE
-assignment of that program; resuming must never collide). "Next workout" is computed by
-`server/program-schedule/next.ts` (`computeSchedule(program, {start_date, cursor}, date)`) from mode +
-cursor/dates — never by the client, never stored as truth. Sequence: next = the smallest
-`sequence_index > cursor`, none → `ended`. Weekly: today's cell = (week from the anchored Monday,
-ISO weekday); `next` = today's first day, else the first later planned cell; `upcoming` before week
-1, `ended` when nothing is planned at or after today. The client sends its local day (`?date=`).
+assignment of that program; resuming must never collide). `/api/v1` keeps a DERIVED, deprecated
+`schedule`/`cursor_sequence_index` pair (recomputed from the plan by `server/program-schedule/next.ts
+#computeSchedule`, sequence = count of done required items, weekly = 0) so existing external
+clients keep working; the app itself never reads either field — `Assignment.plan: Plan` is the
+truth (§4.5 of the spec).
 
 ### 3.5 `workout_sessions` — the athlete's ledger entry (verifikatet)
 
@@ -176,7 +210,7 @@ Built in slice 7 (2026-08-19, spec `docs/superpowers/specs/2026-08-19-slice-7-se
 | column | notes |
 |---|---|
 | `org_id`, `athlete_user_id` | tenant + owner of the row (self-scope boundary); sessions are always started by the athlete for themselves — a coach reads every session in the org, writes none |
-| `assignment_id`, `program_day_id`, `workout_id` | nullable FKs (`ON DELETE SET NULL`) — a session may be ad hoc (no program); the snapshot is the record, the refs are conveniences |
+| `assignment_id`, `program_day_id`, `workout_id`, `plan_item_id` | nullable FKs (`ON DELETE SET NULL`) — a session started from the queue sets `assignment_id` + `plan_item_id` (2026-08-24; `program_day_id` is kept too, a convenience/historical pointer); an ad hoc session sets none of the four. The snapshot is the record, the refs are conveniences |
 | `prescription_snapshot` | jsonb NOT NULL — `{ workout, rows: [{position, workout_exercise_id, exercise_id, exercise{name,load_type,…}, superset_group, prescription}], day, program }` as they were at start, built by `server/session/snapshot.ts` from the SAME `readWorkout()` DTO the coach builder uses. Exercise description/media are NOT snapshotted (catalog truth, read live) |
 | `started_at`, `completed_at` | timestamptz; `completed_at` is set exactly with `status = 'completed'` (CHECK) |
 | `status` | `in_progress` → `completed` (complete) \| `abandoned` (abandon); terminal states are final. **At most ONE session in progress per athlete per org** (partial UNIQUE) — starting another answers 409 `session_in_progress` + the open session's id |
@@ -208,12 +242,20 @@ load; % loads have no kg until §6 reference values exist); `adjusted` → the a
 (prefilled from the prescription in the UI) with `prescribed = plan[i]`; `skipped` → one row per
 prescribed set with NULL actuals. Set-by-set logging with a rest timer is the same table, later.
 
-**Complete** (`POST …/complete`) is ONE transaction (RPC `session_complete`): the session becomes
-`completed`; IF it was started from a day that is the CURRENT next day of an active **sequence**
-assignment, the cursor moves in the same transaction — the decision is `planCursorAdvance()` in
-`server/assignment/advance.ts` (the ONE decider, slice 6 D10), the RPC only applies the guarded
-UPDATE; IF the session corrects an older one, that one is soft-deleted. Weekly / ad hoc / a redone
-day / a paused assignment complete without touching any cursor. Unanswered rows stay unlogged.
+**Complete** (`POST …/complete`) is ONE transaction (RPC `session_complete`, semantics changed
+2026-08-24 — no cursor any more): the session becomes `completed`; IF it was started from a plan
+item (`plan_item_id` set) AND is not a correction, that item finishes `done` in the SAME
+transaction (`server/assignment-plan/finish.ts#completePlanItem`'s RPC `plan_item_finish`) —
+starting a non-`next` item is allowed by design, and completing it never touches any other item.
+The RPC is deliberately TOLERANT: if the item was skipped or resynced away in the meantime, the
+finish is silently skipped, never rolled back — a logged workout must never be lost. This fires
+even if the coach paused the assignment mid-session (deliberate — the athlete already did the
+work; there is no `status = 'active'` gate here, unlike the old cursor rule). IF the session
+corrects an older one, that one is soft-deleted AND the plan item's `session_id` is re-pointed from
+the superseded session to the correction in the same transaction (the athlete's queue must never
+keep linking to a soft-deleted session — "corrections do not touch the plan" is about
+status/completion, not about leaving a dangling link). Weekly / sequence / ad hoc / a redone
+session all go through the identical rule. Unanswered rows stay unlogged.
 
 **Invariants (trigger-protected):**
 - A `completed` session's `set_logs` are immutable: no INSERT/UPDATE/DELETE after `completed_at` is

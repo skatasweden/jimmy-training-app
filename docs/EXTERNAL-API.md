@@ -107,6 +107,37 @@ Phase 1 surface (frozen shapes, one error envelope `{error, code, message, detai
 - **Audit:** every v1 write logs `api_key_audit` (key id, route, resource id, status) and the
   actor-of-record is the key's human owner with `via='api'` + label.
 
+### 3.3b Version 1.1.0 — the athlete plan queue (2026-08-24, additive)
+
+The plan-queue slice (`docs/superpowers/specs/2026-08-23-athlete-plan-queue-design.md`) replaced
+`program_assignments.cursor_sequence_index` with a per-athlete queue (`assignment_plan_items`).
+`/api/v1` is a frozen contract, so nothing existing is removed — two fields are DEPRECATED-DERIVED,
+two are ADDITIVE, and one legacy import path gets server-side resolution:
+
+- **`Assignment.cursor_sequence_index`** — `deprecated: true`. No longer a stored column: derived
+  on every read (`server/program-schedule/next.ts#computeSchedule`, fed a `derivedCursor`) as the
+  count of `done` required plan items in sequence mode, `0` in weekly mode (unchanged shape from
+  before). Description points integrators at `plan` instead. Existing clients keep working
+  unmodified.
+- **`Assignment.schedule`** — `deprecated: true`. Same recomputation: the old "today / next" shape,
+  now derived from the plan rather than the cursor. Kept for the same reason.
+- **`Assignment.plan`** (additive) — the athlete's queue, server-computed: `{mode, phase,
+  plan_version, next, today, upcoming, optional, finished, done_count, skipped_count,
+  total_required, next_date}` (shape mirrors the app's `Plan` DTO, §4.5 of the spec).
+  `plan_version` is the optimistic-concurrency token for the queue. Read-only in v1 — write access
+  to the plan (skip/reorder/add/…) is not exposed yet, additive later.
+- **`POST /sessions` import** — `plan_item_id` (additive) starts/imports against a specific queue
+  item. The legacy `assignment_id + program_day_id` shape is KEPT and still works: the server
+  resolves `program_day_id` to the first `planned` item with that `program_day_id` on the caller's
+  active assignment (`server/assignment-plan/read.ts#findPlannedItemForDay`), 409
+  `item_not_planned` if none exists. **Precedence: `plan_item_id` wins when both are sent** —
+  `program_day_id` is ignored when `plan_item_id` is present (documented on the field, not a new
+  `validation_error` — the frozen shape accepts both, silently).
+- **`V1_VERSION = '1.1.0'`** (`server/api-v1/openapi.ts`) — purely additive change, so this does
+  NOT fire the deprecation/sunset/retirement gate (§3.4); the two derived fields carry
+  `deprecated: true` on the OpenAPI schema but no `deprecated_at`/sunset date — there is nothing to
+  migrate away from yet, only a better field (`plan`) to prefer.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

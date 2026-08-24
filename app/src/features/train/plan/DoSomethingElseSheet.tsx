@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/Button'
 
 /**
  * "Gör ett annat ▸" (spec §4.1) — the ONE overlay on Idag: Favoriter first, then Kommande i
- * planen, then Alla pass. Primary per row = Starta (ad hoc for workouts — the queue does not
- * move; the actual item for plan rows — completes out of order). Quiet secondary = Lägg in i
+ * planen, then Alla pass. Row emphasis = Starta (ghost, deliberately — one green per screen, and
+ * the screen's one green is the NÄSTA card's Starta passet; ad hoc for workouts — the queue does
+ * not move; the actual item for plan rows — completes out of order). Quiet secondary = Lägg in i
  * planen (adds to the queue instead of starting).
  */
 export function DoSomethingElseSheet({

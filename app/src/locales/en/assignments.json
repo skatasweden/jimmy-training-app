@@ -1,7 +1,5 @@
 {
   "actions": {
-    "advance": "Mark as done",
-    "advanceRest": "Rest — done",
     "cancel": "Cancel program",
     "cancelConfirm": "Cancel {{name}} for {{athlete}}? This cannot be undone.",
     "complete": "Finish program",
@@ -49,7 +47,6 @@
   },
   "errors": {
     "already_assigned": "The program is already assigned.",
-    "cursor_moved": "That day was already marked — reloading.",
     "generic": "Something went wrong. Try again.",
     "invalid_athlete": "The person is not a member of the organization.",
     "invalid_program": "The program no longer exists.",
@@ -60,7 +57,7 @@
   "plan": {
     "dayN": "Day {{n}}",
     "done": "Done",
-    "empty": "The program has no days yet.",
+    "empty": "The plan is empty so far.",
     "notFound": "The program was not found.",
     "startDate": "Start {{date}}",
     "todayMarker": "Today",
@@ -126,11 +123,8 @@
     "browse": "Find a program",
     "coachNote": "From Jimmy",
     "ended": "The program is done. Well done!",
-    "endedWeekly": "The program's last week has passed.",
-    "nextOn": "Next: {{date}}",
     "noPlan": "The program has no workouts yet.",
     "paused": "Paused — resume when you are ready.",
-    "restToday": "Rest day today.",
     "title": "Today",
     "upcoming": "Starts {{date}}."
   },
