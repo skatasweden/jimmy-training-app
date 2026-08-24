@@ -77,6 +77,11 @@ uncommitted WIP would ship. Create an isolated worktree of `origin/main` and run
 ```bash
 git fetch origin main
 git worktree add /tmp/finsksisu-deploy origin/main
+# ⛔ MANDATORY — copy the gitignored build-time env files into the worktree. A worktree does NOT
+# have them, `vite build` succeeds silently without them, and the SPA then throws
+# "VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set" on every page load
+# (INCIDENT 2026-08-24: prod down after the b27bbf0 deploy was built in a worktree without them).
+cp app/.env.production app/.env.staging /tmp/finsksisu-deploy/app/
 # ... run Step 2 from /tmp/finsksisu-deploy ...
 git worktree remove /tmp/finsksisu-deploy      # once the deploy is verified
 ```
@@ -270,6 +275,9 @@ CLOUDFLARE_ENV=staging npx vite build --mode staging 2>&1
 python3 -c "import json;c=json.load(open('dist/finsksisu_app/wrangler.json'));print(c['name'], c.get('routes'), c.get('workers_dev'))"
 # MUST print: finsksisu-app-staging [] True   — a non-empty routes list here would take over
 # finsksisu.app (routes are inheritable; [env.staging] sets routes = [] on purpose). Stop if not.
+# ⛔ Baked-env check — the staging Supabase URL MUST be inside the client bundle. Zero hits =
+# the env files were not copied into the worktree (incident 2026-08-24). Stop and fix, never deploy.
+grep -rlc "oharxgwazczhxfaidbia" dist/client/assets/index-*.js || { echo "FAIL: staging env not baked into bundle"; false; }
 npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)" 2>&1
 ```
 (Measured 2026-08-17: `--config` on the flattened output is the deploy command; `--env staging` is
@@ -301,6 +309,8 @@ cd /tmp/finsksisu-deploy            # SAME worktree, SAME $SHA
 npx vite build 2>&1                 # top-level (production) config
 python3 -c "import json;c=json.load(open('dist/finsksisu_app/wrangler.json'));print(c['name'], len(c.get('routes') or []), c.get('workers_dev'))"
 # MUST print: finsksisu-app 2 False
+# ⛔ Baked-env check — the prod Supabase URL MUST be inside the client bundle (incident 2026-08-24).
+grep -rlc "vttihgjpwlotrjwrxrfo" dist/client/assets/index-*.js || { echo "FAIL: prod env not baked into bundle"; false; }
 npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ" 2>&1
 ```
 
