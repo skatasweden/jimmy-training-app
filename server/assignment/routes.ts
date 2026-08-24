@@ -22,6 +22,7 @@ import { listAssignments, listMyAssignments, readAssignment } from './read.js'
 import { transitionAssignment } from './status.js'
 import { updateAssignment } from './update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter, TRANSITIONS } from './validate.js'
+import { readSkippedItems, SKIPPED_LIMIT_DEFAULT, SKIPPED_LIMIT_MAX } from '../assignment-plan/read.js'
 
 export function createAssignmentRoutes(deps: AppDeps): Hono<AppEnv> {
   const { supabase } = deps
@@ -80,6 +81,38 @@ export function createAssignmentRoutes(deps: AppDeps): Hono<AppEnv> {
     const r = await createAssignment(supabase, c.get('orgId'), c.get('userId'), body, { self: true, date: date.value })
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.assignment, 201)
+  })
+
+  function parseSkippedLimit(raw: string | undefined): number | null {
+    if (raw === undefined || raw === '') return SKIPPED_LIMIT_DEFAULT
+    if (!/^\d{1,3}$/.test(raw)) return null
+    const n = Number(raw)
+    return n >= 1 && n <= SKIPPED_LIMIT_MAX ? n : null
+  }
+
+  app.get('/:orgId/mine/skipped', m, async (c) => {
+    const limit = parseSkippedLimit(c.req.query('limit'))
+    if (limit === null) return c.json({ error: 'invalid_limit' }, 400)
+    const userId = c.get('userId')
+    if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403) // the local service bypass has no "mine"
+    const list = await readSkippedItems(supabase, c.get('orgId'), userId, limit)
+    if (!list) return c.json({ error: 'list_failed' }, 500)
+    return c.json(list)
+  })
+
+  app.get('/:orgId/skipped', m, async (c) => {
+    const limit = parseSkippedLimit(c.req.query('limit'))
+    if (limit === null) return c.json({ error: 'invalid_limit' }, 400)
+    const athlete = c.req.query('athlete_user_id')
+    if (!isUuid(athlete)) return c.json({ error: 'invalid_athlete' }, 400)
+    // G6: self or coach — same rule as requireSelfOrCoach, applied to the query param
+    const role = c.get('memberRole')
+    const userId = c.get('userId')
+    const isCoach = role === 'owner' || role === 'coach' || userId === null
+    if (!isCoach && (!userId || athlete.toLowerCase() !== userId.toLowerCase())) return objectDenied(c)
+    const list = await readSkippedItems(supabase, c.get('orgId'), athlete, limit)
+    if (!list) return c.json({ error: 'list_failed' }, 500)
+    return c.json(list)
   })
 
   app.get('/:orgId/:assignmentId', m, bound, async (c) => {
