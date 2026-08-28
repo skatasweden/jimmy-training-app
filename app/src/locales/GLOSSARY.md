@@ -36,3 +36,7 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | personbästa (PB) | personal record (PR) | |
 | rörelsemönster | movement pattern | |
 | utrustning | equipment | |
+| utrymme / personligt utrymme | space / personal space | the auto-created per-user org — "Mitt utrymme" / "My space" in the UI |
+| utforska | explore | the public-programs surface `/utforska` |
+| publicera / dela offentligt | publish / share publicly | `programs.visibility = 'public'` |
+| följa (ett publikt program) | follow (a public program) | deep copy into the personal space + self-assign |

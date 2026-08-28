@@ -73,6 +73,29 @@ answer usually transfers.
 - Multi-org: a user may be an athlete in one org and a coach in another. The URL owns the active
   org (`/o/:orgId/*`); nothing is inferred from "last used".
 
+### 2.1 Public programs + follow (2026-08-28)
+
+- **Publish:** `programs.visibility IN ('private','public')`, default `private`. Publishing is an
+  owner/coach PATCH through the ONE program engine and requires ≥ 1 day (`400 empty_program`).
+  Publishing makes the program's **closed content** readable by any signed-in user: the program
+  row, its days, the referenced workouts (rows + prescriptions) and exercises (name, description,
+  media). Unpublish hides it immediately.
+- **The read path is ONE engine:** `server/explore/` (`GET /api/explore/programs[/:id]`,
+  G1-only). Fail-closed closure: only rows reachable from a live public program in a live org,
+  each re-bound to the program's org; dead/foreign rows are dropped, never widened. DTOs are
+  allow-lists — no org internals, no storage paths, no internal ids beyond the program id and
+  the creator org id. Creator = the org's name; for a personal space, the owner's display name.
+- **Follow = deep copy (D1):** following a public program deep-copies its closure into the
+  follower's PERSONAL space (RPC `program_deep_copy`, one transaction, provenance in
+  `source_program_id` / `source_workout_id` / `source_exercise_id`, dedupe against existing live
+  copies) and self-assigns through the same `assignment_create_with_plan`. The copy is frozen at
+  fetch time and always `private`; the creator never sees the follower or their logs. Re-follow
+  with an open assignment → `409 already_assigned`; after completion the existing copy is
+  assigned afresh. Update-tracking on copies is a possible later additive (via the provenance
+  columns) — not built.
+- **Moderation:** no admin surface yet — recorded as JT-F011 in `PENDING-SECURITY-REVIEW.md`
+  (interim: service-role unpublish, MC4).
+
 ---
 
 ## 3. Phase 1 entities

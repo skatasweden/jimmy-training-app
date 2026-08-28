@@ -22,7 +22,7 @@ import { ProgramsPage } from './ProgramsPage'
 
 const pr = (over: Partial<ProgramSummary>): ProgramSummary => ({
   id: 'p1', org_id: 'o1', slug: 'grund', name: 'Grund', description: null, category: null, schedule_mode: 'sequence', length_weeks: null, is_template: false, day_count: 0,
-  cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
+  visibility: 'private', cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
 function renderPage() {

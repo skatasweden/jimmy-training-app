@@ -72,10 +72,13 @@
     "empty": "Inga program ännu. Skapa det första och bygg det av passen.",
     "emptyFiltered": "Inga program matchar sökningen.",
     "filterCategory": "Filtrera på kategori",
+    "mine": "Mina program",
     "new": "Nytt program",
     "open": "Öppna",
+    "publicBadge": "Publikt",
     "search": "Sök program",
     "searchPlaceholder": "Sök på namn …",
+    "surfaces": "Programytor",
     "template": "Mall",
     "title": "Program",
     "weeks_one": "{{count}} vecka",
@@ -84,6 +87,15 @@
   "mode": {
     "sequence": "Sekvens",
     "weekly": "Veckor"
+  },
+  "share": {
+    "confirm": "Publicera",
+    "confirmText": "Alla med konto kan se programmets innehåll: dagar, pass, övningar och media. Du kan sluta dela när som helst.",
+    "emptyError": "Programmet behöver minst en dag innan det kan delas.",
+    "publicState": "Programmet är publikt — alla med konto kan se det under Utforska.",
+    "publish": "Dela offentligt",
+    "title": "Delning",
+    "unpublish": "Sluta dela"
   },
   "week": {
     "add": "Lägg till vecka",

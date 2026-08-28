@@ -72,10 +72,13 @@
     "empty": "No programs yet. Create the first one and build it from your workouts.",
     "emptyFiltered": "No programs match the search.",
     "filterCategory": "Filter by category",
+    "mine": "My programs",
     "new": "New program",
     "open": "Open",
+    "publicBadge": "Public",
     "search": "Search programs",
     "searchPlaceholder": "Search by name …",
+    "surfaces": "Program surfaces",
     "template": "Template",
     "title": "Programs",
     "weeks_one": "{{count}} week",
@@ -84,6 +87,15 @@
   "mode": {
     "sequence": "Sequence",
     "weekly": "Weeks"
+  },
+  "share": {
+    "confirm": "Publish",
+    "confirmText": "Anyone with an account can see the program's content: days, workouts, exercises and media. You can stop sharing at any time.",
+    "emptyError": "The program needs at least one day before it can be shared.",
+    "publicState": "The program is public — anyone with an account can see it under Explore.",
+    "publish": "Share publicly",
+    "title": "Sharing",
+    "unpublish": "Stop sharing"
   },
   "week": {
     "add": "Add week",

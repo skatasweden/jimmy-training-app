@@ -43,6 +43,8 @@ export interface Program {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** private (default) | public — published through the "Dela offentligt" section, never autosaved. */
+  visibility: 'private' | 'public'
   /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
   cover: MediaSummary | null
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
@@ -63,6 +65,8 @@ export interface ProgramSummary {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** private (default) | public — published through the "Dela offentligt" section, never autosaved. */
+  visibility: 'private' | 'public'
   /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
   cover: MediaSummary | null
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
@@ -78,8 +82,8 @@ export function categoriesOf(items: ProgramSummary[]): string[] {
   return Array.from(new Set(items.map((p) => p.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b, 'sv'))
 }
 
-/** Category (when set) · mode · N veckor · N dagar. */
-export function programMeta(p: ProgramSummary, t: (k: string, o?: Record<string, unknown>) => string): string {
+/** Category (when set) · mode · N veckor · N dagar — structural, so the explore DTO shares it. */
+export function programMeta(p: Pick<ProgramSummary, 'category' | 'schedule_mode' | 'length_weeks' | 'day_count'>, t: (k: string, o?: Record<string, unknown>) => string): string {
   const meta = p.category ? [p.category] : []
   meta.push(t(`mode.${p.schedule_mode}`))
   if (p.schedule_mode === 'weekly' && p.length_weeks) meta.push(t('list.weeks', { count: p.length_weeks }))
@@ -96,7 +100,8 @@ export interface ProgramInput {
   length_weeks?: number | null
   is_template?: boolean
 }
-export type ProgramPatch = Partial<ProgramInput>
+/** PATCH may additionally flip visibility — sent ONLY by the explicit "Dela offentligt" section, never by autosave. */
+export type ProgramPatch = Partial<ProgramInput> & { visibility?: 'private' | 'public' }
 
 /** One day as the client sends it (server DAY_WRITABLE_FIELDS). Sequence position = array index; weekly slot = order within the cell. */
 export interface ProgramDayInput {

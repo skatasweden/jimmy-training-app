@@ -48,6 +48,8 @@ function coachLeaves(t: T, orgId: string): NavLeaf[] {
     { key: 'exercises', label: t('nav.exercises'), to: `${base}/exercises` },
     { key: 'workouts', label: t('nav.workouts'), to: `${base}/workouts` },
     { key: 'programs', label: t('nav.programs'), to: `${base}/programs` },
+    // User-scoped (spec 2026-08-28 §2.2): the explore surface lives outside /o/:orgId.
+    { key: 'explore', label: t('nav.explore'), to: '/utforska' },
     { key: 'athletes', label: t('nav.athletes'), to: `${base}/athletes` },
     { key: 'members', label: t('nav.members'), to: `${base}/members` },
     { key: 'api', label: t('nav.api'), to: `${base}/api` },
@@ -60,6 +62,8 @@ function trainLeaves(t: T, orgId: string): NavLeaf[] {
   return [
     { key: 'today', label: t('nav.today'), to: base, end: true },
     { key: 'programs', label: t('nav.programs'), to: `${base}/programs` },
+    // User-scoped (spec 2026-08-28 §2.2) — menu/sheet leaf only, never a bottom-bar tab.
+    { key: 'explore', label: t('nav.explore'), to: '/utforska' },
     { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites` },
     { key: 'history', label: t('nav.history'), to: `${base}/history` },
   ]
@@ -93,8 +97,9 @@ export function surfaceTabs(t: T, surface: Surface, orgId: string | null, opts: 
   }
   if (surface === 'coach') {
     const all = coachLeaves(t, orgId)
-    const keys = opts.isPersonal ? ['home', 'workouts', 'programs', 'settings'] : ['home', 'athletes', 'workouts', 'programs']
+    // A personal space has no athletes — its 4th tab is the explore surface instead.
+    const keys = opts.isPersonal ? ['home', 'workouts', 'programs', 'explore'] : ['home', 'athletes', 'workouts', 'programs']
     return keys.map((k) => all.find((l) => l.key === k)!)
   }
-  return trainLeaves(t, orgId)
+  return trainLeaves(t, orgId).filter((l) => l.key !== 'explore')
 }

@@ -1,0 +1,23 @@
+{
+  "detail": {
+    "back": "Till Utforska",
+    "dayN": "Dag {{n}}",
+    "emptyWorkout": "Passet har inga övningar ännu.",
+    "externalVideo": "Se video",
+    "minutes": "{{n}} min",
+    "notFound": "Programmet finns inte längre — det kan ha avpublicerats.",
+    "optional": "Valfritt",
+    "rest": "Vila",
+    "weekN": "Vecka {{n}}"
+  },
+  "list": {
+    "count_one": "{{count}} program",
+    "count_other": "{{count}} program",
+    "empty": "Inga publika program ännu.",
+    "filterCategory": "Kategori",
+    "filterCreator": "Skapare",
+    "search": "Sök",
+    "searchPlaceholder": "Sök program …",
+    "title": "Utforska"
+  }
+}

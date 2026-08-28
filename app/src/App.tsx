@@ -35,6 +35,8 @@ import { CoachSessionPage } from './features/coach/athletes/CoachSessionPage'
 import { AthletesPage } from './features/coach/athletes/AthletesPage'
 import { AthletePage } from './features/coach/athletes/AthletePage'
 import { CoachAthletePlanPage } from './features/coach/athletes/CoachAthletePlanPage'
+import { ExplorePage } from './features/explore/ExplorePage'
+import { ExploreProgramPage } from './features/explore/ExploreProgramPage'
 
 /** `/` — public start page signed out, the org picker signed in (explicit choice, D9). */
 function HomeRoute() {
@@ -90,7 +92,8 @@ function OrgRoutes() {
 
 /**
  * Route table (app/FRONTEND.md). Public: /, /login, /signup, /forgot-password, /reset-password.
- * Protected: /konto (user-scoped, the documented exception) and /o/:orgId/* — coach dashboard
+ * Protected: /konto and /utforska[/:programId] (USER-scoped — the two documented exceptions to
+ * org-scoped routing; no OrgProvider, so no org hooks there) and /o/:orgId/* — coach dashboard
  * under /o/:orgId/coach/* (owner/coach only, RoleGate) and athlete surface under
  * /o/:orgId/train/*. /o/:orgId with no surface redirects to the caller's role landing.
  */
@@ -103,6 +106,8 @@ export function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/konto" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
+      <Route path="/utforska" element={<ProtectedRoute><ExplorePage /></ProtectedRoute>} />
+      <Route path="/utforska/:programId" element={<ProtectedRoute><ExploreProgramPage /></ProtectedRoute>} />
       <Route path="/o/:orgId/*" element={<ProtectedRoute><OrgProvider><OrgRoutes /></OrgProvider></ProtectedRoute>} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

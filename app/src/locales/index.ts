@@ -31,10 +31,12 @@ import svFavorites from './sv/favorites.json'
 import enFavorites from './en/favorites.json'
 import svApi from './sv/api.json'
 import enApi from './en/api.json'
+import svExplore from './sv/explore.json'
+import enExplore from './en/explore.json'
 
 export const resources = {
-  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts, programs: svPrograms, assignments: svAssignments, sessions: svSessions, favorites: svFavorites, api: svApi },
-  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts, programs: enPrograms, assignments: enAssignments, sessions: enSessions, favorites: enFavorites, api: enApi },
+  sv: { common: svCommon, auth: svAuth, org: svOrg, account: svAccount, exercises: svExercises, workouts: svWorkouts, programs: svPrograms, assignments: svAssignments, sessions: svSessions, favorites: svFavorites, api: svApi, explore: svExplore },
+  en: { common: enCommon, auth: enAuth, org: enOrg, account: enAccount, exercises: enExercises, workouts: enWorkouts, programs: enPrograms, assignments: enAssignments, sessions: enSessions, favorites: enFavorites, api: enApi, explore: enExplore },
 } as const
 
 void i18next
@@ -45,7 +47,7 @@ void i18next
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
     defaultNS: 'common',
-    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts', 'programs', 'assignments', 'sessions', 'favorites', 'api'],
+    ns: ['common', 'auth', 'org', 'account', 'exercises', 'workouts', 'programs', 'assignments', 'sessions', 'favorites', 'api', 'explore'],
     interpolation: { escapeValue: false }, // React escapes
     detection: {
       order: ['localStorage', 'navigator'],

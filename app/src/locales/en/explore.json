@@ -1,0 +1,23 @@
+{
+  "detail": {
+    "back": "To Explore",
+    "dayN": "Day {{n}}",
+    "emptyWorkout": "This workout has no exercises yet.",
+    "externalVideo": "Watch video",
+    "minutes": "{{n}} min",
+    "notFound": "This program is no longer available — it may have been unpublished.",
+    "optional": "Optional",
+    "rest": "Rest",
+    "weekN": "Week {{n}}"
+  },
+  "list": {
+    "count_one": "{{count}} program",
+    "count_other": "{{count}} programs",
+    "empty": "No public programs yet.",
+    "filterCategory": "Category",
+    "filterCreator": "Creator",
+    "search": "Search",
+    "searchPlaceholder": "Search programs …",
+    "title": "Explore"
+  }
+}
