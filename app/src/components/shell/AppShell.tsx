@@ -21,7 +21,7 @@ import { OrgSwitcher } from './OrgSwitcher'
  * action.
  */
 export function AppShell({ surface, column, children }: { surface?: Surface; column: 'wide' | 'narrow'; children: ReactNode }) {
-  const { t } = useTranslation('common')
+  const { t } = useTranslation(['common', 'org'])
   const active = useOptionalActiveOrg()
   const orgs = useOrganizations()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -31,16 +31,17 @@ export function AppShell({ surface, column, children }: { surface?: Surface; col
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
 
   const navOrg = useMemo<NavOrgRef | null>(
-    () => (active ? { id: active.orgId, name: active.org.name, role: active.role } : pickNavOrg(orgs.data ?? [])),
+    () => (active ? { id: active.orgId, name: active.org.name, role: active.role, is_personal: active.org.is_personal } : pickNavOrg(orgs.data ?? [])),
     [active, orgs.data],
   )
   const activeId = active?.orgId
   useEffect(() => { if (activeId) rememberNavOrg(activeId) }, [activeId])
 
   const orgId = navOrg?.id ?? null
-  const groups = useMemo<NavGroup[]>(() => (navOrg ? filterNavByRole(buildNavTree(t, navOrg.id), navOrg.role) : []), [t, navOrg])
+  const isPersonal = navOrg?.is_personal
+  const groups = useMemo<NavGroup[]>(() => (navOrg ? filterNavByRole(buildNavTree(t, navOrg.id, { isPersonal: navOrg.is_personal }), navOrg.role) : []), [t, navOrg])
   const effectiveSurface: Surface = surface ?? (navOrg ? surfaceForRole(navOrg.role) : 'coach')
-  const tabs = useMemo(() => surfaceTabs(t, effectiveSurface, orgId), [t, effectiveSurface, orgId])
+  const tabs = useMemo(() => surfaceTabs(t, effectiveSurface, orgId, { isPersonal }), [t, effectiveSurface, orgId, isPersonal])
 
   const mainColumn = column === 'narrow'
     ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
@@ -50,13 +51,18 @@ export function AppShell({ surface, column, children }: { surface?: Surface; col
     <div className="min-h-[100dvh] lg:flex">
       <Sidebar groups={groups} org={navOrg} />
       <div className="min-w-0 flex-1">
-        <MobileTopRow label={active?.org.name ?? null} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
+        <MobileTopRow label={active ? orgLabel(t, active.org) : null} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
         <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
       </div>
       <BottomBar tabs={tabs} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
       {menuOpen ? <MenuSheet groups={groups} org={navOrg} onClose={() => setMenuOpen(false)} /> : null}
     </div>
   )
+}
+
+/** The chrome's display name for an org — the personal space is always "Mitt utrymme". */
+export function orgLabel(t: (key: string) => string, org: { name: string; is_personal?: boolean }): string {
+  return org.is_personal ? t('org:personal.name') : org.name
 }
 
 function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
@@ -76,7 +82,7 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
-      <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+      <NavLink to="/" end state={{ picker: true }} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {t('nav.orgs')}
       </NavLink>
       <NavLink to="/konto" onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
@@ -90,7 +96,7 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
 }
 
 /** Desktop only (≥ lg). Sticky, full height, paper on a right hairline. */
-function Sidebar({ groups, org }: { groups: NavGroup[]; org: { id: string; name: string } | null }) {
+function Sidebar({ groups, org }: { groups: NavGroup[]; org: { id: string; name: string; is_personal?: boolean } | null }) {
   return (
     <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6">
       <Wordmark />
@@ -151,7 +157,7 @@ function BottomBar({ tabs, menuOpen, onToggleMenu }: { tabs: NavLeaf[]; menuOpen
 }
 
 /** The "everything" sheet behind Meny — same tree as the sidebar, plus the org switcher inline and the account links. */
-function MenuSheet({ groups, org, onClose }: { groups: NavGroup[]; org: { id: string; name: string } | null; onClose: () => void }) {
+function MenuSheet({ groups, org, onClose }: { groups: NavGroup[]; org: { id: string; name: string; is_personal?: boolean } | null; onClose: () => void }) {
   const { t } = useTranslation('common')
   return (
     <Sheet id="app-menu-sheet" label={t('nav.menu')} closeLabel={t('nav.closeMenu')} onClose={onClose} mobileOnly>

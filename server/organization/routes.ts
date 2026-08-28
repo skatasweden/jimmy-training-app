@@ -45,7 +45,7 @@ export function createOrganizationRoutes(deps: AppDeps): Hono<AppEnv> {
     const roleByOrg = new Map(ms.map((r) => [r.org_id as string, r.role as string]))
     const { data: orgs, error: orgErr } = await supabase
       .from('organizations')
-      .select('id, name, slug, created_at')
+      .select('id, name, slug, is_personal, created_at')
       .in('id', [...roleByOrg.keys()])
       .is('deleted_at', null)
       .order('name')

@@ -48,6 +48,6 @@ export async function joinOrganization(supabase: SupabaseClient, c: Context, org
   if (!org) return { ok: false, status: 404, error: 'not_found' }
   if (org.join_mode !== 'open') return { ok: false, status: 403, error: 'forbidden' }
   const r = await addMembership(supabase, c, { orgId, userId, role: 'athlete', source: 'join' })
-  if (!r.ok) return { ok: false, status: 500, error: 'join_failed' }
+  if (!r.ok) return { ok: false, status: r.status === 403 ? 403 : 500, error: r.status === 403 ? 'forbidden' : 'join_failed' }
   return { ok: true, role: r.role, created: r.created }
 }

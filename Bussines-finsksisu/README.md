@@ -33,12 +33,17 @@ Two intertwined businesses, mirroring keyholder's "system + practice" pair:
 The two reinforce each other exactly like keyholder + the advisory practice: the practice is the
 first and closest user of the app, and the app is what makes the coaching model scalable.
 
-**DECIDED 2026-08-17 (Erik): the app is Jimmy's internal tool.** Athletes get access to it
-to follow Jimmy's programs; **there are no paid services now** — no pricing, no billing, no
-external customers. Ownership between the app and the practice, and the "multi-coach platform"
-question, are explicitly **deferred** (Erik: "detta tar vi senare"). The app's
-`docs/DOMAIN-MODEL.md` keeps `organizations` so the other two options stay possible without a
-rewrite, but nothing is built for them.
+**DECIDED 2026-08-28 (Erik) — supersedes the 2026-08-17 "internal tool" decision: the app is a
+platform where every user creates and publishes programs.** Every account gets a personal space
+at signup (build + train immediately, no organization ceremony); any creator can publish a
+program; every signed-in user can browse public programs on Utforska and follow one with one
+tap (a private copy into their own space — the creator never sees the follower's training).
+**Jimmy/Finsk Sisu remains the first-class, flagship organization exactly as before** — his org,
+his athletes, his open "Följ" flow are untouched; the platform grows around him. **Still no paid
+services** — no pricing, no billing; monetization remains an open question for later. (The
+product decision record: the app's spec
+`docs/superpowers/specs/2026-08-28-personal-space-public-programs-design.md` and
+`docs/DOMAIN-MODEL.md` §2.)
 
 **The near-term goal (2026-08-17 → 2026-08-19): within 2 days Jimmy can create programs and an
 athlete can perform and log them.** The single most important thing is that the athlete can

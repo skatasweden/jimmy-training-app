@@ -16,6 +16,9 @@
     "title": "Members",
     "you": "you"
   },
+  "personal": {
+    "name": "My space"
+  },
   "picker": {
     "create": {
       "name": "Organization name",
@@ -29,14 +32,7 @@
       "text": "Organizations open to anyone with an account. Follow one to see its training.",
       "title": "Open organizations"
     },
-    "title": "Your organizations",
-    "welcome": {
-      "athleteLead": "Here to train? Follow your organization to see your workouts and log your training.",
-      "coachText": "Create your own organization to become its owner and build exercises, workouts and programs.",
-      "coachTitle": "Are you a coach?",
-      "noOpenOrgs": "There is no open organization to follow right now. Ask your coach to open their organization or invite you.",
-      "title": "Get started"
-    }
+    "title": "Your organizations"
   },
   "roles": {
     "athlete": "Athlete",
@@ -56,6 +52,15 @@
   },
   "train": {
     "empty": "Jimmy has not assigned a program yet.",
+    "emptyPersonal": "No program yet. Build your own or follow one.",
     "title": "Today"
+  },
+  "welcomeCard": {
+    "buildAction": "Create your first program",
+    "buildTitle": "Build your own",
+    "dismiss": "Hide",
+    "followTitle": "Follow an open organization",
+    "lead": "This is your own space. Build your own programs or follow an organization — everything you log lives here.",
+    "title": "Get started"
   }
 }

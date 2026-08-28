@@ -57,6 +57,25 @@ web app; PWA install prompt is fine).
 
 ---
 
+## Personal space + public programs (2026-08-28 pivot)
+
+Decided by Erik 2026-08-28 (spec
+`docs/superpowers/specs/2026-08-28-personal-space-public-programs-design.md`; supersedes the
+2026-08-17 "internal tool" framing — see `docs/DOMAIN-MODEL.md` §2): the app becomes a platform
+where every user creates and publishes programs. Three stacked PRs, each shippable:
+
+| # | Slice | What "done" means | Status |
+|---|---|---|---|
+| P1 | **Personal space + new onboarding** | `organizations.is_personal` (migration `20260828000017`: one-per-user partial UNIQUE, never-open CHECK, immutability + membership-lock triggers, RPC `p_is_personal`, backfill), `ensurePersonalOrg()` + `POST /api/user/personal-org`, signup/login lands directly in the personal space (org picker "Kom igång" first-run mode removed, auto-forward for single-org users, explicit picker via the menu), welcome card on the personal coach Hem, "Mitt utrymme" chrome (switcher label + ordering, menu minus Atleter/Medlemmar, join-mode toggle hidden) | 🟨 built (PR open, awaiting Erik's visual review) |
+| P2 | **Publish + explore** | `programs.visibility` + `source_*_id` provenance columns (migration `20260828000018`), publish/unpublish through the program PATCH engine (owner/coach, ≥ 1 day), the ONE fail-closed public-read engine `server/explore/` (`GET /api/explore/programs[/:id]`), `/utforska` list (search + category/creator chips) + detail, nav entries in both groups, "Mina program \| Utforska" pair, "Dela offentligt" editor section; moderation gap recorded as JT-F011 | ⬜ |
+| P3 | **Follow = deep copy + self-assign** | RPC `program_deep_copy` (migration `20260828000019`: atomic closure copy with provenance + dedupe + self-assign via `assignment_create_with_plan`), `POST /api/explore/programs/:id/follow`, best-effort media copy into the personal org's paths, Follow button → the personal Idag, welcome-card Utforska path | ⬜ |
+
+**Verified 2026-08-28, nothing to build:** following multiple programs already works — the
+one-open-assignment invariant is per `(athlete, program)` and Idag renders one card per open
+assignment.
+
+---
+
 ## Phase 2 — the chart of exercises → report pages
 
 Goal: exercises become a coded, hierarchical taxonomy (`docs/DOMAIN-MODEL.md` §5) so every
@@ -74,4 +93,7 @@ progress pages computed in `server/reports/`.
 Later / unscheduled ideas (record here, don't build): program import/export file format,
 athlete body metrics, coach↔athlete notes/comms hub (keyholder's dashboard comms hub pattern),
 AI program suggestions under keyholder's agent rules, marketplace of coaches (keyholder's byrå
-directory pattern).
+directory pattern), a merged cross-org "all my training" view (explicitly out of scope
+2026-08-28), update tracking on followed copies (enabled later by `source_program_id`),
+logged-out/public explore + share links, follower lists/counters, platform moderation UI
+(JT-F011's recorded follow-up).

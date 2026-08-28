@@ -208,6 +208,12 @@ The frontend must not access business data directly from Supabase.
   default) get **invitations** later (token, 7-day expiry, session email must match — slice 2b,
   deferred). Both go through the ONE `addMembership()` engine. There is no "join any org":
   the server checks `join_mode` fail-closed.
+- **Personal space (2026-08-28):** every account has an auto-created **personal organization**
+  (`organizations.is_personal`, invisible as an "organization" in the UI) via the ONE idempotent
+  engine `ensurePersonalOrg()` (`server/organization/personal.ts`, `POST /api/user/personal-org`,
+  called on session bootstrap; existing accounts backfilled by migration `20260828000017`). A
+  personal org can never be `open`, never gains a second membership (`addMembership()` refuses
+  403 `personal_org`; DB triggers back both), and `is_personal` is immutable.
 - **User event audit trail:** `user_events` tracks login/logout, profile and membership changes,
   GDPR actions. GDPR export at `GET /api/user/gdpr-export` from day one — athlete health-adjacent
   data (body weight, injuries, RPE) is personal data under GDPR.
@@ -372,6 +378,9 @@ additive changes do not fire this gate. Details in [`docs/EXTERNAL-API.md`](docs
 The training-domain equivalents of keyholder's fiscal-year / balance rules. Full text in
 [`docs/DOMAIN-MODEL.md`](docs/DOMAIN-MODEL.md).
 
+- **Exactly one live personal org per user, never joinable.** Enforced by partial UNIQUE
+  (`organizations_one_personal_per_user_idx`), the never-open CHECK, the membership-lock trigger
+  and `addMembership()` — all four, never the UI.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
   never change what the athlete saw and logged. Corrections append; deletion is soft.

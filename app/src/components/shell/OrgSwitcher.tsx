@@ -10,12 +10,13 @@ import { useOrganizations, type MemberRole } from '@/hooks/useOrganizations'
  * "all organizations" page (`/`) is a visible row in the account footer, not hidden in here.
  * `inline` (Meny sheet) expands in place; otherwise a paper popover on a hairline.
  */
-export function OrgSwitcher({ current, inline = false, onNavigate }: { current: { id: string; name: string }; inline?: boolean; onNavigate?: () => void }) {
+export function OrgSwitcher({ current, inline = false, onNavigate }: { current: { id: string; name: string; is_personal?: boolean }; inline?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation(['common', 'org'])
   const orgs = useOrganizations()
   const [open, setOpen] = useState(false)
   const listId = useId()
-  const list = orgs.data ?? []
+  // The personal space first, then the rest by name (spec 2026-08-28 §1.3).
+  const list = [...(orgs.data ?? [])].sort((a, b) => Number(b.is_personal) - Number(a.is_personal) || a.name.localeCompare(b.name, 'sv'))
 
   function go() {
     setOpen(false)
@@ -34,7 +35,7 @@ export function OrgSwitcher({ current, inline = false, onNavigate }: { current: 
               aria-current={isCurrent ? 'true' : undefined}
               className={`flex min-h-[44px] items-center justify-between gap-3 py-2 text-[0.95rem] transition-colors duration-200 ${isCurrent ? 'text-ink font-medium' : 'text-muted hover:text-ink'}`}
             >
-              <span className="truncate">{o.name}</span>
+              <span className="truncate">{o.is_personal ? t('org:personal.name') : o.name}</span>
               <span className="eyebrow eyebrow--faint shrink-0">{t(`org:roles.${o.role as MemberRole}`)}</span>
             </Link>
           </li>
@@ -53,7 +54,7 @@ export function OrgSwitcher({ current, inline = false, onNavigate }: { current: 
         aria-label={t('common:nav.switchOrg')}
         className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left font-display text-[1.08rem] font-bold leading-tight text-ink"
       >
-        <span className="truncate">{current.name}</span>
+        <span className="truncate">{current.is_personal ? t('org:personal.name') : current.name}</span>
         <span aria-hidden="true" className={`shrink-0 text-[0.7rem] text-faint transition-transform duration-200 ${open ? 'rotate-180' : ''}`}>▼</span>
       </button>
       {open ? (

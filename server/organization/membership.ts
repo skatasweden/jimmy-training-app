@@ -18,7 +18,7 @@ export type MembershipSource = 'join' | 'invite'
 
 export type AddMembershipResult =
   | { ok: true; role: MemberRole; created: boolean }
-  | { ok: false; status: 500; error: string }
+  | { ok: false; status: 403 | 500; error: string }
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -38,6 +38,15 @@ export async function addMembership(
     return { ok: false, status: 500, error: 'membership_failed' }
   }
   if (existing && isMemberRole(existing.role)) return { ok: true, role: existing.role, created: false }
+
+  // A personal org never gains a member beyond its creator (spec 2026-08-28 §1.1). Fail closed:
+  // an unreadable org refuses too. The DB trigger memberships_personal_org_guard backs this.
+  const { data: org, error: orgErr } = await supabase.from('organizations').select('is_personal').eq('id', p.orgId).maybeSingle()
+  if (orgErr || !org) {
+    console.error('[membership] org read failed', orgErr?.message)
+    return { ok: false, status: 500, error: 'membership_failed' }
+  }
+  if (org.is_personal) return { ok: false, status: 403, error: 'personal_org' }
 
   const { error } = await supabase
     .from('organization_memberships')

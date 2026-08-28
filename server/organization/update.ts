@@ -34,6 +34,8 @@ export async function updateOrganization(
 
   const { data: before } = await supabase.from('organizations').select(ORG_COLUMNS).eq('id', orgId).is('deleted_at', null).maybeSingle()
   if (!before) return { ok: false, status: 404, error: 'not_found' }
+  // A personal org can never be opened (spec 2026-08-28 §1.1) — the DB CHECK backs this.
+  if ('join_mode' in updates && (before as OrgRow).is_personal) return { ok: false, status: 400, error: 'personal_org' }
 
   const { data, error } = await supabase
     .from('organizations')

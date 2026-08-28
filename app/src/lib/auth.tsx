@@ -55,6 +55,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // The personal space exists from the first session (spec 2026-08-28 §1.2): idempotent safety
+  // net — the backfill covers old accounts, this covers brand-new ones right after confirm.
+  const userId = state.user?.id ?? null
+  useEffect(() => {
+    if (!userId) return
+    authFetch('/api/user/personal-org', { method: 'POST' })
+      .then(async (res) => {
+        const body = res.ok ? ((await res.json().catch(() => null)) as { created?: boolean } | null) : null
+        if (body?.created) void queryClient.invalidateQueries({ queryKey: ['orgs'] })
+      })
+      .catch(() => {})
+  }, [userId])
+
   async function signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (!error) authFetch('/api/user/login-event', { method: 'POST' }).catch(() => {})

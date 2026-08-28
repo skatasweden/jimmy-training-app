@@ -69,20 +69,22 @@ export function OrgSettingsPage() {
         </form>
       </Card>
 
-      <Card className="mt-6 max-w-[560px]">
-        <div className="space-y-3">
-          <p className="text-[0.85rem] font-medium">{t('org:settings.joinMode.label')}</p>
-          <Segmented
-            options={JOIN_MODES}
-            value={joinMode}
-            onChange={(v) => void onJoinMode(v)}
-            label={t('org:settings.joinMode.label')}
-            disabled={!canEdit}
-            render={(v) => t(`org:settings.joinMode.${v}`)}
-          />
-          <p className={`text-[0.85rem] leading-[1.6] ${modeError ? 'text-danger' : 'text-muted'}`}>{modeError ?? t('org:settings.joinMode.hint')}</p>
-        </div>
-      </Card>
+      {!org.is_personal ? (
+        <Card className="mt-6 max-w-[560px]">
+          <div className="space-y-3">
+            <p className="text-[0.85rem] font-medium">{t('org:settings.joinMode.label')}</p>
+            <Segmented
+              options={JOIN_MODES}
+              value={joinMode}
+              onChange={(v) => void onJoinMode(v)}
+              label={t('org:settings.joinMode.label')}
+              disabled={!canEdit}
+              render={(v) => t(`org:settings.joinMode.${v}`)}
+            />
+            <p className={`text-[0.85rem] leading-[1.6] ${modeError ? 'text-danger' : 'text-muted'}`}>{modeError ?? t('org:settings.joinMode.hint')}</p>
+          </div>
+        </Card>
+      ) : null}
     </>
   )
 }
