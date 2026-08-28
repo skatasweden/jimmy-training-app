@@ -77,13 +77,15 @@ export async function removeCover(supabase: SupabaseClient, input: { owner: Cove
 }
 
 /**
- * Duplicate support (spec D7): copy the source's object to the target's own path and write the
- * target row. Best effort — null on any failure (warned), never throws; the duplicate itself
- * never fails because of an image.
+ * Duplicate support (spec D7) + follow support (2026-08-28 §2.4.5): copy the source's object to
+ * the target's own path and write the target row. `fromOrgId` (default: `orgId`) lets the follow
+ * engine copy across orgs — the new object ALWAYS lands under the TARGET org's path. Best effort
+ * — null on any failure (warned), never throws; the duplicate/follow itself never fails because
+ * of an image.
  */
-export async function copyCover(supabase: SupabaseClient, input: { owner: CoverOwner; orgId: string; fromId: string; toId: string }): Promise<MediaObject | null> {
+export async function copyCover(supabase: SupabaseClient, input: { owner: CoverOwner; orgId: string; fromId: string; toId: string; fromOrgId?: string }): Promise<MediaObject | null> {
   const { owner, orgId, fromId, toId } = input
-  const source = await readCover(supabase, owner, orgId, fromId)
+  const source = await readCover(supabase, owner, input.fromOrgId ?? orgId, fromId)
   if (!source?.path) return null
   const dot = source.path.lastIndexOf('.')
   const ext = dot > 0 ? source.path.slice(dot + 1) : 'jpg'

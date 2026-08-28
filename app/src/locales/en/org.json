@@ -59,6 +59,8 @@
     "buildAction": "Create your first program",
     "buildTitle": "Build your own",
     "dismiss": "Hide",
+    "exploreAction": "Explore programs",
+    "exploreTitle": "Find a program",
     "followTitle": "Follow an open organization",
     "lead": "This is your own space. Build your own programs or follow an organization — everything you log lives here.",
     "title": "Get started"

@@ -83,4 +83,18 @@ describe('explore access (fail-closed closure)', () => {
     expect((await api('GET', `/api/programs/${orgId}`, outsider.token)).status).toBe(403)
     expect((await api('GET', `/api/programs/${orgId}/${programId}`, outsider.token)).status).toBe(403)
   })
+
+  it('follow: 401 unauthenticated, uniform 404 on unknown, and the creator never reaches the copy', async () => {
+    expect((await api('POST', `/api/explore/programs/${programId}/follow`, null)).status).toBe(401)
+    expect((await api('POST', '/api/explore/programs/00000000-0000-0000-0000-000000000000/follow', outsider.token)).status).toBe(404)
+    const followRes = await api('POST', `/api/explore/programs/${programId}/follow`, outsider.token)
+    expect(followRes.status).toBe(201)
+    const r = (await followRes.json()) as { org_id: string; program_id: string }
+    created.push(r.org_id)
+    // cross-org denial BOTH directions: the creator is no member of the follower's space
+    expect((await api('GET', `/api/organizations/${r.org_id}`, owner.token)).status).toBe(403)
+    expect((await api('GET', `/api/programs/${r.org_id}/${r.program_id}`, owner.token)).status).toBe(403)
+    expect((await api('GET', `/api/sessions/${r.org_id}`, owner.token)).status).toBe(403)
+    expect((await api('GET', `/api/assignments/${r.org_id}`, owner.token)).status).toBe(403)
+  })
 })

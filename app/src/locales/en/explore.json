@@ -1,9 +1,13 @@
 {
   "detail": {
+    "alreadyFollowing": "You are already following this program.",
     "back": "To Explore",
     "dayN": "Day {{n}}",
     "emptyWorkout": "This workout has no exercises yet.",
     "externalVideo": "Watch video",
+    "follow": "Follow this program",
+    "followLead": "The program is copied into your space — the creator never sees your training.",
+    "goToToday": "To Today",
     "minutes": "{{n}} min",
     "notFound": "This program is no longer available — it may have been unpublished.",
     "optional": "Optional",
