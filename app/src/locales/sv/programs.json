@@ -57,6 +57,8 @@
   "fields": {
     "description": "Beskrivning",
     "descriptionHint": "Syfte, målgrupp, vad atleten ska tänka på.",
+    "category": "Kategori",
+    "categoryHint": "T.ex. Skidor, Simning, Allsidig — används som filter i programlistan.",
     "isTemplate": "Mall",
     "isTemplateHint": "Ett återanvändbart upplägg, inte ett engångsprogram.",
     "lengthWeeks": "Antal veckor",
@@ -79,7 +81,8 @@
     "template": "Mall",
     "title": "Program",
     "weeks_one": "{{count}} vecka",
-    "weeks_other": "{{count}} veckor"
+    "weeks_other": "{{count}} veckor",
+    "filterCategory": "Filtrera på kategori"
   },
   "mode": {
     "sequence": "Sekvens",

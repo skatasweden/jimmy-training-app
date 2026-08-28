@@ -11,6 +11,7 @@ export type ScheduleMode = (typeof SCHEDULE_MODES)[number]
 
 export const PROGRAM_NAME_MAX = 120
 export const PROGRAM_DESCRIPTION_MAX = 4000
+export const PROGRAM_CATEGORY_MAX = 40
 export const LENGTH_WEEKS_MIN = 1
 export const LENGTH_WEEKS_MAX = 52
 export const LENGTH_WEEKS_DEFAULT = 4
@@ -22,7 +23,7 @@ export const WEEKDAY_MAX = 7
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Client-writable program meta (G5). Server-owned: id, org_id, slug, created_by, timestamps, deleted_at. */
-export const WRITABLE_FIELDS = ['name', 'description', 'schedule_mode', 'length_weeks', 'is_template'] as const
+export const WRITABLE_FIELDS = ['name', 'description', 'category', 'schedule_mode', 'length_weeks', 'is_template'] as const
 export type WritableField = (typeof WRITABLE_FIELDS)[number]
 
 /**
@@ -35,6 +36,7 @@ export const DAY_WRITABLE_FIELDS = ['id', 'workout_id', 'week_number', 'weekday'
 export interface ProgramInput {
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -44,6 +46,7 @@ export interface ProgramInput {
 export interface ProgramPatch {
   name?: string
   description?: string | null
+  category?: string | null
   schedule_mode?: ScheduleMode
   length_weeks?: number | null
   is_template?: boolean
@@ -116,6 +119,8 @@ export function normalizeProgramInput(body: unknown): ValidationResult<ProgramIn
   if (!n.ok) return n
   const d = optionalText(b.description, PROGRAM_DESCRIPTION_MAX, 'description')
   if (!d.ok) return d
+  const cat = optionalText(b.category, PROGRAM_CATEGORY_MAX, 'category')
+  if (!cat.ok) return cat
   const m = b.schedule_mode === undefined || b.schedule_mode === null ? { ok: true as const, value: 'sequence' as ScheduleMode } : mode(b.schedule_mode)
   if (!m.ok) return m
   const lw = lengthWeeks(b.length_weeks)
@@ -124,7 +129,7 @@ export function normalizeProgramInput(body: unknown): ValidationResult<ProgramIn
   if (!resolved.ok) return resolved
   const tpl = bool(b.is_template, 'is_template', false)
   if (!tpl.ok) return tpl
-  return { ok: true, value: { name: n.value, description: d.value, schedule_mode: m.value, length_weeks: resolved.value, is_template: tpl.value } }
+  return { ok: true, value: { name: n.value, description: d.value, category: cat.value, schedule_mode: m.value, length_weeks: resolved.value, is_template: tpl.value } }
 }
 
 /** Partial validation for PATCH: only present keys. `name` may not be cleared. Mode ↔ length consistency is resolved by update.ts against the current row. */
@@ -141,6 +146,11 @@ export function normalizeProgramPatch(body: unknown): ValidationResult<ProgramPa
     const d = optionalText(b.description, PROGRAM_DESCRIPTION_MAX, 'description')
     if (!d.ok) return d
     out.description = d.value
+  }
+  if ('category' in b) {
+    const cat = optionalText(b.category, PROGRAM_CATEGORY_MAX, 'category')
+    if (!cat.ok) return cat
+    out.category = cat.value
   }
   if ('schedule_mode' in b) {
     const m = mode(b.schedule_mode)

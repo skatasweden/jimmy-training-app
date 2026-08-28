@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -6,7 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayDraft } from '@/lib/program-days'
 import { apiErrorText } from '@/lib/api-errors'
-import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program } from '@/hooks/usePrograms'
+import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, usePrograms, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program } from '@/hooks/usePrograms'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -101,6 +101,11 @@ export function EditLoaded({ program }: { program: Program }) {
   const duplicate = useDuplicateProgram(orgId)
   const uploadCover = useUploadProgramCover(orgId, program.id)
   const removeCover = useRemoveProgramCover(orgId, program.id)
+  const all = usePrograms(orgId)
+  const categorySuggestions = useMemo(
+    () => Array.from(new Set((all.data ?? []).map((p) => p.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b, 'sv')),
+    [all.data],
+  )
 
   const [values, setValues] = useState<ProgramFormValues>(() => valuesFromProgram(program))
   const [drafts, setDrafts] = useState<DayDraft[]>(() => program.days.map(draftFromDay))
@@ -203,7 +208,7 @@ export function EditLoaded({ program }: { program: Program }) {
 
       <form onSubmit={save} className="space-y-10" noValidate>
         <div className="max-w-[720px]">
-          <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} />
+          <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} categorySuggestions={categorySuggestions} />
         </div>
         <section className="max-w-[720px] space-y-5">
           <p className="eyebrow">{t('common:media.coverSection')}</p>
