@@ -55,10 +55,10 @@
     "programInUse": "Programmet följs av någon just nu. Avsluta eller avbryt tilldelningarna under Atleter först."
   },
   "fields": {
-    "description": "Beskrivning",
-    "descriptionHint": "Syfte, målgrupp, vad atleten ska tänka på.",
     "category": "Kategori",
     "categoryHint": "T.ex. Skidor, Simning, Allsidig — används som filter i programlistan.",
+    "description": "Beskrivning",
+    "descriptionHint": "Syfte, målgrupp, vad atleten ska tänka på.",
     "isTemplate": "Mall",
     "isTemplateHint": "Ett återanvändbart upplägg, inte ett engångsprogram.",
     "lengthWeeks": "Antal veckor",
@@ -74,6 +74,7 @@
     "days_other": "{{count}} dagar",
     "empty": "Inga program ännu. Skapa det första och bygg det av passen.",
     "emptyFiltered": "Inga program matchar sökningen.",
+    "filterCategory": "Filtrera på kategori",
     "new": "Nytt program",
     "open": "Öppna",
     "search": "Sök program",
@@ -81,8 +82,7 @@
     "template": "Mall",
     "title": "Program",
     "weeks_one": "{{count}} vecka",
-    "weeks_other": "{{count}} veckor",
-    "filterCategory": "Filtrera på kategori"
+    "weeks_other": "{{count}} veckor"
   },
   "mode": {
     "sequence": "Sekvens",

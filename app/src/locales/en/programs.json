@@ -55,10 +55,10 @@
     "programInUse": "Someone is following this program right now. Finish or cancel the assignments under Athletes first."
   },
   "fields": {
-    "description": "Description",
-    "descriptionHint": "Purpose, audience, what the athlete should keep in mind.",
     "category": "Category",
     "categoryHint": "E.g. Skiing, Swimming, All-round — used as a filter on the program list.",
+    "description": "Description",
+    "descriptionHint": "Purpose, audience, what the athlete should keep in mind.",
     "isTemplate": "Template",
     "isTemplateHint": "A reusable layout, not a one-off program.",
     "lengthWeeks": "Number of weeks",
@@ -74,6 +74,7 @@
     "days_other": "{{count}} days",
     "empty": "No programs yet. Create the first one and build it from your workouts.",
     "emptyFiltered": "No programs match the search.",
+    "filterCategory": "Filter by category",
     "new": "New program",
     "open": "Open",
     "search": "Search programs",
@@ -81,8 +82,7 @@
     "template": "Template",
     "title": "Programs",
     "weeks_one": "{{count}} week",
-    "weeks_other": "{{count}} weeks",
-    "filterCategory": "Filter by category"
+    "weeks_other": "{{count}} weeks"
   },
   "mode": {
     "sequence": "Sequence",
