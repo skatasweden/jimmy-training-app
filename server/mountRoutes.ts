@@ -22,6 +22,7 @@ import { createAssignmentRoutes } from './assignment/routes.js'
 import { createAssignmentPlanRoutes } from './assignment-plan/routes.js'
 import { createSessionRoutes } from './session/routes.js'
 import { createFavoriteRoutes } from './favorites/routes.js'
+import { createExploreRoutes } from './explore/routes.js'
 import { createApiKeyRoutes } from './api-keys/routes.js'
 import { createApiV1Routes } from './api-v1/routes.js'
 import type { AppEnv } from './app-env.js'
@@ -67,6 +68,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.route('/api/assignments', createAssignmentPlanRoutes(deps)) // the plan queue (deeper paths — no clash)
   app.route('/api/sessions', createSessionRoutes(deps))
   app.route('/api/favorites', createFavoriteRoutes(deps))
+  app.route('/api/explore', createExploreRoutes(deps)) // published content, G1-only (spec 2026-08-28)
   app.route('/api/api-keys', createApiKeyRoutes(deps))
   // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2b (deferred)
   // 5. The frozen external contract — explicit, last (slice 8, docs/EXTERNAL-API.md).

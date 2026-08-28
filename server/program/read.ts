@@ -19,7 +19,8 @@ export interface ProgramFilters {
   mode?: string
 }
 
-function likeEscape(s: string): string {
+/** PostgREST-safe LIKE escaping — shared with the explore engine (server/explore/read.ts). */
+export function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (ch) => `\\${ch}`).replace(/[,()]/g, ' ')
 }
 
