@@ -20,7 +20,6 @@
     "create": {
       "name": "Organisationens namn",
       "submit": "Skapa organisation",
-      "text": "Du är inte med i någon organisation ännu. Skapa en så blir du dess ägare.",
       "title": "Skapa organisation"
     },
     "newOrg": "Ny organisation",
@@ -30,7 +29,14 @@
       "text": "Organisationer som är öppna för alla med konto. Följ en för att se dess träning.",
       "title": "Öppna organisationer"
     },
-    "title": "Dina organisationer"
+    "title": "Dina organisationer",
+    "welcome": {
+      "athleteLead": "Ska du träna? Följ din organisation så ser du dina pass och kan logga din träning.",
+      "coachText": "Skapa en egen organisation så blir du dess ägare och kan bygga övningar, pass och program.",
+      "coachTitle": "Är du coach?",
+      "noOpenOrgs": "Det finns ingen öppen organisation att följa just nu. Be din coach öppna sin organisation eller bjuda in dig.",
+      "title": "Kom igång"
+    }
   },
   "roles": {
     "athlete": "Atlet",

@@ -11,6 +11,7 @@ export type ScheduleMode = (typeof SCHEDULE_MODES)[number]
 export const PROGRAM_LIMITS = {
   nameMax: 120,
   descriptionMax: 4000,
+  categoryMax: 40,
   lengthWeeksMin: 1,
   lengthWeeksMax: 52,
   lengthWeeksDefault: 4,
@@ -38,6 +39,7 @@ export interface Program {
   slug: string
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -57,6 +59,7 @@ export interface ProgramSummary {
   slug: string
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -70,10 +73,25 @@ export interface ProgramSummary {
   updated_at: string
 }
 
+/** The org's categories in use, from an already-loaded list (chips + form suggestions share this shape). */
+export function categoriesOf(items: ProgramSummary[]): string[] {
+  return Array.from(new Set(items.map((p) => p.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b, 'sv'))
+}
+
+/** Category (when set) · mode · N veckor · N dagar. */
+export function programMeta(p: ProgramSummary, t: (k: string, o?: Record<string, unknown>) => string): string {
+  const meta = p.category ? [p.category] : []
+  meta.push(t(`mode.${p.schedule_mode}`))
+  if (p.schedule_mode === 'weekly' && p.length_weeks) meta.push(t('list.weeks', { count: p.length_weeks }))
+  meta.push(t('list.days', { count: p.day_count }))
+  return meta.join(' · ')
+}
+
 /** The client-writable meta (server WRITABLE_FIELDS). */
 export interface ProgramInput {
   name: string
   description?: string | null
+  category?: string | null
   schedule_mode?: ScheduleMode
   length_weeks?: number | null
   is_template?: boolean
