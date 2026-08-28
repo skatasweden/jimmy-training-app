@@ -1,16 +1,19 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AppShell } from '@/components/shell/AppShell'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { buttonClass } from '@/components/ui/Button'
+import { Button, buttonClass } from '@/components/ui/Button'
 import { CoverImage } from '@/components/media/CoverImage'
+import { ApiError } from '@/lib/api-client'
+import { apiErrorText } from '@/lib/api-errors'
 import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
 import { programMeta } from '@/hooks/usePrograms'
-import { useExploreProgram, type ExploreDay } from '@/hooks/useExplore'
+import { useOrganizations } from '@/hooks/useOrganizations'
+import { useExploreProgram, useFollowProgram, type ExploreDay } from '@/hooks/useExplore'
 
 /**
  * `/utforska/:programId` — the full read-only closure of ONE public program (spec 2026-08-28
@@ -21,6 +24,31 @@ export function ExploreProgramPage() {
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
   const { programId } = useParams<{ programId: string }>()
   const detail = useExploreProgram(programId)
+  const follow = useFollowProgram()
+  const navigate = useNavigate()
+  const orgs = useOrganizations()
+  const personalOrg = (orgs.data ?? []).find((o) => o.is_personal) ?? null
+  const [followError, setFollowError] = useState<ReactNode | null>(null)
+
+  async function onFollow() {
+    if (!programId) return
+    setFollowError(null)
+    try {
+      const r = await follow.mutateAsync(programId)
+      navigate(`/o/${r.org_id}/train`)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'already_assigned') {
+        setFollowError(
+          <>
+            {t('explore:detail.alreadyFollowing')}{' '}
+            {personalOrg ? <Link to={`/o/${personalOrg.id}/train`} className="link-arrow">{t('explore:detail.goToToday')}</Link> : null}
+          </>,
+        )
+      } else {
+        setFollowError(apiErrorText(err))
+      }
+    }
+  }
 
   if (detail.isLoading) {
     return (
@@ -47,7 +75,12 @@ export function ExploreProgramPage() {
       </div>
       <CoverImage url={p.cover_url} name={p.name} variant="hero" className="mt-4" />
       <PageHeader eyebrow={`${p.creator.name} · ${programMeta(p, (k, o) => t(`programs:${k}`, o) as string)}`} title={p.name} />
-      {p.description ? <p className="mb-8 max-w-[52ch] text-[0.95rem] text-muted leading-[1.65]">{p.description}</p> : null}
+      {p.description ? <p className="mb-6 max-w-[52ch] text-[0.95rem] text-muted leading-[1.65]">{p.description}</p> : null}
+      <div className="mb-10 max-w-[420px]">
+        <Button size="athlete" onClick={() => void onFollow()} loading={follow.isPending}>{t('explore:detail.follow')}</Button>
+        <p className="mt-2 text-[0.85rem] text-muted leading-[1.6]">{t('explore:detail.followLead')}</p>
+        {followError ? <p className="mt-2 text-[0.9rem] text-danger" role="alert">{followError}</p> : null}
+      </div>
       <ol className="border-t border-line">
         {p.days.map((d, i) => <DayRow key={i} day={d} index={i} />)}
       </ol>

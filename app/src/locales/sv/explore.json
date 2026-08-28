@@ -1,9 +1,13 @@
 {
   "detail": {
+    "alreadyFollowing": "Du följer redan det här programmet.",
     "back": "Till Utforska",
     "dayN": "Dag {{n}}",
     "emptyWorkout": "Passet har inga övningar ännu.",
     "externalVideo": "Se video",
+    "follow": "Följ programmet",
+    "followLead": "Programmet kopieras till ditt utrymme — skaparen ser aldrig din träning.",
+    "goToToday": "Till Idag",
     "minutes": "{{n}} min",
     "notFound": "Programmet finns inte längre — det kan ha avpublicerats.",
     "optional": "Valfritt",

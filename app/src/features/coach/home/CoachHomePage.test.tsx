@@ -37,6 +37,7 @@ describe('CoachHomePage welcome card (personal space)', () => {
     renderPage()
     expect(screen.getByText('Kom igång')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Skapa ditt första program' }).getAttribute('href')).toBe('/o/o1/coach/programs/new')
+    expect(screen.getByRole('link', { name: 'Utforska program' }).getAttribute('href')).toBe('/utforska')
     expect(screen.getByText('Finsk Sisu')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Följ' })).toBeTruthy()
   })

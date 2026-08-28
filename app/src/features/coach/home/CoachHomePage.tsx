@@ -62,6 +62,10 @@ export function CoachHomePage() {
           </div>
           <p className="mt-2 text-[0.95rem] text-muted leading-[1.65]">{t('welcomeCard.lead')}</p>
           <div className="mt-6 space-y-5">
+            <div>
+              <p className="eyebrow eyebrow--faint mb-2">{t('welcomeCard.exploreTitle')}</p>
+              <Link to="/utforska" className={buttonClass({ variant: 'ghost' })}>{t('welcomeCard.exploreAction')}</Link>
+            </div>
             {(openOrgs.data ?? []).length > 0 ? (
               <div>
                 <p className="eyebrow eyebrow--faint mb-2">{t('welcomeCard.followTitle')}</p>
