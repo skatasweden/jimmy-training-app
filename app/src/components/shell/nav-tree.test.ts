@@ -38,4 +38,12 @@ describe('nav-tree', () => {
     expect(surfaceTabs(t, 'train', 'o1').map((l) => l.to)).toEqual(['/o/o1/train', '/o/o1/train/programs', '/o/o1/train/favorites', '/o/o1/train/history'])
     expect(surfaceTabs(t, 'coach', null).map((l) => l.to)).toEqual(['/', '/konto'])
   })
+
+  it('a personal org hides Atleter and Medlemmar and swaps the athletes tab', () => {
+    const groups = filterNavByRole(buildNavTree(t, 'o1', { isPersonal: true }), 'owner')
+    const coach = groups.find((g) => g.id === 'coach')!
+    expect(coach.leaves.map((l) => l.key)).toEqual(['home', 'exercises', 'workouts', 'programs', 'api', 'settings'])
+    const tabs = surfaceTabs(t, 'coach', 'o1', { isPersonal: true })
+    expect(tabs.map((l) => l.key)).toEqual(['home', 'workouts', 'programs', 'settings'])
+  })
 })

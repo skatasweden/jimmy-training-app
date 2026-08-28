@@ -16,6 +16,9 @@
     "title": "Members",
     "you": "you"
   },
+  "personal": {
+    "name": "My space"
+  },
   "picker": {
     "create": {
       "name": "Organization name",
@@ -30,9 +33,6 @@
       "title": "Open organizations"
     },
     "title": "Your organizations"
-  },
-  "personal": {
-    "name": "My space"
   },
   "roles": {
     "athlete": "Athlete",
@@ -52,6 +52,15 @@
   },
   "train": {
     "empty": "Jimmy has not assigned a program yet.",
+    "emptyPersonal": "No program yet. Build your own or follow one.",
     "title": "Today"
+  },
+  "welcomeCard": {
+    "buildAction": "Create your first program",
+    "buildTitle": "Build your own",
+    "dismiss": "Hide",
+    "followTitle": "Follow an open organization",
+    "lead": "This is your own space. Build your own programs or follow an organization — everything you log lives here.",
+    "title": "Get started"
   }
 }

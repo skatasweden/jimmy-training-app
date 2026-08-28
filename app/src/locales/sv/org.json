@@ -16,6 +16,9 @@
     "title": "Medlemmar",
     "you": "du"
   },
+  "personal": {
+    "name": "Mitt utrymme"
+  },
   "picker": {
     "create": {
       "name": "Organisationens namn",
@@ -30,9 +33,6 @@
       "title": "Öppna organisationer"
     },
     "title": "Dina organisationer"
-  },
-  "personal": {
-    "name": "Mitt utrymme"
   },
   "roles": {
     "athlete": "Atlet",
@@ -52,6 +52,15 @@
   },
   "train": {
     "empty": "Jimmy har inte tilldelat ett program än.",
+    "emptyPersonal": "Inget program än. Bygg ett eget eller följ ett.",
     "title": "Idag"
+  },
+  "welcomeCard": {
+    "buildAction": "Skapa ditt första program",
+    "buildTitle": "Bygg själv",
+    "dismiss": "Dölj",
+    "followTitle": "Följ en öppen organisation",
+    "lead": "Det här är ditt eget utrymme. Bygg egna program eller följ en organisation — allt du loggar samlas här.",
+    "title": "Kom igång"
   }
 }
