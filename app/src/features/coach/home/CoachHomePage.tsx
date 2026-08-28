@@ -63,12 +63,12 @@ export function CoachHomePage() {
           <p className="mt-2 text-[0.95rem] text-muted leading-[1.65]">{t('welcomeCard.lead')}</p>
           <div className="mt-6 space-y-5">
             <div>
-              <p className="eyebrow eyebrow--faint mb-2">{t('welcomeCard.exploreTitle')}</p>
+              <p className="eyebrow eyebrow--faint mb-2 block">{t('welcomeCard.exploreTitle')}</p>
               <Link to="/utforska" className={buttonClass({ variant: 'ghost' })}>{t('welcomeCard.exploreAction')}</Link>
             </div>
             {(openOrgs.data ?? []).length > 0 ? (
               <div>
-                <p className="eyebrow eyebrow--faint mb-2">{t('welcomeCard.followTitle')}</p>
+                <p className="eyebrow eyebrow--faint mb-2 block">{t('welcomeCard.followTitle')}</p>
                 <ul className="divide-y divide-line-soft border-y border-line-soft">
                   {(openOrgs.data ?? []).map((o) => (
                     <li key={o.id} className="flex min-h-[44px] items-center justify-between gap-3 py-2">
@@ -81,7 +81,7 @@ export function CoachHomePage() {
               </div>
             ) : null}
             <div>
-              <p className="eyebrow eyebrow--faint mb-2">{t('welcomeCard.buildTitle')}</p>
+              <p className="eyebrow eyebrow--faint mb-2 block">{t('welcomeCard.buildTitle')}</p>
               <Link to={`/o/${orgId}/coach/programs/new`} className={buttonClass({ variant: 'ghost' })}>{t('welcomeCard.buildAction')}</Link>
             </div>
           </div>
