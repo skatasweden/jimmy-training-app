@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ExerciseMedia, ExerciseRow } from './shared.js'
-import { checkBytes, MEDIA_KINDS, putObject, removeObjects, signObjectUrls, SIGNED_URL_TTL_S, type MediaKind, type MediaObject } from '../media/engine.js'
+import { checkBytes, copyObject, MEDIA_KINDS, putObject, removeObjects, signObjectUrls, SIGNED_URL_TTL_S, type MediaKind, type MediaObject } from '../media/engine.js'
 export { MEDIA_KINDS, isMediaKind, MEDIA_LIMITS, sniffMediaType, SIGNED_URL_TTL_S, type MediaKind, type SniffedType } from '../media/engine.js'
 
 export const EXERCISE_MEDIA_BUCKET = 'exercise-media'
@@ -105,4 +105,35 @@ export async function signExerciseMedia(supabase: SupabaseClient, row: Pick<Exer
     out[kind] = url
   }
   return out
+}
+
+/**
+ * Follow support (spec 2026-08-28 §2.4.5): duplicate a source exercise's uploaded objects into
+ * the copy's own org paths and merge them via the SAME exercise_set_media RPC. Best effort —
+ * every failure logs and continues (rows are the record, media is convenience); never throws.
+ */
+export async function copyExerciseMediaAcrossOrgs(
+  supabase: SupabaseClient,
+  p: { fromOrgId: string; toOrgId: string; fromId: string; toId: string },
+): Promise<void> {
+  const { data, error } = await supabase.from('exercises').select('media').eq('id', p.fromId).eq('org_id', p.fromOrgId).maybeSingle()
+  if (error || !data) {
+    console.warn('[exercise-media] copy source read failed', error?.message)
+    return
+  }
+  const media = ((data as { media: ExerciseMedia | null }).media ?? {}) as ExerciseMedia
+  for (const kind of MEDIA_KINDS) {
+    const obj = media[kind]
+    if (!obj?.path) continue
+    const dot = obj.path.lastIndexOf('.')
+    const ext = dot > 0 ? obj.path.slice(dot + 1) : kind === 'image' ? 'jpg' : 'mp4'
+    const path = mediaObjectPath(p.toOrgId, p.toId, kind, ext)
+    if (!(await copyObject(supabase, EXERCISE_MEDIA_BUCKET, obj.path, path))) continue
+    const object: MediaObject = { path, mime: obj.mime, size_bytes: obj.size_bytes }
+    const { error: setErr } = await supabase.rpc('exercise_set_media', { p_exercise_id: p.toId, p_org_id: p.toOrgId, p_kind: kind, p_object: object })
+    if (setErr) {
+      console.warn('[exercise-media] copy merge failed', setErr.message)
+      await removeObjects(supabase, EXERCISE_MEDIA_BUCKET, [path])
+    }
+  }
 }
