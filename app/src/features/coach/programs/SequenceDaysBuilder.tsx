@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
+import type { FromState } from '@/components/ui/BackLink'
 import { dayTitle, newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -21,12 +23,18 @@ export function SequenceDaysBuilder({
   drafts,
   onChange,
   errors = {},
+  workoutHref,
+  linkState,
 }: {
   orgId: string
   drafts: DayDraft[]
-  onChange: (next: DayDraft[]) => void
+  onChange: (next: DayDraft[], opts?: { structural?: boolean }) => void
   /** Per-day error text keyed by draft.key (from validateDayDraft on save). */
   errors?: Record<string, string>
+  /** Drill-down (spec 2026-08-28 D2): the day title links to the workout editor when this is set. */
+  workoutHref?: (workoutId: string) => string
+  /** Router state for the drill-down link so the workout editor can point back here. */
+  linkState?: { from: FromState }
 }) {
   const { t } = useTranslation(['programs', 'common'])
   const [picking, setPicking] = useState(false)
@@ -41,18 +49,18 @@ export function SequenceDaysBuilder({
     })
   }
   function remove(key: string) {
-    onChange(drafts.filter((d) => d.key !== key))
+    onChange(drafts.filter((d) => d.key !== key), { structural: true })
   }
   function patch(key: string, d: DayDraft) {
     onChange(drafts.map((x) => (x.key === key ? d : x)))
   }
   function addWorkout(w: WorkoutSummary) {
-    onChange([...drafts, newWorkoutDraft(w)])
+    onChange([...drafts, newWorkoutDraft(w)], { structural: true })
     setPicking(false)
   }
   function addRest() {
     const d = newRestDraft(t('programs:days.rest'))
-    onChange([...drafts, d])
+    onChange([...drafts, d], { structural: true })
     setOpen((s) => new Set(s).add(d.key))
     setPicking(false)
   }
@@ -72,7 +80,7 @@ export function SequenceDaysBuilder({
       {drafts.length > 0 ? (
         <SortableRows
           ids={drafts.map((d) => d.key)}
-          onReorder={(keys) => onChange(keys.map((k) => drafts.find((d) => d.key === k)!))}
+          onReorder={(keys) => onChange(keys.map((k) => drafts.find((d) => d.key === k)!), { structural: true })}
           labels={{ drag: t('programs:days.drag'), moveUp: t('programs:days.moveUp'), moveDown: t('programs:days.moveDown') }}
           testId="program-days"
           rowTestId={(i) => `program-day-${i}`}
@@ -95,7 +103,18 @@ export function SequenceDaysBuilder({
                 {/* main */}
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className={`font-display text-[1.15rem] leading-[1.15] ${d.workout?.deleted ? 'text-faint line-through' : 'text-ink'}`} data-testid={`day-title-${i}`}>{title}</span>
+                    {workoutHref && d.workout && !d.workout.deleted ? (
+                      <Link
+                        to={workoutHref(d.workout.id)}
+                        state={linkState}
+                        className="font-display text-[1.15rem] leading-[1.15] text-ink underline-offset-4 decoration-line hover:underline"
+                        data-testid={`day-title-${i}`}
+                      >
+                        {title}
+                      </Link>
+                    ) : (
+                      <span className={`font-display text-[1.15rem] leading-[1.15] ${d.workout?.deleted ? 'text-faint line-through' : 'text-ink'}`} data-testid={`day-title-${i}`}>{title}</span>
+                    )}
                     {!d.workout ? <Badge variant="faint">{t('programs:days.restBadge')}</Badge> : null}
                     {d.is_optional ? <Badge variant="ink">{t('programs:days.optionalBadge')}</Badge> : null}
                     {d.workout?.deleted ? <Badge variant="faint">{t('programs:days.deletedWorkout')}</Badge> : null}

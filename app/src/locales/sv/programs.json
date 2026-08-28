@@ -26,7 +26,6 @@
     "rest": "Vila",
     "restBadge": "Vila",
     "search": "Sök pass …",
-    "unsaved": "Osparade ändringar",
     "week": "Vecka",
     "weekday": "Veckodag"
   },
@@ -37,12 +36,10 @@
     "duplicate": "Duplicera",
     "modeLocked": "Upplägget kan inte ändras när programmet har dagar. Ta bort dagarna först, eller skapa ett nytt program.",
     "newTitle": "Nytt program",
-    "saved": "Sparat.",
     "sectionBasics": "Grund",
     "sectionDays": "Dagar i programmet",
     "sectionWeeks": "Veckoschema",
     "submitCreate": "Skapa program",
-    "submitSave": "Spara",
     "syncNote": "Ändringar når alla som följer programmet — bara pass de inte gjort än."
   },
   "errors": {
