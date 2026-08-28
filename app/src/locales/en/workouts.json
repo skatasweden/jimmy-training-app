@@ -5,11 +5,9 @@
     "deleteConfirm": "Delete {{name}}? The workout disappears from the list, but history that points to it stays.",
     "duplicate": "Duplicate",
     "newTitle": "New workout",
-    "saved": "Saved.",
     "sectionBasics": "Basics",
     "sectionRows": "Exercises in the workout",
-    "submitCreate": "Create workout",
-    "submitSave": "Save"
+    "submitCreate": "Create workout"
   },
   "errors": {
     "invalidDuration": "Duration must be 1–600 minutes.",
@@ -86,7 +84,6 @@
     "tempo": "Tempo",
     "tempoHint": "E.g. 3-1-1-0",
     "uniform": "Same for all sets",
-    "unsaved": "Unsaved changes",
     "varied": "Vary per set"
   },
   "summary": {

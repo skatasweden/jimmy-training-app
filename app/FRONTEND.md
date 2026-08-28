@@ -63,6 +63,21 @@ uploads go through the Worker (`PUT …/media/:kind`, `PUT …/cover`), never st
 `components/media/CoverImage` the ONE image primitive (`thumb` 3:2 with an initial placeholder,
 `hero` that renders nothing without an image); `lib/media.ts` mirrors the server caps.
 
+**Coach editors autosave (2026-08-28, spec
+`docs/superpowers/specs/2026-08-28-editor-drilldown-autosave-design.md`):** the exercise, workout
+and program EDIT pages have no "Spara" button — every change saves itself through the ONE engine
+`hooks/useAutosave.ts` (debounce per change class: meta text 1 s; workout-row/program-day text 2 s
+— every days PUT rebuilds follower plan queues; structural clicks flush immediately; blur, unmount
+and `beforeunload` flush whatever is pending, which is what makes drill-down navigation lossless).
+The engine serializes via a validity gate (`serialize` → `null` is never written), dedupes
+identical payloads by fingerprint, never runs two writes at once, and coalesces mid-flight edits
+into one follow-up. `components/ui/SaveStatusChip` shows the state (Sparad ✓ / Sparar … / Väntar /
+Kunde inte spara + retry) in the `PageHeader`; the CREATE (`/new`) pages keep their explicit
+submit (a record must exist before PATCH/PUT can autosave). Drill-down: workout names in the
+program builders and exercise names in the workout rows are `Link`s carrying
+`state.from = { label, to }`; `components/ui/BackLink` (the ONE back link) renders "Tillbaka till
+{parent}" from that state, falling back to the list on deep links/reloads.
+
 ## Lib files
 
 | File | Exports | Purpose |

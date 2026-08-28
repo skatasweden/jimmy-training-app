@@ -4,12 +4,10 @@
     "deleteConfirm": "Remove {{name}} from the library? It disappears from the list, but history that points to it is kept.",
     "deleted": "The exercise has been removed.",
     "newTitle": "New exercise",
-    "saved": "Saved.",
     "sectionBasics": "Basics",
     "sectionMedia": "Media",
     "sectionMuscles": "Muscles",
-    "submitCreate": "Create exercise",
-    "submitSave": "Save"
+    "submitCreate": "Create exercise"
   },
   "equipment": {
     "band": "Band",

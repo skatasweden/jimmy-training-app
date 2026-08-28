@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -6,10 +6,13 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayDraft } from '@/lib/program-days'
 import { apiErrorText } from '@/lib/api-errors'
-import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, usePrograms, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program } from '@/hooks/usePrograms'
+import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, usePrograms, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program, type ProgramDayInput, type ProgramInput } from '@/hooks/usePrograms'
+import { combineStatus, useAutosave } from '@/hooks/useAutosave'
+import { BackLink } from '@/components/ui/BackLink'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { ProgramMetaFields, toProgramInput, validateProgramValues, valuesFromProgram, type ProgramFieldError, type ProgramFormValues } from './ProgramForm'
 import { SequenceDaysBuilder } from './SequenceDaysBuilder'
@@ -17,20 +20,16 @@ import { WeeklyGridEditor } from './WeeklyGridEditor'
 
 /**
  * `/coach/programs/new` (name + mode → POST → lands on the editor) and `/coach/programs/:programId`
- * (the editor: meta fields + the ONE day editor for the program's mode, ONE "Spara" that PATCHes
- * the meta first and then PUTs the day list — meta first so "add a week, plan into it" works in one
- * save; duplicate + soft delete in the header, inline confirm — never a modal).
+ * (the editor: meta fields + the ONE day editor for the program's mode). The editor autosaves
+ * (spec 2026-08-28 D1): meta PATCHes on a 1 s debounce; days PUT on a 2 s debounce (every days PUT
+ * rebuilds follower plan queues, so day text stays off the keystroke path) with structural changes
+ * saving immediately, and the days engine flushes the meta first so "add a week, plan into it"
+ * still works. Duplicate + soft delete in the header, inline confirm — never a modal.
  */
 export function ProgramEditorPage() {
   const { programId } = useParams<{ programId: string }>()
   const isNew = !programId || programId === 'new'
   return isNew ? <CreateProgram /> : <EditProgram programId={programId} />
-}
-
-function BackLink() {
-  const { t } = useTranslation('common')
-  const href = useOrgHref()
-  return <Link to={href('/coach/programs')} className="link-arrow">{t('actions.back')}</Link>
 }
 
 function CreateProgram() {
@@ -60,7 +59,7 @@ function CreateProgram() {
 
   return (
     <div className="max-w-[720px]">
-      <PageHeader title={t('programs:editor.newTitle')} actions={<BackLink />} />
+      <PageHeader title={t('programs:editor.newTitle')} actions={<BackLink fallbackTo="/coach/programs" />} />
       <form onSubmit={submit} className="space-y-8" noValidate>
         <ProgramMetaFields values={values} onChange={setValues} error={error} compact />
         <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
@@ -82,7 +81,7 @@ function EditProgram({ programId }: { programId: string }) {
   if (program.isError || !program.data) {
     return (
       <>
-        <PageHeader title={t('programs:list.title')} actions={<BackLink />} />
+        <PageHeader title={t('programs:list.title')} actions={<BackLink fallbackTo="/coach/programs" />} />
         <EmptyState text={t('programs:errors.notFound')} action={<Link to={href('/coach/programs')} className={buttonClass({ variant: 'ghost' })}>{t('common:actions.back')}</Link>} />
       </>
     )
@@ -111,58 +110,86 @@ export function EditLoaded({ program }: { program: Program }) {
   const [drafts, setDrafts] = useState<DayDraft[]>(() => program.days.map(draftFromDay))
   const [error, setError] = useState<ProgramFieldError | null>(null)
   const [dayErrors, setDayErrors] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState(false)
-  const [dirty, setDirty] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const pending = update.isPending || replaceDays.isPending
   const modeLocked = drafts.length > 0 || program.days.length > 0
   const lengthWeeks = Math.min(PROGRAM_LIMITS.lengthWeeksMax, Math.max(PROGRAM_LIMITS.lengthWeeksMin, Math.round(Number(values.length_weeks)) || PROGRAM_LIMITS.lengthWeeksDefault))
+
+  // Two autosave engines — meta (PATCH, 1 s) and days (PUT full list, 2 s — every days PUT
+  // rebuilds follower plan queues; structural changes flush immediately). Meta validity depends on
+  // the drafts too (length_weeks may never drop below the highest planned week), so meta
+  // serializes from live refs. The days engine flushes the meta FIRST so "add a week, plan into
+  // it" keeps its meta-before-days ordering. `suspendedRef` silences the exit flush after delete.
+  const suspendedRef = useRef(false)
+  const valuesRef = useRef(values)
+  const draftsRef = useRef(drafts)
+  const metaSave = useAutosave<ProgramInput>({
+    serialize: () => {
+      if (suspendedRef.current) return null
+      if (validateProgramValues(valuesRef.current, t, maxPlannedWeek(draftsRef.current))) return null
+      return toProgramInput(valuesRef.current)
+    },
+    save: async (input) => { await update.mutateAsync(input) },
+    initial: toProgramInput(valuesFromProgram(program)),
+  })
+  const sentKeysRef = useRef<string[]>([])
+  const daysSave = useAutosave<ProgramDayInput[]>({
+    serialize: () => {
+      if (suspendedRef.current) return null
+      const ds = draftsRef.current
+      for (const d of ds) if (validateDayDraft(d)) return null
+      sentKeysRef.current = ds.map((d) => d.key)
+      return ds.map(dayFromDraft)
+    },
+    save: async (days) => {
+      await metaSave.flush()
+      const p = await replaceDays.mutateAsync(days)
+      const keys = sentKeysRef.current
+      const adopt = (d: DayDraft): DayDraft => {
+        const i = keys.indexOf(d.key)
+        const sd = i >= 0 ? p.days[i] : undefined
+        return sd && !d.id ? { ...d, key: sd.id, id: sd.id } : d
+      }
+      draftsRef.current = draftsRef.current.map(adopt)
+      setDrafts((prev) => prev.map(adopt))
+      if (draftsRef.current.every((d) => !validateDayDraft(d))) daysSave.reseed(draftsRef.current.map(dayFromDraft))
+    },
+    delayMs: 2000,
+    initial: program.days.map(draftFromDay).map(dayFromDraft),
+  })
+  const status = combineStatus(metaSave.status, daysSave.status)
 
   function onValues(v: ProgramFormValues) {
     // A mode switch (only possible with zero days) resets the length to the default / nothing.
     if (v.schedule_mode !== values.schedule_mode) v = { ...v, length_weeks: v.schedule_mode === 'weekly' ? String(PROGRAM_LIMITS.lengthWeeksDefault) : '' }
     setValues(v)
-    setDirty(true)
-    setSaved(false)
+    valuesRef.current = v
+    setError(validateProgramValues(v, t, maxPlannedWeek(draftsRef.current)))
+    metaSave.schedule()
   }
-  function onDrafts(d: DayDraft[]) { setDrafts(d); setDirty(true); setSaved(false) }
-  function onLengthWeeks(n: number) { onValues({ ...values, length_weeks: String(n) }) }
-
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    setSaved(false)
-    setActionError(null)
-    const metaErr = validateProgramValues(values, t, maxPlannedWeek(drafts))
+  function onDrafts(next: DayDraft[], opts?: { structural?: boolean }) {
+    setDrafts(next)
+    draftsRef.current = next
     const errs: Record<string, string> = {}
-    for (const d of drafts) {
+    for (const d of next) {
       const k = validateDayDraft(d)
       if (k) errs[d.key] = t(`programs:errors.${k}`)
     }
-    setError(metaErr)
     setDayErrors(errs)
-    if (metaErr || Object.keys(errs).length > 0) return
-    try {
-      await update.mutateAsync(toProgramInput(values))
-      const p = await replaceDays.mutateAsync(drafts.map(dayFromDraft))
-      // adopt the server's canonical days (new days now carry ids) — same order, keys become ids
-      setDrafts(p.days.map(draftFromDay))
-      setValues(valuesFromProgram(p))
-      setDirty(false)
-      setSaved(true)
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('programs:errors.invalidName') })
-      else if (err instanceof ApiError && (err.code === 'invalid_length_weeks' || err.code === 'invalid_week')) setError({ field: 'length_weeks', text: t('programs:errors.invalidLengthWeeks') })
-      else if (err instanceof ApiError && err.code === 'mode_locked') setError({ field: 'schedule_mode', text: t('programs:errors.modeLocked') })
-      else if (err instanceof ApiError && err.code === 'invalid_workout') setActionError(t('programs:errors.invalidWorkout'))
-      else setActionError(apiErrorText(err))
-    }
+    if (opts?.structural) void daysSave.flush()
+    else daysSave.schedule()
+  }
+  function onLengthWeeks(n: number) { onValues({ ...values, length_weeks: String(n) }) }
+  function flushAll() {
+    void metaSave.flush()
+    void daysSave.flush()
   }
 
   async function onDelete() {
     setActionError(null)
     try {
       await remove.mutateAsync(program.id)
+      suspendedRef.current = true
       navigate(href('/coach/programs'), { replace: true })
     } catch (err) {
       setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : apiErrorText(err))
@@ -173,6 +200,8 @@ export function EditLoaded({ program }: { program: Program }) {
   async function onDuplicate() {
     setActionError(null)
     try {
+      // The copy is made from server state — flush local edits first so they are part of it.
+      await Promise.all([metaSave.flush(), daysSave.flush()])
       const copy = await duplicate.mutateAsync(program.id)
       navigate(href(`/coach/programs/${copy.id}`))
       window.scrollTo({ top: 0 })
@@ -188,7 +217,8 @@ export function EditLoaded({ program }: { program: Program }) {
         title={program.name}
         actions={
           <>
-            <BackLink />
+            <SaveStatusChip status={status} onRetry={flushAll} />
+            <BackLink fallbackTo="/coach/programs" />
             {confirming ? (
               <>
                 <Button variant="danger" onClick={() => void onDelete()} loading={remove.isPending}>{t('programs:editor.delete')}</Button>
@@ -206,7 +236,7 @@ export function EditLoaded({ program }: { program: Program }) {
       {confirming ? <p className="mb-6 text-[0.9rem] text-muted">{t('programs:editor.deleteConfirm', { name: program.name })}</p> : null}
       {actionError ? <p role="alert" className="mb-6 text-[0.85rem] text-danger">{actionError}</p> : null}
 
-      <form onSubmit={save} className="space-y-10" noValidate>
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-10" noValidate>
         <div className="max-w-[720px]">
           <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} categorySuggestions={categorySuggestions} />
         </div>
@@ -225,16 +255,27 @@ export function EditLoaded({ program }: { program: Program }) {
           />
         </section>
         {values.schedule_mode === 'weekly' ? (
-          <WeeklyGridEditor orgId={orgId} drafts={drafts} onChange={onDrafts} lengthWeeks={lengthWeeks} onLengthWeeks={onLengthWeeks} errors={dayErrors} />
+          <WeeklyGridEditor
+            orgId={orgId}
+            drafts={drafts}
+            onChange={onDrafts}
+            lengthWeeks={lengthWeeks}
+            onLengthWeeks={onLengthWeeks}
+            errors={dayErrors}
+            workoutHref={(workoutId) => href(`/coach/workouts/${workoutId}`)}
+            linkState={{ from: { label: program.name, to: `/coach/programs/${program.id}` } }}
+          />
         ) : (
-          <SequenceDaysBuilder orgId={orgId} drafts={drafts} onChange={onDrafts} errors={dayErrors} />
+          <SequenceDaysBuilder
+            orgId={orgId}
+            drafts={drafts}
+            onChange={onDrafts}
+            errors={dayErrors}
+            workoutHref={(workoutId) => href(`/coach/workouts/${workoutId}`)}
+            linkState={{ from: { label: program.name, to: `/coach/programs/${program.id}` } }}
+          />
         )}
-        <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
-          {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}
-          {!error && saved ? <p className="mr-auto text-[0.85rem] text-muted">{t('programs:editor.saved')}</p> : null}
-          {!error && !saved && dirty ? <p className="mr-auto font-mono text-[0.75rem] uppercase tracking-[0.12em] text-faint">{t('programs:days.unsaved')}</p> : null}
-          <Button type="submit" variant="primary" loading={pending}>{t('programs:editor.submitSave')}</Button>
-        </div>
+        {error && error.field === null ? <p role="alert" className="text-[0.85rem] text-danger">{error.text}</p> : null}
       </form>
     </div>
   )

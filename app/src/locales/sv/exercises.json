@@ -4,12 +4,10 @@
     "deleteConfirm": "Ta bort {{name}} ur biblioteket? Den försvinner från listan men historik som pekar på den finns kvar.",
     "deleted": "Övningen är borttagen.",
     "newTitle": "Ny övning",
-    "saved": "Sparat.",
     "sectionBasics": "Grund",
     "sectionMedia": "Media",
     "sectionMuscles": "Muskler",
-    "submitCreate": "Skapa övning",
-    "submitSave": "Spara"
+    "submitCreate": "Skapa övning"
   },
   "equipment": {
     "band": "Gummiband",

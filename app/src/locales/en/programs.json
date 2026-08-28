@@ -26,7 +26,6 @@
     "rest": "Rest",
     "restBadge": "Rest",
     "search": "Search workouts …",
-    "unsaved": "Unsaved changes",
     "week": "Week",
     "weekday": "Weekday"
   },
@@ -37,12 +36,10 @@
     "duplicate": "Duplicate",
     "modeLocked": "The layout cannot change once the program has days. Remove the days first, or create a new program.",
     "newTitle": "New program",
-    "saved": "Saved.",
     "sectionBasics": "Basics",
     "sectionDays": "Days in the program",
     "sectionWeeks": "Weekly schedule",
     "submitCreate": "Create program",
-    "submitSave": "Save",
     "syncNote": "Changes reach everyone following the program — only workouts they haven't done yet."
   },
   "errors": {

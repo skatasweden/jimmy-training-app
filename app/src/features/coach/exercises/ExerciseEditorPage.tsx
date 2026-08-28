@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -8,27 +8,25 @@ import {
   useCreateExercise, useDeleteExercise, useExercise, useExerciseMediaUrls, useRemoveExerciseMedia, useUpdateExercise, useUploadExerciseMedia,
   type Exercise, type ExerciseInput,
 } from '@/hooks/useExercises'
+import { useAutosave } from '@/hooks/useAutosave'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { ExerciseForm, valuesFromExercise } from './ExerciseForm'
+import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
+import { BackLink } from '@/components/ui/BackLink'
+import { ExerciseForm, toExerciseInput, valuesFromExercise } from './ExerciseForm'
 import { MediaSlot } from '@/components/media/MediaSlot'
 
 /**
  * `/coach/exercises/new` and `/coach/exercises/:exerciseId` — ONE editor. Create → POST → lands on
- * the edit URL (media needs an id). Edit → PATCH on save, media slots upload immediately, soft
+ * the edit URL (media needs an id). Edit autosaves every change (PATCH via useAutosave — the
+ * status chip replaces the Save button, spec 2026-08-28 D1); media slots upload immediately; soft
  * delete behind an inline confirm (ghost → danger, never a modal).
  */
 export function ExerciseEditorPage() {
   const { exerciseId } = useParams<{ exerciseId: string }>()
   const isNew = !exerciseId || exerciseId === 'new'
   return isNew ? <CreateExercise /> : <EditExercise exerciseId={exerciseId} />
-}
-
-function BackLink() {
-  const { t } = useTranslation('common')
-  const href = useOrgHref()
-  return <Link to={href('/coach/exercises')} className="link-arrow">{t('actions.back')}</Link>
 }
 
 function CreateExercise() {
@@ -46,7 +44,7 @@ function CreateExercise() {
 
   return (
     <div className="max-w-[720px]">
-      <PageHeader title={t('editor.newTitle')} actions={<BackLink />} />
+      <PageHeader title={t('editor.newTitle')} actions={<BackLink fallbackTo="/coach/exercises" />} />
       <ExerciseForm initial={valuesFromExercise(null)} submitLabel={t('editor.submitCreate')} onSubmit={onSubmit} pending={create.isPending} />
     </div>
   )
@@ -62,12 +60,12 @@ function EditExercise({ exerciseId }: { exerciseId: string }) {
   if (exercise.isError || !exercise.data) {
     return (
       <>
-        <PageHeader title={t('exercises:list.title')} actions={<BackLink />} />
+        <PageHeader title={t('exercises:list.title')} actions={<BackLink fallbackTo="/coach/exercises" />} />
         <EmptyState text={t('exercises:errors.notFound')} action={<Link to={href('/coach/exercises')} className={buttonClass({ variant: 'ghost' })}>{t('common:actions.back')}</Link>} />
       </>
     )
   }
-  return <EditLoaded exercise={exercise.data} />
+  return <EditLoaded key={exercise.data.id} exercise={exercise.data} />
 }
 
 function EditLoaded({ exercise }: { exercise: Exercise }) {
@@ -81,21 +79,26 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
   const removeMedia = useRemoveExerciseMedia(orgId, exercise.id)
   const hasMedia = !!(exercise.media.image || exercise.media.video)
   const urls = useExerciseMediaUrls(orgId, exercise.id, hasMedia)
-  const [saved, setSaved] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const mediaBusy = upload.isPending || removeMedia.isPending
 
-  async function onSubmit(input: ExerciseInput) {
-    setSaved(false)
-    await update.mutateAsync(input)
-    setSaved(true)
-  }
+  // The autosave draft: the form emits every change here (null while invalid); the engine
+  // debounces, dedupes and flushes on blur/unmount. `suspendedRef` silences the exit flush after
+  // a delete — a PATCH after the DELETE would only 404.
+  const draftRef = useRef<ExerciseInput | null>(toExerciseInput(valuesFromExercise(exercise)))
+  const suspendedRef = useRef(false)
+  const autosave = useAutosave<ExerciseInput>({
+    serialize: () => (suspendedRef.current ? null : draftRef.current),
+    save: async (input) => { await update.mutateAsync(input) },
+    initial: toExerciseInput(valuesFromExercise(exercise)),
+  })
 
   async function onDelete() {
     setDeleteError(null)
     try {
       await remove.mutateAsync(exercise.id)
+      suspendedRef.current = true
       navigate(href('/coach/exercises'), { replace: true })
     } catch (err) {
       setDeleteError(apiErrorText(err))
@@ -110,7 +113,8 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
         title={exercise.name}
         actions={
           <>
-            <BackLink />
+            <SaveStatusChip status={autosave.status} onRetry={autosave.retry} />
+            <BackLink fallbackTo="/coach/exercises" />
             {confirming ? (
               <>
                 <Button variant="danger" onClick={() => void onDelete()} loading={remove.isPending}>{t('exercises:editor.delete')}</Button>
@@ -128,10 +132,10 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
       <ExerciseForm
         key={exercise.id}
         initial={valuesFromExercise(exercise)}
-        submitLabel={t('exercises:editor.submitSave')}
-        onSubmit={onSubmit}
-        pending={update.isPending}
-        savedHint={saved ? t('exercises:editor.saved') : null}
+        autosave={{
+          onDraft: (input) => { draftRef.current = input; autosave.schedule() },
+          onBlur: () => { void autosave.flush() },
+        }}
         mediaSlots={
           <div className="space-y-6">
             <MediaSlot

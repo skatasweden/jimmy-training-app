@@ -1,7 +1,9 @@
 import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
+import type { FromState } from '@/components/ui/BackLink'
 import { cellKey, dayTitle, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, type DayDraft } from '@/lib/program-days'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -30,13 +32,19 @@ export function WeeklyGridEditor({
   lengthWeeks,
   onLengthWeeks,
   errors = {},
+  workoutHref,
+  linkState,
 }: {
   orgId: string
   drafts: DayDraft[]
-  onChange: (next: DayDraft[]) => void
+  onChange: (next: DayDraft[], opts?: { structural?: boolean }) => void
   lengthWeeks: number
   onLengthWeeks: (n: number) => void
   errors?: Record<string, string>
+  /** Drill-down (spec 2026-08-28 D2): the workout name in the day editor links to its editor. */
+  workoutHref?: (workoutId: string) => string
+  /** Router state for the drill-down link so the workout editor can point back here. */
+  linkState?: { from: FromState }
 }) {
   const { t } = useTranslation(['programs', 'common'])
   const [pickingCell, setPickingCell] = useState<Cell | null>(null)
@@ -58,13 +66,13 @@ export function WeeklyGridEditor({
   }
   function addWorkout(w: WorkoutSummary) {
     if (!pickingCell) return
-    onChange([...drafts, newWorkoutDraft(w, pickingCell)])
+    onChange([...drafts, newWorkoutDraft(w, pickingCell)], { structural: true })
     setPickingCell(null)
   }
   function addRest() {
     if (!pickingCell) return
     const d = newRestDraft(t('programs:days.rest'), pickingCell)
-    onChange([...drafts, d])
+    onChange([...drafts, d], { structural: true })
     setPickingCell(null)
     setSelectedKey(d.key)
   }
@@ -76,7 +84,7 @@ export function WeeklyGridEditor({
     const d = drafts.find((x) => x.key === key)
     if (!d) return
     if (d.week_number === cell.week_number && d.weekday === cell.weekday) return
-    onChange([...drafts.filter((x) => x.key !== key), { ...d, week_number: cell.week_number, weekday: cell.weekday }])
+    onChange([...drafts.filter((x) => x.key !== key), { ...d, week_number: cell.week_number, weekday: cell.weekday }], { structural: true })
   }
   /** Swap with the previous/next day inside the same cell (slot order). */
   function moveInCell(key: string, dir: -1 | 1) {
@@ -91,10 +99,10 @@ export function WeeklyGridEditor({
     const next = [...drafts]
     next[i] = other
     next[j] = d
-    onChange(next)
+    onChange(next, { structural: true })
   }
   function remove(key: string) {
-    onChange(drafts.filter((d) => d.key !== key))
+    onChange(drafts.filter((d) => d.key !== key), { structural: true })
     if (selectedKey === key) setSelectedKey(null)
   }
   function addWeek() {
@@ -184,6 +192,8 @@ export function WeeklyGridEditor({
                     draft={selected}
                     lengthWeeks={lengthWeeks}
                     error={errors[selected.key]}
+                    workoutHref={workoutHref}
+                    linkState={linkState}
                     onChange={(d) => patch(selected.key, d)}
                     onMoveToCell={(c) => moveToCell(selected.key, c)}
                     onMoveInCell={(dir) => moveInCell(selected.key, dir)}
@@ -204,6 +214,8 @@ function DayEditor({
   draft,
   lengthWeeks,
   error,
+  workoutHref,
+  linkState,
   onChange,
   onMoveToCell,
   onMoveInCell,
@@ -213,6 +225,8 @@ function DayEditor({
   draft: DayDraft
   lengthWeeks: number
   error?: string
+  workoutHref?: (workoutId: string) => string
+  linkState?: { from: FromState }
   onChange: (d: DayDraft) => void
   onMoveToCell: (c: Cell) => void
   onMoveInCell: (dir: -1 | 1) => void
@@ -244,7 +258,17 @@ function DayEditor({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className={`font-display text-[1.15rem] leading-[1.15] ${draft.workout?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{draft.workout?.name ?? t('programs:days.rest')}</span>
+            {workoutHref && draft.workout && !draft.workout.deleted ? (
+              <Link
+                to={workoutHref(draft.workout.id)}
+                state={linkState}
+                className="font-display text-[1.15rem] leading-[1.15] text-ink underline-offset-4 decoration-line hover:underline"
+              >
+                {draft.workout.name}
+              </Link>
+            ) : (
+              <span className={`font-display text-[1.15rem] leading-[1.15] ${draft.workout?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{draft.workout?.name ?? t('programs:days.rest')}</span>
+            )}
             {!draft.workout ? <Badge variant="faint">{t('programs:days.restBadge')}</Badge> : null}
             {draft.workout?.deleted ? <Badge variant="faint">{t('programs:days.deletedWorkout')}</Badge> : null}
           </div>

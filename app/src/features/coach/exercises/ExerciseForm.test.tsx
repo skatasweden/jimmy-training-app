@@ -37,6 +37,36 @@ describe('ExerciseForm (slice 3)', () => {
     })
   })
 
+  it('autosave mode: edits emit a shaped draft, an empty name emits null + field error, no submit button', () => {
+    const onDraft = vi.fn()
+    const onBlur = vi.fn()
+    const initial = valuesFromExercise(null)
+    initial.name = 'Knäböj'
+    render(<ExerciseForm initial={initial} autosave={{ onDraft, onBlur }} />)
+    fireEvent.change(screen.getByLabelText('Namn'), { target: { value: 'Knäböj bak' } })
+    expect(onDraft).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Knäböj bak' }))
+    fireEvent.change(screen.getByLabelText('Namn'), { target: { value: '  ' } })
+    expect(onDraft).toHaveBeenLastCalledWith(null)
+    expect(screen.getByText('Skriv ett namn på övningen (max 120 tecken).')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Spara' })).toBeNull()
+  })
+
+  it('autosave mode: a non-https video link emits null with the field error; blur flushes', () => {
+    const onDraft = vi.fn()
+    const onBlur = vi.fn()
+    const initial = valuesFromExercise(null)
+    initial.name = 'Knäböj'
+    render(<ExerciseForm initial={initial} autosave={{ onDraft, onBlur }} />)
+    const url = screen.getByLabelText('Videolänk')
+    fireEvent.change(url, { target: { value: 'http://osäker.se' } })
+    expect(onDraft).toHaveBeenLastCalledWith(null)
+    expect(screen.getByText('Länken måste börja med https://')).toBeTruthy()
+    fireEvent.change(url, { target: { value: 'https://youtu.be/x' } })
+    expect(onDraft).toHaveBeenLastCalledWith(expect.objectContaining({ video_url: 'https://youtu.be/x' }))
+    fireEvent.blur(url)
+    expect(onBlur).toHaveBeenCalled()
+  })
+
   it('an empty name never reaches the API; server field errors land on the right field', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new ApiError(400, 'invalid_video_url'))
     render(<ExerciseForm initial={valuesFromExercise(null)} submitLabel="Skapa övning" onSubmit={onSubmit} pending={false} />)

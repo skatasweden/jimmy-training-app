@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useState } from 'react'
 import i18n from '../../../locales'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
@@ -34,6 +35,25 @@ const titles = () => screen.getAllByTestId(/^day-title-\d+$/).map((el) => el.tex
 
 describe('SequenceDaysBuilder (slice 5)', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv') })
+
+  it('drill-down: with workoutHref the day title links to the workout editor; structural changes flag opts.structural', () => {
+    const onChange = vi.fn()
+    render(
+      <MemoryRouter>
+        <SequenceDaysBuilder
+          orgId="o1"
+          drafts={[day('d1', { id: 'w1', name: 'Pass A' })].map(draftFromDay)}
+          onChange={onChange}
+          workoutHref={(id) => `/o/o1/coach/workouts/${id}`}
+          linkState={{ from: { label: 'Grundblock', to: '/coach/programs/p1' } }}
+        />
+      </MemoryRouter>,
+    )
+    const link = screen.getByRole('link', { name: 'Pass A' })
+    expect(link.getAttribute('href')).toBe('/o/o1/coach/workouts/w1')
+    fireEvent.click(within(screen.getByTestId('program-day-0')).getByRole('button', { name: 'Ta bort dagen' }))
+    expect(onChange).toHaveBeenCalledWith([], { structural: true })
+  })
 
   it('renders days with "Dag N", rest badge and titles; ↑/↓ reorder; × removes; ids survive in the payload', () => {
     render(<Harness initial={[day('d1', { id: 'w1', name: 'Pass A' }, 'Ben'), day('d2', null, 'Vila'), day('d3', { id: 'w2', name: 'Pass B' })].map(draftFromDay)} />)
