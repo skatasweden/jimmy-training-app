@@ -177,7 +177,9 @@ The frontend must not access business data directly from Supabase.
   `cover_url` field embedded in the read DTOs (bucket `covers`). Uploads still go through the Worker
   (`PUT …/media/:kind`, `PUT …/cover` — magic-byte validated by THE engine `server/media/engine.ts`,
   covers via `server/media/cover.ts`). The frontend never talks to Storage with its own credentials
-  and never lists a bucket.
+  and never lists a bucket. **Explore extension (2026-08-28):** the explore DTOs embed signed URLs
+  for PUBLISHED content after G1 only — minted exclusively by `server/explore/read.ts` for the
+  objects inside the published closure, nothing else.
 
 ## Authentication
 
@@ -294,7 +296,9 @@ Every new page must:
 - include `orgId` in every TanStack query key
 - gate hooks with `enabled: !!orgId`
 
-**Documented exception:** `/konto` (account/profile) is USER-scoped at top level.
+**Documented exceptions:** `/konto` (account/profile) and `/utforska[/:programId]` (the explore
+surface over published programs, 2026-08-28) are USER-scoped at top level — no `OrgProvider`, so
+no `useActiveOrg()`/`useOrgHref()` there; links are plain paths.
 
 ## Single Source Of Truth — MANDATORY
 
@@ -381,6 +385,10 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 - **Exactly one live personal org per user, never joinable.** Enforced by partial UNIQUE
   (`organizations_one_personal_per_user_idx`), the never-open CHECK, the membership-lock trigger
   and `addMembership()` — all four, never the UI.
+- **Published content is read ONLY through `server/explore/`.** The fail-closed closure engine
+  (program → days → workouts → rows → exercises, each re-bound to the program's org, dead rows
+  dropped) is the single read-without-membership path — never a second one, never a widened
+  select.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
   never change what the athlete saw and logged. Corrections append; deletion is soft.
