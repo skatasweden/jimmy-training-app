@@ -389,6 +389,10 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   (program → days → workouts → rows → exercises, each re-bound to the program's org, dead rows
   dropped) is the single read-without-membership path — never a second one, never a widened
   select.
+- **Following a public program deep-copies it into the follower's PERSONAL space** through the
+  ONE RPC `program_deep_copy` (atomic: closure copy + provenance + dedupe + self-assign) —
+  never membership in the creator's org, never a second copy path; the creator never sees the
+  follower or their logs.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
   never change what the athlete saw and logged. Corrections append; deletion is soft.
