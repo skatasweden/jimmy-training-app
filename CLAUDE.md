@@ -49,6 +49,7 @@ Deep references (read on demand, not every session):
 - Local setup from zero → [`SETUP.md`](SETUP.md)
 - **The loop framework** (idea → verifiable Loop-Spec → autonomous build loop → security queue →
   deploy; `/loopbyggaren` is the entry point) → [`Loop-Ramverk/README.md`](Loop-Ramverk/README.md)
+- **The real training programs** (source PDFs/HTML + AI-readable markdown twins; the ski-program workbook, the 12-week warm-up protocol) → [`Tränningsprogram/README.md`](Tränningsprogram/README.md) — read the markdown twin, never parse the PDF/HTML; every file added there gets a markdown sibling in the same change
 - **The business behind the app** (Jimmy, Finsk Sisu, products, athletes, team, budget) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) — read it before any product/pricing/positioning decision; its `TODO.md` is the business-side daily list (maintained via the `todo-update` skill, read via `todo-planera`)
 - Production deploy → `.claude/skills/deploy-to-production/SKILL.md` (to be created before the first deploy; until then there IS no production)
 

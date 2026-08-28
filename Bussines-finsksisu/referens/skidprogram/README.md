@@ -8,7 +8,7 @@
 > context — what the app's prescription model and program editor must be able to express.
 >
 > **Source:** a Google Sheets workbook exported to HTML, copied verbatim into
-> [`source/`](source/) (also still at the repo root as `Finsksisu x SkataSweden/` — Erik's live
+> [`source/`](source/) (also still in the repo as `Tränningsprogram/Finsksisu x SkataSweden/` — Erik's live
 > copy; this folder is the frozen reference). Transcribed 2026-08-17 by Claude; Swedish kept as
 > written (including typos), because the wording IS the product voice.
 
