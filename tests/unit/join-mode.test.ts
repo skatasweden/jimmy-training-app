@@ -16,3 +16,12 @@ describe('join_mode', () => {
     expect([...WRITABLE_FIELDS].sort()).toEqual(['join_mode', 'name'])
   })
 })
+
+describe('personal org', () => {
+  it('slug helper is deterministic and matches the org slug CHECK', async () => {
+    const { personalOrgSlug } = await import('../../server/organization/personal')
+    const id = '9F8E7D6C-1234-4abc-9def-001122334455'
+    expect(personalOrgSlug(id)).toBe('u-9f8e7d6c12344abc9def001122334455')
+    expect(personalOrgSlug(id)).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  })
+})

@@ -12,6 +12,7 @@ import { pickAllowed } from '../middleware/org-access.js'
 import { UNAUTHORIZED_BODY } from '../middleware/auth.js'
 import { logUserEvent } from './events.js'
 import { buildGdprExport } from './gdpr-export.js'
+import { ensurePersonalOrg } from '../organization/personal.js'
 
 export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale'] as const
 const LOCALES = new Set(['sv', 'en'])
@@ -79,6 +80,15 @@ export function createUserRoutes(deps: AppDeps): Hono<AppEnv> {
       return c.json({ ok: true })
     })
   }
+
+  // The personal space (spec 2026-08-28 §1.2): idempotent, self-only by construction (G1; the
+  // person-guard above rejects the local service bypass).
+  app.post('/personal-org', async (c) => {
+    const userId = personId(c)!
+    const r = await ensurePersonalOrg(supabase, c, userId)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json({ org: r.org, role: 'owner', created: r.created }, r.created ? 201 : 200)
+  })
 
   app.get('/events', async (c) => {
     const userId = personId(c)!

@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { logUserEvent } from '../user/events.js'
 import { slugify, slugSuffix, SLUG_MAX } from '../lib/slug.js'
 
-export const ORG_COLUMNS = 'id, name, slug, join_mode, created_by, created_at, updated_at'
+export const ORG_COLUMNS = 'id, name, slug, join_mode, is_personal, created_by, created_at, updated_at'
 
 /** Who may become a member without a coach acting: nobody (`invite`) or any signed-in user as athlete (`open`). */
 export const JOIN_MODES = ['invite', 'open'] as const
@@ -23,6 +23,7 @@ export interface OrgRow {
   name: string
   slug: string
   join_mode: JoinMode
+  is_personal: boolean
   created_by: string | null
   created_at: string
   updated_at: string
@@ -58,6 +59,7 @@ export async function createOrganization(
       p_name: name,
       p_slug: slug,
       p_user_id: userId,
+      p_is_personal: false,
     })
     if (!error && typeof data === 'string') {
       orgId = data
