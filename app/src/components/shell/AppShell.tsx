@@ -76,7 +76,7 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
-      <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+      <NavLink to="/" end state={{ picker: true }} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {t('nav.orgs')}
       </NavLink>
       <NavLink to="/konto" onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>

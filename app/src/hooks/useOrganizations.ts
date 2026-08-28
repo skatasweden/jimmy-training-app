@@ -3,9 +3,9 @@ import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 
 export type MemberRole = 'owner' | 'coach' | 'athlete'
-export interface OrgSummary { id: string; name: string; slug: string; role: MemberRole; created_at: string }
+export interface OrgSummary { id: string; name: string; slug: string; role: MemberRole; is_personal: boolean; created_at: string }
 export type JoinMode = 'invite' | 'open'
-export interface Org { id: string; name: string; slug: string; join_mode: JoinMode; created_by: string | null; created_at: string; updated_at: string }
+export interface Org { id: string; name: string; slug: string; join_mode: JoinMode; is_personal: boolean; created_by: string | null; created_at: string; updated_at: string }
 export interface OpenOrgSummary { id: string; name: string; slug: string }
 export interface JoinResult { org_id: string; role: MemberRole; created: boolean }
 

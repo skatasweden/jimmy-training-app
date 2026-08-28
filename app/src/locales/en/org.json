@@ -29,14 +29,10 @@
       "text": "Organizations open to anyone with an account. Follow one to see its training.",
       "title": "Open organizations"
     },
-    "title": "Your organizations",
-    "welcome": {
-      "athleteLead": "Here to train? Follow your organization to see your workouts and log your training.",
-      "coachText": "Create your own organization to become its owner and build exercises, workouts and programs.",
-      "coachTitle": "Are you a coach?",
-      "noOpenOrgs": "There is no open organization to follow right now. Ask your coach to open their organization or invite you.",
-      "title": "Get started"
-    }
+    "title": "Your organizations"
+  },
+  "personal": {
+    "name": "My space"
   },
   "roles": {
     "athlete": "Athlete",

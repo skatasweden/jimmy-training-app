@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { roleLanding } from '@/lib/auth'
 import { apiErrorText } from '@/lib/api-errors'
@@ -15,29 +15,37 @@ import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 
 /**
- * `/` for a signed-in user. Spec D9: an explicit choice ALWAYS — never auto-jump. Landing per
- * role (D8). Slice 2: below your own orgs, the OPEN orgs you are not in, each with "Följ" — an
- * athlete signing up for Finsk Sisu sees "Följ" first and is never pushed to create an org. The
- * create form is never the default (decision 2026-08-28): first-run users (zero memberships) get
- * two explicit tracks — follow an open org (athlete) first, create an org (coach) behind a button.
+ * `/` for a signed-in user. A user with exactly ONE org (post-backfill: their personal space)
+ * auto-forwards to its role landing (spec 2026-08-28 §1.3 — "signup lands directly in the
+ * personal space"); an EXPLICIT visit (the sidebar's Organisationer link sends
+ * `state.picker = true`) and every multi-org user get the picker — the URL still owns the
+ * tenant, nothing is inferred from "last used". Below your own orgs: the OPEN orgs you are not
+ * in, each with "Följ" (slice 2).
  */
 export function OrgPickerPage() {
   const { t } = useTranslation(['org', 'common'])
   const orgs = useOrganizations()
   const openOrgs = useOpenOrganizations()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
-  const list = orgs.data ?? []
+  const list = [...(orgs.data ?? [])].sort((a, b) => Number(b.is_personal) - Number(a.is_personal) || a.name.localeCompare(b.name, 'sv'))
   const open = openOrgs.data ?? []
   const loading = orgs.isLoading || openOrgs.isLoading
-  const firstRun = !loading && list.length === 0
+
+  const explicitPicker = Boolean((location.state as { picker?: boolean } | null)?.picker)
+  const soleOrg = !orgs.isLoading && list.length === 1 ? list[0]! : null
+  useEffect(() => {
+    if (!explicitPicker && soleOrg) navigate(roleLanding(soleOrg.id, soleOrg.role), { replace: true })
+  }, [explicitPicker, soleOrg, navigate])
 
   return (
     <AppShell column="wide">
       <div className="max-w-[760px]">
 
         <PageHeader
-          title={firstRun ? t('org:picker.welcome.title') : t('org:picker.title')}
-          actions={!loading && !firstRun && !creating ? <Button variant="ghost" onClick={() => setCreating(true)}>{t('org:picker.newOrg')}</Button> : null}
+          title={t('org:picker.title')}
+          actions={!loading && !creating ? <Button variant="ghost" onClick={() => setCreating(true)}>{t('org:picker.newOrg')}</Button> : null}
         />
 
         {loading ? <p className="text-[0.85rem] text-muted">{t('common:loading')}</p> : null}
@@ -48,7 +56,7 @@ export function OrgPickerPage() {
             {list.map((o) => (
               <Row key={o.id}>
                 <div className="flex flex-col gap-2">
-                  <h2 className="text-[clamp(1.25rem,1.05rem+0.9vw,1.75rem)] leading-[1.15]">{o.name}</h2>
+                  <h2 className="text-[clamp(1.25rem,1.05rem+0.9vw,1.75rem)] leading-[1.15]">{o.is_personal ? t('org:personal.name') : o.name}</h2>
                   <div><Badge variant={o.role === 'athlete' ? 'ink' : 'accent'}>{t(`org:roles.${o.role}`)}</Badge></div>
                 </div>
                 <Link to={roleLanding(o.id, o.role)} className={buttonClass({ variant: 'primary' })}>
@@ -58,18 +66,7 @@ export function OrgPickerPage() {
             ))}
           </Rows>
         ) : null}
-        {firstRun ? <p className="text-[0.95rem] text-muted leading-[1.65] animate-fade-up">{t('org:picker.welcome.athleteLead')}</p> : null}
         {open.length > 0 ? <OpenOrgsSection orgs={open} className={list.length > 0 ? 'mt-10' : 'mt-7'} /> : null}
-        {firstRun && open.length === 0 ? (
-          <p className="mt-4 text-[0.95rem] text-muted leading-[1.65] animate-fade-up-100">{t('org:picker.welcome.noOpenOrgs')}</p>
-        ) : null}
-        {firstRun && !creating ? (
-          <section className="mt-12 border-t border-line-soft pt-8 animate-fade-up-100" aria-labelledby="coach-track-title">
-            <h2 id="coach-track-title" className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1]">{t('org:picker.welcome.coachTitle')}</h2>
-            <p className="mt-2 mb-5 text-[0.95rem] text-muted leading-[1.65]">{t('org:picker.welcome.coachText')}</p>
-            <Button variant="ghost" onClick={() => setCreating(true)}>{t('org:picker.create.title')}</Button>
-          </section>
-        ) : null}
         {creating ? <div className="mt-8"><CreateOrgCard onCancel={() => setCreating(false)} /></div> : null}
       </div>
     </AppShell>
