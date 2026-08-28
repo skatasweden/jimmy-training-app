@@ -116,3 +116,23 @@ describe('program validation', () => {
     expect(copyName(long).endsWith(' (kopia)')).toBe(true)
   })
 })
+
+/** Visibility (spec 2026-08-28 §2.1): PATCH-only, closed list, provenance never writable. */
+describe('program visibility', () => {
+  it('is PATCH-only with a closed value list', async () => {
+    const { PATCH_WRITABLE_FIELDS, PROGRAM_VISIBILITIES } = await import('../../server/program/validate')
+    expect([...PROGRAM_VISIBILITIES]).toEqual(['private', 'public'])
+    expect([...WRITABLE_FIELDS]).not.toContain('visibility')
+    expect([...PATCH_WRITABLE_FIELDS]).toContain('visibility')
+    expect([...PATCH_WRITABLE_FIELDS]).not.toContain('source_program_id')
+    const ok = normalizeProgramPatch({ visibility: 'public' })
+    expect(ok.ok && ok.value.visibility === 'public').toBe(true)
+    for (const bad of ['PUBLIC', 'open', '', 1, null]) {
+      const r = normalizeProgramPatch({ visibility: bad })
+      expect(r.ok).toBe(false)
+    }
+    // create never accepts it: not on the create allow-list, and the normaliser ignores it
+    const created = normalizeProgramInput({ name: 'X' })
+    expect(created.ok && !('visibility' in created.value)).toBe(true)
+  })
+})

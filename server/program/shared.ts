@@ -3,11 +3,11 @@
  * through these and answers `toProgramDto()` / `toProgramSummaryDto()` so the API shape has ONE
  * definition (in-app routes now, /api/v1 later).
  */
-import type { ScheduleMode } from './validate.js'
+import type { ProgramVisibility, ScheduleMode } from './validate.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 import { coverUrlOf } from '../workout/shared.js'
 
-export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, cover, created_by, created_at, updated_at, deleted_at'
+export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, visibility, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Days with an embedded workout summary (PostgREST resource embedding over the FK) incl. its row count. */
 export const DAY_SELECT = 'id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
@@ -28,6 +28,8 @@ export interface ProgramRowRecord {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** private (default) | public — published through the PATCH engine only (spec 2026-08-28 §2.1). */
+  visibility: ProgramVisibility
   /** Server-owned (server/media/cover.ts) — never writable through PATCH. */
   cover: MediaObject | null
   created_by: string | null
@@ -82,6 +84,7 @@ export interface ProgramDto {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  visibility: ProgramVisibility
   cover: MediaSummary | null
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
@@ -101,6 +104,7 @@ export interface ProgramSummaryDto {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  visibility: ProgramVisibility
   cover: MediaSummary | null
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
@@ -159,6 +163,7 @@ export function toProgramDto(row: ProgramRowRecord & { days?: ProgramDayRecord[]
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,
+    visibility: row.visibility,
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     days: sortDays((row.days ?? []).map((d) => toDayDto(d, urls))),
@@ -179,6 +184,7 @@ export function toProgramSummaryDto(row: ProgramRowRecord & { days?: Array<{ cou
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,
+    visibility: row.visibility,
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     day_count: row.days?.[0]?.count ?? 0,

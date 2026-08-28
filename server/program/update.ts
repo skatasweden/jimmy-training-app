@@ -16,7 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { readProgram } from './read.js'
 import type { ProgramDto } from './shared.js'
-import { maxPlannedWeek, normalizeProgramPatch, resolveLengthWeeks, WRITABLE_FIELDS, type ProgramPatch } from './validate.js'
+import { maxPlannedWeek, normalizeProgramPatch, PATCH_WRITABLE_FIELDS, resolveLengthWeeks, type ProgramPatch } from './validate.js'
 
 export type UpdateProgramResult =
   | { ok: true; program: ProgramDto }
@@ -24,31 +24,37 @@ export type UpdateProgramResult =
 
 export async function updateProgram(supabase: SupabaseClient, orgId: string, programId: string, body: unknown): Promise<UpdateProgramResult> {
   if (!body || typeof body !== 'object') return { ok: false, status: 400, error: 'invalid_body' }
-  const v = normalizeProgramPatch(pickAllowed(body as Record<string, unknown>, WRITABLE_FIELDS))
+  const v = normalizeProgramPatch(pickAllowed(body as Record<string, unknown>, PATCH_WRITABLE_FIELDS))
   if (!v.ok) return { ok: false, status: 400, error: v.error }
   const patch: ProgramPatch = { ...v.value }
 
-  // Mode / length rules need the current row (with days).
-  if (patch.schedule_mode !== undefined || patch.length_weeks !== undefined) {
+  // Mode / length / publish rules need the current row (with days).
+  if (patch.schedule_mode !== undefined || patch.length_weeks !== undefined || patch.visibility === 'public') {
     const current = await readProgram(supabase, orgId, programId)
     if (!current) return { ok: false, status: 404, error: 'not_found' }
-    const nextMode = patch.schedule_mode ?? current.schedule_mode
-    if (nextMode !== current.schedule_mode && (current.days.length > 0 || (await countAssignments(supabase, programId)) > 0)) return { ok: false, status: 409, error: 'mode_locked' }
-    if (patch.schedule_mode !== undefined && nextMode === current.schedule_mode) delete patch.schedule_mode
 
-    const requestedLength = patch.length_weeks !== undefined ? patch.length_weeks : nextMode === current.schedule_mode ? current.length_weeks : null
-    const resolved = resolveLengthWeeks(nextMode, requestedLength)
-    if (!resolved.ok) return { ok: false, status: 400, error: resolved.error }
-    if (nextMode === 'weekly' && resolved.value !== null && resolved.value < maxPlannedWeek(current.days)) return { ok: false, status: 400, error: 'invalid_length_weeks' }
-    patch.length_weeks = resolved.value
-    if (patch.schedule_mode !== undefined) {
-      // A mode change is only allowed with zero days (checked above): write mode + length together in one UPDATE.
-      patch.schedule_mode = nextMode
-    }
-    if (patch.length_weeks === current.length_weeks && patch.schedule_mode === undefined) delete patch.length_weeks
-    if (Object.keys(patch).length === 0) {
-      // Nothing effectively changes (e.g. same mode re-sent) — answer the current row.
-      return { ok: true, program: current }
+    // Publishing an empty program is a contradiction the client should learn about (spec 2026-08-28 §2.1).
+    if (patch.visibility === 'public' && current.days.length === 0) return { ok: false, status: 400, error: 'empty_program' }
+
+    if (patch.schedule_mode !== undefined || patch.length_weeks !== undefined) {
+      const nextMode = patch.schedule_mode ?? current.schedule_mode
+      if (nextMode !== current.schedule_mode && (current.days.length > 0 || (await countAssignments(supabase, programId)) > 0)) return { ok: false, status: 409, error: 'mode_locked' }
+      if (patch.schedule_mode !== undefined && nextMode === current.schedule_mode) delete patch.schedule_mode
+
+      const requestedLength = patch.length_weeks !== undefined ? patch.length_weeks : nextMode === current.schedule_mode ? current.length_weeks : null
+      const resolved = resolveLengthWeeks(nextMode, requestedLength)
+      if (!resolved.ok) return { ok: false, status: 400, error: resolved.error }
+      if (nextMode === 'weekly' && resolved.value !== null && resolved.value < maxPlannedWeek(current.days)) return { ok: false, status: 400, error: 'invalid_length_weeks' }
+      patch.length_weeks = resolved.value
+      if (patch.schedule_mode !== undefined) {
+        // A mode change is only allowed with zero days (checked above): write mode + length together in one UPDATE.
+        patch.schedule_mode = nextMode
+      }
+      if (patch.length_weeks === current.length_weeks && patch.schedule_mode === undefined) delete patch.length_weeks
+      if (Object.keys(patch).length === 0) {
+        // Nothing effectively changes (e.g. same mode re-sent) — answer the current row.
+        return { ok: true, program: current }
+      }
     }
   }
 

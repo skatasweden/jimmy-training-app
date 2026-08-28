@@ -9,6 +9,9 @@
 export const SCHEDULE_MODES = ['sequence', 'weekly'] as const
 export type ScheduleMode = (typeof SCHEDULE_MODES)[number]
 
+export const PROGRAM_VISIBILITIES = ['private', 'public'] as const
+export type ProgramVisibility = (typeof PROGRAM_VISIBILITIES)[number]
+
 export const PROGRAM_NAME_MAX = 120
 export const PROGRAM_DESCRIPTION_MAX = 4000
 export const PROGRAM_CATEGORY_MAX = 40
@@ -22,9 +25,12 @@ export const WEEKDAY_MIN = 1
 export const WEEKDAY_MAX = 7
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Client-writable program meta (G5). Server-owned: id, org_id, slug, created_by, timestamps, deleted_at. */
+/** Client-writable program meta (G5). Server-owned: id, org_id, slug, cover, visibility-on-create, source_program_id, created_by, timestamps, deleted_at. */
 export const WRITABLE_FIELDS = ['name', 'description', 'category', 'schedule_mode', 'length_weeks', 'is_template'] as const
 export type WritableField = (typeof WRITABLE_FIELDS)[number]
+
+/** PATCH additionally allows visibility (publish/unpublish — update.ts enforces the >=1-day rule). */
+export const PATCH_WRITABLE_FIELDS = [...WRITABLE_FIELDS, 'visibility'] as const
 
 /**
  * Client-writable day keys (G5). Server-owned: program_id, sequence_index (= array index + 1),
@@ -42,7 +48,7 @@ export interface ProgramInput {
   is_template: boolean
 }
 
-/** Partial patch as validated by the pure normaliser; the mode/length cross-checks that need the current row live in update.ts. */
+/** Partial patch as validated by the pure normaliser; the mode/length/publish cross-checks that need the current row live in update.ts. */
 export interface ProgramPatch {
   name?: string
   description?: string | null
@@ -50,6 +56,7 @@ export interface ProgramPatch {
   schedule_mode?: ScheduleMode
   length_weeks?: number | null
   is_template?: boolean
+  visibility?: ProgramVisibility
 }
 
 /** A normalised day ready for the RPC. `id` is present only when the client sent one (checked against the program by days.ts). */
@@ -165,6 +172,10 @@ export function normalizeProgramPatch(body: unknown): ValidationResult<ProgramPa
   if ('is_template' in b) {
     if (typeof b.is_template !== 'boolean') return { ok: false, error: 'invalid_is_template' }
     out.is_template = b.is_template
+  }
+  if ('visibility' in b) {
+    if (typeof b.visibility !== 'string' || !(PROGRAM_VISIBILITIES as readonly string[]).includes(b.visibility)) return { ok: false, error: 'invalid_visibility' }
+    out.visibility = b.visibility as ProgramVisibility
   }
   if (Object.keys(out).length === 0) return { ok: false, error: 'no_valid_fields' }
   return { ok: true, value: out }
