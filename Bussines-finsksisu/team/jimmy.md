@@ -58,4 +58,4 @@ the first thing to find out.
 - Erik's answers to the interview list 2026-08-17 (chat, recorded in "Confirmed" above).
 - Photos in `Bilder/` (dropped 2026-08-17, taken 2024-11 per EXIF).
 - Instagram @finsksisu.se, public view read 2026-08-17 (`../marknadsforing/README.md`).
-- The ski-program workbook `Finsksisu x SkataSweden/` (frozen copy in `../referens/skidprogram/source/`).
+- The ski-program workbook `Tränningsprogram/Finsksisu x SkataSweden/` (frozen copy in `../referens/skidprogram/source/`).

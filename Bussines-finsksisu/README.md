@@ -152,7 +152,7 @@ gitignored (size + personal photos).
 
 | File | What it is |
 |---|---|
-| [`referens/skidprogram/README.md`](referens/skidprogram/README.md) + `referens/skidprogram/source/*.html` | The Finsk Sisu × Skata Sweden ski-program workbook (Google Sheets export, frozen copy; Erik's live copy is `../Finsksisu x SkataSweden/`) — the two programs + the app UI sketches |
+| [`referens/skidprogram/README.md`](referens/skidprogram/README.md) + `referens/skidprogram/source/*.html` | The Finsk Sisu × Skata Sweden ski-program workbook (Google Sheets export, frozen copy; Erik's live copy is `../Tränningsprogram/Finsksisu x SkataSweden/`) — the two programs + the app UI sketches |
 | [`marknadsforing/README.md`](marknadsforing/README.md) | The Instagram profile @finsksisu.se — the only marketing platform today |
 | [`../Bilder/`](../Bilder/) | Photos of Jimmy coaching (gitignored) |
 

@@ -27,7 +27,7 @@ design-library/               brandbook.html (self-contained visual spec: materi
 SETUP.md                      Local setup from zero
 README.md                     One-paragraph orientation
 Bussines-finsksisu/           The BUSINESS (Jimmy Taivaloja/Finsk Sisu): README, TODO, team/, kunden/, produkter/, referens/ (skidprogram/), marknadsforing/, budget/
-Finsksisu x SkataSweden/      Erik's LIVE copy of the ski-program workbook (Sheets export); frozen reference copy = Bussines-finsksisu/referens/skidprogram/source/
+Tränningsprogram/             ALL real training-program source material + AI-readable markdown twins (see its README): the ski-program workbook (Finsksisu x SkataSweden/, Erik's LIVE copy; frozen reference copy = Bussines-finsksisu/referens/skidprogram/source/), the 12-week warm-up protocol (PDF + .md)
 
 docs/
   ARCHITECTURE.md             Where logic lives, decision tree, stored vs calculated
