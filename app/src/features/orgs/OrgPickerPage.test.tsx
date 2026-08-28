@@ -50,10 +50,17 @@ describe('OrgPickerPage (D9: explicit choice, never auto-jump)', () => {
     renderPicker()
     expect(screen.getByRole('link', { name: 'Öppna' }).getAttribute('href')).toBe('/o/o2/train')
   })
-  it('with zero orgs it shows the inline create form', () => {
+  it('with zero orgs and no open orgs: welcome view, create form only behind the coach-track button', () => {
     renderPicker()
-    expect(screen.getByRole('heading', { name: 'Skapa organisation' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Kom igång' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Är du coach?' })).toBeTruthy()
+    expect(screen.getByText(/ingen öppen organisation att följa/)).toBeTruthy()
+    expect(screen.queryByLabelText('Organisationens namn')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Skapa organisation' }))
     expect(screen.getByLabelText('Organisationens namn')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    expect(screen.queryByLabelText('Organisationens namn')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Är du coach?' })).toBeTruthy()
   })
 
   it('with zero orgs and no open orgs there is no "Öppna organisationer" section', () => {
@@ -76,6 +83,15 @@ describe('OrgPickerPage (D9: explicit choice, never auto-jump)', () => {
     renderPicker()
     expect(screen.getByRole('button', { name: 'Följ' })).toBeTruthy()
     expect(screen.queryByLabelText('Organisationens namn')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Skapa organisation' }))
+    expect(screen.getByLabelText('Organisationens namn')).toBeTruthy()
+  })
+
+  it('a member (has orgs) keeps the "Ny organisation" header action, no welcome copy', () => {
+    orgs.push({ id: 'o1', name: 'Skidklubben', slug: 'skidklubben', role: 'owner', created_at: '2026-08-18' })
+    renderPicker()
+    expect(screen.queryByRole('heading', { name: 'Kom igång' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Är du coach?' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Ny organisation' }))
     expect(screen.getByLabelText('Organisationens namn')).toBeTruthy()
   })

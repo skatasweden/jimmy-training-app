@@ -102,7 +102,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 **One chrome — `app/src/components/shell/AppShell.tsx` (2026-08-23).** Every signed-in page
 (`/` picker, `/konto`, coach, train) renders inside it: desktop ≥ `lg` a paper sidebar (wordmark →
 `OrgSwitcher` → role-filtered groups → Konto/Logga ut), mobile a bottom bar with the surface's 4
-tabs + **Meny** (a sheet with the whole tree). Outside `/o/:orgId` the chrome points at the *nav
+tabs + **Meny** (a sheet with the whole tree) AND a second Meny button on the top row opening the
+same sheet (2026-08-28: the full desktop menu is one tap away from either end of the screen). Outside `/o/:orgId` the chrome points at the *nav
 org* (last visited, else first membership — `app/src/lib/nav-org.ts`); page content never reads it,
 so the URL still owns the tenant. The tree is declared ONCE in
 `components/shell/nav-tree.ts` (`buildNavTree` / `filterNavByRole` / `surfaceTabs`) — a new page
@@ -117,7 +118,7 @@ gets its link there, nowhere else. Spec: `docs/superpowers/specs/2026-08-23-app-
 | `/konto` | profile, password, GDPR export | `useProfile/useUpdateProfile/useUserEvents/downloadGdprExport` → `/api/user/*`; password via `lib/password-change.ts` | 🚀 |
 | `/konto` — delete account | ⬜ later slice | — | ⬜ |
 | `/` (signed out) | **public start page** — marketing landing (`features/start/StartPage.tsx` + `start.css`, a 1:1 port of the TUR reference design; own scoped stylesheet, not the app design system). Sections: hero → intro → three steps → photo band → coach/app cards (on mobile ≤ 820px the photo band sits directly under the intro, before the three steps) → Instagram grid (curated tiles in `instagram-posts.ts`, click → official embed in a `<dialog>` player; embed.js loads on first click only, JT-F001) | none (static; all CTAs → `/login`) | ✅ |
-| `/` (signed in) | org picker / redirect to last org **only via explicit choice**; below your own orgs: **open orgs you are not in, each with "Följ"** → `join` → `/o/:orgId/train` (slice 2) | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump; `useOpenOrganizations` → `GET /api/organizations/open`, `useJoinOrganization` → `POST /api/organizations/:orgId/join` (slice 2) | 🚀 (Följ live 2026-08-18, tag `6e7ebf1`) |
+| `/` (signed in) | org picker / redirect to last org **only via explicit choice**; below your own orgs: **open orgs you are not in, each with "Följ"** → `join` → `/o/:orgId/train` (slice 2). **First-run (zero memberships, 2026-08-28): a "Kom igång" two-track welcome — follow (athlete) first, "Är du coach?" + create behind a button; the create form is never the default** | `OrgPickerPage`, `useOrganizations` → `GET /api/organizations`, no auto-jump; `useOpenOrganizations` → `GET /api/organizations/open`, `useJoinOrganization` → `POST /api/organizations/:orgId/join` (slice 2) | 🚀 (Följ live 2026-08-18, tag `6e7ebf1`) |
 
 ### 4.2 Coach dashboard `/o/:orgId/coach/*` (roles owner/coach)
 
