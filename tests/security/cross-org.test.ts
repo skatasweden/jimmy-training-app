@@ -306,3 +306,28 @@ describe('cross-org denial', () => {
     expect(await res.json()).toEqual({ error: 'forbidden' })
   })
 })
+
+/** Personal-org isolation (spec 2026-08-28 §1): a foreign user gets the SAME uniform denials on a personal space as on any org, and can never become its member. */
+describe('personal org isolation', () => {
+  let userA: TestUser, userB: TestUser
+  let personalOrgId: string
+  beforeAll(async () => {
+    ;[userA, userB] = await Promise.all([createTestUser('po-a'), createTestUser('po-b')])
+    const res = await api('POST', '/api/user/personal-org', userA.token)
+    personalOrgId = ((await res.json()) as { org: { id: string } }).org.id
+  })
+  afterAll(async () => {
+    await deleteOrg(personalOrgId)
+    await Promise.all([userA, userB].map((u) => deleteTestUser(u.id)))
+  })
+
+  it("a foreign user gets uniform denials on someone else's personal org", async () => {
+    expect((await api('GET', `/api/organizations/${personalOrgId}`, userB.token)).status).toBe(403)
+    expect((await api('GET', `/api/organizations/${personalOrgId}/my-role`, userB.token)).status).toBe(403)
+    expect((await api('PATCH', `/api/organizations/${personalOrgId}`, userB.token, { name: 'x' })).status).toBe(403)
+    expect((await api('GET', `/api/organizations/${personalOrgId}/members`, userB.token)).status).toBe(403)
+    expect((await api('POST', `/api/organizations/${personalOrgId}/join`, userB.token)).status).toBe(403)
+    expect((await api('GET', `/api/programs/${personalOrgId}`, userB.token)).status).toBe(403)
+    expect((await api('GET', `/api/sessions/${personalOrgId}`, userB.token)).status).toBe(403)
+  })
+})

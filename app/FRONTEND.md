@@ -172,16 +172,20 @@ rule scoped under `.start-page`, own fonts) and deliberately does not use `DESIG
 tokens. Change its copy in `locales/*/common.json` under `start.*`; change its look in `start.css`
 only. Never import `start.css` anywhere else.
 
-## New-user flows
+## New-user flows (2026-08-28 — the personal space)
 
-**Coach:** signup → login → `/` picker is empty → "Skapa organisation" → `POST
-/api/organizations` → owner membership → redirected to `/o/<id>/coach` → create exercises →
-workouts → programs → (settings: org is "Öppen för alla med konto") → optionally assign.
+**Everyone:** signup → confirm mail → the session bootstrap (`AuthProvider`) POSTs
+`/api/user/personal-org` (idempotent — the backfill covers old accounts) → `/` sees exactly ONE
+org (the personal space) and **auto-forwards** to `/o/<personalOrgId>/coach`. The coach Hem
+shows the welcome card while the space is empty: follow an open org (inline "Följ"), build your
+first program (and, once `/utforska` exists, explore public programs). Full menu from the first
+second — no organization ceremony.
 
-**Athlete:** signup → login → `/` picker shows Finsk Sisu under "Öppna organisationer" → "Följ"
-→ `POST /api/organizations/<id>/join` → athlete membership → `/o/<id>/train`. There, "Idag"
-once a program is followed/assigned; otherwise `/train/programs` ("Följ program") or a calm
-empty state. (Invite-email flow via `/accept-invite?token=` — slice 2b, deferred.)
+**Multi-org users** (e.g. a Finsk Sisu athlete): `/` keeps the picker (personal space listed
+first as "Mitt utrymme"); the sidebar's Organisationer link passes `state.picker = true`, so an
+explicit visit never auto-forwards. Creating a REAL org stays in the picker ("Ny organisation").
+The athlete "Följ" flow on open orgs is unchanged. (Invite-email flow via
+`/accept-invite?token=` — slice 2b, deferred.)
 
 ## Environment
 

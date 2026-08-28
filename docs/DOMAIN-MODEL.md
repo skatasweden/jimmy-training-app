@@ -31,10 +31,14 @@ answer usually transfers.
 
 ## 2. Tenancy and roles
 
-> **Decision 2026-08-17 (Erik):** the app is **Jimmy's internal tool** — one organization, Jimmy
-> as owner/coach, his athletes as members. No payments, no external customers, no multi-coach
-> product for now. The tenancy model below is kept as designed so that decision can change later
-> without a rewrite, but nothing beyond the single-org case is built or tested for in the MVP.
+> **Decision 2026-08-28 (Erik) — supersedes the 2026-08-17 "internal tool" decision:** the app is
+> a **platform where every user creates and publishes programs**. Every account gets an
+> auto-created **personal space** (an `is_personal` organization, invisible as an "organization"
+> in the UI) and can build exercises/workouts/programs and train immediately after signup. Any
+> creator can publish a program (`programs.visibility = 'public'`); every signed-in user can
+> browse them on `/utforska` and follow one (deep copy into their own space — spec
+> `docs/superpowers/specs/2026-08-28-personal-space-public-programs-design.md`). Jimmy/Finsk Sisu
+> remains a first-class org exactly as before. Still unchanged: no payments, no billing, no AI.
 
 - **Organization** (`organizations`): the tenant. Every business row carries `org_id`. Created by
   a coach; the creator becomes `owner`.
@@ -48,6 +52,13 @@ answer usually transfers.
     metrics/notes. Reads NOTHING about other athletes. Mutates NOTHING in the catalog.
 - **How a user becomes a member** — ONE engine, `addMembership()` in
   `server/organization/membership.ts`, with (over time) several entries:
+  0. **Personal space** (2026-08-28) — `ensurePersonalOrg()` (`server/organization/personal.ts`)
+     creates the user's own `is_personal` org + owner membership through the SAME
+     `create_organization_with_owner` RPC (`p_is_personal = true`; backfilled for existing
+     accounts by migration `20260828000017`). Exactly ONE live personal org per user (partial
+     UNIQUE on `created_by`); it can never be `open` (CHECK), never gains a second membership
+     (`addMembership()` refuses 403 `personal_org`, trigger `memberships_personal_org_guard`
+     backs it), and `is_personal` is immutable after insert (trigger).
   1. **Owner on create** (slice 1) — RPC `create_organization_with_owner`.
   2. **Open organization + "Följ"** (slice 2, decided by Erik 2026-08-18 to get Jimmy live fast):
      `organizations.join_mode IN ('invite','open')`, default `'invite'`. When `open`, any
