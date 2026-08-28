@@ -1,6 +1,7 @@
 {
   "actions": {
     "back": "Back",
+    "backTo": "Back to {{name}}",
     "cancel": "Cancel",
     "drag": "Drag to move",
     "logout": "Log out",

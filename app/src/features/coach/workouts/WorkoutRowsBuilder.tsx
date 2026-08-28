@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { Exercise } from '@/hooks/useExercises'
+import type { FromState } from '@/components/ui/BackLink'
 import { newDraft, prescriptionFromDraft, summarizePrescription, supersetLabels, type RowDraft } from '@/lib/prescription'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -22,12 +24,18 @@ export function WorkoutRowsBuilder({
   drafts,
   onChange,
   errors = {},
+  exerciseHref,
+  linkState,
 }: {
   orgId: string
   drafts: RowDraft[]
-  onChange: (next: RowDraft[]) => void
+  onChange: (next: RowDraft[], opts?: { structural?: boolean }) => void
   /** Per-row error text keyed by draft.key (from validateDraft on save). */
   errors?: Record<string, string>
+  /** Drill-down (spec 2026-08-28 D2): the exercise name links to its editor when this is set. */
+  exerciseHref?: (exerciseId: string) => string
+  /** Router state for the drill-down link so the exercise editor can point back here. */
+  linkState?: { from: FromState }
 }) {
   const { t } = useTranslation(['workouts', 'common'])
   const [picking, setPicking] = useState(false)
@@ -43,14 +51,14 @@ export function WorkoutRowsBuilder({
     })
   }
   function remove(key: string) {
-    onChange(drafts.filter((d) => d.key !== key))
+    onChange(drafts.filter((d) => d.key !== key), { structural: true })
   }
   function patch(key: string, d: RowDraft) {
     onChange(drafts.map((x) => (x.key === key ? d : x)))
   }
   function add(ex: Exercise) {
     const d = newDraft(ex)
-    onChange([...drafts, d])
+    onChange([...drafts, d], { structural: true })
     setOpen((s) => new Set(s).add(d.key))
     setPicking(false)
   }
@@ -70,7 +78,7 @@ export function WorkoutRowsBuilder({
       {drafts.length > 0 ? (
         <SortableRows
           ids={drafts.map((d) => d.key)}
-          onReorder={(keys) => onChange(keys.map((k) => drafts.find((d) => d.key === k)!))}
+          onReorder={(keys) => onChange(keys.map((k) => drafts.find((d) => d.key === k)!), { structural: true })}
           labels={{ drag: t('workouts:rows.drag'), moveUp: t('workouts:rows.moveUp'), moveDown: t('workouts:rows.moveDown') }}
           testId="workout-rows"
           rowTestId={(i) => `workout-row-${i}`}
@@ -88,7 +96,17 @@ export function WorkoutRowsBuilder({
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {labels[i] ? <Badge variant="ink">{labels[i]}</Badge> : null}
-                    <span className={`font-display text-[1.15rem] leading-[1.15] ${d.exercise?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{d.exercise?.name ?? '—'}</span>
+                    {exerciseHref && d.exercise && !d.exercise.deleted ? (
+                      <Link
+                        to={exerciseHref(d.exercise_id)}
+                        state={linkState}
+                        className="font-display text-[1.15rem] leading-[1.15] text-ink underline-offset-4 decoration-line hover:underline"
+                      >
+                        {d.exercise.name}
+                      </Link>
+                    ) : (
+                      <span className={`font-display text-[1.15rem] leading-[1.15] ${d.exercise?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{d.exercise?.name ?? '—'}</span>
+                    )}
                     {d.exercise?.deleted ? <Badge variant="faint">{t('workouts:rows.deletedExercise')}</Badge> : null}
                   </div>
                   {!expanded ? <p className="font-mono text-[0.85rem] tracking-[0.02em] text-muted" data-testid={`row-summary-${i}`}>{summary}</p> : null}

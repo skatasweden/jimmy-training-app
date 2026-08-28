@@ -5,11 +5,9 @@
     "deleteConfirm": "Ta bort {{name}}? Passet försvinner från listan men historik som pekar på det finns kvar.",
     "duplicate": "Duplicera",
     "newTitle": "Nytt pass",
-    "saved": "Sparat.",
     "sectionBasics": "Grund",
     "sectionRows": "Övningar i passet",
-    "submitCreate": "Skapa pass",
-    "submitSave": "Spara"
+    "submitCreate": "Skapa pass"
   },
   "errors": {
     "invalidDuration": "Tiden måste vara 1–600 minuter.",
@@ -86,7 +84,6 @@
     "tempo": "Tempo",
     "tempoHint": "T.ex. 3-1-1-0",
     "uniform": "Samma alla set",
-    "unsaved": "Osparade ändringar",
     "varied": "Variera per set"
   },
   "summary": {

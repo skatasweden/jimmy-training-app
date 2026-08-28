@@ -13,6 +13,7 @@ import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
+import { BackLink } from '@/components/ui/BackLink'
 import { ExerciseForm, toExerciseInput, valuesFromExercise } from './ExerciseForm'
 import { MediaSlot } from '@/components/media/MediaSlot'
 
@@ -26,12 +27,6 @@ export function ExerciseEditorPage() {
   const { exerciseId } = useParams<{ exerciseId: string }>()
   const isNew = !exerciseId || exerciseId === 'new'
   return isNew ? <CreateExercise /> : <EditExercise exerciseId={exerciseId} />
-}
-
-function BackLink() {
-  const { t } = useTranslation('common')
-  const href = useOrgHref()
-  return <Link to={href('/coach/exercises')} className="link-arrow">{t('actions.back')}</Link>
 }
 
 function CreateExercise() {
@@ -49,7 +44,7 @@ function CreateExercise() {
 
   return (
     <div className="max-w-[720px]">
-      <PageHeader title={t('editor.newTitle')} actions={<BackLink />} />
+      <PageHeader title={t('editor.newTitle')} actions={<BackLink fallbackTo="/coach/exercises" />} />
       <ExerciseForm initial={valuesFromExercise(null)} submitLabel={t('editor.submitCreate')} onSubmit={onSubmit} pending={create.isPending} />
     </div>
   )
@@ -65,7 +60,7 @@ function EditExercise({ exerciseId }: { exerciseId: string }) {
   if (exercise.isError || !exercise.data) {
     return (
       <>
-        <PageHeader title={t('exercises:list.title')} actions={<BackLink />} />
+        <PageHeader title={t('exercises:list.title')} actions={<BackLink fallbackTo="/coach/exercises" />} />
         <EmptyState text={t('exercises:errors.notFound')} action={<Link to={href('/coach/exercises')} className={buttonClass({ variant: 'ghost' })}>{t('common:actions.back')}</Link>} />
       </>
     )
@@ -119,7 +114,7 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
         actions={
           <>
             <SaveStatusChip status={autosave.status} onRetry={autosave.retry} />
-            <BackLink />
+            <BackLink fallbackTo="/coach/exercises" />
             {confirming ? (
               <>
                 <Button variant="danger" onClick={() => void onDelete()} loading={remove.isPending}>{t('exercises:editor.delete')}</Button>

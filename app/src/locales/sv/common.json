@@ -1,6 +1,7 @@
 {
   "actions": {
     "back": "Tillbaka",
+    "backTo": "Tillbaka till {{name}}",
     "cancel": "Avbryt",
     "drag": "Dra för att flytta",
     "logout": "Logga ut",

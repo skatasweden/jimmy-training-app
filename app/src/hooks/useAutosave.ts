@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type AutosaveStatus = 'saved' | 'saving' | 'invalid' | 'error' | 'offline'
 
-export interface AutosaveController {
+export interface AutosaveController<T> {
   status: AutosaveStatus
   /** Debounced save of the current draft — call on every text edit. */
   schedule: () => void
@@ -10,6 +10,19 @@ export interface AutosaveController {
   flush: () => Promise<void>
   /** Re-run a failed save (the chip's "Försök igen"). */
   retry: () => void
+  /**
+   * Re-seed the dedupe fingerprint after adopting server state into the draft (e.g. new row ids
+   * landing in the keys) so the adoption itself never triggers a redundant write.
+   */
+  reseed: (payload: T) => void
+}
+
+/** Combine two engines' statuses into the one the chip shows — worst state wins. */
+export function combineStatus(a: AutosaveStatus, b: AutosaveStatus): AutosaveStatus {
+  for (const s of ['error', 'offline', 'invalid', 'saving'] as const) {
+    if (a === s || b === s) return s
+  }
+  return 'saved'
 }
 
 /**
@@ -28,7 +41,7 @@ export function useAutosave<T>(opts: {
   delayMs?: number
   /** The server state at mount — seeds dedupe so an untouched form never writes. */
   initial?: T
-}): AutosaveController {
+}): AutosaveController<T> {
   const delayMs = opts.delayMs ?? 1000
   const [status, setStatus] = useState<AutosaveStatus>('saved')
   const serializeRef = useRef(opts.serialize)
@@ -132,5 +145,11 @@ export function useAutosave<T>(opts: {
     }
   }, [run])
 
-  return { status, schedule, flush, retry: () => { void flush() } }
+  return {
+    status,
+    schedule,
+    flush,
+    retry: () => { void flush() },
+    reseed: (payload) => { lastSavedRef.current = JSON.stringify(payload) },
+  }
 }

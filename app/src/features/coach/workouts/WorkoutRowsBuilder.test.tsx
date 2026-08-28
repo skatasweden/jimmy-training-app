@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useState } from 'react'
 import i18n from '../../../locales'
 import type { Exercise } from '@/hooks/useExercises'
@@ -81,6 +82,25 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     expect(screen.getByText('A1')).toBeTruthy()
     const payload = rowFromDraft(latest.drafts[0])
     expect(payload).toEqual({ exercise_id: 'e2', superset_group: 'A', prescription: { sets: [{ time_s: 120, load: { kind: 'free' } }, { time_s: 120, load: { kind: 'free' } }, { time_s: 120, load: { kind: 'free' } }] } })
+  })
+
+  it('drill-down: with exerciseHref the exercise name is a link carrying the from-state; structural changes flag opts.structural', () => {
+    const onChange = vi.fn()
+    render(
+      <MemoryRouter>
+        <WorkoutRowsBuilder
+          orgId="o1"
+          drafts={[row('r1', 'e1', 'Knäböj')].map(draftFromRow)}
+          onChange={onChange}
+          exerciseHref={(id) => `/o/o1/coach/exercises/${id}`}
+          linkState={{ from: { label: 'Benpass A', to: '/coach/workouts/w1' } }}
+        />
+      </MemoryRouter>,
+    )
+    const link = screen.getByRole('link', { name: 'Knäböj' })
+    expect(link.getAttribute('href')).toBe('/o/o1/coach/exercises/e1')
+    fireEvent.click(within(screen.getByTestId('workout-row-0')).getByRole('button', { name: 'Ta bort raden' }))
+    expect(onChange).toHaveBeenCalledWith([], { structural: true })
   })
 
   it('"Variera per set" exposes one line per set and the payload carries per-set values', () => {
