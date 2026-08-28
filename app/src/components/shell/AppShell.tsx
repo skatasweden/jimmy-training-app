@@ -13,15 +13,22 @@ import { OrgSwitcher } from './OrgSwitcher'
 /**
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-08-23-app-shell-navigation-design.md`).
  * One nav tree, two renderings: ≥ lg a paper sidebar (wordmark → org switcher → groups → account
- * footer); < lg a slim top row + the surface's bottom bar whose 5th tab, Meny, opens a sheet with
- * everything. The chrome ALWAYS points at an org: the URL's inside `/o/:orgId`, else the nav org
- * (last visited, else first membership — `lib/nav-org.ts`) so `/` and `/konto` carry the same menu.
- * No dark chrome, no icons, no green in the nav — `accent` stays for the page's one primary action.
+ * footer); < lg a slim top row + the surface's bottom bar, where Meny (top row AND 5th tab) opens
+ * a sheet with everything — mobile always has the full desktop menu one tap away, from either end
+ * of the screen. The chrome ALWAYS points at an org: the URL's inside `/o/:orgId`, else the nav
+ * org (last visited, else first membership — `lib/nav-org.ts`) so `/` and `/konto` carry the same
+ * menu. No dark chrome, no icons, no green in the nav — `accent` stays for the page's one primary
+ * action.
  */
 export function AppShell({ surface, column, children }: { surface?: Surface; column: 'wide' | 'narrow'; children: ReactNode }) {
   const { t } = useTranslation('common')
   const active = useOptionalActiveOrg()
   const orgs = useOrganizations()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const location = useLocation()
+
+  // Navigating anywhere closes the sheet (also covers browser back).
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
 
   const navOrg = useMemo<NavOrgRef | null>(
     () => (active ? { id: active.orgId, name: active.org.name, role: active.role } : pickNavOrg(orgs.data ?? [])),
@@ -43,10 +50,11 @@ export function AppShell({ surface, column, children }: { surface?: Surface; col
     <div className="min-h-[100dvh] lg:flex">
       <Sidebar groups={groups} org={navOrg} />
       <div className="min-w-0 flex-1">
-        <MobileTopRow label={active?.org.name ?? null} />
+        <MobileTopRow label={active?.org.name ?? null} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
         <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
       </div>
-      <BottomBar tabs={tabs} groups={groups} org={navOrg} />
+      <BottomBar tabs={tabs} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
+      {menuOpen ? <MenuSheet groups={groups} org={navOrg} onClose={() => setMenuOpen(false)} /> : null}
     </div>
   )
 }
@@ -101,11 +109,21 @@ function Sidebar({ groups, org }: { groups: NavGroup[]; org: { id: string; name:
   )
 }
 
-/** Mobile only (< lg): org name (or wordmark) on a quiet top row. */
-function MobileTopRow({ label }: { label: string | null }) {
+/** Mobile only (< lg): org name (or wordmark) on a quiet top row, with Meny on the right — the full menu is reachable from the top of the page too. */
+function MobileTopRow({ label, menuOpen, onToggleMenu }: { label: string | null; menuOpen: boolean; onToggleMenu: () => void }) {
+  const { t } = useTranslation('common')
   return (
-    <div className="flex min-h-[52px] items-center justify-between px-5 pt-3 lg:hidden">
+    <div className="flex min-h-[52px] items-center justify-between gap-4 px-5 pt-3 lg:hidden">
       {label ? <span className="eyebrow eyebrow--faint truncate">{label}</span> : <Wordmark />}
+      <button
+        type="button"
+        onClick={onToggleMenu}
+        aria-expanded={menuOpen}
+        aria-controls="app-menu-sheet"
+        className={`shrink-0 text-[0.8rem] font-medium [touch-action:manipulation] transition-colors duration-200 ${menuOpen ? 'text-ink' : 'text-muted'}`}
+      >
+        {t('nav.menu')}
+      </button>
     </div>
   )
 }
@@ -113,31 +131,22 @@ function MobileTopRow({ label }: { label: string | null }) {
 const tabClass = (isActive: boolean) =>
   `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[0.8rem] font-medium [touch-action:manipulation] transition-colors duration-200 ${isActive ? 'text-ink' : 'text-faint'}`
 
-/** Mobile only (< lg): 4 surface tabs + Meny, paper on a top hairline, safe-area aware. */
-function BottomBar({ tabs, groups, org }: { tabs: NavLeaf[]; groups: NavGroup[]; org: { id: string; name: string } | null }) {
+/** Mobile only (< lg): 4 surface tabs + Meny, paper on a top hairline, safe-area aware. The sheet itself is owned by AppShell (shared with MobileTopRow's Meny button). */
+function BottomBar({ tabs, menuOpen, onToggleMenu }: { tabs: NavLeaf[]; menuOpen: boolean; onToggleMenu: () => void }) {
   const { t } = useTranslation('common')
-  const [open, setOpen] = useState(false)
-  const location = useLocation()
-
-  // Navigating anywhere closes the sheet (also covers browser back).
-  useEffect(() => { setOpen(false) }, [location.pathname])
-
   return (
-    <>
-      <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="mx-auto flex w-full max-w-[560px]">
-          {tabs.map((l) => (
-            <NavLink key={l.key} to={l.to} end={l.end} className={({ isActive }) => tabClass(isActive && !open)}>
-              {l.label}
-            </NavLink>
-          ))}
-          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="app-menu-sheet" className={tabClass(open)}>
-            {t('nav.menu')}
-          </button>
-        </div>
-      </nav>
-      {open ? <MenuSheet groups={groups} org={org} onClose={() => setOpen(false)} /> : null}
-    </>
+    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <div className="mx-auto flex w-full max-w-[560px]">
+        {tabs.map((l) => (
+          <NavLink key={l.key} to={l.to} end={l.end} className={({ isActive }) => tabClass(isActive && !menuOpen)}>
+            {l.label}
+          </NavLink>
+        ))}
+        <button type="button" onClick={onToggleMenu} aria-expanded={menuOpen} aria-controls="app-menu-sheet" className={tabClass(menuOpen)}>
+          {t('nav.menu')}
+        </button>
+      </div>
+    </nav>
   )
 }
 

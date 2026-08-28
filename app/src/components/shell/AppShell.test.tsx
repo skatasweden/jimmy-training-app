@@ -64,7 +64,7 @@ describe('AppShell', () => {
     renderShell('/o/o1/train', 'train')
     expect(within(sidebar()).queryByRole('link', { name: 'Övningar' })).toBeNull()
     expect(within(bottomBar()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Idag', 'Program', 'Favoriter', 'Historik'])
-    fireEvent.click(screen.getByRole('button', { name: 'Meny' }))
+    fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Meny' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Meny' }))
     expect(sheet.queryByRole('link', { name: 'Atleter' })).toBeNull()
     expect(sheet.getByRole('link', { name: 'Historik' }).getAttribute('href')).toBe('/o/o1/train/history')
@@ -74,7 +74,7 @@ describe('AppShell', () => {
     activeOrg = { orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'owner' }
     renderShell('/o/o1/train', 'train')
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Meny' }))
+    fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Meny' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Meny' }))
     // every coach + train link, account, logout
     for (const name of ['Hem', 'Övningar', 'Pass', 'Program', 'Atleter', 'Medlemmar', 'API', 'Inställningar', 'Idag', 'Favoriter', 'Historik', 'Konto']) {
@@ -90,9 +90,22 @@ describe('AppShell', () => {
     expect(screen.getByTestId('loc').textContent).toBe('/o/o1/coach/members')
     expect(screen.queryByRole('dialog')).toBeNull()
     // Esc closes
-    fireEvent.click(screen.getByRole('button', { name: 'Meny' }))
+    fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Meny' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('mobile top row: its own Meny button opens the same "everything" sheet', () => {
+    activeOrg = { orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'owner' }
+    renderShell('/o/o1/coach', 'coach')
+    // Two Meny buttons: top row first in the DOM, bottom bar's 5th tab second.
+    const [topMeny] = screen.getAllByRole('button', { name: 'Meny' })
+    expect(topMeny).not.toBe(within(bottomBar()).getByRole('button', { name: 'Meny' }))
+    fireEvent.click(topMeny!)
+    const sheet = within(screen.getByRole('dialog', { name: 'Meny' }))
+    expect(sheet.getByRole('link', { name: 'Inställningar' }).getAttribute('href')).toBe('/o/o1/coach/settings')
+    fireEvent.click(topMeny!)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
