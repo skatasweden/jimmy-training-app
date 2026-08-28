@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
@@ -47,6 +47,9 @@ export function TrainProgramsPage() {
           {list.map((p) => <ProgramRow key={p.id} orgId={orgId} program={p} following={followed.has(p.id)} />)}
         </ul>
       ) : null}
+      <p className="mt-8">
+        <Link to="/utforska" className="link-arrow text-[0.9rem]">{t('common:nav.explore')}</Link>
+      </p>
     </>
   )
 }

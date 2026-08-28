@@ -42,6 +42,11 @@ export function ProgramsPage() {
         actions={showHeaderAction ? <Link to={href('/coach/programs/new')} className={buttonClass({ variant: 'primary' })}>{t('programs:list.new')}</Link> : null}
       />
 
+      <nav aria-label={t('programs:list.surfaces')} className="mb-6 inline-flex rounded border border-line p-[2px] text-[0.85rem] font-medium">
+        <span aria-current="page" className="rounded-sm bg-ink px-[0.85em] py-[0.45em] text-paper">{t('programs:list.mine')}</span>
+        <Link to="/utforska" className="px-[0.85em] py-[0.45em] text-muted transition-colors duration-[250ms] hover:text-ink">{t('common:nav.explore')}</Link>
+      </nav>
+
       <div className="mb-8 space-y-4">
         <div className="flex flex-wrap items-center gap-4">
           <label className="block w-full max-w-[420px]">
@@ -96,6 +101,7 @@ function ProgramCard({ program, to }: { program: ProgramSummary; to: string }) {
           <Link to={to} className="font-display text-[1.45rem] leading-[1.15] text-ink transition-colors duration-[250ms] group-hover:text-accent after:absolute after:inset-0">
             {program.name}
           </Link>
+          {program.visibility === 'public' ? <Badge variant="accent">{t('list.publicBadge')}</Badge> : null}
           {program.is_template ? <Badge variant="faint">{t('list.template')}</Badge> : null}
         </div>
         <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{programMeta(program, t)}</div>
@@ -118,6 +124,7 @@ function ProgramRow({ program, to }: { program: ProgramSummary; to: string }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {program.visibility === 'public' ? <Badge variant="accent">{t('list.publicBadge')}</Badge> : null}
         {program.is_template ? <Badge variant="faint">{t('list.template')}</Badge> : null}
         <Link to={to} className={buttonClass({ variant: 'ghost' })}>{t('list.open')}</Link>
       </div>

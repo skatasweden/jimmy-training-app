@@ -111,6 +111,9 @@ export function EditLoaded({ program }: { program: Program }) {
   const [error, setError] = useState<ProgramFieldError | null>(null)
   const [dayErrors, setDayErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
+  const [shareConfirm, setShareConfirm] = useState(false)
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareError, setShareError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const modeLocked = drafts.length > 0 || program.days.length > 0
   const lengthWeeks = Math.min(PROGRAM_LIMITS.lengthWeeksMax, Math.max(PROGRAM_LIMITS.lengthWeeksMin, Math.round(Number(values.length_weeks)) || PROGRAM_LIMITS.lengthWeeksDefault))
@@ -197,6 +200,21 @@ export function EditLoaded({ program }: { program: Program }) {
     }
   }
 
+  // Publishing is an explicit act with its own confirm and its own error surface — NEVER routed
+  // through the autosave engine, whose silent chip would swallow the 400 empty_program answer.
+  async function onShare(visibility: 'private' | 'public') {
+    setShareError(null)
+    setShareBusy(true)
+    try {
+      await update.mutateAsync({ visibility })
+      setShareConfirm(false)
+    } catch (err) {
+      setShareError(err instanceof ApiError && err.code === 'empty_program' ? t('programs:share.emptyError') : apiErrorText(err))
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
   async function onDuplicate() {
     setActionError(null)
     try {
@@ -277,6 +295,27 @@ export function EditLoaded({ program }: { program: Program }) {
         )}
         {error && error.field === null ? <p role="alert" className="text-[0.85rem] text-danger">{error.text}</p> : null}
       </form>
+
+      <section className="mt-10 max-w-[720px] border-t border-line pt-6">
+        <p className="eyebrow eyebrow--faint mb-3">{t('programs:share.title')}</p>
+        {program.visibility === 'public' ? (
+          <div className="flex flex-wrap items-center gap-4">
+            <p className="text-[0.95rem] text-muted leading-[1.65]">{t('programs:share.publicState')}</p>
+            <Button variant="ghost" onClick={() => void onShare('private')} loading={shareBusy}>{t('programs:share.unpublish')}</Button>
+          </div>
+        ) : shareConfirm ? (
+          <div className="space-y-3">
+            <p className="max-w-[52ch] text-[0.95rem] text-muted leading-[1.65]">{t('programs:share.confirmText')}</p>
+            <div className="flex gap-3">
+              <Button variant="primary" onClick={() => void onShare('public')} loading={shareBusy}>{t('programs:share.confirm')}</Button>
+              <Button variant="ghost" onClick={() => setShareConfirm(false)}>{t('common:actions.cancel')}</Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="ghost" onClick={() => setShareConfirm(true)}>{t('programs:share.publish')}</Button>
+        )}
+        {shareError ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{shareError}</p> : null}
+      </section>
     </div>
   )
 }

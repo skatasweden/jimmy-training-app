@@ -8,10 +8,11 @@ describe('nav-tree', () => {
     const groups = filterNavByRole(buildNavTree(t, 'o1'), 'coach')
     expect(groups.map((g) => g.id)).toEqual(['coach', 'train'])
     const coach = groups[0]!
-    expect(coach.leaves.map((l) => l.key)).toEqual(['home', 'exercises', 'workouts', 'programs', 'athletes', 'members', 'api', 'settings'])
+    expect(coach.leaves.map((l) => l.key)).toEqual(['home', 'exercises', 'workouts', 'programs', 'explore', 'athletes', 'members', 'api', 'settings'])
     expect(coach.leaves[0]!.to).toBe('/o/o1/coach')
     expect(coach.leaves[0]!.end).toBe(true)
-    expect(groups[1]!.leaves.map((l) => l.to)).toEqual(['/o/o1/train', '/o/o1/train/programs', '/o/o1/train/favorites', '/o/o1/train/history'])
+    expect(coach.leaves.find((l) => l.key === 'explore')!.to).toBe('/utforska')
+    expect(groups[1]!.leaves.map((l) => l.to)).toEqual(['/o/o1/train', '/o/o1/train/programs', '/utforska', '/o/o1/train/favorites', '/o/o1/train/history'])
   })
 
   it('org mode: an athlete gets only the train group (coach group removed entirely)', () => {
@@ -39,11 +40,15 @@ describe('nav-tree', () => {
     expect(surfaceTabs(t, 'coach', null).map((l) => l.to)).toEqual(['/', '/konto'])
   })
 
-  it('a personal org hides Atleter and Medlemmar and swaps the athletes tab', () => {
+  it('a personal org hides Atleter and Medlemmar and swaps the athletes tab for explore', () => {
     const groups = filterNavByRole(buildNavTree(t, 'o1', { isPersonal: true }), 'owner')
     const coach = groups.find((g) => g.id === 'coach')!
-    expect(coach.leaves.map((l) => l.key)).toEqual(['home', 'exercises', 'workouts', 'programs', 'api', 'settings'])
+    expect(coach.leaves.map((l) => l.key)).toEqual(['home', 'exercises', 'workouts', 'programs', 'explore', 'api', 'settings'])
     const tabs = surfaceTabs(t, 'coach', 'o1', { isPersonal: true })
-    expect(tabs.map((l) => l.key)).toEqual(['home', 'workouts', 'programs', 'settings'])
+    expect(tabs.map((l) => l.key)).toEqual(['home', 'workouts', 'programs', 'explore'])
+  })
+
+  it('the train bottom bar keeps its 4 org tabs (explore stays a menu leaf)', () => {
+    expect(surfaceTabs(t, 'train', 'o1').map((l) => l.key)).toEqual(['today', 'programs', 'favorites', 'history'])
   })
 })

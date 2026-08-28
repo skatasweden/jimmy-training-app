@@ -41,4 +41,8 @@ export const qk = {
   apiPrompt: (orgId: string) => ['org', orgId, 'api-prompt'] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
+  /** User-scoped (like profile/events): the explore surface has no org (spec 2026-08-28 §2.2). */
+  explore: (filters?: Record<string, string | undefined>) =>
+    filters ? (['explore', 'programs', 'list', filters] as const) : (['explore', 'programs', 'list'] as const),
+  exploreProgram: (programId: string) => ['explore', 'programs', 'one', programId] as const,
 }
