@@ -14,6 +14,14 @@
     "name": "Finsk Sisu",
     "tagline": "Träning som räknas."
   },
+  "autosave": {
+    "error": "Kunde inte spara.",
+    "invalid": "Väntar – rätta fältet med fel.",
+    "offline": "Offline – kunde inte spara.",
+    "retry": "Försök igen",
+    "saved": "Sparad ✓",
+    "saving": "Sparar …"
+  },
   "error": {
     "generic": "Något gick fel. Försök igen.",
     "network": "Ingen anslutning — försök igen."

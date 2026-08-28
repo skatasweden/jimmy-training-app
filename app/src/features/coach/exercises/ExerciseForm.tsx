@@ -37,6 +37,18 @@ export function valuesFromExercise(ex?: Exercise | null): ExerciseFormValues {
 
 const splitTags = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 
+/**
+ * Form values → API body when the draft is valid, null otherwise. The autosave engine never
+ * writes a null draft — the same client gates the submit path enforces (name required, video
+ * link must be https), mirrored from server/exercise/validate.ts.
+ */
+export function draftFromValues(v: ExerciseFormValues): ExerciseInput | null {
+  if (v.name.trim().length === 0) return null
+  const url = v.video_url.trim()
+  if (url && !url.startsWith('https://')) return null
+  return toExerciseInput(v)
+}
+
 /** Form values → the API body (server WRITABLE_FIELDS shape). Empty strings become null. */
 export function toExerciseInput(v: ExerciseFormValues): ExerciseInput {
   return {
@@ -62,31 +74,48 @@ export function ExerciseForm({
   submitLabel,
   onSubmit,
   pending,
-  savedHint,
+  autosave,
   mediaSlots,
 }: {
   initial: ExerciseFormValues
-  submitLabel: string
-  onSubmit: (input: ExerciseInput) => Promise<void>
-  pending: boolean
-  savedHint?: string | null
+  /** Create mode: explicit submit. Not used when `autosave` is set. */
+  submitLabel?: string
+  onSubmit?: (input: ExerciseInput) => Promise<void>
+  pending?: boolean
+  /** Edit mode: every change emits the shaped draft (null while invalid); blur flushes (D1 — no Save button). */
+  autosave?: { onDraft: (input: ExerciseInput | null) => void; onBlur: () => void }
   /** Upload slots (image/video) rendered inside the Media section — only when the exercise exists. */
   mediaSlots?: ReactNode
 }) {
   const { t } = useTranslation(['exercises', 'common'])
   const [v, setV] = useState<ExerciseFormValues>(initial)
   const [error, setError] = useState<{ field: 'name' | 'video_url' | null; text: string } | null>(null)
-  const set = <K extends keyof ExerciseFormValues>(k: K, val: ExerciseFormValues[K]) => setV((s) => ({ ...s, [k]: val }))
+  const set = <K extends keyof ExerciseFormValues>(k: K, val: ExerciseFormValues[K]) => {
+    setV((s) => {
+      const next = { ...s, [k]: val }
+      autosave?.onDraft(draftFromValues(next))
+      return next
+    })
+  }
+
+  // Autosave mode surfaces the two client gates live, on the field itself.
+  const liveNameError = autosave && v.name.trim().length === 0 ? t('exercises:errors.invalidName') : null
+  const trimmedUrl = v.video_url.trim()
+  const liveVideoError = autosave && trimmedUrl && !trimmedUrl.startsWith('https://') ? t('exercises:errors.invalidVideoUrl') : null
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (autosave) {
+      autosave.onBlur() // Enter in a field = flush, never a page submit
+      return
+    }
     setError(null)
     if (v.name.trim().length === 0) {
       setError({ field: 'name', text: t('exercises:errors.invalidName') })
       return
     }
     try {
-      await onSubmit(toExerciseInput(v))
+      await onSubmit?.(toExerciseInput(v))
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('exercises:errors.invalidName') })
       else if (err instanceof ApiError && err.code === 'invalid_video_url') setError({ field: 'video_url', text: t('exercises:errors.invalidVideoUrl') })
@@ -95,10 +124,10 @@ export function ExerciseForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-10" noValidate>
+    <form onSubmit={submit} onBlur={autosave ? () => autosave.onBlur() : undefined} className="space-y-10" noValidate>
       <section className="space-y-5">
         <p className="eyebrow">{t('exercises:editor.sectionBasics')}</p>
-        <Field label={t('exercises:fields.name')} htmlFor="exName" error={error?.field === 'name' ? error.text : null}>
+        <Field label={t('exercises:fields.name')} htmlFor="exName" error={error?.field === 'name' ? error.text : liveNameError}>
           <Input id="exName" required maxLength={120} value={v.name} onChange={(e) => set('name', e.target.value)} invalid={error?.field === 'name'} autoFocus={!initial.name} />
         </Field>
         <Field label={t('exercises:fields.nameEn')} htmlFor="exNameEn">
@@ -134,16 +163,17 @@ export function ExerciseForm({
       <section className="space-y-5">
         <p className="eyebrow">{t('exercises:editor.sectionMedia')}</p>
         {mediaSlots}
-        <Field label={t('exercises:fields.videoUrl')} htmlFor="exVideoUrl" error={error?.field === 'video_url' ? error.text : null} hint={t('exercises:fields.videoUrlHint')}>
+        <Field label={t('exercises:fields.videoUrl')} htmlFor="exVideoUrl" error={error?.field === 'video_url' ? error.text : liveVideoError} hint={t('exercises:fields.videoUrlHint')}>
           <Input id="exVideoUrl" type="url" inputMode="url" maxLength={500} placeholder="https://" value={v.video_url} onChange={(e) => set('video_url', e.target.value)} invalid={error?.field === 'video_url'} />
         </Field>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
-        {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}
-        {!error && savedHint ? <p className="mr-auto text-[0.85rem] text-muted">{savedHint}</p> : null}
-        <Button type="submit" variant="primary" loading={pending}>{submitLabel}</Button>
-      </div>
+      {autosave ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
+          {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}
+          <Button type="submit" variant="primary" loading={pending}>{submitLabel}</Button>
+        </div>
+      )}
     </form>
   )
 }

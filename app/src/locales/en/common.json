@@ -14,6 +14,14 @@
     "name": "Finsk Sisu",
     "tagline": "Training that counts."
   },
+  "autosave": {
+    "error": "Could not save.",
+    "invalid": "Waiting — fix the invalid field.",
+    "offline": "Offline — could not save.",
+    "retry": "Try again",
+    "saved": "Saved ✓",
+    "saving": "Saving …"
+  },
   "error": {
     "generic": "Something went wrong. Please try again.",
     "network": "No connection — try again."
