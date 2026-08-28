@@ -24,6 +24,7 @@ export async function duplicateProgram(supabase: SupabaseClient, orgId: string, 
   const r = await createProgram(supabase, orgId, actorUserId, {
     name: copyName(source.name),
     description: source.description,
+    category: source.category,
     schedule_mode: source.schedule_mode,
     length_weeks: source.length_weeks,
     is_template: source.is_template,

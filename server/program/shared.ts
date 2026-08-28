@@ -7,7 +7,7 @@ import type { ScheduleMode } from './validate.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 import { coverUrlOf } from '../workout/shared.js'
 
-export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, schedule_mode, length_weeks, is_template, cover, created_by, created_at, updated_at, deleted_at'
+export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Days with an embedded workout summary (PostgREST resource embedding over the FK) incl. its row count. */
 export const DAY_SELECT = 'id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
@@ -24,6 +24,7 @@ export interface ProgramRowRecord {
   slug: string
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -77,6 +78,7 @@ export interface ProgramDto {
   slug: string
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -95,6 +97,7 @@ export interface ProgramSummaryDto {
   slug: string
   name: string
   description: string | null
+  category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
@@ -152,6 +155,7 @@ export function toProgramDto(row: ProgramRowRecord & { days?: ProgramDayRecord[]
     slug: row.slug,
     name: row.name,
     description: row.description,
+    category: row.category ?? null,
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,
@@ -171,6 +175,7 @@ export function toProgramSummaryDto(row: ProgramRowRecord & { days?: Array<{ cou
     slug: row.slug,
     name: row.name,
     description: row.description,
+    category: row.category ?? null,
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,

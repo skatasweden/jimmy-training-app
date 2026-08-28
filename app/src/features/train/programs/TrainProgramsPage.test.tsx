@@ -23,7 +23,7 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
 import { TrainProgramsPage } from './TrainProgramsPage'
 
 const pr = (over: Partial<ProgramSummary>): ProgramSummary => ({
-  id: 'p1', org_id: 'o1', slug: 'grund', name: 'Grund', description: 'Basprogram.', schedule_mode: 'sequence', length_weeks: null, is_template: false, day_count: 4,
+  id: 'p1', org_id: 'o1', slug: 'grund', name: 'Grund', description: 'Basprogram.', category: null, schedule_mode: 'sequence', length_weeks: null, is_template: false, day_count: 4,
   cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '', ...over,
 })
 
@@ -40,15 +40,16 @@ describe('TrainProgramsPage (slice 6)', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByText('Grund')).toBeTruthy()
-    expect(screen.getByText('Basprogram.')).toBeTruthy()
-    expect(screen.getByText('Följer')).toBeTruthy()
+    // Mobile card + desktop row both render (CSS hides one per breakpoint), so texts appear twice.
+    expect(screen.getAllByText('Grund').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Basprogram.').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Följer').length).toBeGreaterThan(0)
     // slice 3b: cover thumb (image for Grund, initial placeholder for Veckor)
     const rows = screen.getAllByTestId('train-program-row')
-    expect(within(rows[0]).getByTestId('cover-thumb').querySelector('img')?.getAttribute('src')).toBe('https://x/grund.jpg')
-    expect(within(rows[1]).getByTestId('cover-thumb').textContent).toBe('V')
+    expect(within(rows[0]).getByTestId('cover-card').querySelector('img')?.getAttribute('src')).toBe('https://x/grund.jpg')
+    expect(within(rows[1]).getByTestId('cover-card').textContent).toBe('V')
     const buttons = screen.getAllByRole('button', { name: 'Följ program' })
-    expect(buttons).toHaveLength(1)
+    expect(buttons).toHaveLength(2) // the unfollowed program's button, once per layout
     fireEvent.click(buttons[0])
     await waitFor(() => expect(followed).toHaveLength(1))
     expect(followed[0]).toEqual({ program_id: 'p1', start_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })

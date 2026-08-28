@@ -12,7 +12,7 @@ const DAY_1 = '33333333-3333-4333-8333-333333333333'
 /** server/program/validate.ts — meta + day normalisers (slice 5). */
 describe('program validation', () => {
   it('G5 allow-lists exclude every server-owned column; registry has program', () => {
-    expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'schedule_mode', 'length_weeks', 'is_template'])
+    expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'category', 'schedule_mode', 'length_weeks', 'is_template'])
     for (const owned of ['id', 'org_id', 'slug', 'cover', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'days']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(DAY_WRITABLE_FIELDS).toEqual(['id', 'workout_id', 'week_number', 'weekday', 'label', 'notes', 'is_optional'])
     for (const owned of ['program_id', 'sequence_index', 'slot', 'created_at', 'updated_at']) expect(DAY_WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
@@ -22,10 +22,10 @@ describe('program validation', () => {
 
   it('create: trims, defaults (sequence, no length, not template), weekly gets 4 weeks by default, sequence refuses a length', () => {
     expect(normalizeProgramInput({ name: '  Grund  ' })).toEqual({
-      ok: true, value: { name: 'Grund', description: null, schedule_mode: 'sequence', length_weeks: null, is_template: false },
+      ok: true, value: { name: 'Grund', description: null, category: null, schedule_mode: 'sequence', length_weeks: null, is_template: false },
     })
     expect(normalizeProgramInput({ name: 'V', schedule_mode: 'weekly' })).toEqual({
-      ok: true, value: { name: 'V', description: null, schedule_mode: 'weekly', length_weeks: 4, is_template: false },
+      ok: true, value: { name: 'V', description: null, category: null, schedule_mode: 'weekly', length_weeks: 4, is_template: false },
     })
     expect(normalizeProgramInput({ name: 'V', schedule_mode: 'weekly', length_weeks: 12, is_template: true }).ok).toBe(true)
     expect(normalizeProgramInput({ name: 'V', schedule_mode: 'weekly', length_weeks: 12, is_template: true })).toMatchObject({ ok: true, value: { length_weeks: 12, is_template: true } })
@@ -38,11 +38,17 @@ describe('program validation', () => {
     expect(normalizeProgramInput({ name: '' })).toEqual({ ok: false, error: 'invalid_name' })
     expect(normalizeProgramInput({ name: 'x'.repeat(121) })).toEqual({ ok: false, error: 'invalid_name' })
     expect(normalizeProgramInput({ name: 'A', description: 'x'.repeat(4001) })).toEqual({ ok: false, error: 'invalid_description' })
+    expect(normalizeProgramInput({ name: 'A', category: '  Skidor  ' })).toMatchObject({ ok: true, value: { category: 'Skidor' } })
+    expect(normalizeProgramInput({ name: 'A', category: 'x'.repeat(41) })).toEqual({ ok: false, error: 'invalid_category' })
+    expect(normalizeProgramInput({ name: 'A', category: 7 })).toEqual({ ok: false, error: 'invalid_category' })
     expect(normalizeProgramInput(null)).toEqual({ ok: false, error: 'invalid_body' })
   })
 
   it('patch: only present keys; name cannot be cleared; nothing → no_valid_fields; resolveLengthWeeks by mode', () => {
     expect(normalizeProgramPatch({ description: '' })).toEqual({ ok: true, value: { description: null } })
+    expect(normalizeProgramPatch({ category: '' })).toEqual({ ok: true, value: { category: null } })
+    expect(normalizeProgramPatch({ category: ' Simning ' })).toEqual({ ok: true, value: { category: 'Simning' } })
+    expect(normalizeProgramPatch({ category: 'x'.repeat(41) })).toEqual({ ok: false, error: 'invalid_category' })
     expect(normalizeProgramPatch({ name: '   ' })).toEqual({ ok: false, error: 'invalid_name' })
     expect(normalizeProgramPatch({ schedule_mode: 'weekly', length_weeks: 8 })).toEqual({ ok: true, value: { schedule_mode: 'weekly', length_weeks: 8 } })
     expect(normalizeProgramPatch({ is_template: 1 })).toEqual({ ok: false, error: 'invalid_is_template' })

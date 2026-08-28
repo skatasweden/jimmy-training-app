@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/Textarea'
 export interface ProgramFormValues {
   name: string
   description: string
+  category: string
   schedule_mode: ScheduleMode
   length_weeks: string
   is_template: boolean
@@ -20,6 +21,7 @@ export function valuesFromProgram(p?: Program | null): ProgramFormValues {
   return {
     name: p?.name ?? '',
     description: p?.description ?? '',
+    category: p?.category ?? '',
     schedule_mode: p?.schedule_mode ?? 'sequence',
     length_weeks: p?.length_weeks ? String(p.length_weeks) : p?.schedule_mode === 'weekly' || !p ? String(PROGRAM_LIMITS.lengthWeeksDefault) : '',
     is_template: p?.is_template ?? false,
@@ -38,6 +40,7 @@ export function toProgramInput(v: ProgramFormValues): ProgramInput {
   return {
     name: v.name.trim(),
     description: v.description.trim() || null,
+    category: v.category.trim() || null,
     schedule_mode: v.schedule_mode,
     length_weeks: v.schedule_mode === 'weekly' ? parseWeeks(v.length_weeks) ?? PROGRAM_LIMITS.lengthWeeksDefault : null,
     is_template: v.is_template,
@@ -66,6 +69,7 @@ export function ProgramMetaFields({
   error,
   compact = false,
   modeLocked = false,
+  categorySuggestions = [],
 }: {
   values: ProgramFormValues
   onChange: (v: ProgramFormValues) => void
@@ -73,6 +77,8 @@ export function ProgramMetaFields({
   /** Create mode: name + mode (+ weeks) and a hint (the rest is edited on the editor). */
   compact?: boolean
   modeLocked?: boolean
+  /** The org's categories in use — offered as datalist suggestions so spelling stays consistent. */
+  categorySuggestions?: readonly string[]
 }) {
   const { t } = useTranslation('programs')
   const set = <K extends keyof ProgramFormValues>(k: K, val: ProgramFormValues[K]) => onChange({ ...values, [k]: val })
@@ -86,6 +92,16 @@ export function ProgramMetaFields({
       {!compact ? (
         <Field label={t('fields.description')} htmlFor="prDescription" hint={t('fields.descriptionHint')}>
           <Textarea id="prDescription" maxLength={PROGRAM_LIMITS.descriptionMax} rows={4} value={values.description} onChange={(e) => set('description', e.target.value)} />
+        </Field>
+      ) : null}
+      {!compact ? (
+        <Field label={t('fields.category')} htmlFor="prCategory" hint={t('fields.categoryHint')}>
+          <Input id="prCategory" list="prCategoryOptions" maxLength={PROGRAM_LIMITS.categoryMax} value={values.category} onChange={(e) => set('category', e.target.value)} autoComplete="off" />
+          {categorySuggestions.length > 0 ? (
+            <datalist id="prCategoryOptions">
+              {categorySuggestions.map((c) => <option key={c} value={c} />)}
+            </datalist>
+          ) : null}
         </Field>
       ) : null}
       <div className="grid gap-5 md:grid-cols-[1fr_180px]">
