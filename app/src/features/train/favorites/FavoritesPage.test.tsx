@@ -112,7 +112,7 @@ describe('FavoritesPage (slice 7b)', () => {
     workouts.push(wo({}))
     openSessions.push({ id: 's-open', status: 'in_progress' })
     renderPage()
-    expect(screen.getByText('Inga favoriter än. Tryck på hjärtat på ett pass så hamnar det här.')).toBeTruthy()
+    expect(screen.getByText('Inga favoriter än. Tryck på stjärnan på ett pass så hamnar det här.')).toBeTruthy()
     expect(screen.getByText('Du har ett pågående pass.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Fortsätt passet' }).getAttribute('href')).toBe('/o/o1/train/session/s-open')
   })

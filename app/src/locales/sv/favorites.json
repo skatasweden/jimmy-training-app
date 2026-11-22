@@ -3,7 +3,7 @@
     "empty": "Inga pass i klubben ännu.",
     "title": "Alla pass"
   },
-  "empty": "Inga favoriter än. Tryck på hjärtat på ett pass så hamnar det här.",
+  "empty": "Inga favoriter än. Tryck på stjärnan på ett pass så hamnar det här.",
   "meta": {
     "exercises_one": "{{count}} övning",
     "exercises_other": "{{count}} övningar",

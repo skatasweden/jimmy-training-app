@@ -3,7 +3,7 @@
     "empty": "No workouts in the club yet.",
     "title": "All workouts"
   },
-  "empty": "No favourites yet. Tap the heart on a workout and it lands here.",
+  "empty": "No favourites yet. Tap the star on a workout and it lands here.",
   "meta": {
     "exercises_one": "{{count}} exercise",
     "exercises_other": "{{count}} exercises",
