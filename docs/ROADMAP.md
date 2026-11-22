@@ -76,6 +76,28 @@ assignment.
 
 ---
 
+## One account, one space, open API (2026-11-22 pivot)
+
+Decided by Erik 2026-11-22 (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`;
+supersedes the coach-and-athlete framing everywhere above): a hobby project where anybody builds,
+shares and follows programs, an external AI can do all of it through the API, and no security
+work is done.
+
+| # | Slice | What "done" means | Status |
+|---|---|---|---|
+| S1 | **One space + one navigation** | No organizations in the app or the API; `/` lands on Idag; Träna + Bygg navigation, Bygg desktop-only; the Program page holds mine + find; persistent shell | ✅ 2026-11-22 (PR #75) |
+| S2 | **Open API 1.2.0** | `/api/v1` covers explore, follow, the plan queue, favourites, duplicate; one full-access key; prompt rewritten; the API page copies prompt + key | ✅ 2026-11-22 (PR #76) |
+| S3 | **Shared exercise list** | Migration `20261122000020` merges duplicates and makes exercises global; get-or-create by name; only the author changes an exercise; follow stops copying exercises | ✅ 2026-11-22 (PR #77) |
+| S4 | **Install as an app** | Manifest + icons + iOS meta, no service worker; how-to on `/konto` | ✅ 2026-11-22 (PR #78) |
+| S5 | **Fold the old team organization** | Production "Finsksisu" (24 exercises, 18 workouts, 1 program): move its content into the owner's space, delete its memberships, soft-delete it — a deploy-time step after looking at the rows | ⬜ needs Erik's go |
+| S6 | **Deploy S1–S4** | Staging first; the exercise migration rewrites live rows | ⬜ needs Erik's go |
+
+Not started, in rough order of value: a remote MCP endpoint so Claude.ai chat can use the API as
+a connector; statistics on the shared exercises (the reason for S3); a visual pass over the phone
+screens with Erik pointing at what feels hard (handoff W4); image/video upload through the API.
+
+---
+
 ## Phase 2 — the chart of exercises → report pages
 
 Goal: exercises become a coded, hierarchical taxonomy (`docs/DOMAIN-MODEL.md` §5) so every
