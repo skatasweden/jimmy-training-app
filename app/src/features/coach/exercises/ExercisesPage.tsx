@@ -46,6 +46,7 @@ export function ExercisesPage() {
         eyebrow={list.data ? t('exercises:list.count', { count: items.length }) : undefined}
         actions={showHeaderAction ? <Link to={href('/coach/exercises/new')} className={buttonClass({ variant: 'primary' })}>{t('exercises:list.new')}</Link> : null}
       />
+      <p className="mb-6 max-w-[56ch] text-[0.9rem] leading-[1.6] text-muted">{t('exercises:list.sharedLead')}</p>
 
       <div className="mb-8 space-y-4">
         <label className="block max-w-[420px]">

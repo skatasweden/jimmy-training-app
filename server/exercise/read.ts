@@ -1,7 +1,6 @@
 /**
- * Read side of the library: one exercise (org-filtered → uniform 404) and the filtered list.
- * Every query carries `org_id = :orgId` AND `deleted_at IS NULL` — the route has already bound
- * the id with assertBelongsToOrg (G3); the filter here is the second lock, not the first.
+ * Read side of the ONE shared exercise list (spec 2026-11-22 §4.4): every live exercise has
+ * `org_id NULL`. Everybody signed in reads the same list — there are no per-space exercises.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { EXERCISE_COLUMNS, toExerciseDto, type ExerciseDto, type ExerciseRow } from './shared.js'
@@ -23,8 +22,8 @@ function likeEscape(s: string): string {
 }
 
 /** null on a DB error (route answers 500). Unknown filter values return an empty list, never an error. */
-export async function listExercises(supabase: SupabaseClient, orgId: string, filters: ExerciseFilters): Promise<ExerciseDto[] | null> {
-  let query = supabase.from('exercises').select(EXERCISE_COLUMNS).eq('org_id', orgId).is('deleted_at', null)
+export async function listExercises(supabase: SupabaseClient, filters: ExerciseFilters): Promise<ExerciseDto[] | null> {
+  let query = supabase.from('exercises').select(EXERCISE_COLUMNS).is('org_id', null).is('deleted_at', null)
 
   const q = (filters.q ?? '').trim().slice(0, Q_MAX)
   if (q) {
@@ -52,13 +51,13 @@ export async function listExercises(supabase: SupabaseClient, orgId: string, fil
   return ((data ?? []) as unknown as ExerciseRow[]).map(toExerciseDto)
 }
 
-/** The live row inside `orgId`, or null (missing / foreign / soft-deleted are indistinguishable). */
-export async function readExerciseRow(supabase: SupabaseClient, orgId: string, exerciseId: string): Promise<ExerciseRow | null> {
+/** The live shared row, or null (missing / soft-deleted are indistinguishable). */
+export async function readExerciseRow(supabase: SupabaseClient, exerciseId: string): Promise<ExerciseRow | null> {
   const { data, error } = await supabase
     .from('exercises')
     .select(EXERCISE_COLUMNS)
     .eq('id', exerciseId)
-    .eq('org_id', orgId)
+    .is('org_id', null)
     .is('deleted_at', null)
     .maybeSingle()
   if (error) {
@@ -68,7 +67,7 @@ export async function readExerciseRow(supabase: SupabaseClient, orgId: string, e
   return (data as unknown as ExerciseRow | null) ?? null
 }
 
-export async function readExercise(supabase: SupabaseClient, orgId: string, exerciseId: string): Promise<ExerciseDto | null> {
-  const row = await readExerciseRow(supabase, orgId, exerciseId)
+export async function readExercise(supabase: SupabaseClient, exerciseId: string): Promise<ExerciseDto | null> {
+  const row = await readExerciseRow(supabase, exerciseId)
   return row ? toExerciseDto(row) : null
 }

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
 const post = (path: string, token: string | null, body?: unknown) => api('POST', path, token, body)
 
@@ -37,7 +40,7 @@ describe('assignment_plan_items — DB protection', () => {
     ;[owner, alva] = await Promise.all([createTestUser('pidb-owner', 'Jimmy'), createTestUser('pidb-alva', 'Alva')])
     orgId = (await createOrgAs(owner, `PlanDb ${stamp}`)).id
     await addMember(orgId, alva.id, 'athlete')
-    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     passA = ((await (await post(`/api/workouts/${orgId}`, owner.token, { name: 'Pass A', rows: [{ exercise_id: ex, prescription: P }] })).json()) as { id: string }).id
     const prog = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: 'Grund', days: [{ workout_id: passA }, { workout_id: passA }] })).json()) as { id: string }).id
     const asgRow = await admin
@@ -85,7 +88,7 @@ describe('assignment_plan_items — DB protection', () => {
     // a workout that belongs to a DIFFERENT org, to probe plan_item_workout_org_mismatch
     const fo = await createOrgAs(owner, `PlanDb C ${stamp}`)
     foreignOrgId = fo.id
-    const fex = ((await (await post(`/api/exercises/${foreignOrgId}`, owner.token, { name: 'Marklyft' })).json()) as { id: string }).id
+    const fex = ((await (await post(`/api/exercises/${foreignOrgId}`, owner.token, { name: `Marklyft ${EX}` })).json()) as { id: string }).id
     foreignWorkoutId = ((await (await post(`/api/workouts/${foreignOrgId}`, owner.token, { name: 'Foreign', rows: [{ exercise_id: fex, prescription: P }] })).json()) as { id: string }).id
   })
   afterAll(async () => {

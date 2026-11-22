@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface ItemDto { id: string; position: number; status: string; source: string; is_optional: boolean; skip_note: string | null; workout: { id: string; name: string } | null; scheduled_date: string | null; session_id: string | null }
 interface PlanDto { mode: string; phase: string; plan_version: number; next: ItemDto | null; today: ItemDto[]; upcoming: ItemDto[]; optional: ItemDto[]; finished: ItemDto[]; done_count: number; skipped_count: number; total_required: number; next_date: string | null }
 interface Dto { id: string; status: string; plan_version: number; plan: PlanDto | null }
@@ -30,7 +33,7 @@ describe('assignment plan queue — routes + engines', () => {
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, alva.id, 'athlete')
     await addMember(orgId, bo.id, 'athlete')
-    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     const mk = async (name: string) => ((await (await post(`/api/workouts/${orgId}`, owner.token, { name, rows: [{ exercise_id: ex, prescription: P }] })).json()) as { id: string }).id
     passA = await mk('Pass A'); passB = await mk('Pass B'); passC = await mk('Pass C')
     seqProgram = ((await (await post(`/api/programs/${orgId}`, owner.token, {
@@ -121,7 +124,7 @@ describe('assignment plan queue — routes + engines', () => {
     expect(dto.plan?.upcoming[0]?.source).toBe('athlete')
     // foreign workout → 400
     const other = await createOrgAs(owner, `Plan B ${stamp}`)
-    const exB = ((await (await post(`/api/exercises/${other.id}`, owner.token, { name: 'Böj' })).json()) as { id: string }).id
+    const exB = ((await (await post(`/api/exercises/${other.id}`, owner.token, { name: `Böj ${EX}` })).json()) as { id: string }).id
     const foreignW = ((await (await post(`/api/workouts/${other.id}`, owner.token, { name: 'Främmande', rows: [{ exercise_id: exB, prescription: P }] })).json()) as { id: string }).id
     const bad = await post(`/api/assignments/${orgId}/${a.id}/plan/items`, alva.token, { workout_id: foreignW })
     expect(bad.status).toBe(400)

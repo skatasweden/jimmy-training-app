@@ -164,7 +164,7 @@ session may work directly in the clone on `work/<label>` branches, provided the 
 ## Architecture (summary — full version in `docs/ARCHITECTURE.md`)
 
 - **DB (migrations):** tables, columns, constraints, RLS, protection triggers (immutability of
-  logged sessions, audit), reference data (the global exercise library / Phase 2 exercise chart).
+  logged sessions, audit).
   NO business logic.
 - **Server (`server/<domain>/`):** ALL business logic — program scheduling (which workout is "next"
   for an athlete), progression math, volume/1RM calculations, validations, transformations, reports.
@@ -349,9 +349,15 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   (program → days → workouts → rows → exercises, each re-bound to the program's org, dead rows
   dropped) is the single read-without-membership path — never a second one, never a widened
   select.
-- **Following a public program deep-copies it into the follower's PERSONAL space** through the
-  ONE RPC `program_deep_copy` (atomic: closure copy + provenance + dedupe + self-assign) —
-  never membership in the creator's org, never a second copy path; the creator never sees the
+- **Exercises are ONE shared list** (2026-11-22, migration `20261122000020`): every live exercise
+  has `org_id NULL`; names are unique (case-insensitive), so `createExercise()` is get-or-create
+  by name. Everybody reads and uses every exercise; only the account that added one may change or
+  delete it (`canEditExercise()`), and an exercise used by a workout cannot be deleted. Never
+  reintroduce per-space exercises — shared exercises are what make statistics comparable.
+- **Following a public program copies the program and its workouts into the follower's own
+  space** through the ONE RPC `program_deep_copy` (atomic: copy + provenance + dedupe +
+  self-assign). Exercises are not copied — the copy's rows point at the same shared exercises.
+  Never membership in the creator's space, never a second copy path; the creator never sees the
   follower or their logs.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
@@ -360,8 +366,8 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   through at their own pace) or `weekly` (week N × weekday). Never mix modes inside one program.
 - **Exactly one active assignment per athlete per program**, and "next workout" is computed by
   the server (`server/program-schedule/`) — never by the client.
-- **Every `set_log` references an `exercise_id`** — never free-text-only. This is what makes the
-  Phase 2 exercise chart (roll-ups, reports) additive instead of a rewrite.
+- **Every `set_log` references an `exercise_id`** — never free-text-only, and always an exercise
+  of the shared list, so the same movement is the same row for every account.
 - **Prescriptions are structured, not prose.** Sets/reps/load/tempo/rest/RPE live in typed columns
   or a typed JSONB schema validated in `server/`, so they can be aggregated later.
 - **The real programs set the bar.** `docs/DOMAIN-MODEL.md` §6 lists what Jimmy's actual ski

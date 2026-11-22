@@ -2,6 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { api, apiUpload, addMember, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 import { PNG_1X1 } from '../helpers/media'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 /** G4/G6 inside the tenant: an athlete cannot reach coach actions or read other members. */
 describe('athlete scope', () => {
   let owner: TestUser, ath1: TestUser, ath2: TestUser, orgId: string
@@ -19,19 +22,19 @@ describe('athlete scope', () => {
   })
 
   it('athlete reads the exercise catalog but cannot create / edit / delete / upload (G4, slice 3)', async () => {
-    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Scope lift' })).json()) as { id: string }
+    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Scope lift ${EX}` })).json()) as { id: string }
     expect((await api('GET', `/api/exercises/${orgId}`, ath1.token)).status).toBe(200)
     expect((await api('GET', `/api/exercises/${orgId}/${ex.id}`, ath1.token)).status).toBe(200)
-    expect((await api('POST', `/api/exercises/${orgId}`, ath1.token, { name: 'Mine' })).status).toBe(403)
+    expect((await api('POST', `/api/exercises/${orgId}`, ath1.token, { name: `Mine ${EX}` })).status).toBe(403)
     expect((await api('PATCH', `/api/exercises/${orgId}/${ex.id}`, ath1.token, { name: 'Renamed' })).status).toBe(403)
     expect((await api('DELETE', `/api/exercises/${orgId}/${ex.id}`, ath1.token)).status).toBe(403)
     expect((await apiUpload(`/api/exercises/${orgId}/${ex.id}/media/image`, ath1.token, PNG_1X1)).status).toBe(403)
     expect((await api('DELETE', `/api/exercises/${orgId}/${ex.id}/media/image`, ath1.token)).status).toBe(403)
-    expect(((await (await api('GET', `/api/exercises/${orgId}/${ex.id}`, owner.token)).json()) as { name: string }).name).toBe('Scope lift')
+    expect(((await (await api('GET', `/api/exercises/${orgId}/${ex.id}`, owner.token)).json()) as { name: string }).name).toBe(`Scope lift ${EX}`)
   })
 
   it('athlete reads workouts but cannot create / patch / replace rows / delete / duplicate (G4, slice 4)', async () => {
-    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Scope row lift' })).json()) as { id: string }
+    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Scope row lift ${EX}` })).json()) as { id: string }
     const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
     const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Scope pass', rows: [{ exercise_id: ex.id, prescription: P }] })).json()) as { id: string }
     expect((await api('GET', `/api/workouts/${orgId}`, ath1.token)).status).toBe(200)

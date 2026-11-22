@@ -45,17 +45,17 @@ describe('/api/v1 facade', () => {
   })
 
   it('POST /exercises → 201 { data }; the row is created_by the key owner and visible in-app', async () => {
-    const res = await v1('POST', '/exercises', key, { name: 'Knäböj', movement_pattern: 'squat', load_type: 'weight', equipment: ['barbell'] })
+    const res = await v1('POST', '/exercises', key, { name: `Knäböj ${stamp}`, movement_pattern: 'squat', load_type: 'weight', equipment: ['barbell'] })
     expect(res.status).toBe(201)
-    const { data } = await json<One<{ id: string; created_by: string; org_id: string; slug: string }>>(res)
+    const { data } = await json<One<{ id: string; created_by: string; org_id: string | null; slug: string }>>(res)
     exerciseId = data.id
     expect(data.created_by).toBe(owner.id)
-    expect(data.org_id).toBe(orgId)
+    expect(data.org_id).toBeNull() // the shared exercise list
     expect((await api('GET', `/api/exercises/${orgId}/${exerciseId}`, owner.token)).status).toBe(200)
   })
 
   it('validation errors carry the engine code as details.reason', async () => {
-    const res = await v1('POST', '/exercises', key, { name: 'X', movement_pattern: 'flying' })
+    const res = await v1('POST', '/exercises', key, { name: `X ${stamp}`, movement_pattern: 'flying' })
     expect(res.status).toBe(400)
     const body = await json<ErrorBody>(res)
     expect(body).toMatchObject({ error: 'validation_error', code: 'validation_error', details: { reason: 'invalid_movement_pattern' } })
@@ -63,12 +63,12 @@ describe('/api/v1 facade', () => {
   })
 
   it('GET /exercises paginates with limit/offset/has_more', async () => {
-    await v1('POST', '/exercises', key, { name: 'Utfall' })
-    await v1('POST', '/exercises', key, { name: 'Marklyft' })
-    const p1 = await json<Page<{ id: string }>>(await v1('GET', '/exercises?limit=2', key))
+    await v1('POST', '/exercises', key, { name: `Utfall ${stamp}` })
+    await v1('POST', '/exercises', key, { name: `Marklyft ${stamp}` })
+    const p1 = await json<Page<{ id: string }>>(await v1('GET', `/exercises?q=${stamp}&limit=2`, key))
     expect(p1.data).toHaveLength(2)
     expect(p1.pagination).toEqual({ limit: 2, offset: 0, has_more: true })
-    const p2 = await json<Page<{ id: string }>>(await v1('GET', '/exercises?limit=2&offset=2', key))
+    const p2 = await json<Page<{ id: string }>>(await v1('GET', `/exercises?q=${stamp}&limit=2&offset=2`, key))
     expect(p2.data.length).toBeGreaterThanOrEqual(1)
     expect(p2.pagination.has_more).toBe(false)
     expect(new Set([...p1.data, ...p2.data].map((e) => e.id)).size).toBe(p1.data.length + p2.data.length)
@@ -77,12 +77,12 @@ describe('/api/v1 facade', () => {
   })
 
   it('PATCH / GET / DELETE exercises through the same engines (G5 allow-list holds)', async () => {
-    const patched = await json<One<{ name: string; code: string | null }>>(await v1('PATCH', `/exercises/${exerciseId}`, key, { name: 'Knäböj (back)', code: '1100', org_id: '00000000-0000-0000-0000-000000000000' }))
-    expect(patched.data.name).toBe('Knäböj (back)')
+    const patched = await json<One<{ name: string; code: string | null }>>(await v1('PATCH', `/exercises/${exerciseId}`, key, { name: `Knäböj (back) ${stamp}`, code: '1100', org_id: '00000000-0000-0000-0000-000000000000' }))
+    expect(patched.data.name).toBe(`Knäböj (back) ${stamp}`)
     expect(patched.data.code).toBeNull()
     const one = await json<One<{ id: string }>>(await v1('GET', `/exercises/${exerciseId}`, key))
     expect(one.data.id).toBe(exerciseId)
-    const tmp = await json<One<{ id: string }>>(await v1('POST', '/exercises', key, { name: 'Tillfällig' }))
+    const tmp = await json<One<{ id: string }>>(await v1('POST', '/exercises', key, { name: `Tillfällig ${stamp}` }))
     const del = await v1('DELETE', `/exercises/${tmp.data.id}`, key)
     expect(del.status).toBe(200)
     expect(await json<unknown>(del)).toEqual({ data: { id: tmp.data.id, deleted: true } })
@@ -165,22 +165,22 @@ describe('/api/v1 facade', () => {
 
   it('idempotency: same key + same body replays (Idempotency-Replayed), different body → 409, failure releases the claim', async () => {
     const idem = `idem-${stamp}-1`
-    const r1 = await v1('POST', '/exercises', key, { name: 'Idem' }, { 'Idempotency-Key': idem })
+    const r1 = await v1('POST', '/exercises', key, { name: `Idem ${stamp}` }, { 'Idempotency-Key': idem })
     expect(r1.status).toBe(201)
     const first = await json<One<{ id: string }>>(r1)
-    const r2 = await v1('POST', '/exercises', key, { name: 'Idem' }, { 'Idempotency-Key': idem })
+    const r2 = await v1('POST', '/exercises', key, { name: `Idem ${stamp}` }, { 'Idempotency-Key': idem })
     expect(r2.status).toBe(201)
     expect(r2.headers.get('Idempotency-Replayed')).toBe('true')
     expect((await json<One<{ id: string }>>(r2)).data.id).toBe(first.data.id)
-    const { count } = await admin.from('exercises').select('id', { count: 'exact', head: true }).eq('org_id', orgId).eq('name', 'Idem')
+    const { count } = await admin.from('exercises').select('id', { count: 'exact', head: true }).is('org_id', null).eq('name', `Idem ${stamp}`)
     expect(count).toBe(1)
-    const r3 = await v1('POST', '/exercises', key, { name: 'Idem 2' }, { 'Idempotency-Key': idem })
+    const r3 = await v1('POST', '/exercises', key, { name: `Idem 2 ${stamp}` }, { 'Idempotency-Key': idem })
     expect(r3.status).toBe(409)
     expect((await json<ErrorBody>(r3)).code).toBe('idempotency_conflict')
     // a failed write releases the claim → the corrected retry with the same key executes
     const idem2 = `idem-${stamp}-2`
-    expect((await v1('POST', '/exercises', key, { name: 'Bad', movement_pattern: 'nope' }, { 'Idempotency-Key': idem2 })).status).toBe(400)
-    expect((await v1('POST', '/exercises', key, { name: 'Good' }, { 'Idempotency-Key': idem2 })).status).toBe(201)
+    expect((await v1('POST', '/exercises', key, { name: `Bad ${stamp}`, movement_pattern: 'nope' }, { 'Idempotency-Key': idem2 })).status).toBe(400)
+    expect((await v1('POST', '/exercises', key, { name: `Good ${stamp}` }, { 'Idempotency-Key': idem2 })).status).toBe(201)
     // the ledger row carries the resource id and is scoped to the org
     const { data: row } = await admin.from('api_idempotency_keys').select('resource_id, response_status').eq('org_id', orgId).eq('idempotency_key', idem).single()
     expect(row).toMatchObject({ resource_id: first.data.id, response_status: 201 })

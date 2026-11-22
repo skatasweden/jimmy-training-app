@@ -94,17 +94,17 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' } },
 
   // ── exercises ──
-  { method: 'get', path: '/exercises', summary: 'List the organization\'s exercises.', response: { schema: 'Exercise', list: true }, query: [
+  { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true }, query: [
     { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring).' },
     { name: 'movement_pattern', schema: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, description: 'Filter by movement pattern.' },
     { name: 'load_type', schema: { type: 'string', enum: [...LOAD_TYPES] }, description: 'Filter by load type.' },
     { name: 'equipment', schema: { type: 'string', enum: [...EQUIPMENT] }, description: 'Filter by one equipment tag.' },
     ...PAGINATION,
   ] },
-  { method: 'post', path: '/exercises', summary: 'Create an exercise.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
+  { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
-  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise (partial).', request: 'ExerciseInput', response: { schema: 'Exercise' }, coachOnly: true },
-  { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise.', response: { schema: 'Deleted' }, coachOnly: true },
+  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExerciseInput', response: { schema: 'Exercise' }, coachOnly: true },
+  { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
 
   // ── workouts ──
   { method: 'get', path: '/workouts', summary: 'List the organization\'s workouts (summaries).', response: { schema: 'WorkoutSummary', list: true }, query: [
@@ -605,6 +605,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       error_descriptions: ERROR_CODE_DESCRIPTIONS,
       invariants: [
         'Every set log references an exercise_id — never free text only.',
+        'Exercises are ONE shared list for every account (org_id is always null): names are unique, everybody reads and uses them, only the account that added one may change it.',
         'Prescriptions are structured (sets/reps/load/tempo/rest/RPE) and validated by the same schema as the app.',
         'A program has exactly one schedule mode (sequence | weekly), locked once it has days or assignments.',
         'Exactly one open (active|paused) assignment per athlete and program; "next workout" is computed by the server.',

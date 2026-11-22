@@ -1,16 +1,16 @@
 /**
- * Follow = deep copy + self-assign, one tap (spec 2026-08-28 §2.4). The TS engine validates and
- * decides; the RPC program_deep_copy does the mechanical row duplication + the assignment in ONE
- * transaction. The copy ALWAYS lands in the caller's personal space. Storage objects are copied
- * best-effort AFTER commit — a media failure logs and continues (rows are the record, media is
- * convenience). The creator is never notified and never sees the follower.
+ * Follow = your own copy + self-assign, one tap (spec 2026-08-28 §2.4, 2026-11-22 §4.4). The TS
+ * engine validates and decides; the RPC program_deep_copy copies the program and its workouts
+ * and creates the assignment in ONE transaction. Exercises are NOT copied — the copy's rows point
+ * at the same shared exercises, so everybody's logs land on the same exercise. The copy ALWAYS
+ * lands in the caller's own space. Cover images are copied best-effort AFTER commit. The creator
+ * is never notified and never sees the follower.
  */
 import type { Context } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ensurePersonalOrg } from '../organization/personal.js'
 import { isValidIsoDate, todayIso } from '../program-schedule/next.js'
 import { copyCover } from '../media/cover.js'
-import { copyExerciseMediaAcrossOrgs } from '../exercise/media.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -19,7 +19,6 @@ interface DeepCopyResult {
   program_id: string
   assignment_id: string
   program_copied: boolean
-  copied_exercises: CopyPair[]
   copied_workouts: CopyPair[]
 }
 
@@ -76,9 +75,6 @@ export async function followProgram(
   const r = data as unknown as DeepCopyResult
 
   // Best-effort media copy after commit (rows are the record, media is convenience).
-  for (const pair of r.copied_exercises ?? []) {
-    await copyExerciseMediaAcrossOrgs(supabase, { fromOrgId: source.org_id, toOrgId: personal.org.id, fromId: pair.source_id, toId: pair.copy_id })
-  }
   for (const pair of r.copied_workouts ?? []) {
     await copyCover(supabase, { owner: 'workout', orgId: personal.org.id, fromOrgId: source.org_id, fromId: pair.source_id, toId: pair.copy_id })
   }

@@ -41,7 +41,14 @@ export async function createTestUser(tag: string, displayName = tag): Promise<Te
   }
 }
 
+/**
+ * Exercises live in ONE shared list (2026-11-22), so they do not disappear with a test's
+ * organization. Remove the ones this user added — call it after the user's orgs are deleted, so
+ * nothing references them any more (a row still in use is left alone by the FK).
+ */
 export async function deleteTestUser(id: string): Promise<void> {
+  const { data } = await admin.from('exercises').select('id').eq('created_by', id)
+  for (const row of data ?? []) await admin.from('exercises').delete().eq('id', row.id)
   await admin.auth.admin.deleteUser(id)
 }
 
@@ -85,25 +92,20 @@ export async function api(
   })
 }
 
-/**
- * Storage cleanup for exercise media (slice 3): removes every object under orgs/<orgId>/ in the
- * private bucket. Storage `list()` is one folder level at a time, so walk exercises → files.
- */
-export async function purgeOrgMedia(orgId: string): Promise<void> {
+/** Storage cleanup for exercise media: removes every object of the given shared exercises. */
+export async function purgeExerciseMedia(exerciseIds: string[]): Promise<void> {
   const bucket = admin.storage.from('exercise-media')
-  const root = `orgs/${orgId}/exercises`
-  const { data: dirs } = await bucket.list(root)
   const paths: string[] = []
-  for (const d of dirs ?? []) {
-    const { data: files } = await bucket.list(`${root}/${d.name}`)
-    for (const f of files ?? []) paths.push(`${root}/${d.name}/${f.name}`)
+  for (const id of exerciseIds.filter(Boolean)) {
+    const { data: files } = await bucket.list(`shared/exercises/${id}`)
+    for (const f of files ?? []) paths.push(`shared/exercises/${id}/${f.name}`)
   }
   if (paths.length > 0) await bucket.remove(paths)
 }
 
 /** Object names currently stored for one exercise (test assertions on replace/remove). */
-export async function listExerciseObjects(orgId: string, exerciseId: string): Promise<string[]> {
-  const { data } = await admin.storage.from('exercise-media').list(`orgs/${orgId}/exercises/${exerciseId}`)
+export async function listExerciseObjects(exerciseId: string): Promise<string[]> {
+  const { data } = await admin.storage.from('exercise-media').list(`shared/exercises/${exerciseId}`)
   return (data ?? []).map((f) => f.name)
 }
 

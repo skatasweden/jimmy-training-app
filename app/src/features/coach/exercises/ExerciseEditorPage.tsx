@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
+import { useAuth } from '@/lib/auth'
+import { ApiError } from '@/lib/api-client'
 import { apiErrorText } from '@/lib/api-errors'
 import {
   useCreateExercise, useDeleteExercise, useExercise, useExerciseMediaUrls, useRemoveExerciseMedia, useUpdateExercise, useUploadExerciseMedia,
@@ -18,10 +20,11 @@ import { ExerciseForm, toExerciseInput, valuesFromExercise } from './ExerciseFor
 import { MediaSlot } from '@/components/media/MediaSlot'
 
 /**
- * `/coach/exercises/new` and `/coach/exercises/:exerciseId` — ONE editor. Create → POST → lands on
- * the edit URL (media needs an id). Edit autosaves every change (PATCH via useAutosave — the
- * status chip replaces the Save button, spec 2026-08-28 D1); media slots upload immediately; soft
- * delete behind an inline confirm (ghost → danger, never a modal).
+ * `/coach/exercises/new` and `/coach/exercises/:exerciseId` — ONE editor over the shared exercise
+ * list (spec 2026-11-22 §4.4). Create → POST → lands on the exercise's URL; a name that already
+ * exists lands on the existing exercise. An exercise YOU added autosaves every change (PATCH via
+ * useAutosave), uploads media immediately and deletes behind an inline confirm. An exercise
+ * somebody else added is shown read-only: everybody uses it, only its author changes it.
  */
 export function ExerciseEditorPage() {
   const { exerciseId } = useParams<{ exerciseId: string }>()
@@ -65,7 +68,34 @@ function EditExercise({ exerciseId }: { exerciseId: string }) {
       </>
     )
   }
-  return <EditLoaded key={exercise.data.id} exercise={exercise.data} />
+  return <ExerciseLoaded key={exercise.data.id} exercise={exercise.data} />
+}
+
+function ExerciseLoaded({ exercise }: { exercise: Exercise }) {
+  const { user } = useAuth()
+  const mine = !!user && !!exercise.created_by && exercise.created_by === user.id
+  return mine ? <EditLoaded exercise={exercise} /> : <ReadOnlyExercise exercise={exercise} />
+}
+
+/** Somebody else's exercise: what it is and how it looks — nothing to change. */
+function ReadOnlyExercise({ exercise }: { exercise: Exercise }) {
+  const { t } = useTranslation(['exercises', 'common'])
+  const { orgId } = useActiveOrg()
+  const hasMedia = !!(exercise.media.image || exercise.media.video)
+  const urls = useExerciseMediaUrls(orgId, exercise.id, hasMedia)
+  return (
+    <div className="max-w-[720px]">
+      <PageHeader eyebrow={exercise.slug} title={exercise.name} actions={<BackLink fallbackTo="/coach/exercises" />} />
+      <p className="mb-6 max-w-[56ch] text-[0.9rem] leading-[1.6] text-muted" data-testid="shared-note">{t('exercises:editor.sharedNote')}</p>
+      {exercise.description ? <p className="mb-6 max-w-[56ch] whitespace-pre-line text-[0.95rem] leading-[1.65]">{exercise.description}</p> : null}
+      <p className="mb-6 font-mono text-[0.82rem] tracking-[0.04em] text-faint">
+        {[t(`exercises:movement.${exercise.movement_pattern}`), t(`exercises:loadType.${exercise.load_type}`), ...exercise.equipment.map((e) => t(`exercises:equipment.${e}`))].join(' · ')}
+      </p>
+      {urls.data?.image ? <img src={urls.data.image} alt="" className="mb-6 max-w-[360px] rounded border border-line" decoding="async" /> : null}
+      {urls.data?.video ? <video src={urls.data.video} controls preload="none" className="mb-6 max-w-[420px] rounded border border-line bg-ink" /> : null}
+      {exercise.video_url ? <p><a href={exercise.video_url} target="_blank" rel="noreferrer" className="link-arrow text-[0.9rem]">{exercise.video_url}</a></p> : null}
+    </div>
+  )
 }
 
 function EditLoaded({ exercise }: { exercise: Exercise }) {
@@ -101,7 +131,7 @@ function EditLoaded({ exercise }: { exercise: Exercise }) {
       suspendedRef.current = true
       navigate(href('/coach/exercises'), { replace: true })
     } catch (err) {
-      setDeleteError(apiErrorText(err))
+      setDeleteError(err instanceof ApiError && err.code === 'exercise_in_use' ? t('exercises:errors.inUse') : apiErrorText(err))
       setConfirming(false)
     }
   }

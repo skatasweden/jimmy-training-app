@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface DayDto {
   id: string
   workout_id: string | null
@@ -48,7 +51,7 @@ describe('programs', () => {
     orgId = (await createOrgAs(owner, `Program ${stamp}`)).id
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, athlete.id, 'athlete')
-    const ex = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    const ex = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     const mk = async (name: string, rows = 1, est: number | null = null) => ((await (await api('POST', `/api/workouts/${orgId}`, owner.token, {
       name, est_duration_min: est, rows: Array.from({ length: rows }, () => ({ exercise_id: ex, prescription: P })),
     })).json()) as { id: string }).id

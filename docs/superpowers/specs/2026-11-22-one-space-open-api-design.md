@@ -116,12 +116,15 @@ One navigation for everyone, no "coach" versus "train" surfaces.
 
 - Exercises become one global list (`org_id NULL`, `is_global = true` — the schema was prepared
   for this). Everybody reads it; anybody signed in can add to it; names are unique
-  (case-insensitive). Editing is open to everyone (hobby project, no roles).
+  (case-insensitive), so adding a name that exists answers the existing exercise.
+- Only the account that added an exercise can change or delete it, and an exercise used by a
+  workout cannot be deleted. This is not security work: a rename by one person (or by an AI
+  tidying up) would silently change the exercise under everybody's programs and statistics.
 - Migration: copies made by follows collapse onto their original (`source_exercise_id`), then
   same-name exercises merge onto the oldest; `workout_exercises` and `set_logs` are repointed,
   never deleted. Following a program no longer copies exercises.
-- This answers handoff W1 questions 1–3: no private exercises, no owner of the list, existing
-  rows are merged.
+- This answers handoff W1 questions 1–3: no private exercises; nobody owns the list as a whole
+  (each exercise is changed by whoever added it); existing rows are merged.
 
 ### 4.5 Later, not in this round
 

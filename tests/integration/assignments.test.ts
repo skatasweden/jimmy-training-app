@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface DayDto { id: string; workout_id: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; slot: number; label: string | null }
 interface ScheduleDto {
   mode: 'sequence' | 'weekly'
@@ -59,7 +62,7 @@ describe('assignments', () => {
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, alva.id, 'athlete')
     await addMember(orgId, bo.id, 'athlete')
-    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     const mk = async (name: string) => ((await (await post(`/api/workouts/${orgId}`, owner.token, { name, rows: [{ exercise_id: ex, prescription: P }] })).json()) as { id: string }).id
     passA = await mk('Pass A')
     passB = await mk('Pass B')

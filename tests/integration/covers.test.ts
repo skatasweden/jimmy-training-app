@@ -2,6 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, api, apiUpload, createOrgAs, createTestUser, deleteOrg, deleteTestUser, listCoverObjects, purgeOrgCovers, type TestUser } from '../helpers/users'
 import { JPEG_STUB, MP4_STUB, PNG_1X1, SVG_TEXT } from '../helpers/media'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 type Cover = { mime: string; size_bytes: number } | null
 interface WorkoutDto { id: string; name: string; cover: Cover; cover_url: string | null; rows: unknown[] }
 interface WorkoutSummaryDto { id: string; cover: Cover; cover_url: string | null }
@@ -24,7 +27,7 @@ describe('cover images', () => {
     orgId = (await createOrgAs(owner, `Covers ${stamp}`)).id
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, athlete.id, 'athlete')
-    exId = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    exId = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     woId = ((await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Benpass', rows: [{ exercise_id: exId, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] } }] })).json()) as { id: string }).id
     prId = ((await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Grund', days: [{ workout_id: woId }] })).json()) as { id: string }).id
   })

@@ -37,7 +37,7 @@ export function buildIntegrationPrompt(input: IntegrationPromptInput): string {
 - **One account = one space.** Everything the user builds or follows lives in their own space${orgName ? ` ("${orgName}")` : ''}. There are no teams, coaches or organizations.
 - **Building blocks:** EXERCISES → WORKOUTS ("pass": ordered rows of exercises, each with a structured prescription) → PROGRAMS (days of workouts, scheduled as \`sequence\` or \`weekly\`).
 - **Sharing:** a program is \`private\` until its owner sets \`visibility: "public"\`. Public programs from every account are listed under \`/explore/programs\`.
-- **Following = your own copy.** \`POST /explore/programs/{id}/follow\` copies the program and its workouts into the user's space and starts it. The copy is theirs: change it with the normal program/workout endpoints. The creator never sees the follower or their training.
+- **Following = your own copy.** \`POST /explore/programs/{id}/follow\` copies the program and its workouts into the user's space and starts it (the exercises are shared, not copied). The copy is theirs: change it with the normal program/workout endpoints. The creator never sees the follower or their training.
 - **Training:** following a program creates an ASSIGNMENT with a PLAN (a queue of workouts). The user trains from the plan in the app and logs SESSIONS (one per workout done, with set logs).
 
 The API is a thin facade over the exact code the app runs, so whatever you write shows up in the app immediately. Base URL: ${api}
@@ -52,7 +52,7 @@ The key belongs to one person and their space (\`${orgId}\`). Never send a space
 
 ## Domain rules (get it right on the first try)
 
-1. **Every exercise is a real row**: a workout row references an \`exercise_id\` — never free text. Fetch \`GET /exercises\` first and reuse what exists (search with \`?q=\`); create what is missing with \`POST /exercises\` (\`movement_pattern\` ∈ ${MOVEMENT_PATTERNS.join('|')}; \`load_type\` ∈ ${LOAD_TYPES.join('|')}; \`equipment\` ⊆ ${EQUIPMENT.join('|')}).
+1. **Exercises are ONE shared list for every account** — so everybody logs against the same "Knäböj" and training can be compared. A workout row references an \`exercise_id\` — never free text. Search first (\`GET /exercises?q=\`) and reuse. \`POST /exercises\` is get-or-create by name: a new name answers 201; a name that already exists (any case) answers 200 with the EXISTING exercise and changes nothing. Only the account that added an exercise can change or delete it (\`role_denied\`, \`details.reason: not_your_exercise\`), and an exercise used by any workout cannot be deleted (\`exercise_in_use\`) — never rename a shared exercise to fit one program; add a new one instead. Create what is missing with \`POST /exercises\` (\`movement_pattern\` ∈ ${MOVEMENT_PATTERNS.join('|')}; \`load_type\` ∈ ${LOAD_TYPES.join('|')}; \`equipment\` ⊆ ${EQUIPMENT.join('|')}).
 2. **Prescriptions are structured, not prose.** Each workout row has \`prescription: { sets: [...], rest_s?, tempo?, notes? }\`; each set target has EXACTLY ONE of \`reps\` | \`reps_range {min,max}\` | \`time_s\` | \`distance_m\`, plus \`load: { kind, value?, rm_reps?, text? }\` with \`kind\` ∈ ${LOAD_KINDS.join('|')} (\`percent_rm\` takes \`rm_reps\`, default 1 = 1RM; \`free\` takes \`text\`; \`bodyweight\` takes nothing), and optional per-set \`rpe\` (${PRESCRIPTION_LIMITS.rpeMin}–${PRESCRIPTION_LIMITS.rpeMax}), \`rir\`, \`rest_s\`. Max ${PRESCRIPTION_LIMITS.setsMax} sets per row. Numbers are JSON numbers, never strings. Put coaching cues in \`notes\`, not in the numbers. Supersets: give rows the same \`superset_group\` letter (\`A\`, \`B\`, …).
 3. **One schedule mode per program** — \`schedule_mode\` ∈ ${SCHEDULE_MODES.join('|')}. \`sequence\`: \`days\` is an ordered list the user walks at their own pace (rest day = \`workout_id: null\`). \`weekly\`: every day carries \`week_number\` (1..\`length_weeks\`) and \`weekday\` (1 = Monday … 7 = Sunday). Never mix; the mode is locked once the program has days or is being followed (\`mode_locked\`). Replace the whole day list with \`PUT /programs/{id}/days\` (keep existing day \`id\`s to keep history).
 4. **Publish / unpublish** with \`PATCH /programs/{id} { "visibility": "public" | "private" }\`. A program needs at least one day to be published (\`empty_program\`).
@@ -83,7 +83,7 @@ Branch on \`code\` (and \`details.reason\` for specifics), never on the prose.
 |---|---|---|
 ${errorTable}
 
-Common \`details.reason\` values: \`invalid_prescription\`, \`invalid_exercise\` (unknown or deleted exercise id), \`invalid_workout\`, \`mode_locked\`, \`empty_program\`, \`program_in_use\`, \`already_assigned\`, \`session_in_progress\`.
+Common \`details.reason\` values: \`invalid_prescription\`, \`invalid_exercise\` (unknown or deleted exercise id), \`not_your_exercise\`, \`exercise_exists\`, \`exercise_in_use\`, \`invalid_workout\`, \`mode_locked\`, \`empty_program\`, \`program_in_use\`, \`already_assigned\`, \`session_in_progress\`.
 
 ## Worked flow — build a program, share it, follow somebody else's
 

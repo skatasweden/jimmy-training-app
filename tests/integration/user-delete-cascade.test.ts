@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 /**
  * JT-F010 (PENDING-SECURITY-REVIEW.md): deleting an auth user who STILL HAS memberships, keys,
  * assignments, sessions and favourites must succeed through GoTrue's admin API (the role GoTrue
@@ -28,7 +31,7 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
 
   it('athlete with membership + live api key + assignment + completed session + favourite: admin deleteUser succeeds and every row is gone', async () => {
     // seed the athlete's footprint through the real API (the engines, not SQL)
-    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }
+    const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }
     const wo = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Pass', rows: [{ exercise_id: ex.id, prescription: P }] })).json()) as { id: string }
     const pr = (await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Program', days: [{ workout_id: wo.id }] })).json()) as { id: string; days: Array<{ id: string }> }
     const mint = await api('POST', `/api/api-keys/${orgId}`, athlete.token, { label: 'Alva', scopes: ['sessions:read', 'sessions:write'] })

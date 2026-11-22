@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 const json = async <T,>(res: Response) => (await res.json()) as T
 
 interface ExportBody {
@@ -29,7 +32,7 @@ describe('GDPR export completeness (JT-F007)', () => {
     orgId = (await createOrgAs(owner, 'GDPR Org')).id
     await addMember(orgId, alva.id, 'athlete')
     await addMember(orgId, bo.id, 'athlete')
-    const ex = await json<{ id: string }>(await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'GDPR squat' }))
+    const ex = await json<{ id: string }>(await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `GDPR squat ${EX}` }))
     const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
     workoutId = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'GDPR pass', rows: [{ exercise_id: ex.id, prescription: P }] }))).id
     const p = await json<{ id: string; days: Array<{ id: string }> }>(await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'GDPR program', days: [{ workout_id: workoutId }, { workout_id: workoutId }] }))
