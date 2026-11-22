@@ -5,6 +5,35 @@ best" (2026-11-22), so every choice below that is not marked **ERIK** is Claude'
 overruled · **Input:** `2026-11-22-simplification-handoff.md` + Erik's follow-up message the same
 day.
 
+## 0. Where this stands (updated 2026-11-22, after the deploy)
+
+Everything in §4.1–§4.4 is built and **live on finsksisu.app since 2026-11-22** (tag `3f190ba`,
+PRs #75–#81). Read this block before the sections below — it says where the build ended up
+different from the plan.
+
+| Part | State | Where it ended up different from §4 |
+|---|---|---|
+| One space (§4.1) | live | The old team organization "Finsksisu" was folded into its owner's space at deploy time (`supabase/one-off/20261122_fold_team_orgs.sql`); nothing is waiting. |
+| Navigation (§4.2) | live, **then redesigned the same day** | Erik: "easier to tap on the phone … more like Instagram", then "the symbols cannot be that similar to Instagram — make them fit training". The phone now has a five-tab bottom bar with training icons and labels (Idag · Program · Favoriter · Historik · Konto), no Meny sheet, and the Program page is a feed (your programs as circles, public programs as posts). The rules are in `app/DESIGN_SYSTEM.md` "The phone". The table in §4.2 is the first version. |
+| Open API (§4.3) | live (`/api/v1` 1.2.0) | As planned. Not in v1: image/video upload, logging a session set by set. |
+| Shared exercises (§4.4) | live | As planned. In production there were no duplicates, so nothing was merged. |
+| Install as an app (§4.5) | live | Built after all: manifest + icons + iOS meta, no service worker. |
+
+**Still open**
+
+1. Erik's first message ended with "Then this, important" and was cut off. He has been asked
+   twice and has not said what it was. Ask again before starting anything new.
+2. Erik has not yet confirmed that he logged in on the production site after the deploy and
+   saw his programs and history (the one check Claude could not do without his password).
+3. Not started: a remote MCP endpoint so Claude.ai chat can use the API as a connector;
+   statistics on the shared exercises; image/video upload through the API.
+
+**How this was worked** (so the next session does it the same way): one worktree per change
+next to the primary folder, a PR per part, CI green before merge, `sync-local` to update the
+primary folder, production only on Erik's explicit go through the deploy skill. Start and stop
+the local Supabase stack from the **primary folder only** — a stack started from a worktree
+uses newer service versions and mounts files from a folder that is later removed.
+
 ## 1. What Erik asked for
 
 **ERIK, 2026-11-22** (translated; this message supersedes the open questions in the handoff):
@@ -75,8 +104,8 @@ account has a personal space, programs can be published, and following makes an 
   and is invisible on a phone).
 - Legacy team organizations (in production: "Finsksisu" — 24 exercises, 18 workouts, 1 program)
   are folded into their owner's personal space by a one-off SQL step **at deploy time, after
-  looking at the production rows** — not by a blind migration. Until then their content is in
-  the database but not shown. The fold must end by deleting the team organization's memberships
+  looking at the production rows** — not by a blind migration (done 2026-11-22, see §0). The
+  fold must end by deleting the team organization's memberships
   and soft-deleting the organization: the member-management routes are gone, so a leftover
   membership would keep granting API access to that organization's rows with no way to revoke
   it.
@@ -128,6 +157,7 @@ One navigation for everyone, no "coach" versus "train" surfaces.
 
 ### 4.5 Later, not in this round
 
+(Written before the build — install-as-app and the phone pass were done after all, see §0.)
 Statistics pages on the shared list, the MCP endpoint, install-as-app (PWA), a visual pass over
 the phone screens (handoff W4 — needs Erik to point at the screens that feel hard).
 

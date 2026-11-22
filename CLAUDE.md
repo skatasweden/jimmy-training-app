@@ -456,6 +456,8 @@ deploy, every secret change and every prod auth-config change goes through the s
 
 Decided 2026-11-22 (`docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`): one
 account = one space; an open API that can do everything; follow = your own editable copy; the
-phone only follows and trains; one shared exercise list. `docs/ROADMAP.md` and
+phone only follows and trains; one shared exercise list. **Where the work stands and what is
+still open: §0 of that spec** (kept current), with the slice table in `docs/ROADMAP.md` under
+"One account, one space, open API". `docs/ROADMAP.md` and
 `docs/DOMAIN-MODEL.md` describe the earlier coach-and-athlete product and are kept as history
 where they disagree with the spec.

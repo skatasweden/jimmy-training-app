@@ -91,10 +91,14 @@ work is done.
 | S4 | **Install as an app** | Manifest + icons + iOS meta, no service worker; how-to on `/konto` | 🚀 2026-11-22 (PR #78) |
 | S5 | **Fold the old team organization** | Production "Finsksisu" had one member (its owner): its 25 workouts, 2 programs, 3 assignments, 5 sessions and 1 API key moved into the owner's space with `supabase/one-off/20261122_fold_team_orgs.sql` (refuses any other shape; rehearsed locally and on staging), the membership removed, the organization soft-deleted | 🚀 2026-11-22 |
 | S6 | **Deploy S1–S4 + the phone redesign** (PRs #75–#81) | Staging first (migration, Worker, authenticated end-to-end smoke), then production from the same commit; in production the exercise migration merged nothing (39 exercises, no duplicate names) and made them shared | 🚀 2026-11-22, tag `3f190ba` |
+| S7 | **Phone redesign** | Erik 2026-11-22: easier to tap, a feed for programs, bottom-bar icons that look like training. Five-tab bottom bar (training icons + labels), Program page as a feed (circles + posts), 48px secondary actions, Konto as a profile, the favourite star. Rules: `app/DESIGN_SYSTEM.md` "The phone" | 🚀 2026-11-22 (PRs #80, #81) |
+
+**Open questions for Erik:** what the cut-off "Then this, important" in his first message was;
+whether his programs and history look right after logging in on the production site.
 
 Not started, in rough order of value: a remote MCP endpoint so Claude.ai chat can use the API as
-a connector; statistics on the shared exercises (the reason for S3); a visual pass over the phone
-screens with Erik pointing at what feels hard (handoff W4); image/video upload through the API.
+a connector; statistics on the shared exercises (the reason for S3); image/video upload through
+the API; logging a session set by set through the API.
 
 ---
 

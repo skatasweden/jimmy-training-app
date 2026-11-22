@@ -19,10 +19,11 @@
 > - **App shell:** `AppShell` is ONE persistent layout route around every signed-in page; pages
 >   wrap themselves in `PageColumn`. Navigation (`components/shell/nav-tree.ts`): **Träna**
 >   (Idag · Program · Favoriter · Historik) and **Bygg** (Program · Pass · Övningar · API, desktop
->   only). Phone bottom bar: Idag · Program · Historik.
+>   only). Phone: a five-tab bottom bar with training icons and labels (Idag · Program ·
+>   Favoriter · Historik · Konto), no menu sheet — `app/DESIGN_SYSTEM.md` "The phone".
 > - **Program page** (`/o/:orgId/train/programs`): my programs (follow / stop following) and
->   everybody's public programs on one page; `/utforska` redirects there, `/utforska/:id` is the
->   detail.
+>   everybody's public programs on one page, laid out as a feed (circles for mine, posts for
+>   public ones); `/utforska` redirects there, `/utforska/:id` is the detail.
 > - **Open API** (`/api/v1` 1.2.0): explore + follow, the plan queue writes, favourites,
 >   duplicate — `docs/EXTERNAL-API.md` §3.3c. Rule: every app feature ships with its v1 route.
 > - **Exercises** are one shared list (`org_id NULL`), migration `20261122000020`: get-or-create
