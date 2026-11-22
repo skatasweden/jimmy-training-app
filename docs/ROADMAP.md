@@ -85,12 +85,12 @@ work is done.
 
 | # | Slice | What "done" means | Status |
 |---|---|---|---|
-| S1 | **One space + one navigation** | No organizations in the app or the API; `/` lands on Idag; Träna + Bygg navigation, Bygg desktop-only; the Program page holds mine + find; persistent shell | ✅ 2026-11-22 (PR #75) |
-| S2 | **Open API 1.2.0** | `/api/v1` covers explore, follow, the plan queue, favourites, duplicate; one full-access key; prompt rewritten; the API page copies prompt + key | ✅ 2026-11-22 (PR #76) |
-| S3 | **Shared exercise list** | Migration `20261122000020` merges duplicates and makes exercises global; get-or-create by name; only the author changes an exercise; follow stops copying exercises | ✅ 2026-11-22 (PR #77) |
-| S4 | **Install as an app** | Manifest + icons + iOS meta, no service worker; how-to on `/konto` | ✅ 2026-11-22 (PR #78) |
-| S5 | **Fold the old team organization** | Production "Finsksisu" (24 exercises, 18 workouts, 1 program): move its content into the owner's space, delete its memberships, soft-delete it — a deploy-time step after looking at the rows | ⬜ needs Erik's go |
-| S6 | **Deploy S1–S4** | Staging first; the exercise migration rewrites live rows | ⬜ needs Erik's go |
+| S1 | **One space + one navigation** | No organizations in the app or the API; `/` lands on Idag; Träna + Bygg navigation, Bygg desktop-only; the Program page holds mine + find; persistent shell | 🚀 2026-11-22 (PR #75) |
+| S2 | **Open API 1.2.0** | `/api/v1` covers explore, follow, the plan queue, favourites, duplicate; one full-access key; prompt rewritten; the API page copies prompt + key | 🚀 2026-11-22 (PR #76) |
+| S3 | **Shared exercise list** | Migration `20261122000020` merges duplicates and makes exercises global; get-or-create by name; only the author changes an exercise; follow stops copying exercises | 🚀 2026-11-22 (PR #77) |
+| S4 | **Install as an app** | Manifest + icons + iOS meta, no service worker; how-to on `/konto` | 🚀 2026-11-22 (PR #78) |
+| S5 | **Fold the old team organization** | Production "Finsksisu" had one member (its owner): its 25 workouts, 2 programs, 3 assignments, 5 sessions and 1 API key moved into the owner's space with `supabase/one-off/20261122_fold_team_orgs.sql` (refuses any other shape; rehearsed locally and on staging), the membership removed, the organization soft-deleted | 🚀 2026-11-22 |
+| S6 | **Deploy S1–S4 + the phone redesign** (PRs #75–#81) | Staging first (migration, Worker, authenticated end-to-end smoke), then production from the same commit; in production the exercise migration merged nothing (39 exercises, no duplicate names) and made them shared | 🚀 2026-11-22, tag `3f190ba` |
 
 Not started, in rough order of value: a remote MCP endpoint so Claude.ai chat can use the API as
 a connector; statistics on the shared exercises (the reason for S3); a visual pass over the phone
