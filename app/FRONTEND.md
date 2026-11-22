@@ -161,7 +161,7 @@ Invalidate by prefix after mutations. Athlete-scoped keys include the athlete us
 
 1. Create `app/src/features/<surface>/<name>/<Name>Page.tsx` (`coach/` or `train/`).
 2. Register the route in `App.tsx` under `/o/:orgId/coach/*` or `/o/:orgId/train/*`.
-3. Nav: add the leaf to `components/shell/nav-tree.ts` — the sidebar, bottom bar and Meny sheet render from it.
+3. Nav: add the leaf to `components/shell/nav-tree.ts` — the desktop sidebar and the phone's five-icon bottom bar render from it (a bottom-bar tab also needs an icon in `components/shell/icons.tsx`).
 4. `useActiveOrg()` for `orgId`; `useOrgHref()` for links.
 5. Hook in `hooks/` with a key in `query-keys.ts`; `authFetch` only.
 6. All text via `t('feature.x.y')` in `locales/sv/*.json` + `en/*.json`.

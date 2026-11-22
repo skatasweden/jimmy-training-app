@@ -18,5 +18,9 @@
     "empty": "Inga publika program ännu.",
     "search": "Sök",
     "searchPlaceholder": "Sök program …"
+  },
+  "post": {
+    "follow": "Följ",
+    "open": "Öppna {{name}}"
   }
 }

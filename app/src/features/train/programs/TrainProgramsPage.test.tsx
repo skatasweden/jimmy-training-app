@@ -23,9 +23,14 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
     useAssignmentTransition: () => ({ isPending: false, mutateAsync: async (input: unknown) => { transitions.push(input); return { id: 'a9' } } }),
   }
 })
+const publicFollowed: string[] = []
 vi.mock('@/hooks/useExplore', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useExplore')>()
-  return { ...mod, useExplorePrograms: () => ({ data: publicPrograms, isLoading: false, isError: false }) }
+  return {
+    ...mod,
+    useExplorePrograms: () => ({ data: publicPrograms, isLoading: false, isError: false }),
+    useFollowProgram: () => ({ isPending: false, mutateAsync: async (id: string) => { publicFollowed.push(id); return { org_id: 'o1', program_id: 'copy', assignment_id: 'a1' } } }),
+  }
 })
 
 import { TrainProgramsPage } from './TrainProgramsPage'
@@ -49,36 +54,54 @@ function renderPage() {
   )
 }
 
-describe('TrainProgramsPage — mine + find on one page', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); programs.length = 0; publicPrograms.length = 0; followed.length = 0; transitions.length = 0 })
+describe('TrainProgramsPage — a feed: my programs as circles, public programs as posts', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv'); programs.length = 0; publicPrograms.length = 0; followed.length = 0; transitions.length = 0; publicFollowed.length = 0 })
 
-  it('my programs: an unfollowed one has "Följ program" (self-assign today → Idag); a followed one opens the plan or stops following', async () => {
+  it('my programs are circles; the one I follow is ringed; tapping one opens a sheet with its big actions', async () => {
     programs.push(pr({ cover: { mime: 'image/jpeg', size_bytes: 10 }, cover_url: 'https://x/grund.jpg' }), pr({ id: 'p2', name: 'Veckor', description: null, schedule_mode: 'weekly', length_weeks: 6 }))
     renderPage()
-    const rows = screen.getAllByTestId('train-program-row')
-    expect(rows).toHaveLength(2)
-    expect(within(rows[0]!).getByText('Grund')).toBeTruthy()
-    expect(within(rows[0]!).getByTestId('cover-thumb').querySelector('img')?.getAttribute('src')).toBe('https://x/grund.jpg')
+    const circles = screen.getAllByTestId('program-circle')
+    expect(circles.map((c) => c.getAttribute('data-following'))).toEqual(['false', 'true'])
+    expect(circles[0]!.querySelector('img')?.getAttribute('src')).toBe('https://x/grund.jpg')
+    expect(circles[1]!.getAttribute('aria-label')).toBe('Veckor, du följer')
 
-    // followed: plan link + stop following (cancels the assignment, the program stays)
-    expect(within(rows[1]!).getByRole('link', { name: 'Se hela programmet' }).getAttribute('href')).toBe('/o/o1/train/program/a9')
-    fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Sluta följa' }))
+    // followed: open the program, or stop following (cancels the assignment, the program stays)
+    fireEvent.click(circles[1]!)
+    let sheet = within(screen.getByTestId('my-program-sheet'))
+    expect(sheet.getByRole('link', { name: 'Öppna programmet' }).getAttribute('href')).toBe('/o/o1/train/program/a9')
+    fireEvent.click(sheet.getByRole('button', { name: 'Sluta följa' }))
     await waitFor(() => expect(transitions).toEqual([{ assignmentId: 'a9', transition: 'cancel' }]))
+    await waitFor(() => expect(screen.queryByTestId('my-program-sheet')).toBeNull())
 
     // not followed: follow → Idag
-    fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Följ program' }))
+    fireEvent.click(circles[0]!)
+    sheet = within(screen.getByTestId('my-program-sheet'))
+    fireEvent.click(sheet.getByRole('button', { name: 'Följ program' }))
     await waitFor(() => expect(followed).toHaveLength(1))
     expect(followed[0]).toEqual({ program_id: 'p1', start_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     await waitFor(() => expect(screen.getByText('IDAG')).toBeTruthy())
   })
 
-  it('find programs: public programs link to their page; my own published ones and the ones I already copied are not listed twice', () => {
+  it('public programs are posts: maker + Följ, a poster with the name when there is no cover, the cover opens the program; mine and the ones I copied are not posts', async () => {
     programs.push(pr({ id: 'p7', name: 'Kopian', source_program_id: 'x3' }))
-    publicPrograms.push(pub({}), pub({ id: 'x2', name: 'Min egen', creator: { org_id: 'o1', name: 'Fia' } }), pub({ id: 'x3', name: 'Redan följd' }))
+    publicPrograms.push(pub({}), pub({ id: 'x2', name: 'Min egen', creator: { org_id: 'o1', name: 'Fia' } }), pub({ id: 'x3', name: 'Redan följd' }), pub({ id: 'x4', name: 'Med bild', cover_url: 'https://x/bild.jpg' }))
     renderPage()
-    const found = screen.getAllByTestId('found-program-row')
-    expect(found).toHaveLength(1)
-    expect(within(found[0]!).getByRole('link').getAttribute('href')).toBe('/utforska/x1')
-    expect(within(found[0]!).getByText('Jimmy')).toBeTruthy()
+    const posts = screen.getAllByTestId('found-program-row')
+    expect(posts).toHaveLength(2)
+    const first = within(posts[0]!)
+    expect(first.getByText('Jimmy')).toBeTruthy()
+    expect(first.getByRole('link', { name: 'Öppna Friåkaren' }).getAttribute('href')).toBe('/utforska/x1')
+    expect(first.getByTestId('program-poster').textContent).toBe('Friåkaren') // typographic poster
+    expect(within(posts[1]!).getByTestId('program-poster').querySelector('img')?.getAttribute('src')).toBe('https://x/bild.jpg')
+
+    fireEvent.click(first.getByRole('button', { name: 'Följ' }))
+    await waitFor(() => expect(publicFollowed).toEqual(['x1']))
+    await waitFor(() => expect(screen.getByText('IDAG')).toBeTruthy())
+  })
+
+  it('no programs of my own yet: one sentence pointing at the feed below', () => {
+    renderPage()
+    expect(screen.getByText('Du har inga program än. Följ ett här nedanför.')).toBeTruthy()
+    expect(screen.queryByTestId('my-programs-row')).toBeNull()
   })
 })

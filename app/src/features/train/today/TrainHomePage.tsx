@@ -19,6 +19,9 @@ import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
 
+/** The secondary actions under a primary button: a real 48px outlined target, never a bare text link (Erik 2026-11-22: "easier to tap"). */
+const QUIET_ACTION = 'flex min-h-[48px] items-center justify-center rounded border border-line px-3 text-center text-[0.95rem] font-medium text-ink transition-colors duration-200 hover:border-ink active:bg-paper-2 [touch-action:manipulation]'
+
 /**
  * The athlete's home ("Idag"): one card per open assignment, driven by the server-computed queue
  * (spec §4.1). NÄSTA is the ONE next item (workout or rest marker) with ONE primary action —
@@ -206,8 +209,9 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
                 </p>
               ) : null}
               <button type="button" onClick={() => setOpenRow(openRow === plan.next!.id ? null : plan.next!.id)} className="w-full text-left [touch-action:manipulation]" aria-expanded={openRow === plan.next.id}>
+                {plan.next.workout?.cover_url ? <CoverImage variant="card" url={plan.next.workout.cover_url} name={plan.next.workout.name} className="mb-4" /> : null}
                 <div className="flex items-start gap-4">
-                  {plan.next.workout ? <CoverImage variant="thumb" url={plan.next.workout.cover_url} name={plan.next.workout.name} /> : null}
+                  {plan.next.workout && !plan.next.workout.cover_url ? <CoverImage variant="thumb" url={null} name={plan.next.workout.name} /> : null}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-display text-[1.6rem] leading-[1.1] text-ink">{itemName(plan.next, t)}</p>
@@ -231,8 +235,8 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
                     <Button type="button" size="athlete" onClick={() => void onRestDone(plan.next!)} loading={done.isPending}>{t('assignments:queue.restDone')}</Button>
                   ) : null}
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => setSkipOpen(true)} className="min-h-[44px] text-center text-[0.9rem] text-muted hover:text-ink [touch-action:manipulation]">{t('assignments:queue.skip')}</button>
-                    <button type="button" onClick={() => setSheetOpen(true)} className="min-h-[44px] text-center text-[0.9rem] text-muted hover:text-ink [touch-action:manipulation]">{t('assignments:queue.somethingElse')} ▸</button>
+                    <button type="button" onClick={() => setSkipOpen(true)} className={QUIET_ACTION}>{t('assignments:queue.skip')}</button>
+                    <button type="button" onClick={() => setSheetOpen(true)} className={QUIET_ACTION}>{t('assignments:queue.somethingElse')}</button>
                   </div>
                 </div>
               )}
@@ -245,7 +249,7 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
               <ul className="border-t border-line list-none p-0 m-0">
                 {upcomingPreview.map((i) => (
                   <li key={i.id} className="border-b border-line" data-testid="upcoming-row">
-                    <button type="button" onClick={() => setOpenRow(openRow === i.id ? null : i.id)} className="w-full py-3 text-left [touch-action:manipulation]" aria-expanded={openRow === i.id}>
+                    <button type="button" onClick={() => setOpenRow(openRow === i.id ? null : i.id)} className="flex min-h-[64px] w-full items-center py-3 text-left [touch-action:manipulation]" aria-expanded={openRow === i.id}>
                       <PlanItemRow item={i} />
                     </button>
                     {openRow === i.id ? (

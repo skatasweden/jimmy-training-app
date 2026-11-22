@@ -50,26 +50,28 @@ describe('AppShell (one account = one space)', () => {
     expect(screen.getByText('page body')).toBeTruthy()
   })
 
-  it('phone bottom bar: Idag · Program · Historik + Meny — never a builder', () => {
+  it('phone bottom bar: five icon tabs named by aria-label, the current page is the solid icon, no menu button and no builder', () => {
     renderShell('/o/s1/train')
     const bb = within(bottomBar())
-    expect(bb.getAllByRole('link').map((a) => a.textContent)).toEqual(['Idag', 'Program', 'Historik'])
+    const links = bb.getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Idag', 'Program', 'Favoriter', 'Historik', 'Konto'])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train', '/o/s1/train/programs', '/o/s1/train/favorites', '/o/s1/train/history', '/konto'])
+    expect(links.every((a) => a.textContent === '')).toBe(true) // icons only
     expect(bb.getByRole('link', { name: 'Idag' }).getAttribute('aria-current')).toBe('page')
-    expect(bb.getByRole('button', { name: 'Meny' })).toBeTruthy()
+    expect(bb.getByRole('link', { name: 'Idag' }).querySelector('svg')?.getAttribute('data-active')).toBe('true')
+    expect(bb.getByRole('link', { name: 'Historik' }).querySelector('svg')?.getAttribute('data-active')).toBeNull()
+    expect(bb.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Meny sheet: training links, the build-on-a-computer note, account links; navigating closes it', () => {
+  it('a tab is a big target (64px tall, a fifth of the bar) and tapping it navigates', () => {
     renderShell('/o/s1/train')
-    fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Meny' }))
-    const sheet = within(screen.getByRole('dialog'))
-    expect(sheet.getByRole('link', { name: 'Favoriter' })).toBeTruthy()
-    expect(sheet.queryByRole('link', { name: 'Övningar' })).toBeNull()
-    expect(sheet.queryByRole('link', { name: 'API' })).toBeNull()
-    expect(sheet.getByText('Bygga program gör du på datorn.')).toBeTruthy()
-    expect(sheet.getByRole('link', { name: 'Konto' })).toBeTruthy()
-    fireEvent.click(sheet.getByRole('link', { name: 'Favoriter' }))
+    const fav = within(bottomBar()).getByRole('link', { name: 'Favoriter' })
+    expect(fav.className).toContain('min-h-[64px]')
+    expect(fav.className).toContain('flex-1')
+    fireEvent.click(fav)
     expect(screen.getByTestId('loc').textContent).toBe('/o/s1/train/favorites')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(fav.querySelector('svg')?.getAttribute('data-active')).toBe('true')
   })
 
   it('the chrome is a layout route: it stays mounted when the page changes', () => {
@@ -93,7 +95,7 @@ describe('AppShell (one account = one space)', () => {
     space = null
     renderShell('/konto')
     expect(within(sidebar()).queryByRole('link', { name: 'Idag' })).toBeNull()
-    expect(within(bottomBar()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Konto'])
+    expect(within(bottomBar()).getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Konto'])
     fireEvent.click(within(sidebar()).getByRole('button', { name: 'Logga ut' }))
     expect(signOut).toHaveBeenCalled()
   })

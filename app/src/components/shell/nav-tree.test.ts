@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bottomTabs, buildNavTree, phoneGroups } from './nav-tree'
+import { bottomTabs, buildNavTree } from './nav-tree'
 
 const t = (k: string) => k
 
@@ -13,15 +13,17 @@ describe('nav-tree (one account = one space)', () => {
     expect(groups[0]!.leaves[0]).toMatchObject({ to: '/o/s1/train', end: true })
   })
 
-  it('building is desktop-only: the phone sheet shows the training group alone', () => {
+  it('building is desktop-only: the Bygg group is marked and none of it is a bottom-bar tab', () => {
     const groups = buildNavTree(t, 's1')
     expect(groups.find((g) => g.id === 'build')!.desktopOnly).toBe(true)
-    expect(phoneGroups(groups).map((g) => g.id)).toEqual(['train'])
+    expect(bottomTabs(t, 's1').some((l) => l.to.includes('/coach/'))).toBe(false)
   })
 
-  it('the phone bottom bar is Idag · Program · Historik', () => {
-    expect(bottomTabs(t, 's1').map((l) => l.key)).toEqual(['today', 'programs', 'history'])
-    expect(bottomTabs(t, 's1').map((l) => l.to)).toEqual(['/o/s1/train', '/o/s1/train/programs', '/o/s1/train/history'])
+  it('the phone bottom bar is five icon tabs: Idag · Program · Favoriter · Historik · Konto', () => {
+    const tabs = bottomTabs(t, 's1')
+    expect(tabs.map((l) => l.key)).toEqual(['today', 'programs', 'favorites', 'history', 'account'])
+    expect(tabs.map((l) => l.icon)).toEqual(['home', 'search', 'heart', 'clock', 'user'])
+    expect(tabs.map((l) => l.to)).toEqual(['/o/s1/train', '/o/s1/train/programs', '/o/s1/train/favorites', '/o/s1/train/history', '/konto'])
   })
 
   it('no space yet: no groups, the bar offers the account page', () => {

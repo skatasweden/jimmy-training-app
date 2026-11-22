@@ -6,6 +6,7 @@
     "completeConfirm": "Avsluta {{name}}? Programmet markeras som klart.",
     "follow": "Följ program",
     "following": "Följer",
+    "openProgram": "Öppna programmet",
     "pause": "Pausa",
     "resume": "Återuppta",
     "unfollow": "Sluta följa",
@@ -130,7 +131,9 @@
     "upcoming": "Börjar {{date}}."
   },
   "trainPrograms": {
-    "empty": "Inga program än. Hitta ett här nedanför.",
+    "circle": "{{name}}",
+    "circleFollowing": "{{name}}, du följer",
+    "empty": "Du har inga program än. Följ ett här nedanför.",
     "find": "Hitta program",
     "mine": "Mina program",
     "title": "Program"
