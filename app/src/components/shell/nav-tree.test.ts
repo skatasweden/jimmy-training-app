@@ -19,10 +19,10 @@ describe('nav-tree (one account = one space)', () => {
     expect(bottomTabs(t, 's1').some((l) => l.to.includes('/coach/'))).toBe(false)
   })
 
-  it('the phone bottom bar is five icon tabs: Idag · Program · Favoriter · Historik · Konto', () => {
+  it('the phone bottom bar is five tabs with training icons: Idag · Program · Favoriter · Historik · Konto', () => {
     const tabs = bottomTabs(t, 's1')
     expect(tabs.map((l) => l.key)).toEqual(['today', 'programs', 'favorites', 'history', 'account'])
-    expect(tabs.map((l) => l.icon)).toEqual(['home', 'search', 'heart', 'clock', 'user'])
+    expect(tabs.map((l) => l.icon)).toEqual(['dumbbell', 'plan', 'star', 'chart', 'user'])
     expect(tabs.map((l) => l.to)).toEqual(['/o/s1/train', '/o/s1/train/programs', '/o/s1/train/favorites', '/o/s1/train/history', '/konto'])
   })
 

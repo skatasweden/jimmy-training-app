@@ -12,8 +12,9 @@ import { NavIcon } from './icons'
  * §4.2). A LAYOUT ROUTE rendered once around every signed-in page, so moving between pages swaps
  * only the content — the chrome never remounts. Two renderings of one nav tree:
  *   ≥ lg  a paper sidebar: wordmark → Träna → Bygg → account footer (text links).
- *   < lg  a sticky wordmark row on top and a five-icon bottom bar (Idag · Program · Favoriter ·
- *         Historik · Konto). No menu sheet: everything the phone can do is one tap away.
+ *   < lg  a sticky wordmark row on top and a five-tab bottom bar (Idag · Program · Favoriter ·
+ *         Historik · Konto — training icons with labels). No menu sheet: everything the phone
+ *         can do is one tap away.
  * Building is desktop-only: the phone follows, stops following and trains.
  */
 export function AppShell() {
@@ -95,9 +96,10 @@ function MobileTopRow() {
 }
 
 /**
- * Phone only (< lg): five icons on paper above a hairline, safe-area aware. Every tab is a fifth
- * of the width and 64px tall — a thumb cannot miss it. The page you are on is the solid icon;
- * the link's name is its aria-label (and title), never visible text.
+ * Phone only (< lg): five tabs on paper above a hairline, safe-area aware. Every tab is a fifth
+ * of the width and 64px tall — a thumb cannot miss it — and shows a training icon with its name
+ * under it. The page you are on is the solid icon with an ink label; the others are outline
+ * icons with a muted label.
  */
 function BottomBar({ tabs }: { tabs: NavLeaf[] }) {
   return (
@@ -108,11 +110,16 @@ function BottomBar({ tabs }: { tabs: NavLeaf[] }) {
             key={l.key}
             to={l.to}
             end={l.end}
-            aria-label={l.label}
-            title={l.label}
-            className="flex min-h-[64px] flex-1 items-center justify-center text-ink [touch-action:manipulation] transition-transform duration-150 active:scale-90"
+            className={({ isActive }) =>
+              `flex min-h-[64px] min-w-0 flex-1 flex-col items-center justify-center gap-1 [touch-action:manipulation] transition-transform duration-150 active:scale-95 ${isActive ? 'text-ink' : 'text-muted'}`
+            }
           >
-            {({ isActive }) => <NavIcon name={l.icon ?? 'home'} active={isActive} />}
+            {({ isActive }) => (
+              <>
+                <NavIcon name={l.icon ?? 'dumbbell'} active={isActive} />
+                <span className={`max-w-full truncate px-0.5 text-[0.7rem] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>{l.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </div>

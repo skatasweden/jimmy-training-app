@@ -35,10 +35,10 @@ type T = TFunction | ((key: string) => string)
 function trainLeaves(t: T, spaceId: string): NavLeaf[] {
   const base = `/o/${spaceId}/train`
   return [
-    { key: 'today', label: t('nav.today'), to: base, end: true, icon: 'home' },
-    { key: 'programs', label: t('nav.programs'), to: `${base}/programs`, icon: 'search' },
-    { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites`, icon: 'heart' },
-    { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'clock' },
+    { key: 'today', label: t('nav.today'), to: base, end: true, icon: 'dumbbell' },
+    { key: 'programs', label: t('nav.programs'), to: `${base}/programs`, icon: 'plan' },
+    { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites`, icon: 'star' },
+    { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
   ]
 }
 
@@ -62,8 +62,8 @@ export function buildNavTree(t: T, spaceId: string | null): NavGroup[] {
 }
 
 /**
- * The phone's bottom bar: Idag · Program · Favoriter · Historik · Konto — five icons, each a
- * fifth of the screen wide. Konto is where the account, the install note and Logga ut live, so
+ * The phone's bottom bar: Idag · Program · Favoriter · Historik · Konto — five training icons
+ * with their name under them, each a fifth of the screen wide. Konto is where the account, the install note and Logga ut live, so
  * there is no menu sheet.
  */
 export function bottomTabs(t: T, spaceId: string | null): NavLeaf[] {

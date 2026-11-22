@@ -1,60 +1,66 @@
 /**
- * The phone bottom bar's icons (spec: Erik 2026-11-22 — "the bottom menu has small buttons … make
- * it look more like Instagram"). One 24-unit grid, 1.75 stroke, `currentColor`. Each icon has two
- * states: outline when idle, solid when it is the page you are on — the bar shows where you are
- * by weight, not by colour or a label. Drawn for this app; no icon library.
+ * The phone bottom bar's icons. Erik, 2026-11-22: "the symbols at the bottom cannot be that
+ * similar to Instagram — make them fit training." So the set is drawn from the gym, not from a
+ * social app:
+ *
+ *   dumbbell  Idag       — today's workout
+ *   plan      Program    — the training plan on a clipboard
+ *   star      Favoriter  — the workouts you starred (the same star as the toggle on a workout)
+ *   chart     Historik   — what you have done, as rising bars
+ *   user      Konto      — you
+ *
+ * One 24-unit grid, 1.75 stroke, `currentColor`. Each icon has two states: outline when idle,
+ * solid when it is the page you are on. Details inside a solid shape are drawn in the paper
+ * colour. Drawn for this app; no icon library.
  */
-export type NavIconName = 'home' | 'search' | 'heart' | 'clock' | 'user'
+export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'chart' | 'user'
 
-const base = { width: 28, height: 28, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
+const PAPER = '#f6f5f1'
+const base = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+const solid = { fill: 'currentColor', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
 export function NavIcon({ name, active = false }: { name: NavIconName; active?: boolean }) {
+  const shape = active ? solid : stroke
+  const marker = { 'data-icon': name, 'data-active': active ? 'true' : undefined }
   switch (name) {
-    case 'home':
-      return active ? (
-        <svg {...base} data-icon="home" data-active="true">
-          <path fill="currentColor" d="M12 2.6 2.75 10.3V21a.75.75 0 0 0 .75.75h5.75v-6.25h5.5v6.25h5.75a.75.75 0 0 0 .75-.75V10.3L12 2.6Z" />
-        </svg>
-      ) : (
-        <svg {...base} data-icon="home">
-          <path {...stroke} d="M3.5 10.6 12 3.6l8.5 7V21h-5.6v-6.2H9.1V21H3.5V10.6Z" />
-        </svg>
-      )
-    case 'search':
+    case 'dumbbell':
       return (
-        <svg {...base} data-icon="search" data-active={active ? 'true' : undefined}>
-          <circle {...stroke} strokeWidth={active ? 2.75 : 1.75} cx="10.75" cy="10.75" r="6.75" />
-          <path {...stroke} strokeWidth={active ? 2.75 : 1.75} d="m15.9 15.9 4.6 4.6" />
+        <svg {...base} {...marker}>
+          <path {...stroke} strokeWidth={active ? 2.75 : 1.75} d="M9 12h6" />
+          <rect {...shape} x="5.75" y="6.25" width="3.25" height="11.5" rx="1.1" />
+          <rect {...shape} x="15" y="6.25" width="3.25" height="11.5" rx="1.1" />
+          <rect {...shape} x="2.5" y="9" width="3.25" height="6" rx="1.1" />
+          <rect {...shape} x="18.25" y="9" width="3.25" height="6" rx="1.1" />
         </svg>
       )
-    case 'heart':
+    case 'plan':
       return (
-        <svg {...base} data-icon="heart" data-active={active ? 'true' : undefined}>
-          <path
-            {...stroke}
-            fill={active ? 'currentColor' : 'none'}
-            d="M12 20.4s-8-4.9-8-10.6a4.6 4.6 0 0 1 8-3.1 4.6 4.6 0 0 1 8 3.1c0 5.7-8 10.6-8 10.6Z"
-          />
+        <svg {...base} {...marker}>
+          <path {...shape} d="M9 4.75H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.75a2 2 0 0 0-2-2h-2" />
+          <rect {...shape} x="9" y="2.9" width="6" height="3.6" rx="1.1" />
+          <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="m8.6 12.1 1.3 1.3 2.3-2.5M14.2 12h1.4M8.75 16.5h6.85" />
         </svg>
       )
-    case 'clock':
-      return active ? (
-        <svg {...base} data-icon="clock" data-active="true">
-          <circle cx="12" cy="12" r="9.5" fill="currentColor" />
-          <path fill="none" stroke="#f6f5f1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" d="M12 6.75V12l3.5 2.25" />
+    case 'star':
+      return (
+        <svg {...base} {...marker}>
+          <path {...shape} d="m12 3.4 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.2 6-.8L12 3.4Z" />
         </svg>
-      ) : (
-        <svg {...base} data-icon="clock">
-          <circle {...stroke} cx="12" cy="12" r="8.75" />
-          <path {...stroke} d="M12 7v5l3.4 2.2" />
+      )
+    case 'chart':
+      return (
+        <svg {...base} {...marker}>
+          <rect {...shape} x="3.75" y="13" width="4" height="7.75" rx="1.1" />
+          <rect {...shape} x="10" y="8.25" width="4" height="12.5" rx="1.1" />
+          <rect {...shape} x="16.25" y="3.5" width="4" height="17.25" rx="1.1" />
         </svg>
       )
     case 'user':
       return (
-        <svg {...base} data-icon="user" data-active={active ? 'true' : undefined}>
-          <circle {...stroke} fill={active ? 'currentColor' : 'none'} cx="12" cy="8.25" r="4" />
-          <path {...stroke} fill={active ? 'currentColor' : 'none'} d="M4.25 20.75c.6-4 3.7-6.25 7.75-6.25s7.15 2.25 7.75 6.25H4.25Z" />
+        <svg {...base} {...marker}>
+          <circle {...shape} cx="12" cy="8.25" r="4" />
+          <path {...shape} d="M4.25 20.75c.6-4 3.7-6.25 7.75-6.25s7.15 2.25 7.75 6.25H4.25Z" />
         </svg>
       )
   }

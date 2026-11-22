@@ -50,13 +50,13 @@ describe('AppShell (one account = one space)', () => {
     expect(screen.getByText('page body')).toBeTruthy()
   })
 
-  it('phone bottom bar: five icon tabs named by aria-label, the current page is the solid icon, no menu button and no builder', () => {
+  it('phone bottom bar: five tabs, each a training icon with its name under it; the current page is the solid icon; no menu button and no builder', () => {
     renderShell('/o/s1/train')
     const bb = within(bottomBar())
     const links = bb.getAllByRole('link')
-    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Idag', 'Program', 'Favoriter', 'Historik', 'Konto'])
+    expect(links.map((a) => a.textContent)).toEqual(['Idag', 'Program', 'Favoriter', 'Historik', 'Konto'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train', '/o/s1/train/programs', '/o/s1/train/favorites', '/o/s1/train/history', '/konto'])
-    expect(links.every((a) => a.textContent === '')).toBe(true) // icons only
+    expect(links.map((a) => a.querySelector('svg')?.getAttribute('data-icon'))).toEqual(['dumbbell', 'plan', 'star', 'chart', 'user'])
     expect(bb.getByRole('link', { name: 'Idag' }).getAttribute('aria-current')).toBe('page')
     expect(bb.getByRole('link', { name: 'Idag' }).querySelector('svg')?.getAttribute('data-active')).toBe('true')
     expect(bb.getByRole('link', { name: 'Historik' }).querySelector('svg')?.getAttribute('data-active')).toBeNull()
@@ -95,7 +95,7 @@ describe('AppShell (one account = one space)', () => {
     space = null
     renderShell('/konto')
     expect(within(sidebar()).queryByRole('link', { name: 'Idag' })).toBeNull()
-    expect(within(bottomBar()).getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Konto'])
+    expect(within(bottomBar()).getAllByRole('link').map((a) => a.textContent)).toEqual(['Konto'])
     fireEvent.click(within(sidebar()).getByRole('button', { name: 'Logga ut' }))
     expect(signOut).toHaveBeenCalled()
   })
