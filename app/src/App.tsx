@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth, spaceLanding } from './lib/auth'
 import { StartPage } from './features/start/StartPage'
@@ -10,7 +11,8 @@ import { NotFoundPage } from './components/NotFoundPage'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AppShell } from './components/shell/AppShell'
 import { OrgProvider, useActiveOrg } from './lib/org-context'
-import { useMySpace } from './hooks/useOrganizations'
+import { useMySpace, useOrganizations } from './hooks/useOrganizations'
+import { ApiError } from './lib/api-client'
 import { AccountPage } from './features/account/AccountPage'
 import { CoachLayout } from './features/coach/CoachLayout'
 import { ApiKeysPage } from './features/coach/api/ApiKeysPage'
@@ -42,7 +44,13 @@ function HomeRoute() {
 }
 
 function SpaceRedirect() {
-  const space = useMySpace()
+  const orgs = useOrganizations()
+  const { signOut } = useAuth()
+  const space = (orgs.data ?? []).find((o) => o.is_personal)
+  // A session the server no longer accepts (the account is gone, the token is from another
+  // database) would wait here forever. Sign out instead: `/` then shows the start page.
+  const rejected = orgs.isError && orgs.error instanceof ApiError && (orgs.error.status === 401 || orgs.error.status === 403)
+  useEffect(() => { if (rejected) void signOut() }, [rejected, signOut])
   if (space) return <Navigate to={spaceLanding(space.id)} replace />
   return <LoadingScreen />
 }

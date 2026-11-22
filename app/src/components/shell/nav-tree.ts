@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import type { NavIconName } from './icons'
 
 /**
  * THE navigation tree (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
@@ -7,7 +8,8 @@ import type { TFunction } from 'i18next'
  * they can never drift apart. Pure data: no hooks, no JSX.
  *
  * The phone only trains: follow a program, stop following, do the workout. Building (programs,
- * workouts, exercises, the API key) is `desktopOnly` and never rendered below `lg`.
+ * workouts, exercises, the API key) is `desktopOnly` and never rendered below `lg`. The phone's
+ * whole navigation is the bottom bar: five icons, no menu behind them.
  */
 export interface NavLeaf {
   key: string
@@ -15,6 +17,8 @@ export interface NavLeaf {
   to: string
   /** `NavLink end` — exact match only (index routes). */
   end?: boolean
+  /** The bottom-bar icon (phone). Sidebar links are text. */
+  icon?: NavIconName
 }
 
 export interface NavGroup {
@@ -31,10 +35,10 @@ type T = TFunction | ((key: string) => string)
 function trainLeaves(t: T, spaceId: string): NavLeaf[] {
   const base = `/o/${spaceId}/train`
   return [
-    { key: 'today', label: t('nav.today'), to: base, end: true },
-    { key: 'programs', label: t('nav.programs'), to: `${base}/programs` },
-    { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites` },
-    { key: 'history', label: t('nav.history'), to: `${base}/history` },
+    { key: 'today', label: t('nav.today'), to: base, end: true, icon: 'home' },
+    { key: 'programs', label: t('nav.programs'), to: `${base}/programs`, icon: 'search' },
+    { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites`, icon: 'heart' },
+    { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'clock' },
   ]
 }
 
@@ -57,14 +61,13 @@ export function buildNavTree(t: T, spaceId: string | null): NavGroup[] {
   ]
 }
 
-/** The groups the phone Meny sheet shows — everything that is not desktop-only. */
-export function phoneGroups(groups: NavGroup[]): NavGroup[] {
-  return groups.filter((g) => !g.desktopOnly)
-}
-
-/** The phone's bottom-bar tabs (Meny is added by the bar itself): Idag · Program · Historik. */
+/**
+ * The phone's bottom bar: Idag · Program · Favoriter · Historik · Konto — five icons, each a
+ * fifth of the screen wide. Konto is where the account, the install note and Logga ut live, so
+ * there is no menu sheet.
+ */
 export function bottomTabs(t: T, spaceId: string | null): NavLeaf[] {
-  if (spaceId === null) return [{ key: 'account', label: t('nav.account'), to: '/konto' }]
-  const all = trainLeaves(t, spaceId)
-  return ['today', 'programs', 'history'].map((k) => all.find((l) => l.key === k)!)
+  const account: NavLeaf = { key: 'account', label: t('nav.account'), to: '/konto', icon: 'user' }
+  if (spaceId === null) return [account]
+  return [...trainLeaves(t, spaceId), account]
 }

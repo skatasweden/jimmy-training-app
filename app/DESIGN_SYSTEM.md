@@ -30,6 +30,28 @@ given only this file, produces UI the designer would approve without corrections
 When adding a rule include: the rule, exact classes/tokens, one reference implementation, and
 delete any rule it replaces.
 
+## The phone, 2026-11-22 — read this first for anything below `lg`
+
+Erik, 2026-11-22: "on the phone it must be easier to tap things — the bottom menu has small
+buttons — and make it look more like Instagram." These rules replace every older phone rule in
+this file and in `../DESIGN.md` that disagrees (text tabs, the Meny sheet, 16px nav icons, the ★).
+The palette, the two typefaces and the paper ground are unchanged; what changes is the shape of
+the phone UI. Desktop (≥ `lg`) keeps the paper sidebar with text links.
+
+| Pattern | Rule (copy-paste) | Reference |
+|---|---|---|
+| Bottom bar | Five icon tabs, no labels, no menu button: Idag · Program · Favoriter · Historik · Konto. Each tab `flex min-h-[64px] flex-1 items-center justify-center text-ink active:scale-90`; icon 28px. The page you are on is the **solid** icon, the others outline — weight, never colour. The name is the `aria-label` + `title`. | `components/shell/AppShell.tsx` `BottomBar`, `components/shell/icons.tsx` |
+| Icons | Drawn in `components/shell/icons.tsx` on a 24 grid, stroke 1.75, `currentColor`, each with an outline and a solid state. No icon library. A new tab gets a new icon there. | `icons.tsx` |
+| Top row | `sticky top-0 z-30 min-h-[52px] border-b border-line-soft bg-paper px-5` with the wordmark only. | `AppShell.tsx` `MobileTopRow` |
+| No menu sheet | Everything the phone can do is a tab. Account things (install note, profile, sign out) live on `/konto`, which opens with a round initial + name like a profile. | `features/account/AccountPage.tsx` |
+| Feed post | A list item = header row (40px round initial, maker's name, a `min-h-[44px]` primary button on the right) → the image **edge to edge** (`-mx-5` out of the column, `aspect-square`) → name in `font-display` 1.25rem, one muted meta line, up to three lines of description. The image is the link. | `features/train/programs/TrainProgramsPage.tsx` `ProgramPost` |
+| Poster | A feed image without a photo is never a grey box: `bg-accent` square with the name in `font-display` bold, `text-paper`, bottom-left. | `components/media/ProgramPoster.tsx` |
+| Circles row | Your own things as a horizontally scrolling row of 76px circles with the name under (`text-[0.78rem]`, truncated). A ring `border-2 border-accent` = active (you follow it); otherwise a hairline. Tapping opens a bottom `Sheet` with one big button per action. | `TrainProgramsPage.tsx` `ProgramCircle`, `MyProgramSheet` |
+| Secondary actions | Never a bare text link under a primary button. Use the outlined 48px target: `flex min-h-[48px] items-center justify-center rounded border border-line px-3 text-[0.95rem] font-medium text-ink active:bg-paper-2`. | `features/train/today/TrainHomePage.tsx` `QUIET_ACTION` |
+| Tap targets | 48px minimum for anything tappable on the phone; 64px for list rows that open something; `[touch-action:manipulation]`; press feedback by scale or `active:bg-paper-2`, never by colour alone. | — |
+| Favourite | A heart, 28px in a 48px target, outline = off, solid = on — the same heart as the Favoriter tab. | `features/train/favorites/FavoriteStar.tsx` |
+| Round shapes | Circles are for people and for your own programs (avatars, the circles row). Everything else keeps the 3px radius; feed images are edge to edge and have none. | — |
+
 ## Core identity
 
 - **One world, no floor change.** A visitor on `/` and a coach in the dashboard see the same

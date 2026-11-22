@@ -174,7 +174,7 @@ Inputs replace it with the hairline turning ink (`focus:border-ink`, no ring).
 - **The page does not explain itself.** Data surfaces show data; prose lives behind an ⓘ dot
   with a Swedish `aria-label`. Exception: long-form legal pages and single calm empty states.
 - **Swedish with å ä ö**, always via `t('…')` keys with Swedish as source.
-- **Icons** 16×16, stroke 1.5, 55–70 % opacity in nav; full opacity only for the primary action.
+- **Icons** 16×16, stroke 1.5, 55–70 % opacity in the desktop nav; full opacity only for the primary action. The phone is different since 2026-11-22: a five-icon bottom bar, 28px, solid = current — `app/DESIGN_SYSTEM.md` "The phone" is the rule there.
 
 ## The law book — twelve laws
 

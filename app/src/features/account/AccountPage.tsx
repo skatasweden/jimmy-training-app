@@ -4,12 +4,12 @@ import i18next from 'i18next'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth-errors'
 import { changePassword, requestReauthCode } from '@/lib/password-change'
 import { apiErrorText } from '@/lib/api-errors'
+import { useAuth } from '@/lib/auth'
 import { downloadGdprExport, useProfile, useUpdateProfile, useUserEvents } from '@/hooks/useProfile'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { Segmented } from '@/components/ui/Segmented'
 import { PageColumn } from '@/components/shell/AppShell'
 
@@ -19,16 +19,49 @@ export function AccountPage() {
   return (
     <PageColumn column="wide">
       <div className="max-w-[760px]">
-          <PageHeader title={t('account:title')} />
+          <ProfileHeader />
           <div className="space-y-6">
             <InstallCard />
             <ProfileCard />
             <PasswordCard />
             <GdprCard />
             <ActivityCard />
+            <PhoneFooter />
           </div>
       </div>
     </PageColumn>
+  )
+}
+
+/** Who you are, like the top of a profile: a round initial, your name, your email. */
+function ProfileHeader() {
+  const { t } = useTranslation('account')
+  const profile = useProfile()
+  const { user } = useAuth()
+  const name = profile.data?.display_name?.trim() || t('title')
+  const email = profile.data?.email ?? user?.email ?? ''
+  return (
+    <header className="mb-8 flex items-center gap-4 pt-4 lg:pt-0" data-testid="profile-header">
+      <span aria-hidden="true" className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-full bg-accent font-display text-[2rem] font-semibold leading-none text-paper">
+        {(name[0] ?? '?').toUpperCase()}
+      </span>
+      <div className="min-w-0">
+        <h1 className="truncate font-display text-[clamp(1.6rem,1.3rem+1.4vw,2.2rem)] font-semibold leading-[1.1] text-ink">{name}</h1>
+        {email ? <p className="mt-1 truncate text-[0.9rem] text-muted">{email}</p> : null}
+      </div>
+    </header>
+  )
+}
+
+/** Phone only: the bottom bar has no menu, so signing out lives here — and the one line that says where building happens. */
+function PhoneFooter() {
+  const { t } = useTranslation('common')
+  const { signOut } = useAuth()
+  return (
+    <div className="space-y-4 lg:hidden" data-testid="phone-footer">
+      <p className="text-[0.9rem] leading-[1.6] text-muted">{t('nav.buildOnComputer')}</p>
+      <Button type="button" variant="ghost" size="athlete" onClick={() => void signOut()}>{t('actions.logout')}</Button>
+    </div>
   )
 }
 

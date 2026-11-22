@@ -18,5 +18,9 @@
     "empty": "No public programs yet.",
     "search": "Search",
     "searchPlaceholder": "Search programs …"
+  },
+  "post": {
+    "follow": "Follow",
+    "open": "Open {{name}}"
   }
 }

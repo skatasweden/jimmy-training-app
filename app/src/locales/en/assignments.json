@@ -6,6 +6,7 @@
     "completeConfirm": "Finish {{name}}? The program will be marked as completed.",
     "follow": "Follow program",
     "following": "Following",
+    "openProgram": "Open the program",
     "pause": "Pause",
     "resume": "Resume",
     "unfollow": "Stop following",
@@ -130,7 +131,9 @@
     "upcoming": "Starts {{date}}."
   },
   "trainPrograms": {
-    "empty": "No programs yet. Find one below.",
+    "circle": "{{name}}",
+    "circleFollowing": "{{name}}, following",
+    "empty": "You have no programs yet. Follow one below.",
     "find": "Find programs",
     "mine": "My programs",
     "title": "Programs"
