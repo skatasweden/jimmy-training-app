@@ -10,6 +10,15 @@
     text-rendering: optimizelegibility;
     line-height: 1.65;
   }
+  /* No page ever moves sideways on a phone: anything wider than the screen is clipped instead of
+     making the whole page draggable. `clip` (not `hidden`) keeps the sticky top row working, and
+     the overscroll rule stops the horizontal rubber-band. Rows that are meant to scroll sideways
+     (e.g. "Mina program") keep their own `overflow-x-auto`. */
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
   h1, h2, h3 {
     @apply font-display font-semibold tracking-[-0.025em] text-ink leading-none;
   }
