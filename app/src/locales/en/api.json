@@ -1,22 +1,23 @@
 {
   "actions": {
     "copied": "Copied",
+    "copyAll": "Copy instructions + key",
     "copyFailed": "Could not copy — select and copy manually.",
     "copyKey": "Copy key",
-    "copyPrompt": "Copy prompt",
+    "copyPrompt": "Copy the instructions",
     "done": "Done",
     "revoke": "Revoke"
   },
   "errors": {
     "generic": "Something went wrong. Try again."
   },
-  "intro": "Create an API key and paste the prompt into your AI (Claude, ChatGPT or a script) — it can then create exercises, workouts and programs and read logged training for you. Everything created through the key lands in your organization under your name.",
+  "intro": "Create a key and paste it into Claude together with the instructions below. Claude can then build programs for you, publish them, find and follow other people's programs and change your copies. The key can do everything you can do in the app.",
   "list": {
     "confirmRevoke": "Revoke the key “{{label}}”? It stops working immediately.",
     "empty": "No keys yet. Create one above.",
     "expired": "Expired",
     "expires": "expires {{date}}",
-    "meta": "Created by {{name}} · {{created}} · last used {{used}}",
+    "meta": "Created {{created}} · last used {{used}}",
     "neverUsed": "never",
     "revoked": "Revoked",
     "title": "Keys"
@@ -24,56 +25,21 @@
   "mint": {
     "errors": {
       "generic": "Could not create the key. Try again.",
-      "label": "Give the key a name.",
-      "scopes": "Pick at least one scope."
+      "label": "Give the key a name."
     },
-    "expiries": {
-      "d30": "30 days",
-      "d90": "90 days",
-      "never": "Never",
-      "y1": "1 year"
-    },
-    "expiry": "Expires",
     "label": "Name",
-    "labelHint": "What the key is for — shown in the list and in the log.",
-    "labelPlaceholder": "e.g. Claude, Sheets import",
-    "presetHints": {
-      "custom": "Choose per area what the key may read and write.",
-      "full": "Read and write everything: exercises, workouts, programs, assignments, sessions, members.",
-      "read": "Read only — nothing can be created or changed."
-    },
-    "presets": {
-      "custom": "Custom",
-      "full": "Full access",
-      "read": "Read only"
-    },
-    "read": "Read",
-    "resource": "Area",
-    "scopes": "Scope",
+    "labelHint": "What the key is used for. Shown in the list below.",
     "submit": "Create key",
-    "title": "Create key",
-    "write": "Write"
+    "title": "Create key"
   },
   "minted": {
     "title": "The key “{{label}}” is ready",
-    "warning": "The key is shown only now. Copy it and store it somewhere safe — it cannot be shown again (but you can always create a new one)."
+    "warning": "The key is shown only now. Copy it — it cannot be shown again, but you can always create a new one."
   },
   "prompt": {
-    "intro": "Paste this text into your AI together with the key. It contains the address, the rules and an example flow so the AI gets it right from the start.",
+    "intro": "This text tells Claude how the app works: the address, the rules and an example. Paste it together with your key.",
     "openapi": "Full specification (OpenAPI):",
-    "title": "Prompt for your AI"
+    "title": "Instructions for Claude"
   },
-  "resources": {
-    "assignments": "Assignments",
-    "exercises": "Exercises",
-    "members": "Members",
-    "programs": "Programs",
-    "sessions": "Sessions",
-    "workouts": "Workouts"
-  },
-  "scopes": {
-    "read": "Read everything",
-    "write": "Write everything"
-  },
-  "title": "API keys"
+  "title": "API"
 }

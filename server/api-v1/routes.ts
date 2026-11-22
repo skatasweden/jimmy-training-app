@@ -30,11 +30,13 @@ import { createExercise } from '../exercise/create.js'
 import { listExercises, readExercise } from '../exercise/read.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { createWorkout } from '../workout/create.js'
+import { duplicateWorkout } from '../workout/duplicate.js'
 import { listWorkouts, readWorkout } from '../workout/read.js'
 import { replaceWorkoutRows } from '../workout/rows.js'
 import { softDeleteWorkout, updateWorkout } from '../workout/update.js'
 import { createProgram } from '../program/create.js'
-import { listPrograms, readProgram } from '../program/read.js'
+import { duplicateProgram } from '../program/duplicate.js'
+import { listPrograms, readProgram, readProgramsWithDays } from '../program/read.js'
 import { replaceProgramDays } from '../program/days.js'
 import { softDeleteProgram, updateProgram } from '../program/update.js'
 import { createAssignment } from '../assignment/create.js'
@@ -44,7 +46,17 @@ import { updateAssignment } from '../assignment/update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
 import { listSessions, readSession } from '../session/read.js'
 import { startSession } from '../session/start.js'
-import { findPlannedItemForDay } from '../assignment-plan/read.js'
+import { findPlannedItemForDay, readPlan } from '../assignment-plan/read.js'
+import { completePlanItem, skipPlanItem } from '../assignment-plan/finish.js'
+import { reorderPlanItems } from '../assignment-plan/reorder.js'
+import { addPlanItem } from '../assignment-plan/add.js'
+import { removePlanItem } from '../assignment-plan/remove.js'
+import { movePlanItem } from '../assignment-plan/move.js'
+import { normalizeAdd, normalizeMove, normalizeReorder, normalizeSkip } from '../assignment-plan/validate.js'
+import { listExplorePrograms, readExploreProgram } from '../explore/read.js'
+import { followProgram } from '../explore/follow.js'
+import { listMyFavorites } from '../favorites/read.js'
+import { addFavorite, removeFavorite } from '../favorites/toggle.js'
 import { recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { abandonSession } from '../session/status.js'
@@ -328,6 +340,11 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { id: c.req.param('id'), deleted: true } })
   })
+  app.post('/workouts/:id/duplicate', coach, boundWorkout, async (c) => {
+    const r = await duplicateWorkout(supabase, c.get('orgId'), c.get('userId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.workout }, 201)
+  })
 
   // ── programs ──
   app.get('/programs', async (c) => {
@@ -361,6 +378,11 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await softDeleteProgram(supabase, c.get('orgId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+  app.post('/programs/:id/duplicate', coach, boundProgram, async (c) => {
+    const r = await duplicateProgram(supabase, c.get('orgId'), c.get('userId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.program }, 201)
   })
 
   // ── assignments ──
@@ -415,6 +437,123 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       return c.json({ data: r.assignment })
     })
   }
+
+  // ── the plan queue of an assignment (1.2.0) — what the app's Idag and program pages do ──
+  const planDate = (c: Ctx) => parseDateParam(c.req.query('date'))
+  app.get('/assignments/:id/plan', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const orgId = c.get('orgId')
+    const row = await readAssignmentRow(supabase, orgId, c.req.param('id'))
+    if (!row) return objectDeniedV1(c)
+    const programs = await readProgramsWithDays(supabase, orgId, [row.program_id])
+    if (!programs) return apiError(c, 'internal_error', '')
+    const program = programs.get(row.program_id)
+    if (!program) return objectDeniedV1(c)
+    const plan = await readPlan(supabase, orgId, row, program.schedule_mode, date.value ?? new Date().toISOString().slice(0, 10))
+    if (!plan) return apiError(c, 'internal_error', '')
+    return c.json({ data: plan })
+  })
+  app.post('/assignments/:id/plan/reorder', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const v = normalizeReorder(await jsonBody(c))
+    if (!v.ok) return apiError(c, 'validation_error', 'Body must be { item_ids: [...], plan_version }', { reason: v.error })
+    const r = await reorderPlanItems(supabase, c.get('orgId'), c.req.param('id'), v.value.item_ids, v.value.plan_version, date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+  app.post('/assignments/:id/plan/items', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const v = normalizeAdd(await jsonBody(c))
+    if (!v.ok) return apiError(c, 'validation_error', 'Body must be { workout_id, after_item_id? }', { reason: v.error })
+    const r = await addPlanItem(supabase, c.get('orgId'), c.req.param('id'), v.value.workout_id, v.value.after_item_id, isCoach(c) ? 'coach' : 'athlete', date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment }, 201)
+  })
+  app.post('/assignments/:id/plan/items/:itemId/skip', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    if (!isUuid(c.req.param('itemId'))) return objectDeniedV1(c)
+    const v = normalizeSkip(await jsonBody(c))
+    if (!v.ok) return apiError(c, 'validation_error', 'Body may be { reason }', { reason: v.error })
+    const r = await skipPlanItem(supabase, c.get('orgId'), c.req.param('id'), c.req.param('itemId'), v.value.reason, date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+  app.post('/assignments/:id/plan/items/:itemId/done', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    if (!isUuid(c.req.param('itemId'))) return objectDeniedV1(c)
+    const r = await completePlanItem(supabase, c.get('orgId'), c.req.param('id'), c.req.param('itemId'), date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+  app.post('/assignments/:id/plan/items/:itemId/move', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    if (!isUuid(c.req.param('itemId'))) return objectDeniedV1(c)
+    const v = normalizeMove(await jsonBody(c))
+    if (!v.ok) return apiError(c, 'validation_error', 'Body must be { scheduled_date }', { reason: v.error })
+    const r = await movePlanItem(supabase, c.get('orgId'), c.req.param('id'), c.req.param('itemId'), v.value.scheduled_date, date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+  app.delete('/assignments/:id/plan/items/:itemId', boundAssignment, async (c) => {
+    const date = planDate(c)
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    if (!isUuid(c.req.param('itemId'))) return objectDeniedV1(c)
+    const r = await removePlanItem(supabase, c.get('orgId'), c.req.param('id'), c.req.param('itemId'), date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.assignment })
+  })
+
+  // ── explore: everybody's public programs, and follow (1.2.0) ──
+  app.get('/explore/programs', async (c) => {
+    const p = parsePagination(c)
+    const list = await listExplorePrograms(supabase, {
+      q: c.req.query('q'), category: c.req.query('category'), creator: c.req.query('creator'),
+      limit: String(p.limit + 1), offset: String(p.offset),
+    })
+    if (!list) return apiError(c, 'internal_error', '')
+    return c.json({ data: list.slice(0, p.limit), pagination: { limit: p.limit, offset: p.offset, has_more: list.length > p.limit } })
+  })
+  app.get('/explore/programs/:id', async (c) => {
+    const program = await readExploreProgram(supabase, c.req.param('id'))
+    if (!program) return apiError(c, 'not_found', 'No such public program')
+    return c.json({ data: program })
+  })
+  app.post('/explore/programs/:id/follow', async (c) => {
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const r = await followProgram(supabase, c, c.get('userId'), c.req.param('id'), date.value ?? null)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { program_id: r.program_id, assignment_id: r.assignment_id } }, 201)
+  })
+
+  // ── favourite workouts (1.2.0) ──
+  app.get('/favorites', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const list = await listMyFavorites(supabase, c.get('orgId'), userId)
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.put('/favorites/:id', boundWorkout, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const r = await addFavorite(supabase, c.get('orgId'), userId, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { workout_id: c.req.param('id'), favorite: true } })
+  })
+  app.delete('/favorites/:id', boundWorkout, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const r = await removeFavorite(supabase, c.get('orgId'), userId, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { workout_id: c.req.param('id'), favorite: false } })
+  })
 
   // ── sessions ──
   app.get('/sessions', async (c) => {

@@ -2,9 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 
-/** Mirrors server/api-v1/scopes.ts — the frozen resource list + the two wildcards. */
-export const SCOPE_RESOURCES = ['exercises', 'workouts', 'programs', 'assignments', 'sessions', 'members'] as const
-export type ScopeResource = (typeof SCOPE_RESOURCES)[number]
+/** A key made in the app can do everything in your space (server/api-v1/scopes.ts wildcards). */
+export const FULL_ACCESS = ['read', 'write'] as const
 
 export interface ApiKeyRecord {
   id: string

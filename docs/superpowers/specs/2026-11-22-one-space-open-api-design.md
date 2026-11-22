@@ -76,7 +76,10 @@ account has a personal space, programs can be published, and following makes an 
 - Legacy team organizations (in production: "Finsksisu" — 24 exercises, 18 workouts, 1 program)
   are folded into their owner's personal space by a one-off SQL step **at deploy time, after
   looking at the production rows** — not by a blind migration. Until then their content is in
-  the database but not shown.
+  the database but not shown. The fold must end by deleting the team organization's memberships
+  and soft-deleting the organization: the member-management routes are gone, so a leftover
+  membership would keep granting API access to that organization's rows with no way to revoke
+  it.
 
 ### 4.2 Navigation (PR 1)
 
