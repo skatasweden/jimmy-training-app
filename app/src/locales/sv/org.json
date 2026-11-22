@@ -1,68 +1,6 @@
 {
-  "coachHome": {
-    "comingNext": "Övningar, pass, program och atleter finns i menyn. Atleterna ser sitt pass under Träna.",
-    "greeting": "Hej {{name}}."
-  },
-  "errors": {
-    "generic": "Något gick fel. Försök igen.",
-    "lastOwner": "Organisationen måste ha minst en ägare."
-  },
-  "members": {
-    "confirmRemove": "Ta bort {{name}} från organisationen?",
-    "empty": "Inga medlemmar ännu. Öppna organisationen under Inställningar så kan atleter följa den från startsidan.",
-    "leave": "Lämna",
-    "remove": "Ta bort",
-    "roleLabel": "Roll",
-    "title": "Medlemmar",
-    "you": "du"
-  },
-  "personal": {
-    "name": "Mitt utrymme"
-  },
-  "picker": {
-    "create": {
-      "name": "Organisationens namn",
-      "submit": "Skapa organisation",
-      "title": "Skapa organisation"
-    },
-    "newOrg": "Ny organisation",
-    "open": "Öppna",
-    "openOrgs": {
-      "follow": "Följ",
-      "text": "Organisationer som är öppna för alla med konto. Följ en för att se dess träning.",
-      "title": "Öppna organisationer"
-    },
-    "title": "Dina organisationer"
-  },
-  "roles": {
-    "athlete": "Atlet",
-    "coach": "Coach",
-    "owner": "Ägare"
-  },
-  "settings": {
-    "joinMode": {
-      "hint": "Öppen: alla som skapar ett konto kan trycka \"Följ\" på startsidan och blir atlet här. Inbjudna: bara de du lägger till.",
-      "invite": "Endast inbjudna",
-      "label": "Vem kan gå med",
-      "open": "Öppen för alla med konto"
-    },
-    "name": "Namn",
-    "saved": "Sparat.",
-    "title": "Inställningar"
-  },
   "train": {
-    "empty": "Jimmy har inte tilldelat ett program än.",
-    "emptyPersonal": "Inget program än. Bygg ett eget eller följ ett.",
+    "empty": "Inget program än. Följ ett för att komma igång.",
     "title": "Idag"
-  },
-  "welcomeCard": {
-    "buildAction": "Skapa ditt första program",
-    "buildTitle": "Bygg själv",
-    "dismiss": "Dölj",
-    "exploreAction": "Utforska program",
-    "exploreTitle": "Hitta ett program",
-    "followTitle": "Följ en öppen organisation",
-    "lead": "Det här är ditt eget utrymme. Bygg egna program eller följ en organisation — allt du loggar samlas här.",
-    "title": "Kom igång"
   }
 }

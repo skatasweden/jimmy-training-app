@@ -8,6 +8,7 @@
     "following": "Following",
     "pause": "Pause",
     "resume": "Resume",
+    "unfollow": "Stop following",
     "viewPlan": "See the whole program"
   },
   "assign": {
@@ -120,7 +121,7 @@
     "paused": "Paused"
   },
   "today": {
-    "browse": "Find a program",
+    "browse": "Find programs",
     "coachNote": "From Jimmy",
     "ended": "The program is done. Well done!",
     "noPlan": "The program has no workouts yet.",
@@ -129,7 +130,9 @@
     "upcoming": "Starts {{date}}."
   },
   "trainPrograms": {
-    "empty": "No programs yet.",
+    "empty": "No programs yet. Find one below.",
+    "find": "Find programs",
+    "mine": "My programs",
     "title": "Programs"
   },
   "weekday": {

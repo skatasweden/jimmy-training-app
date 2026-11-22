@@ -3,7 +3,6 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { authFetch } from './api-client'
 import { queryClient } from './query-client'
-import type { MemberRole } from '@/hooks/useOrganizations'
 
 /**
  * AuthProvider — the ONLY place the app talks to supabase.auth (CLAUDE.md "Frontend Data
@@ -27,9 +26,9 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-/** Role-based landing (spec D8): owner/coach → coach dashboard, athlete → train. */
-export function roleLanding(orgId: string, role: MemberRole): string {
-  return role === 'athlete' ? `/o/${orgId}/train` : `/o/${orgId}/coach`
+/** Where a signed-in account lands: Idag in its own space (spec 2026-11-22 §4.1). */
+export function spaceLanding(spaceId: string): string {
+  return `/o/${spaceId}/train`
 }
 
 /** GoTrue's `code` travels with the Error so pages can translate without parsing prose. */

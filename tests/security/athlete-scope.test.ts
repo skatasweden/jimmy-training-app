@@ -13,13 +13,9 @@ describe('athlete scope', () => {
   })
   afterAll(async () => { await deleteOrg(orgId); await Promise.all([owner, ath1, ath2].map((u) => deleteTestUser(u.id))) })
 
-  it('athlete reads the org + own role but not the member list, cannot rename, cannot change roles', async () => {
+  it('athlete reads the org + own role', async () => {
     expect((await api('GET', `/api/organizations/${orgId}`, ath1.token)).status).toBe(200)
     expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath1.token)).json()) as { role: string }).role).toBe('athlete')
-    expect((await api('GET', `/api/organizations/${orgId}/members`, ath1.token)).status).toBe(403)
-    expect((await api('PATCH', `/api/organizations/${orgId}`, ath1.token, { name: 'x' })).status).toBe(403)
-    expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath1.id}`, ath1.token, { role: 'owner' })).status).toBe(403)
-    expect((await api('PATCH', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token, { role: 'coach' })).status).toBe(403)
   })
 
   it('athlete reads the exercise catalog but cannot create / edit / delete / upload (G4, slice 3)', async () => {
@@ -178,12 +174,5 @@ describe('athlete scope', () => {
     expect(x.map((f) => f.workout_id)).toContain(w.id)
     // the coach's list is the coach's own — never another member's
     expect(((await (await api('GET', `/api/favorites/${orgId}/mine`, owner.token)).json()) as Array<{ workout_id: string }>).map((f) => f.workout_id)).not.toContain(w.id)
-  })
-
-  it('athlete cannot remove another athlete (403) but may leave (204)', async () => {
-    expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath2.id}`, ath1.token)).status).toBe(403)
-    expect(((await (await api('GET', `/api/organizations/${orgId}/my-role`, ath2.token)).json()) as { role: string }).role).toBe('athlete')
-    expect((await api('DELETE', `/api/organizations/${orgId}/members/${ath1.id}`, ath1.token)).status).toBe(204)
-    expect((await api('GET', `/api/organizations/${orgId}`, ath1.token)).status).toBe(403)
   })
 })

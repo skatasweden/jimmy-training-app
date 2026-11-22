@@ -42,11 +42,6 @@ export function ProgramsPage() {
         actions={showHeaderAction ? <Link to={href('/coach/programs/new')} className={buttonClass({ variant: 'primary' })}>{t('programs:list.new')}</Link> : null}
       />
 
-      <nav aria-label={t('programs:list.surfaces')} className="mb-6 inline-flex rounded border border-line p-[2px] text-[0.85rem] font-medium">
-        <span aria-current="page" className="rounded-sm bg-ink px-[0.85em] py-[0.45em] text-paper">{t('programs:list.mine')}</span>
-        <Link to="/utforska" className="px-[0.85em] py-[0.45em] text-muted transition-colors duration-[250ms] hover:text-ink">{t('common:nav.explore')}</Link>
-      </nav>
-
       <div className="mb-8 space-y-4">
         <div className="flex flex-wrap items-center gap-4">
           <label className="block w-full max-w-[420px]">

@@ -1,68 +1,53 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
-import { useOptionalActiveOrg } from '@/lib/org-context'
-import { useOrganizations } from '@/hooks/useOrganizations'
-import { pickNavOrg, rememberNavOrg } from '@/lib/nav-org'
+import { useMySpace } from '@/hooks/useOrganizations'
 import { Sheet } from '@/components/ui/Sheet'
-import { buildNavTree, filterNavByRole, surfaceForRole, surfaceTabs, type NavGroup, type NavLeaf, type NavOrgRef, type Surface } from './nav-tree'
+import { bottomTabs, buildNavTree, phoneGroups, type NavGroup, type NavLeaf } from './nav-tree'
 import { NavGroups } from './NavLinks'
-import { OrgSwitcher } from './OrgSwitcher'
 
 /**
- * THE signed-in chrome (spec `docs/superpowers/specs/2026-08-23-app-shell-navigation-design.md`).
- * One nav tree, two renderings: ≥ lg a paper sidebar (wordmark → org switcher → groups → account
- * footer); < lg a slim top row + the surface's bottom bar, where Meny (top row AND 5th tab) opens
- * a sheet with everything — mobile always has the full desktop menu one tap away, from either end
- * of the screen. The chrome ALWAYS points at an org: the URL's inside `/o/:orgId`, else the nav
- * org (last visited, else first membership — `lib/nav-org.ts`) so `/` and `/konto` carry the same
- * menu. No dark chrome, no icons, no green in the nav — `accent` stays for the page's one primary
- * action.
+ * THE signed-in chrome (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
+ * §4.2). A LAYOUT ROUTE rendered once around every signed-in page, so moving between pages swaps
+ * only the content — the chrome never remounts. One nav tree, two renderings: ≥ lg a paper
+ * sidebar (wordmark → Träna → Bygg → account footer); < lg a slim top row + the bottom bar
+ * (Idag · Program · Historik) where Meny opens a sheet with the rest. Building is desktop-only:
+ * the phone follows, stops following and trains. No dark chrome, no icons, no green in the nav —
+ * `accent` stays for the page's one primary action.
  */
-export function AppShell({ surface, column, children }: { surface?: Surface; column: 'wide' | 'narrow'; children: ReactNode }) {
-  const { t } = useTranslation(['common', 'org'])
-  const active = useOptionalActiveOrg()
-  const orgs = useOrganizations()
+export function AppShell() {
+  const { t } = useTranslation('common')
+  const space = useMySpace()
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
 
   // Navigating anywhere closes the sheet (also covers browser back).
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
 
-  const navOrg = useMemo<NavOrgRef | null>(
-    () => (active ? { id: active.orgId, name: active.org.name, role: active.role, is_personal: active.org.is_personal } : pickNavOrg(orgs.data ?? [])),
-    [active, orgs.data],
-  )
-  const activeId = active?.orgId
-  useEffect(() => { if (activeId) rememberNavOrg(activeId) }, [activeId])
-
-  const orgId = navOrg?.id ?? null
-  const isPersonal = navOrg?.is_personal
-  const groups = useMemo<NavGroup[]>(() => (navOrg ? filterNavByRole(buildNavTree(t, navOrg.id, { isPersonal: navOrg.is_personal }), navOrg.role) : []), [t, navOrg])
-  const effectiveSurface: Surface = surface ?? (navOrg ? surfaceForRole(navOrg.role) : 'coach')
-  const tabs = useMemo(() => surfaceTabs(t, effectiveSurface, orgId, { isPersonal }), [t, effectiveSurface, orgId, isPersonal])
-
-  const mainColumn = column === 'narrow'
-    ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
-    : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12'
+  const spaceId = space?.id ?? null
+  const groups = useMemo<NavGroup[]>(() => buildNavTree(t, spaceId), [t, spaceId])
+  const tabs = useMemo(() => bottomTabs(t, spaceId), [t, spaceId])
 
   return (
     <div className="min-h-[100dvh] lg:flex">
-      <Sidebar groups={groups} org={navOrg} />
+      <Sidebar groups={groups} />
       <div className="min-w-0 flex-1">
-        <MobileTopRow label={active ? orgLabel(t, active.org) : null} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
-        <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
+        <MobileTopRow menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
+        <Outlet />
       </div>
       <BottomBar tabs={tabs} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((v) => !v)} />
-      {menuOpen ? <MenuSheet groups={groups} org={navOrg} onClose={() => setMenuOpen(false)} /> : null}
+      {menuOpen ? <MenuSheet groups={phoneGroups(groups)} onClose={() => setMenuOpen(false)} /> : null}
     </div>
   )
 }
 
-/** The chrome's display name for an org — the personal space is always "Mitt utrymme". */
-export function orgLabel(t: (key: string) => string, org: { name: string; is_personal?: boolean }): string {
-  return org.is_personal ? t('org:personal.name') : org.name
+/** The page's main column inside the chrome: `wide` for the builders and lists, `narrow` for the phone-first training pages. */
+export function PageColumn({ column, children }: { column: 'wide' | 'narrow'; children: ReactNode }) {
+  const mainColumn = column === 'narrow'
+    ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
+    : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12'
+  return <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
 }
 
 function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
@@ -74,7 +59,7 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** User-scoped rows under every tree: Organisationer (`/` — all memberships, open orgs, create) · Konto · Logga ut. */
+/** User-scoped rows under every tree: Konto · Logga ut. */
 function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation('common')
   const { user, signOut } = useAuth()
@@ -82,9 +67,6 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
-      <NavLink to="/" end state={{ picker: true }} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
-        {t('nav.orgs')}
-      </NavLink>
       <NavLink to="/konto" onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {t('nav.account')}
       </NavLink>
@@ -96,15 +78,10 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
 }
 
 /** Desktop only (≥ lg). Sticky, full height, paper on a right hairline. */
-function Sidebar({ groups, org }: { groups: NavGroup[]; org: { id: string; name: string; is_personal?: boolean } | null }) {
+function Sidebar({ groups }: { groups: NavGroup[] }) {
   return (
     <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6">
       <Wordmark />
-      {org ? (
-        <div className="mt-5 border-b border-line-soft pb-3">
-          <OrgSwitcher current={org} />
-        </div>
-      ) : null}
       <nav aria-label="Primary" className="mt-6 flex-1 space-y-7 overflow-y-auto">
         <NavGroups groups={groups} dense />
       </nav>
@@ -115,12 +92,12 @@ function Sidebar({ groups, org }: { groups: NavGroup[]; org: { id: string; name:
   )
 }
 
-/** Mobile only (< lg): org name (or wordmark) on a quiet top row, with Meny on the right — the full menu is reachable from the top of the page too. */
-function MobileTopRow({ label, menuOpen, onToggleMenu }: { label: string | null; menuOpen: boolean; onToggleMenu: () => void }) {
+/** Mobile only (< lg): the wordmark on a quiet top row, with Meny on the right. */
+function MobileTopRow({ menuOpen, onToggleMenu }: { menuOpen: boolean; onToggleMenu: () => void }) {
   const { t } = useTranslation('common')
   return (
     <div className="flex min-h-[52px] items-center justify-between gap-4 px-5 pt-3 lg:hidden">
-      {label ? <span className="eyebrow eyebrow--faint truncate">{label}</span> : <Wordmark />}
+      <Wordmark />
       <button
         type="button"
         onClick={onToggleMenu}
@@ -137,7 +114,7 @@ function MobileTopRow({ label, menuOpen, onToggleMenu }: { label: string | null;
 const tabClass = (isActive: boolean) =>
   `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[0.8rem] font-medium [touch-action:manipulation] transition-colors duration-200 ${isActive ? 'text-ink' : 'text-faint'}`
 
-/** Mobile only (< lg): 4 surface tabs + Meny, paper on a top hairline, safe-area aware. The sheet itself is owned by AppShell (shared with MobileTopRow's Meny button). */
+/** Mobile only (< lg): Idag · Program · Historik + Meny, paper on a top hairline, safe-area aware. The sheet itself is owned by AppShell (shared with MobileTopRow's Meny button). */
 function BottomBar({ tabs, menuOpen, onToggleMenu }: { tabs: NavLeaf[]; menuOpen: boolean; onToggleMenu: () => void }) {
   const { t } = useTranslation('common')
   return (
@@ -156,18 +133,14 @@ function BottomBar({ tabs, menuOpen, onToggleMenu }: { tabs: NavLeaf[]; menuOpen
   )
 }
 
-/** The "everything" sheet behind Meny — same tree as the sidebar, plus the org switcher inline and the account links. */
-function MenuSheet({ groups, org, onClose }: { groups: NavGroup[]; org: { id: string; name: string; is_personal?: boolean } | null; onClose: () => void }) {
+/** The sheet behind Meny on the phone — the training links, a note that building happens on the computer, and the account links. */
+function MenuSheet({ groups, onClose }: { groups: NavGroup[]; onClose: () => void }) {
   const { t } = useTranslation('common')
   return (
     <Sheet id="app-menu-sheet" label={t('nav.menu')} closeLabel={t('nav.closeMenu')} onClose={onClose} mobileOnly>
-      {org ? (
-        <div className="border-b border-line-soft py-2">
-          <OrgSwitcher current={org} inline onNavigate={onClose} />
-        </div>
-      ) : null}
       <div className="space-y-6 py-5">
         <NavGroups groups={groups} onNavigate={onClose} />
+        <p className="text-[0.85rem] leading-[1.6] text-faint">{t('nav.buildOnComputer')}</p>
       </div>
       <div className="border-t border-line-soft pt-4">
         <AccountLinks onNavigate={onClose} />

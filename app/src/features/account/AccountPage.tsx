@@ -11,13 +11,13 @@ import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Segmented } from '@/components/ui/Segmented'
-import { AppShell } from '@/components/shell/AppShell'
+import { PageColumn } from '@/components/shell/AppShell'
 
 /** `/konto` — USER-scoped (the documented exception to /o/:orgId): profile, language, password, GDPR export, activity. */
 export function AccountPage() {
   const { t } = useTranslation(['account', 'common'])
   return (
-    <AppShell column="wide">
+    <PageColumn column="wide">
       <div className="max-w-[760px]">
           <PageHeader title={t('account:title')} />
           <div className="space-y-6">
@@ -27,7 +27,7 @@ export function AccountPage() {
             <ActivityCard />
           </div>
       </div>
-    </AppShell>
+    </PageColumn>
   )
 }
 

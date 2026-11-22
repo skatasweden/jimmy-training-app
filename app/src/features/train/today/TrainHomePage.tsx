@@ -39,7 +39,7 @@ import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
  */
 export function TrainHomePage() {
   const { t } = useTranslation(['assignments', 'sessions', 'org', 'common'])
-  const { orgId, org } = useActiveOrg()
+  const { orgId } = useActiveOrg()
   const href = useOrgHref()
   const mine = useMyAssignments(orgId)
   const open = useMySessions(orgId, { status: 'in_progress', limit: '1' })
@@ -55,7 +55,7 @@ export function TrainHomePage() {
       {mine.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
       {mine.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(mine.error)}</p> : null}
       {mine.data && list.length === 0 && !finished ? (
-        <EmptyState text={org.is_personal ? t('org:train.emptyPersonal') : t('org:train.empty')} action={<Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost' })}>{t('assignments:today.browse')}</Link>} />
+        <EmptyState text={t('org:train.empty')} action={<Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost' })}>{t('assignments:today.browse')}</Link>} />
       ) : null}
       <div className="space-y-10">
         {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} startBlocked={!!inProgress} onCompleted={setFinished} />)}

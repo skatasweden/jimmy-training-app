@@ -1,10 +1,8 @@
 /** Central key factory. Every org-scoped key carries orgId (CLAUDE.md "URL-Scoped Organization Routing"). */
 export const qk = {
   orgs: () => ['orgs'] as const,
-  openOrgs: () => ['orgs', 'open'] as const,
   org: (orgId: string) => ['org', orgId] as const,
   myRole: (orgId: string) => ['org', orgId, 'my-role'] as const,
-  members: (orgId: string) => ['org', orgId, 'members'] as const,
   /** Without filters = the list PREFIX (invalidate after any mutation); with filters = one cached list. */
   exercises: (orgId: string, filters?: Record<string, string | undefined>) =>
     filters ? (['org', orgId, 'exercises', 'list', filters] as const) : (['org', orgId, 'exercises', 'list'] as const),

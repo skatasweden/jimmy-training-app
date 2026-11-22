@@ -7,7 +7,7 @@ import type { ProgramVisibility, ScheduleMode } from './validate.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 import { coverUrlOf } from '../workout/shared.js'
 
-export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, visibility, cover, created_by, created_at, updated_at, deleted_at'
+export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, visibility, source_program_id, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Days with an embedded workout summary (PostgREST resource embedding over the FK) incl. its row count. */
 export const DAY_SELECT = 'id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
@@ -30,6 +30,8 @@ export interface ProgramRowRecord {
   is_template: boolean
   /** private (default) | public — published through the PATCH engine only (spec 2026-08-28 §2.1). */
   visibility: ProgramVisibility
+  /** Set only by the follow copy: the public program this one was copied from (null = built here). */
+  source_program_id?: string | null
   /** Server-owned (server/media/cover.ts) — never writable through PATCH. */
   cover: MediaObject | null
   created_by: string | null
@@ -85,6 +87,8 @@ export interface ProgramDto {
   length_weeks: number | null
   is_template: boolean
   visibility: ProgramVisibility
+  /** The public program this one is your copy of (set when you followed it) — null when you built it yourself. */
+  source_program_id: string | null
   cover: MediaSummary | null
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
@@ -105,6 +109,8 @@ export interface ProgramSummaryDto {
   length_weeks: number | null
   is_template: boolean
   visibility: ProgramVisibility
+  /** The public program this one is your copy of (set when you followed it) — null when you built it yourself. */
+  source_program_id: string | null
   cover: MediaSummary | null
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
@@ -164,6 +170,7 @@ export function toProgramDto(row: ProgramRowRecord & { days?: ProgramDayRecord[]
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,
     visibility: row.visibility,
+    source_program_id: row.source_program_id ?? null,
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     days: sortDays((row.days ?? []).map((d) => toDayDto(d, urls))),
@@ -185,6 +192,7 @@ export function toProgramSummaryDto(row: ProgramRowRecord & { days?: Array<{ cou
     length_weeks: row.length_weeks ?? null,
     is_template: !!row.is_template,
     visibility: row.visibility,
+    source_program_id: row.source_program_id ?? null,
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     day_count: row.days?.[0]?.count ?? 0,

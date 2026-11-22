@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AppShell } from '@/components/shell/AppShell'
+import { PageColumn } from '@/components/shell/AppShell'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -12,13 +12,14 @@ import { apiErrorText } from '@/lib/api-errors'
 import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
 import { programMeta } from '@/hooks/usePrograms'
-import { useOrganizations } from '@/hooks/useOrganizations'
+import { useMySpace } from '@/hooks/useOrganizations'
+import { spaceLanding } from '@/lib/auth'
 import { useExploreProgram, useFollowProgram, type ExploreDay } from '@/hooks/useExplore'
 
 /**
- * `/utforska/:programId` — the full read-only closure of ONE public program (spec 2026-08-28
- * §2.2): days → workouts → prescriptions → exercise names/descriptions/media, straight from the
- * allow-list DTO. USER-scoped (no OrgProvider). PR 3 adds the Follow button.
+ * `/utforska/:programId` — ONE public program, read-only: days → workouts → prescriptions →
+ * exercise names/descriptions/media. "Följ programmet" copies it into your own space, where you
+ * can change it. Reached from "Hitta program" on the Program page; the back link returns there.
  */
 export function ExploreProgramPage() {
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
@@ -26,22 +27,22 @@ export function ExploreProgramPage() {
   const detail = useExploreProgram(programId)
   const follow = useFollowProgram()
   const navigate = useNavigate()
-  const orgs = useOrganizations()
-  const personalOrg = (orgs.data ?? []).find((o) => o.is_personal) ?? null
+  const space = useMySpace()
   const [followError, setFollowError] = useState<ReactNode | null>(null)
+  const back = space ? `/o/${space.id}/train/programs` : '/'
 
   async function onFollow() {
     if (!programId) return
     setFollowError(null)
     try {
       const r = await follow.mutateAsync(programId)
-      navigate(`/o/${r.org_id}/train`)
+      navigate(spaceLanding(r.org_id))
     } catch (err) {
       if (err instanceof ApiError && err.code === 'already_assigned') {
         setFollowError(
           <>
             {t('explore:detail.alreadyFollowing')}{' '}
-            {personalOrg ? <Link to={`/o/${personalOrg.id}/train`} className="link-arrow">{t('explore:detail.goToToday')}</Link> : null}
+            {space ? <Link to={spaceLanding(space.id)} className="link-arrow">{t('explore:detail.goToToday')}</Link> : null}
           </>,
         )
       } else {
@@ -52,26 +53,26 @@ export function ExploreProgramPage() {
 
   if (detail.isLoading) {
     return (
-      <AppShell column="narrow">
+      <PageColumn column="narrow">
         <p className="mt-8 font-mono text-[0.85rem] uppercase tracking-[0.04em] text-faint">{t('common:loading')}</p>
-      </AppShell>
+      </PageColumn>
     )
   }
   if (detail.isError || !detail.data) {
     return (
-      <AppShell column="narrow">
+      <PageColumn column="narrow">
         <div className="mt-8">
-          <EmptyState text={t('explore:detail.notFound')} action={<Link to="/utforska" className={buttonClass({ variant: 'ghost' })}>{t('explore:detail.back')}</Link>} />
+          <EmptyState text={t('explore:detail.notFound')} action={<Link to={back} className={buttonClass({ variant: 'ghost' })}>{t('explore:detail.back')}</Link>} />
         </div>
-      </AppShell>
+      </PageColumn>
     )
   }
   const p = detail.data
 
   return (
-    <AppShell column="narrow">
+    <PageColumn column="narrow">
       <div className="mt-2">
-        <Link to="/utforska" className="link-arrow text-[0.85rem]">{t('explore:detail.back')}</Link>
+        <Link to={back} className="link-arrow text-[0.85rem]">{t('explore:detail.back')}</Link>
       </div>
       <CoverImage url={p.cover_url} name={p.name} variant="hero" className="mt-4" />
       <PageHeader eyebrow={`${p.creator.name} · ${programMeta(p, (k, o) => t(`programs:${k}`, o) as string)}`} title={p.name} />
@@ -84,7 +85,7 @@ export function ExploreProgramPage() {
       <ol className="border-t border-line">
         {p.days.map((d, i) => <DayRow key={i} day={d} index={i} />)}
       </ol>
-    </AppShell>
+    </PageColumn>
   )
 }
 

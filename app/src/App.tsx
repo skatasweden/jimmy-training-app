@@ -1,21 +1,18 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useAuth, roleLanding } from './lib/auth'
+import { useAuth, spaceLanding } from './lib/auth'
 import { StartPage } from './features/start/StartPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { SignupPage } from './features/auth/SignupPage'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
-import { OrgPickerPage } from './features/orgs/OrgPickerPage'
 import { LoadingScreen } from './components/ProtectedRoute'
 import { NotFoundPage } from './components/NotFoundPage'
 import { ProtectedRoute } from './components/ProtectedRoute'
-import { RoleGate } from './components/RoleGate'
+import { AppShell } from './components/shell/AppShell'
 import { OrgProvider, useActiveOrg } from './lib/org-context'
+import { useMySpace } from './hooks/useOrganizations'
 import { AccountPage } from './features/account/AccountPage'
 import { CoachLayout } from './features/coach/CoachLayout'
-import { CoachHomePage } from './features/coach/home/CoachHomePage'
-import { MembersPage } from './features/coach/members/MembersPage'
-import { OrgSettingsPage } from './features/coach/settings/OrgSettingsPage'
 import { ApiKeysPage } from './features/coach/api/ApiKeysPage'
 import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
 import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
@@ -31,32 +28,44 @@ import { SessionPage } from './features/train/session/SessionPage'
 import { HistoryPage } from './features/train/history/HistoryPage'
 import { SessionRecordPage } from './features/train/history/SessionRecordPage'
 import { FavoritesPage } from './features/train/favorites/FavoritesPage'
-import { CoachSessionPage } from './features/coach/athletes/CoachSessionPage'
-import { AthletesPage } from './features/coach/athletes/AthletesPage'
-import { AthletePage } from './features/coach/athletes/AthletePage'
-import { CoachAthletePlanPage } from './features/coach/athletes/CoachAthletePlanPage'
-import { ExplorePage } from './features/explore/ExplorePage'
 import { ExploreProgramPage } from './features/explore/ExploreProgramPage'
 
-/** `/` — public start page signed out, the org picker signed in (explicit choice, D9). */
+/**
+ * `/` — the public start page signed out; signed in, straight to Idag in your own space. The
+ * space is created on the first session (`AuthProvider` → POST /api/user/personal-org), so a
+ * brand-new account waits on the loading screen for the moment that takes.
+ */
 function HomeRoute() {
   const { user, loading } = useAuth()
   if (loading) return <LoadingScreen />
-  return user ? <OrgPickerPage /> : <StartPage />
+  return user ? <SpaceRedirect /> : <StartPage />
 }
 
-/** `/o/:orgId` with no surface → the caller's role landing (D8). */
-function OrgIndexRedirect() {
-  const { orgId, role } = useActiveOrg()
-  return <Navigate to={roleLanding(orgId, role)} replace />
+function SpaceRedirect() {
+  const space = useMySpace()
+  if (space) return <Navigate to={spaceLanding(space.id)} replace />
+  return <LoadingScreen />
 }
 
-function OrgRoutes() {
+/** `/utforska` (the old public-program list) → the Program page, where "Hitta program" now lives. */
+function SpaceProgramsRedirect() {
+  const space = useMySpace()
+  if (space) return <Navigate to={`/o/${space.id}/train/programs`} replace />
+  return <LoadingScreen />
+}
+
+/** `/o/:orgId` with nothing after it → Idag. */
+function SpaceIndexRedirect() {
+  const { orgId } = useActiveOrg()
+  return <Navigate to={spaceLanding(orgId)} replace />
+}
+
+function SpaceRoutes() {
   return (
     <Routes>
-      <Route index element={<OrgIndexRedirect />} />
-      <Route path="coach" element={<RoleGate roles={['owner', 'coach']}><CoachLayout /></RoleGate>}>
-        <Route index element={<CoachHomePage />} />
+      <Route index element={<SpaceIndexRedirect />} />
+      <Route path="coach" element={<CoachLayout />}>
+        <Route index element={<Navigate to="programs" replace />} />
         <Route path="exercises" element={<ExercisesPage />} />
         <Route path="exercises/new" element={<ExerciseEditorPage />} />
         <Route path="exercises/:exerciseId" element={<ExerciseEditorPage />} />
@@ -66,12 +75,6 @@ function OrgRoutes() {
         <Route path="programs" element={<ProgramsPage />} />
         <Route path="programs/new" element={<ProgramEditorPage />} />
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
-        <Route path="athletes" element={<AthletesPage />} />
-        <Route path="athletes/:userId" element={<AthletePage />} />
-        <Route path="athletes/:userId/plan/:assignmentId" element={<CoachAthletePlanPage />} />
-        <Route path="athletes/:userId/sessions/:sessionId" element={<CoachSessionPage />} />
-        <Route path="members" element={<MembersPage />} />
-        <Route path="settings" element={<OrgSettingsPage />} />
         <Route path="api" element={<ApiKeysPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
@@ -92,10 +95,10 @@ function OrgRoutes() {
 
 /**
  * Route table (app/FRONTEND.md). Public: /, /login, /signup, /forgot-password, /reset-password.
- * Protected: /konto and /utforska[/:programId] (USER-scoped — the two documented exceptions to
- * org-scoped routing; no OrgProvider, so no org hooks there) and /o/:orgId/* — coach dashboard
- * under /o/:orgId/coach/* (owner/coach only, RoleGate) and athlete surface under
- * /o/:orgId/train/*. /o/:orgId with no surface redirects to the caller's role landing.
+ * Signed in, everything renders inside ONE persistent chrome (`AppShell`, a layout route):
+ * /konto, /utforska/:programId (a public program's detail) and /o/:orgId/* — the account's own
+ * space: training under /o/:orgId/train/*, the builders under /o/:orgId/coach/*. One account =
+ * one space (spec 2026-11-22): there is no organization picker and nothing to switch between.
  */
 export function App() {
   return (
@@ -105,10 +108,12 @@ export function App() {
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/konto" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
-      <Route path="/utforska" element={<ProtectedRoute><ExplorePage /></ProtectedRoute>} />
-      <Route path="/utforska/:programId" element={<ProtectedRoute><ExploreProgramPage /></ProtectedRoute>} />
-      <Route path="/o/:orgId/*" element={<ProtectedRoute><OrgProvider><OrgRoutes /></OrgProvider></ProtectedRoute>} />
+      <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+        <Route path="/konto" element={<AccountPage />} />
+        <Route path="/utforska" element={<SpaceProgramsRedirect />} />
+        <Route path="/utforska/:programId" element={<ExploreProgramPage />} />
+        <Route path="/o/:orgId/*" element={<OrgProvider><SpaceRoutes /></OrgProvider>} />
+      </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

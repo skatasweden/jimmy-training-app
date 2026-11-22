@@ -45,14 +45,20 @@ export async function deleteTestUser(id: string): Promise<void> {
   await admin.auth.admin.deleteUser(id)
 }
 
+/**
+ * Test seam: a TEAM organization (several members, roles) no longer has a product path — one
+ * account = one space (spec 2026-11-22). The access-control tests still need two tenants and the
+ * owner/coach/athlete roles the server enforces, so the fixture calls the same RPC the personal
+ * space is created with, with the service role.
+ */
 export async function createOrgAs(user: TestUser, name: string): Promise<{ id: string; slug: string }> {
-  const res = await api('POST', '/api/organizations', user.token, { name })
-  if (res.status !== 201) throw new Error(`createOrgAs(${name}): ${res.status} ${await res.text()}`)
-  const body = (await res.json()) as { org: { id: string; slug: string } }
-  return { id: body.org.id, slug: body.org.slug }
+  const slug = `t-${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
+  const { data, error } = await admin.rpc('create_organization_with_owner', { p_name: name, p_slug: slug, p_user_id: user.id, p_is_personal: false })
+  if (error || typeof data !== 'string') throw new Error(`createOrgAs(${name}): ${error?.message ?? 'no id'}`)
+  return { id: data, slug }
 }
 
-/** Test seam (coach/owner rows without a UI path — invitations are slice 2b): insert a membership directly with the service role. Athlete self-join has a real route: POST /api/organizations/:orgId/join. */
+/** Test seam: insert a membership directly with the service role (there is no product path that adds a member). */
 export async function addMember(orgId: string, userId: string, role: MemberRole): Promise<void> {
   const { error } = await admin.from('organization_memberships').insert({ org_id: orgId, user_id: userId, role })
   if (error) throw new Error(`addMember: ${error.message}`)

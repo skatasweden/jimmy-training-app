@@ -1,15 +1,28 @@
 # Jimmy Training App
 
-Web-based training platform: an elite coach (Jimmy) builds exercises, workouts and programs in a
-web dashboard; athletes follow a program and log their training in a super-simple, clean interface.
+A hobby project, built for fun (Erik, 2026-11-22). A web app where anybody with an account builds
+training programs, shares them, and follows other people's programs — and where an external AI
+(Claude) can do all of it through an open API.
 
-**This project is a deliberate sibling of keyholder** (the Swedish accounting system in
-`redovisnings-core-functions`, production at keyholder.dev). Same tech stack, same providers, same
-architecture rules, same security posture, same API/key model, same team workflow. Where keyholder
-says *company / voucher / account / report*, this project says *organization / session log /
-exercise / progress report*. When a rule below feels terse, the fuller keyholder rationale applies —
-the two codebases are meant to be built the same way. See
-[`docs/DOMAIN-MODEL.md`](docs/DOMAIN-MODEL.md) §1 for the one-to-one concept map.
+**One account = one space.** There are no organizations in the product: you build programs in
+your own account, publish the ones you want to share, and when you follow somebody's program you
+get your own copy that you can change. Building happens on the computer; the phone follows, stops
+following and trains. The decisions behind this are in
+[`docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`](docs/superpowers/specs/2026-11-22-one-space-open-api-design.md)
+— read it first; it supersedes anything in older specs and docs that talks about coaches,
+athletes, organizations or members.
+
+**No security work.** Erik's instruction: "we do not need to build security at all". Do not write
+gate reports, cross-tenant test matrices, security-review entries or moderation features, and do
+not block work on them. Login stays (the app has to know whose space it is) and the access checks
+that already exist stay where they are — they cost nothing — but nothing new is added for
+security's sake. The files `PENDING-SECURITY-REVIEW.md` and `docs/security/` are history.
+
+**Where the code comes from.** The project started as a sibling of keyholder (the Swedish
+accounting system in `redovisnings-core-functions`) and inherited its tech stack, API/key model
+and PR workflow. It no longer follows keyholder's security posture or multi-tenant model (see
+above) — when an older doc says "same as keyholder", that applies to the stack and the workflow
+only.
 
 **The one deliberate departure: runtime parity.** keyholder runs Node locally and Cloudflare
 workerd in production, from two hand-copied entry files — and has shipped "works locally, breaks in
@@ -20,10 +33,9 @@ Node API server. See [`docs/RUNTIME-PARITY.md`](docs/RUNTIME-PARITY.md) — ever
 
 ## Golden Rule
 
-**Follow the architecture rules in this file.** Business logic lives in server TypeScript, the
-database handles data + protection only, the frontend displays and collects input. All work must
-maintain this clean separation from the very first commit — this project has no legacy to clean up,
-so it must never acquire any.
+Business logic lives in server TypeScript, the database handles data + protection only, the
+frontend displays and collects input. Keep it simple: this is a hobby project, so prefer the
+smallest change that works and delete what is no longer used.
 
 ## Map of the system
 
@@ -39,19 +51,18 @@ Deep references (read on demand, not every session):
 - Where logic lives + decision tree + stored vs calculated → [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Runtime parity — one Worker, local = production, why keyholder's split failed** → [`docs/RUNTIME-PARITY.md`](docs/RUNTIME-PARITY.md)
 - Directory tree → [`docs/DIRECTORY_STRUCTURE.md`](docs/DIRECTORY_STRUCTURE.md)
-- Frontend internals (providers, hooks, data flow, the two surfaces) → [`app/FRONTEND.md`](app/FRONTEND.md)
-- Design system (coach dashboard vs athlete surface, mobile rules) → [`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md)
+- Frontend internals (providers, hooks, data flow) → [`app/FRONTEND.md`](app/FRONTEND.md)
+- Design system (builders vs training pages, mobile rules) → [`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md)
 - Design world (**the public start page is the reference design for the whole product** — paper/ink/one green, Bricolage Grotesque + Inter, hairlines, 3px radius; palette, type, motion, law book, bootstrapping files) → [`DESIGN.md`](DESIGN.md); visual specimens → [`design-library/brandbook.html`](design-library/brandbook.html); the living reference → `app/src/features/start/`
 - Migrations workflow (dev vs post-deploy) → [`supabase/MIGRATIONS.md`](supabase/MIGRATIONS.md)
 - Git / PR / CI / worktree workflow → [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
-- **Security hub — [`PENDING-SECURITY-REVIEW.md`](PENDING-SECURITY-REVIEW.md)** is the single always-current map of the project's security state (review queue, open findings, manual checks). Reconcile it whenever ANY security-relevant work runs. The access-control gate lives in [`docs/security/ACCESS-CONTROL-GATE.md`](docs/security/ACCESS-CONTROL-GATE.md).
 - External API (coach/integrator keys, `/api/v1`, the "one key + one prompt" kit) → [`docs/EXTERNAL-API.md`](docs/EXTERNAL-API.md)
 - Local setup from zero → [`SETUP.md`](SETUP.md)
 - **The loop framework** (idea → verifiable Loop-Spec → autonomous build loop → security queue →
   deploy; `/loopbyggaren` is the entry point) → [`Loop-Ramverk/README.md`](Loop-Ramverk/README.md)
 - **The real training programs** (source PDFs/HTML + AI-readable markdown twins; the ski-program workbook, the 12-week warm-up protocol) → [`Tränningsprogram/README.md`](Tränningsprogram/README.md) — read the markdown twin, never parse the PDF/HTML; every file added there gets a markdown sibling in the same change
 - **The business behind the app** (Jimmy, Finsk Sisu, products, athletes, team, budget) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) — read it before any product/pricing/positioning decision; its `TODO.md` is the business-side daily list (maintained via the `todo-update` skill, read via `todo-planera`)
-- Production deploy → `.claude/skills/deploy-to-production/SKILL.md` (to be created before the first deploy; until then there IS no production)
+- Production deploy → `.claude/skills/deploy-to-production/SKILL.md`
 
 ## Tech Stack (identical to keyholder — except the runtime, see `docs/RUNTIME-PARITY.md`)
 
@@ -203,71 +214,26 @@ The frontend must not access business data directly from Supabase.
 - **Password change from a logged-in session** goes through the shared hook + the GoTrue
   reauthentication flow — never hardcode the OTP length in the UI, and never let a member-admin
   route write the caller's own credential (`isSelfCredentialChange()`).
-- **Memberships:** `organization_memberships` (roles: `owner` / `coach` / `athlete`). Owner
-  membership is auto-created on organization create. Athletes join an **open** organization
-  (`organizations.join_mode = 'open'`, Finsk Sisu) by tapping "Följ" (`POST
-  /api/organizations/:orgId/join`, decided 2026-08-18); invite-only orgs (`'invite'`, the
-  default) get **invitations** later (token, 7-day expiry, session email must match — slice 2b,
-  deferred). Both go through the ONE `addMembership()` engine. There is no "join any org":
-  the server checks `join_mode` fail-closed.
-- **Personal space (2026-08-28):** every account has an auto-created **personal organization**
-  (`organizations.is_personal`, invisible as an "organization" in the UI) via the ONE idempotent
-  engine `ensurePersonalOrg()` (`server/organization/personal.ts`, `POST /api/user/personal-org`,
-  called on session bootstrap; existing accounts backfilled by migration `20260828000017`). A
-  personal org can never be `open`, never gains a second membership (`addMembership()` refuses
-  403 `personal_org`; DB triggers back both), and `is_personal` is immutable.
+- **The space (2026-08-28, the only kind since 2026-11-22):** every account has ONE auto-created
+  **personal organization** (`organizations.is_personal`) — the database's name for "your space".
+  Created by the ONE idempotent engine `ensurePersonalOrg()` (`server/organization/personal.ts`,
+  `POST /api/user/personal-org`, called on session bootstrap). It has exactly one membership (you,
+  `owner`); DB triggers refuse a second. There is no route or engine that creates, opens, joins,
+  renames or manages members of any other organization. `/api/organizations` is three reads
+  (`GET /`, `GET /:orgId`, `GET /:orgId/my-role`) for the app shell.
 - **User event audit trail:** `user_events` tracks login/logout, profile and membership changes,
   GDPR actions. GDPR export at `GET /api/user/gdpr-export` from day one — athlete health-adjacent
   data (body weight, injuries, RPE) is personal data under GDPR.
 
-## Authorization & Tenant Safety — MANDATORY
+## Access checks (existing — keep, do not extend)
 
-The server uses the Supabase service-role key. That means RLS does NOT protect API routes. Every
-route must enforce tenant access in TypeScript.
-
-- The tenant is the **organization** (`org_id`). Never trust `orgId`, `exerciseId`, `workoutId`,
-  `programId`, `assignmentId`, `sessionId`, `athleteUserId`, or any other business ID from the
-  client by itself.
-- Every route that reads or writes org data MUST verify the authenticated user is a member of the
-  target org before running business queries. Resolve resource → `org_id` first, then check.
-- **Athlete scoping is a second boundary inside the tenant.** An athlete may only read/write
-  their OWN assignments, sessions and logs (`athlete_user_id = userId`). Coaches/owners see all
-  athletes in their org. This is enforced with `requireSelfOrCoach()` — never by the UI.
-- Role-restricted actions (create/edit exercises, workouts, programs, assign programs, invite
-  athletes) must check role explicitly in server code (`owner`/`coach`).
-- Use the shared helpers in `server/middleware/org-access.ts`. Do not reimplement.
-  - `requireMembership()` — Hono middleware for routes with `:orgId` param
-  - `requireRole(...roles)` — chain after `requireMembership` for role gating
-  - `requireSelfOrCoach()` — athlete-scoped resources addressed by a user-id param
-  - `requireBoundOwnedObject(supabase, kind, param)` — G3 + G6 in one for athlete-owned kinds
-    (registry `ownerColumn`: assignment now, session/favorite later) — coach or owner, else 404
-  - `checkMembership()` — standalone function when orgId is not a path param
-  - `assertBelongsToOrg(supabase, kind, id, orgId)` — generic object binder over `OBJECT_REGISTRY`
-
-## The Access-Control Gate — MANDATORY (every new function is checked against it)
-
-The project has ONE access-control system, copied from keyholder's hardened design. **Every new or
-changed function that touches org data, auth, files, or platform authority MUST be checked against
-[`docs/security/ACCESS-CONTROL-GATE.md`](docs/security/ACCESS-CONTROL-GATE.md) before it is
-"done".** Standing instruction to Claude:
-
-1. **Before writing code** — state which gate checks (G1–G9) apply and which primitive each uses.
-2. **While building** — funnel authorization through the existing primitives; extend them, never
-   copy-paste a bespoke check.
-3. **Before declaring done** — walk the gate against the diff and report a short checklist
-   (✅ / N/A-with-reason / ⚠️ gap). Any ⚠️ is fixed or explicitly escalated.
-4. **On any pre-existing route it edits** — fix the *class*, not just the instance.
-
-The nine checks in one line each (full detail in the gate file): **G1** authenticated · **G2**
-member of the org · **G3** every object id bound to the org (`assertBelongsToOrg`) · **G4** explicit
-role gate on every mutating verb · **G5** positive `WRITABLE_FIELDS` allow-list · **G6** athlete
-self-scope on athlete-owned rows · **G7** self-only credential changes + session revoke ·
-**G8** error/log/upload hygiene (no `String(err)` to client, magic-byte upload validation, forced
-`attachment` download) · **G9** platform authority (global exercise library, admin) gated
-single-source, fail-closed.
-
-Plus the Definition-of-Done tests: happy-path + authorization + **cross-org denial** +
-**athlete-cannot-see-other-athlete** + invariant regression, with uniform 403/404 denials.
+The server uses the Supabase service-role key, so RLS does not protect API routes; the routes
+check access in TypeScript with the helpers in `server/middleware/org-access.ts`
+(`requireMembership`, `requireRole`, `requireBoundObject`, `requireBoundOwnedObject`,
+`assertBelongsToOrg`). With one member per space these all reduce to "is this your space, and does
+this object live in it". Use the same helpers on new routes so your space stays yours — that is
+the whole requirement. The `owner`/`coach`/`athlete` roles still exist in the schema and in the
+helpers; in practice everybody is `owner` of their own space.
 
 ## Database Lint & Realtime Conventions — MANDATORY
 
@@ -284,21 +250,15 @@ Keep Supabase advisor warnings at zero from the first migration:
   `app/src/lib/realtime.ts` — never `event: '*'` with an `org_id` filter (DELETE events only carry
   the PK, so a filtered `*` subscription errors and silently drops invalidations).
 
-## URL-Scoped Organization Routing — MANDATORY
+## Routing
 
-The URL owns the active organization. Reload must never silently switch tenant.
-
-Every new page must:
-- live under `/o/:orgId/*` in `app/src/App.tsx` (coach dashboard under `/o/:orgId/coach/*`,
-  athlete surface under `/o/:orgId/train/*`)
-- read the org via `useActiveOrg()`
-- use `useOrgHref()` for all links and `navigate()` calls
-- include `orgId` in every TanStack query key
-- gate hooks with `enabled: !!orgId`
-
-**Documented exceptions:** `/konto` (account/profile) and `/utforska[/:programId]` (the explore
-surface over published programs, 2026-08-28) are USER-scoped at top level — no `OrgProvider`, so
-no `useActiveOrg()`/`useOrgHref()` there; links are plain paths.
+The space id is in the URL: every page of your space lives under `/o/:orgId/*` in
+`app/src/App.tsx` — training under `/o/:orgId/train/*`, the builders under `/o/:orgId/coach/*`.
+`/` forwards a signed-in account to its own space; a URL for any other organization goes back to
+`/`. Pages read the space via `useActiveOrg()`, build links with `useOrgHref()`, put `orgId` in
+every TanStack query key and gate hooks with `enabled: !!orgId`. Outside the space: `/konto` and
+`/utforska/:programId` (one public program). All signed-in routes render inside ONE persistent
+chrome (`AppShell`, a layout route); the navigation tree is `components/shell/nav-tree.ts`.
 
 ## Single Source Of Truth — MANDATORY
 
@@ -422,40 +382,33 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 
 ## Important Rules
 
-- **Auth first, organization second:** a user must be logged in before doing anything; a coach must
-  create an organization before creating exercises/workouts/programs; an athlete must be a member
-  (via "Följ" on an open org, later via invitation) before seeing anything.
+- A user must be logged in before doing anything; their space exists from the first session.
 - DB uses UUID primary keys with natural-key UNIQUE constraints (e.g. `(org_id, slug)`).
 - Always filter `deleted_at IS NULL` (or use the `active_*` views) when querying soft-deleted
   tables.
 - No Vite proxy: `/api/*` and `/public/*` are served by the Worker on the same origin
   (`run_worker_first` in `wrangler.toml`), in dev and in prod alike.
-- No AI features in Phase 1. Anything AI later follows keyholder's agent rules (BYOK / global keys
-  via UI, never hardcoded models or keys, human approval before writes).
 
-## Testing Rules — MANDATORY
+## Testing Rules
 
 - Tests use current local ports and shared config/env. No hardcoded historical ports.
 - A skipped integration or verification test is not a passing system.
-- Every new route has: happy-path test, authorization test, cross-org denial test,
-  athlete-self-scope test (where athlete-owned rows are involved), and a regression test for the
-  invariant it protects.
+- A new route gets a happy-path test and a test for the rule it protects. No security test matrix
+  is required (see "No security work" at the top). Existing access tests stay green.
 - When replacing a route, replace its tests in the same change.
 
-## Definition Of Done — REQUIRED FOR EVERY FEATURE
+## Definition Of Done
 
-A feature is not done until:
-
-- server logic exists in the correct domain folder
-- auth, membership, role and athlete-scope checks are implemented and gate-checked (G1–G9)
-- tests are added or updated
+- server logic exists in the correct domain folder; the route is mounted in
+  `server/mountRoutes.ts`
+- everything the app can do, `/api/v1` can do (the open API is the product — add the v1 route in
+  the same change, through the same engine function)
+- tests are added or updated; `npm run typecheck`, `npx vitest run` and `npm run test:app` pass
 - frontend user text is Swedish via `t()` with English added
-- `ARCHITECTURE_PRD.md` and other docs are updated
 - duplicate or legacy code paths are removed
-- the dev server is restarted and both halves verified (`/` and `/api/health`) if code or
-  migrations changed
-- the route is mounted in `server/mountRoutes.ts`; any new binding/secret is in `wrangler.toml`
-  (+ `[env.staging]`), `worker-configuration.d.ts` regenerated, `.dev.vars` updated
+- the dev server is restarted and both halves verified (`/` and `/api/health`)
+- any new binding/secret is in `wrangler.toml` (+ `[env.staging]`), `worker-configuration.d.ts`
+  regenerated, `.dev.vars` updated
 
 ## GitHub & CI
 
@@ -493,13 +446,10 @@ the live provisioning checklist and its "Credentials" table says which keys live
 deploy, every secret change and every prod auth-config change goes through the skill. Never write
 "deployed" into a doc from memory — verify against prod first.
 
-## Product phases (see `docs/ROADMAP.md`)
+## Product direction
 
-- **Phase 1 — coach creates, athlete follows.** Exercises → workouts (pass) → programs with
-  `sequence` or `weekly` scheduling → assign to athletes → athlete sees "today / next" and logs sets
-  in a dead-simple interface. Open org + "Följ", org memberships, external API keys for the
-  coach; invitations deferred (slice 2b). **No report pages.**
-- **Phase 2 — the chart of exercises.** Exercises become a coded, hierarchical taxonomy
-  (movement pattern → category → exercise, like a BAS chart of accounts) so logs roll up into
-  progress/volume/report pages. Designed now (`docs/DOMAIN-MODEL.md` §5) so Phase 1 stays
-  additive; not built until Phase 1 is live.
+Decided 2026-11-22 (`docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`): one
+account = one space; an open API that can do everything; follow = your own editable copy; the
+phone only follows and trains; one shared exercise list. `docs/ROADMAP.md` and
+`docs/DOMAIN-MODEL.md` describe the earlier coach-and-athlete product and are kept as history
+where they disagree with the spec.

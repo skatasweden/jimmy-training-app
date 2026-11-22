@@ -104,7 +104,7 @@ describe('TrainHomePage (plan queue)', () => {
 
   it('no open assignment: calm sentence + link (never a coach page)', () => {
     renderPage()
-    expect(screen.getByText('Jimmy har inte tilldelat ett program än.')).toBeTruthy()
+    expect(screen.getByText('Inget program än. Följ ett för att komma igång.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Hitta program' }).getAttribute('href')).toBe('/o/o1/train/programs')
   })
 
@@ -199,7 +199,7 @@ describe('TrainHomePage (plan queue)', () => {
     expect(screen.getByRole('button', { name: 'Börja om' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Hitta ett nytt program' })).toBeTruthy()
     expect(screen.queryByTestId('assignment-card')).toBeNull()
-    expect(screen.queryByText('Jimmy har inte tilldelat ett program än.')).toBeNull()
+    expect(screen.queryByText('Inget program än. Följ ett för att komma igång.')).toBeNull()
   })
 
   it('a failed Börja om leaves the calm sentence visible on the celebration card (not silent)', async () => {
