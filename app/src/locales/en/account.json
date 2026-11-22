@@ -20,6 +20,12 @@
     "text": "A JSON file with your profile, memberships and activity.",
     "title": "My data"
   },
+  "install": {
+    "android": "Android: open the menu in Chrome and choose “Install app”.",
+    "iphone": "iPhone: open the page in Safari, tap Share and choose “Add to Home Screen”.",
+    "note": "The app then opens like a regular app, without the browser bars.",
+    "title": "Add the app to your home screen"
+  },
   "password": {
     "code": "Code from the email",
     "codeSent": "We have sent a code to your email. Enter it here to confirm the change.",
