@@ -22,11 +22,11 @@ import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/valid
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
 import { MEMBER_ROLES } from '../middleware/org-access.js'
 import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_STATUS } from './errors.js'
-import { SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
+import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.1.0'
+export const V1_VERSION = '1.2.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -117,6 +117,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'patch', path: '/workouts/:id', summary: 'Update workout meta (partial; rows via PUT …/rows).', request: 'WorkoutMetaInput', response: { schema: 'Workout' }, coachOnly: true },
   { method: 'put', path: '/workouts/:id/rows', summary: 'Replace the whole ordered row list atomically (keep row ids to keep history).', request: 'WorkoutRowsInput', response: { schema: 'Workout' }, coachOnly: true },
   { method: 'delete', path: '/workouts/:id', summary: 'Soft-delete a workout.', response: { schema: 'Deleted' }, coachOnly: true },
+  { method: 'post', path: '/workouts/:id/duplicate', summary: 'Copy a workout (meta + rows) into a new one named "… (kopia)".', response: { schema: 'Workout', status: 201 }, coachOnly: true },
 
   // ── programs ──
   { method: 'get', path: '/programs', summary: 'List the organization\'s programs (summaries).', response: { schema: 'ProgramSummary', list: true }, query: [
@@ -129,6 +130,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'patch', path: '/programs/:id', summary: 'Update program meta (partial). The schedule mode is locked once days or assignments exist.', request: 'ProgramMetaInput', response: { schema: 'Program' }, coachOnly: true },
   { method: 'put', path: '/programs/:id/days', summary: 'Replace the whole day list atomically (sequence: ordered list; weekly: week × weekday).', request: 'ProgramDaysInput', response: { schema: 'Program' }, coachOnly: true },
   { method: 'delete', path: '/programs/:id', summary: 'Soft-delete a program (409 while it has open assignments).', response: { schema: 'Deleted' }, coachOnly: true },
+  { method: 'post', path: '/programs/:id/duplicate', summary: 'Copy a program (meta + days) into a new private one.', response: { schema: 'Program', status: 201 }, coachOnly: true },
 
   // ── assignments ──
   { method: 'get', path: '/assignments', summary: 'List assignments (coach: whole org; athlete key: own only).', response: { schema: 'Assignment', list: true }, query: [
@@ -148,6 +150,30 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     response: { schema: 'Assignment' },
     query: [DATE_PARAM],
   })),
+
+  // ── the plan queue of an assignment (1.2.0) ──
+  { method: 'get', path: '/assignments/:id/plan', summary: 'Read the plan queue of an assignment: next, today, upcoming, optional, finished.', response: { schema: 'Plan' }, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments/:id/plan/reorder', summary: 'Reorder the planned items (sequence programs). Send every planned item id in the new order plus the current plan_version.', request: 'PlanReorder', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments/:id/plan/items', summary: 'Add a workout of your space to the plan (after an item, or last).', request: 'PlanAdd', response: { schema: 'Assignment', status: 201 }, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments/:id/plan/items/:itemId/skip', summary: 'Skip a planned item (optional reason).', request: 'PlanSkip', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments/:id/plan/items/:itemId/done', summary: 'Mark a planned item done without logging a session (a rest day, or training done outside the app).', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments/:id/plan/items/:itemId/move', summary: 'Move a planned item to another date (weekly programs).', request: 'PlanMove', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+  { method: 'delete', path: '/assignments/:id/plan/items/:itemId', summary: 'Remove a planned item you added yourself.', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
+
+  // ── explore: everybody's public programs (1.2.0) ──
+  { method: 'get', path: '/explore/programs', summary: 'List public programs from every account.', response: { schema: 'ExploreProgramSummary', list: true }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name contains (case-insensitive).' },
+    { name: 'category', schema: { type: 'string' }, description: 'Exact category.' },
+    { name: 'creator', schema: { type: 'string', format: 'uuid' }, description: 'Only this creator (creator.org_id).' },
+    ...PAGINATION,
+  ] },
+  { method: 'get', path: '/explore/programs/:id', summary: 'Read one public program in full: days, workouts, prescriptions, exercises.', response: { schema: 'ExploreProgram' } },
+  { method: 'post', path: '/explore/programs/:id/follow', summary: 'Follow a public program: copies it into YOUR space (your own editable program + workouts) and starts it for you.', response: { schema: 'Followed', status: 201 }, query: [DATE_PARAM] },
+
+  // ── favourite workouts (1.2.0) ──
+  { method: 'get', path: '/favorites', summary: 'List your favourite workouts.', response: { schema: 'Favorite', list: true }, query: [...PAGINATION] },
+  { method: 'put', path: '/favorites/:id', summary: 'Mark a workout (id = workout id) as a favourite. Idempotent.', response: { schema: 'FavoriteMark' } },
+  { method: 'delete', path: '/favorites/:id', summary: 'Remove the favourite mark from a workout (id = workout id). Idempotent.', response: { schema: 'FavoriteMark' } },
 
   // ── sessions ──
   { method: 'get', path: '/sessions', summary: 'List logged sessions (coach: whole org; athlete key: own only). Newest first.', response: { schema: 'SessionSummary', list: true }, query: [
@@ -383,11 +409,16 @@ export function buildComponentSchemas(): Record<string, Schema> {
     name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
     schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
     length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
+    category: nullable(str(60)),
   }
-  const programBase = { id: uuid, org_id: uuid, slug: str(), ...programMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  const visibility = { type: 'string', enum: ['private', 'public'], description: 'public = listed under GET /explore/programs for every account to follow. Set with PATCH /programs/{id} (needs at least one day).' }
+  const programBase = {
+    id: uuid, org_id: uuid, slug: str(), ...programMeta, visibility,
+    source_program_id: nullable({ ...uuid, description: 'The public program this one is your copy of (set when you followed it); null when built in your space.' }),
+    cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
   const program = obj({ ...programBase, days: { type: 'array', items: day } })
   const programSummary = obj({ ...programBase, day_count: { type: 'integer' } })
-  const programMetaInput = obj(programMeta)
+  const programMetaInput = obj({ ...programMeta, visibility })
   const programInput = obj({ ...programMeta, days: { type: 'array', maxItems: DAYS_MAX, items: dayInput } }, ['name', 'schedule_mode'])
   const programDaysInput = obj({ days: { type: 'array', maxItems: DAYS_MAX, items: dayInput } }, ['days'])
 
@@ -448,6 +479,40 @@ export function buildComponentSchemas(): Record<string, Schema> {
     athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
   })
 
+  // 1.2.0 — plan queue writes, explore, favourites
+  const planItem = { type: 'object', additionalProperties: true, description: 'A plan item: { id, status: planned|done|skipped, source: program|athlete|coach, workout, program_day, scheduled_date, … }.' }
+  const plan = obj({
+    mode: { type: 'string', enum: [...SCHEDULE_MODES] }, phase: str(), plan_version: { type: 'integer' },
+    next: nullable(planItem), today: { type: 'array', items: planItem }, upcoming: { type: 'array', items: planItem },
+    optional: { type: 'array', items: planItem }, finished: { type: 'array', items: planItem },
+    done_count: { type: 'integer' }, skipped_count: { type: 'integer' }, total_required: { type: 'integer' }, next_date: nullable({ type: 'string', format: 'date' }),
+  })
+  const planReorder = obj({ item_ids: { type: 'array', minItems: 1, maxItems: 500, items: uuid, description: 'Every PLANNED item id, in the new order.' }, plan_version: { type: 'integer', minimum: 1, description: 'The plan_version you read; 409 when the plan changed since.' } }, ['item_ids', 'plan_version'])
+  const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this planned item; omit to add last.' }) }, ['workout_id'])
+  const planSkip = obj({ reason: nullable(str(500)) })
+  const planMove = obj({ scheduled_date: { type: 'string', format: 'date' } }, ['scheduled_date'])
+  const exploreCreator = obj({ org_id: { ...uuid, description: "The creator's space id — usable as the creator filter." }, name: str() })
+  const exploreSummaryProps = {
+    id: uuid, name: str(), description: nullable(str()), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
+    length_weeks: nullable({ type: 'integer' }), day_count: { type: 'integer' }, cover_url: coverUrl, creator: exploreCreator,
+  }
+  const exploreProgramSummary = obj(exploreSummaryProps)
+  const exploreDay = obj({
+    sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }), weekday: nullable({ type: 'integer' }), slot: { type: 'integer' },
+    label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
+    workout: nullable(obj({
+      name: str(), est_duration_min: nullable({ type: 'integer' }), cover_url: coverUrl,
+      rows: { type: 'array', items: obj({
+        position: { type: 'integer' }, superset_group: nullable(str()), prescription,
+        exercise: obj({ name: str(), description: nullable(str()), video_url: nullable(str()), media: obj({ image_url: nullable(str()), video_url: nullable(str()) }) }),
+      }) },
+    })),
+  })
+  const exploreProgram = obj({ ...exploreSummaryProps, days: { type: 'array', items: exploreDay } })
+  const followed = obj({ program_id: { ...uuid, description: 'YOUR copy of the program (in your space) — edit it like any program of yours.' }, assignment_id: { ...uuid, description: 'Your assignment on the copy — its plan is what Idag shows.' } }, ['program_id', 'assignment_id'])
+  const favorite = obj({ workout_id: uuid, created_at: ts, workout: workoutSummary })
+  const favoriteMark = obj({ workout_id: uuid, favorite: { type: 'boolean' } }, ['workout_id', 'favorite'])
+
   const member = obj({ user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] }, display_name: str(), email: nullable(str()), created_at: ts })
   const me = obj({
     organization: obj({ id: uuid, name: str(), slug: str() }), user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] },
@@ -472,6 +537,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
+    Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
+    ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
+    Favorite: favorite, FavoriteMark: favoriteMark,
     Member: member, Me: me, Deleted: deleted, Pagination: pagination, ErrorEnvelope: errorEnvelope,
     OpenApiDocument: { type: 'object', additionalProperties: true },
     PromptText: { type: 'string', description: 'text/plain' },
@@ -491,7 +559,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
   for (const r of V1_ROUTES) {
     const oaPath = honoPathToOpenApi(r.path)
     const parameters: unknown[] = []
-    if (r.path.includes(':id')) parameters.push(ID)
+    for (const m of r.path.matchAll(/:([A-Za-z0-9_]+)/g)) parameters.push({ ...ID, name: m[1] })
     for (const q of r.query ?? []) parameters.push({ name: q.name, in: 'query', required: false, schema: q.schema, description: q.description })
     const isWrite = r.method !== 'get'
     if (isWrite) {
@@ -522,11 +590,11 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
     info: {
       title: 'Finsk Sisu — training API',
       version: V1_VERSION,
-      description: 'The frozen external contract over the same engines the app uses: exercises → workouts (structured prescriptions) → programs (sequence | weekly) → assignments → logged sessions. Every key is bound to ONE organization and to the person who minted it; that person is the actor of record for every write.',
+      description: 'The open API over the same engines the app uses — everything the app can do, a key can do: exercises → workouts (structured prescriptions) → programs (sequence | weekly, private | public) → follow (assignments + plan queue) → logged sessions, plus everybody\'s public programs under /explore. A key belongs to ONE account and acts as that person in their own space.',
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ bearerAuth: [] }],
-    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES].map((t) => ({ name: t })),
+    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES, 'explore', 'favorites'].map((t) => ({ name: t })),
     paths,
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Authorization: Bearer fs_live_… (or a signed-in session JWT with ?org_id=).' } },
@@ -551,5 +619,5 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
 function scopeOf(r: V1RouteEntry): string {
   const segment = r.path.split('/').filter(Boolean)[0] ?? ''
   if (segment === 'me' || segment === 'openapi.json' || segment === 'prompt') return 'any'
-  return `${segment}:${r.method === 'get' ? 'read' : 'write'}`
+  return `${RESOURCE_BY_SEGMENT[segment] ?? segment}:${r.method === 'get' ? 'read' : 'write'}`
 }

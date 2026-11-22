@@ -52,6 +52,10 @@ export const RESOURCE_BY_SEGMENT: Readonly<Record<string, ScopeResource>> = {
   assignments: 'assignments',
   sessions: 'sessions',
   members: 'members',
+  // 1.2.0 — not scope resources of their own (the scope list is frozen with the DB CHECK):
+  // public programs are programs; favourites are a mark on workouts.
+  explore: 'programs',
+  favorites: 'workouts',
 }
 
 /** Contract/introspection reads every valid key may make. */

@@ -141,6 +141,42 @@ two are ADDITIVE, and one legacy import path gets server-side resolution:
   `deprecated: true` on the OpenAPI schema but no `deprecated_at`/sunset date — there is nothing to
   migrate away from yet, only a better field (`plan`) to prefer.
 
+### 3.3c Version 1.2.0 — the open API (2026-11-22, additive)
+
+Erik, 2026-11-22: "a fully open API that can change everything, so programs can be built with
+Claude" (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md` §4.3). One account
+= one space, so a key belongs to one person and acts in their own space; keys made in the app
+always carry `read` + `write`. The rule from now on: **everything the app can do, `/api/v1` can
+do** — a new app feature ships with its v1 route, through the same engine function.
+
+Added in 1.2.0 (nothing removed or reshaped):
+
+| Route | Engine | What it is in the app |
+|---|---|---|
+| `GET /explore/programs`, `GET /explore/programs/:id` | `server/explore/read.ts` | "Hitta program" — everybody's public programs |
+| `POST /explore/programs/:id/follow` | `server/explore/follow.ts` | "Följ programmet" — your own copy + an assignment |
+| `GET /assignments/:id/plan` | `server/assignment-plan/read.ts` | the plan queue behind Idag |
+| `POST /assignments/:id/plan/reorder`, `POST …/plan/items`, `POST …/plan/items/:itemId/skip\|done\|move`, `DELETE …/plan/items/:itemId` | `server/assignment-plan/*` | change the plan |
+| `GET /favorites`, `PUT/DELETE /favorites/:id` (id = workout id) | `server/favorites/*` | favourite workouts |
+| `POST /workouts/:id/duplicate`, `POST /programs/:id/duplicate` | `server/{workout,program}/duplicate.ts` | "Duplicera" |
+
+Also documented now (the fields already worked): `Program.visibility` / `ProgramMetaInput.visibility`
+(publish with `PATCH /programs/:id { "visibility": "public" }`), `Program.category`, and the new
+read-only `Program.source_program_id` (which public program a copy came from).
+
+Scopes: `explore` counts as `programs`, `favorites` as `workouts` (`RESOURCE_BY_SEGMENT`) — the
+scope list itself is unchanged, so no migration. Stop following is the existing
+`POST /assignments/:id/cancel`; following a program you built yourself is the existing
+`POST /assignments` with your own `user_id`.
+
+The prompt (`server/api-v1/prompt.ts`) is rewritten around this model, and the API page has one
+button that copies the prompt and the new key together — one paste into Claude.
+
+Not in v1 yet: uploading images/videos (covers, exercise media — set `video_url` instead) and
+logging a session set by set while it is in progress (`POST /sessions` imports a finished one).
+A remote MCP endpoint over the same engines, so Claude.ai chat can use the API as a connector, is
+the natural next step.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
