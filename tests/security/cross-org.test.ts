@@ -6,12 +6,13 @@ import { PNG_1X1 } from '../helpers/media'
 describe('cross-org denial', () => {
   let a: TestUser, b: TestUser, orgA: string, orgB: string, exB: string, exA: string, woB: string, woA: string, rowB: string, prB: string, prA: string, dayB: string, asB: string, seB: string, itemB: string
   const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
+  const stamp = crypto.randomUUID().slice(0, 6)
   beforeAll(async () => {
     ;[a, b] = await Promise.all([createTestUser('xa'), createTestUser('xb')])
     orgA = (await createOrgAs(a, 'Org A')).id
     orgB = (await createOrgAs(b, 'Org B')).id
-    exB = ((await (await api('POST', `/api/exercises/${orgB}`, b.token, { name: 'B lift' })).json()) as { id: string }).id
-    exA = ((await (await api('POST', `/api/exercises/${orgA}`, a.token, { name: 'A lift' })).json()) as { id: string }).id
+    exB = ((await (await api('POST', `/api/exercises/${orgB}`, b.token, { name: `B lift ${stamp}` })).json()) as { id: string }).id
+    exA = ((await (await api('POST', `/api/exercises/${orgA}`, a.token, { name: `A lift ${stamp}` })).json()) as { id: string }).id
     // slice 4 — a workout in each org; B's has one row
     const wb = (await (await api('POST', `/api/workouts/${orgB}`, b.token, { name: 'B pass', rows: [{ exercise_id: exB, prescription: P }] })).json()) as { id: string; rows: Array<{ id: string }> }
     woB = wb.id
@@ -109,30 +110,29 @@ describe('cross-org denial', () => {
     expect(((await (await api('GET', `/api/organizations/${orgB}`, b.token)).json()) as { name: string }).name).toBe('Org B')
   })
 
-  it("an owner of A cannot address B's exercise inside A on any verb (G3 bind → 404 uniform)", async () => {
-    const probes: Array<['GET' | 'PATCH' | 'DELETE', string, unknown?]> = [
-      ['GET', `/api/exercises/${orgA}/${exB}`],
+  it("exercises are ONE shared list: A reads and lists B's exercise in its own space, but only B (who added it) may change it", async () => {
+    expect((await api('GET', `/api/exercises/${orgA}/${exB}`, a.token)).status).toBe(200)
+    expect((await api('GET', `/api/exercises/${orgA}/${exB}/media-urls`, a.token)).status).toBe(200)
+    const listA = (await (await api('GET', `/api/exercises/${orgA}?q=${stamp}`, a.token)).json()) as Array<{ id: string }>
+    expect(listA.map((e) => e.id).sort()).toEqual([exA, exB].sort())
+    const probes: Array<['PATCH' | 'DELETE', string, unknown?]> = [
       ['PATCH', `/api/exercises/${orgA}/${exB}`, { name: 'pwned' }],
       ['DELETE', `/api/exercises/${orgA}/${exB}`],
-      ['GET', `/api/exercises/${orgA}/${exB}/media-urls`],
       ['DELETE', `/api/exercises/${orgA}/${exB}/media/image`],
     ]
     for (const [m, p, body] of probes) {
       const res = await api(m, p, a.token, body)
-      expect(res.status, `${m} ${p}`).toBe(404)
-      expect(await res.json()).toEqual({ error: 'not_found' })
+      expect(res.status, `${m} ${p}`).toBe(403)
+      expect(await res.json()).toEqual({ error: 'not_your_exercise' })
     }
-    expect((await apiUpload(`/api/exercises/${orgA}/${exB}/media/image`, a.token, PNG_1X1)).status).toBe(404)
+    expect((await apiUpload(`/api/exercises/${orgA}/${exB}/media/image`, a.token, PNG_1X1)).status).toBe(403)
     // B's exercise is untouched
     const still = (await (await api('GET', `/api/exercises/${orgB}/${exB}`, b.token)).json()) as { name: string; media: { image: unknown } }
-    expect(still.name).toBe('B lift')
+    expect(still.name).toBe(`B lift ${stamp}`)
     expect(still.media.image).toBeNull()
-    // and A's list never contains it
-    const listA = (await (await api('GET', `/api/exercises/${orgA}`, a.token)).json()) as Array<{ id: string }>
-    expect(listA.find((e) => e.id === exB)).toBeUndefined()
   })
 
-  it("an owner of A cannot address B's workout inside A on any verb (G3 bind → 404), nor plant B's exercise / row id in A's rows (400)", async () => {
+  it("an owner of A cannot address B's workout inside A on any verb (G3 bind → 404), nor plant B's row id in A's rows (400)", async () => {
     const probes: Array<['GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', string, unknown?]> = [
       ['GET', `/api/workouts/${orgA}/${woB}`],
       ['PATCH', `/api/workouts/${orgA}/${woB}`, { name: 'pwned' }],
@@ -147,13 +147,6 @@ describe('cross-org denial', () => {
       expect(await res.json()).toEqual({ error: 'not_found' })
     }
     expect((await apiUpload(`/api/workouts/${orgA}/${woB}/cover`, a.token, PNG_1X1)).status).toBe(404)
-    // B's exercise id inside A's rows → 400 invalid_exercise (create + replace); nothing written
-    const plantCreate = await api('POST', `/api/workouts/${orgA}`, a.token, { name: 'Steal', rows: [{ exercise_id: exB, prescription: P }] })
-    expect(plantCreate.status).toBe(400)
-    expect(await plantCreate.json()).toEqual({ error: 'invalid_exercise' })
-    const plantRows = await api('PUT', `/api/workouts/${orgA}/${woA}/rows`, a.token, { rows: [{ exercise_id: exA, prescription: P }, { exercise_id: exB, prescription: P }] })
-    expect(plantRows.status).toBe(400)
-    expect(await plantRows.json()).toEqual({ error: 'invalid_exercise' })
     // B's ROW id inside A's workout → 400 invalid_row_id; B's row untouched
     const plantRowId = await api('PUT', `/api/workouts/${orgA}/${woA}/rows`, a.token, { rows: [{ id: rowB, exercise_id: exA, prescription: P }] })
     expect(plantRowId.status).toBe(400)

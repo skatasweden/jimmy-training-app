@@ -44,7 +44,7 @@ describe('workouts', () => {
     orgId = (await createOrgAs(owner, `Pass ${stamp}`)).id
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, athlete.id, 'athlete')
-    const mk = async (name: string, load_type = 'weight') => ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name, load_type })).json()) as { id: string }).id
+    const mk = async (name: string, load_type = 'weight') => ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `${name} ${stamp}`, load_type })).json()) as { id: string }).id
     squat = await mk('Knäböj')
     bench = await mk('Bänkpress')
     row = await mk('Rodd', 'time')
@@ -128,7 +128,7 @@ describe('workouts', () => {
     expect(w.rows.map((r) => r.superset_group)).toEqual([null, 'A', 'A'])
     expect(w.rows[0].prescription).toEqual({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }], rest_s: 120 })
     expect(w.rows[2].prescription).toEqual({ sets: [{ time_s: 120, load: { kind: 'rpe', value: 8 } }], notes: 'Hårt.' })
-    expect(w.rows[0].exercise).toEqual({ id: squat, name: 'Knäböj', load_type: 'weight', movement_pattern: 'other', deleted: false })
+    expect(w.rows[0].exercise).toEqual({ id: squat, name: `Knäböj ${stamp}`, load_type: 'weight', movement_pattern: 'other', deleted: false })
     expect(w.rows[2].exercise?.load_type).toBe('time')
     for (const r of w.rows) expect(r.id).toMatch(/^[0-9a-f-]{36}$/)
     expect((await api('DELETE', `/api/workouts/${orgId}/${w.id}`, owner.token)).status).toBe(204)
@@ -251,12 +251,14 @@ describe('workouts', () => {
   })
 
   it('a retired exercise already in a workout stays in the read, flagged deleted', async () => {
-    // put a live exercise in, then retire it via the exercise API
-    const tmp = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Snart borta' })).json()) as { id: string }).id
+    // The API refuses to delete an exercise a workout uses (409 exercise_in_use), so this state
+    // only arises from outside (e.g. the 2026-11-22 merge) — produce it with the service role.
+    const tmp = ((await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Snart borta ${stamp}` })).json()) as { id: string }).id
     const w = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Med borttagen', rows: [{ exercise_id: tmp, prescription: P5x80 }, { exercise_id: squat, prescription: P5x80 }] })).json()) as Dto
-    expect((await api('DELETE', `/api/exercises/${orgId}/${tmp}`, owner.token)).status).toBe(204)
+    expect((await api('DELETE', `/api/exercises/${orgId}/${tmp}`, owner.token)).status).toBe(409)
+    expect((await admin.from('exercises').update({ deleted_at: new Date().toISOString() }).eq('id', tmp)).error).toBeNull()
     const got = (await (await api('GET', `/api/workouts/${orgId}/${w.id}`, owner.token)).json()) as Dto
-    expect(got.rows[0].exercise).toEqual(expect.objectContaining({ id: tmp, name: 'Snart borta', deleted: true }))
+    expect(got.rows[0].exercise).toEqual(expect.objectContaining({ id: tmp, name: `Snart borta ${stamp}`, deleted: true }))
     // duplicate skips the retired row (a copy binds live exercises only)
     const dup = (await (await api('POST', `/api/workouts/${orgId}/${w.id}/duplicate`, owner.token)).json()) as Dto
     expect(dup.rows.map((r) => r.exercise_id)).toEqual([squat])

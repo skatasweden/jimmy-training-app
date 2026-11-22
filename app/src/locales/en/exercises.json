@@ -7,6 +7,7 @@
     "sectionBasics": "Basics",
     "sectionMedia": "Media",
     "sectionMuscles": "Muscles",
+    "sharedNote": "Somebody else added this exercise. You can use it in your workouts, but only the person who added it can change it.",
     "submitCreate": "Create exercise"
   },
   "equipment": {
@@ -27,8 +28,10 @@
     "trx": "TRX"
   },
   "errors": {
+    "inUse": "The exercise is used in a workout and cannot be deleted.",
     "invalidName": "Give the exercise a name (max 120 characters).",
     "invalidVideoUrl": "The link must start with https://",
+    "nameTaken": "There is already an exercise with that name.",
     "notFound": "The exercise does not exist, or it has been removed."
   },
   "fields": {
@@ -49,7 +52,7 @@
     "clearFilters": "Clear filters",
     "count_one": "{{count}} exercise",
     "count_other": "{{count}} exercises",
-    "empty": "No exercises yet. Create the first one so it can be used in workouts.",
+    "empty": "No exercises yet. Add the first one and everybody can use it in their workouts.",
     "emptyFiltered": "No exercises match the search.",
     "filterEquipment": "Equipment",
     "filterLoad": "Load",
@@ -60,6 +63,7 @@
     "open": "Open",
     "search": "Search exercises",
     "searchPlaceholder": "Search by name …",
+    "sharedLead": "One shared list. Everybody uses the same exercises, so training can be compared.",
     "title": "Exercises"
   },
   "loadType": {

@@ -21,6 +21,7 @@ export function AccountPage() {
       <div className="max-w-[760px]">
           <PageHeader title={t('account:title')} />
           <div className="space-y-6">
+            <InstallCard />
             <ProfileCard />
             <PasswordCard />
             <GdprCard />
@@ -28,6 +29,21 @@ export function AccountPage() {
           </div>
       </div>
     </PageColumn>
+  )
+}
+
+/** How to put the app on the phone's home screen. Hidden when it already runs as an installed app. */
+function InstallCard() {
+  const { t } = useTranslation('account')
+  const installed = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
+  if (installed) return null
+  return (
+    <Card data-testid="install-card">
+      <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1]">{t('install.title')}</h2>
+      <p className="mt-3 text-[0.95rem] leading-[1.65] text-muted">{t('install.iphone')}</p>
+      <p className="mt-1 text-[0.95rem] leading-[1.65] text-muted">{t('install.android')}</p>
+      <p className="mt-3 text-[0.85rem] leading-[1.6] text-faint">{t('install.note')}</p>
+    </Card>
   )
 }
 

@@ -140,7 +140,7 @@ export async function readExploreProgram(supabase: SupabaseClient, programId: st
   if (!org || org.deleted_at !== null) return null
 
   // Fail-closed closure: drop any day whose workout is dead or foreign; drop any row whose
-  // exercise is dead or foreign. A rest marker (workout_id null) passes as-is.
+  // exercise has left the shared list. A rest marker (workout_id null) passes as-is.
   const days = (row.days ?? [])
     .map((d) => ({ ...d, workout: one(d.workout) }))
     .filter((d) => d.workout === null || (d.workout.deleted_at === null && d.workout.org_id === row.org_id))
@@ -156,7 +156,7 @@ export async function readExploreProgram(supabase: SupabaseClient, programId: st
   for (const d of days) {
     for (const r of d.workout?.rows ?? []) {
       const ex = one(r.exercise)
-      if (!ex || ex.deleted_at !== null || ex.org_id !== row.org_id) continue
+      if (!ex || ex.deleted_at !== null || ex.org_id !== null) continue
       if (ex.media?.image?.path) mediaPaths.push(ex.media.image.path)
       if (ex.media?.video?.path) mediaPaths.push(ex.media.video.path)
     }
@@ -184,7 +184,7 @@ export async function readExploreProgram(supabase: SupabaseClient, programId: st
             .sort((a, b) => a.position - b.position)
             .flatMap((r) => {
               const ex = one(r.exercise)
-              if (!ex || ex.deleted_at !== null || ex.org_id !== row.org_id) return []
+              if (!ex || ex.deleted_at !== null || ex.org_id !== null) return []
               return [{
                 position: r.position,
                 superset_group: r.superset_group ?? null,

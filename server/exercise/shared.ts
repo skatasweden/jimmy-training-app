@@ -89,3 +89,12 @@ export function toExerciseDto(row: ExerciseRow): ExerciseDto {
     updated_at: row.updated_at,
   }
 }
+
+/**
+ * Who may change a shared exercise: the account that added it (spec 2026-11-22 §4.4). Everybody
+ * else uses it as it is — a rename or delete would change it under every program that uses it.
+ * The local service caller (no person) may always.
+ */
+export function canEditExercise(row: Pick<ExerciseRow, 'created_by'>, actorUserId: string | null): boolean {
+  return actorUserId === null || (!!row.created_by && row.created_by.toLowerCase() === actorUserId.toLowerCase())
+}

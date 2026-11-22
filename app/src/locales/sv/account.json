@@ -20,6 +20,12 @@
     "text": "En JSON-fil med din profil, dina medlemskap och din aktivitet.",
     "title": "Mina uppgifter"
   },
+  "install": {
+    "android": "Android: öppna menyn i Chrome och välj ”Installera app”.",
+    "iphone": "iPhone: öppna sidan i Safari, tryck på Dela och välj ”Lägg till på hemskärmen”.",
+    "note": "Då öppnas appen som en vanlig app, utan webbläsarens fält.",
+    "title": "Lägg appen på hemskärmen"
+  },
   "password": {
     "code": "Kod från mejlet",
     "codeSent": "Vi har skickat en kod till din e-post. Skriv den här för att bekräfta bytet.",
