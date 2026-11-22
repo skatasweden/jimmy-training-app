@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface ItemDto { id: string; position: number; status: string; source: string; program_day_id: string | null; workout: { id: string; name: string } | null; label: string | null; scheduled_date: string | null; skip_note: string | null }
 interface PlanDto { plan_version: number; next: ItemDto | null; upcoming: ItemDto[]; optional: ItemDto[]; finished: ItemDto[] }
 interface DayDto { id: string; workout_id: string | null; label: string | null }
@@ -24,7 +27,7 @@ describe('template sync — coach edits reach every follower (D5)', () => {
     ;[owner, alva] = await Promise.all([createTestUser('sy-owner', 'Jimmy'), createTestUser('sy-alva', 'Alva')])
     orgId = (await createOrgAs(owner, `Sync ${stamp}`)).id
     await addMember(orgId, alva.id, 'athlete')
-    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: 'Knäböj' })).json()) as { id: string }).id
+    const ex = ((await (await post(`/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }).id
     const mk = async (name: string) => ((await (await post(`/api/workouts/${orgId}`, owner.token, { name, rows: [{ exercise_id: ex, prescription: P }] })).json()) as { id: string }).id
     passA = await mk('Pass A'); passB = await mk('Pass B'); passC = await mk('Pass C')
     const created = (await (await post(`/api/programs/${orgId}`, owner.token, {

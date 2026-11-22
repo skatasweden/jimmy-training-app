@@ -9,7 +9,7 @@ import { pickAllowed } from '../middleware/org-access.js'
 import { slugify, slugSuffix, SLUG_MAX } from '../lib/slug.js'
 import { WORKOUT_COLUMNS, toWorkoutDto, type WorkoutDto, type WorkoutRowRecord } from './shared.js'
 import { normalizeRows, normalizeWorkoutInput, WRITABLE_FIELDS } from './validate.js'
-import { assertLiveOrgExercises, replaceWorkoutRows } from './rows.js'
+import { assertLiveExercises, replaceWorkoutRows } from './rows.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -34,7 +34,7 @@ export async function createWorkout(
   const rows = normalizeRows(rowsBody)
   if (!rows.ok) return { ok: false, status: 400, error: rows.error }
   if (rows.value.some((r) => r.id)) return { ok: false, status: 400, error: 'invalid_row_id' }
-  if (!(await assertLiveOrgExercises(supabase, orgId, rows.value.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
+  if (!(await assertLiveExercises(supabase, rows.value.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
 
   const base = slugify(v.value.name, 'workout')
   let created: WorkoutRowRecord | null = null

@@ -2,6 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { env } from 'cloudflare:test'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface FavDto { workout_id: string; created_at: string; workout: { id: string; name: string; exercise_count: number; est_duration_min: number | null } }
 const json = async <T,>(res: Response) => (await res.json()) as T
 const NIL = '00000000-0000-0000-0000-000000000000'
@@ -17,7 +20,7 @@ describe('favorites', () => {
     ;[owner, alva] = await Promise.all([createTestUser('fav-own'), createTestUser('fav-alva', 'Alva')])
     orgId = (await createOrgAs(owner, 'Fav Org')).id
     await addMember(orgId, alva.id, 'athlete')
-    const ex = await json<{ id: string }>(await api('POST', `/api/exercises/${orgId}`, owner.token, { name: 'Fav squat' }))
+    const ex = await json<{ id: string }>(await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Fav squat ${EX}` }))
     const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
     passA = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Ben', est_duration_min: 45, rows: [{ exercise_id: ex.id, prescription: P }] }))).id
     passB = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Armar', rows: [] }))).id

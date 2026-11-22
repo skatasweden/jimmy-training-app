@@ -35,7 +35,7 @@ describe('ExercisesPage (slice 3)', () => {
 
   it('empty library: one calm sentence + ONE primary "Ny övning" (the header action steps aside)', () => {
     renderPage()
-    expect(screen.getByText('Inga övningar ännu. Skapa den första så kan den användas i pass.')).toBeTruthy()
+    expect(screen.getByText('Inga övningar ännu. Lägg till den första så kan alla använda den i sina pass.')).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Ny övning' })).toHaveLength(1)
   })
 

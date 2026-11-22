@@ -7,6 +7,7 @@
     "sectionBasics": "Grund",
     "sectionMedia": "Media",
     "sectionMuscles": "Muskler",
+    "sharedNote": "Någon annan har lagt till den här övningen. Du kan använda den i dina pass, men bara den som lade till den kan ändra den.",
     "submitCreate": "Skapa övning"
   },
   "equipment": {
@@ -27,8 +28,10 @@
     "trx": "TRX"
   },
   "errors": {
+    "inUse": "Övningen används i ett pass och kan inte tas bort.",
     "invalidName": "Skriv ett namn på övningen (max 120 tecken).",
     "invalidVideoUrl": "Länken måste börja med https://",
+    "nameTaken": "Det finns redan en övning med det namnet.",
     "notFound": "Övningen finns inte, eller så har den tagits bort."
   },
   "fields": {
@@ -49,7 +52,7 @@
     "clearFilters": "Rensa filter",
     "count_one": "{{count}} övning",
     "count_other": "{{count}} övningar",
-    "empty": "Inga övningar ännu. Skapa den första så kan den användas i pass.",
+    "empty": "Inga övningar ännu. Lägg till den första så kan alla använda den i sina pass.",
     "emptyFiltered": "Inga övningar matchar sökningen.",
     "filterEquipment": "Utrustning",
     "filterLoad": "Belastning",
@@ -60,6 +63,7 @@
     "open": "Öppna",
     "search": "Sök övning",
     "searchPlaceholder": "Sök på namn …",
+    "sharedLead": "En gemensam lista. Alla använder samma övningar, så att träningen går att jämföra.",
     "title": "Övningar"
   },
   "loadType": {

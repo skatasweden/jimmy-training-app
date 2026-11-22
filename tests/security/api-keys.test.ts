@@ -23,7 +23,7 @@ async function mint(orgId: string, token: string, body: Record<string, unknown>)
 describe('API keys — auth branch and boundaries', () => {
   let owner: TestUser, coach: TestUser, alva: TestUser, bo: TestUser, outsider: TestUser
   let orgA: string, orgB: string
-  let exerciseA: string, exerciseB: string
+  let exerciseA: string, exerciseB: string, workoutB: string
   let alvaSession: string, boSession: string
   let workoutA: string
   const stamp = crypto.randomUUID().slice(0, 6)
@@ -37,8 +37,9 @@ describe('API keys — auth branch and boundaries', () => {
     await addMember(orgA, coach.id, 'coach')
     await addMember(orgA, alva.id, 'athlete')
     await addMember(orgA, bo.id, 'athlete')
-    exerciseA = (await json<{ id: string }>(await api('POST', `/api/exercises/${orgA}`, owner.token, { name: 'Knäböj' }))).id
-    exerciseB = (await json<{ id: string }>(await api('POST', `/api/exercises/${orgB}`, outsider.token, { name: 'Marklyft' }))).id
+    exerciseA = (await json<{ id: string }>(await api('POST', `/api/exercises/${orgA}`, owner.token, { name: `Knäböj ${stamp}` }))).id
+    exerciseB = (await json<{ id: string }>(await api('POST', `/api/exercises/${orgB}`, outsider.token, { name: `Marklyft ${stamp}` }))).id
+    workoutB = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgB}`, outsider.token, { name: 'B pass', rows: [] }))).id
     workoutA = (await json<{ id: string }>(await api('POST', `/api/workouts/${orgA}`, owner.token, {
       name: 'Pass', rows: [{ exercise_id: exerciseA, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 60 } }] } }],
     }))).id
@@ -154,23 +155,29 @@ describe('API keys — auth branch and boundaries', () => {
     expect((await api('GET', `/api/v1/exercises?org_id=${orgA}`, m.key)).status).toBe(200)
   })
 
-  it('cross-org: org A\'s key cannot read, write or delete org B\'s objects by id (uniform 404)', async () => {
+  it('cross-space: A\'s key cannot read, write or delete B\'s workouts by id (uniform 404); exercises are ONE shared list — readable and usable by all, changeable only by who added them', async () => {
     const m = await mint(orgA, owner.token, { label: 'xorg', scopes: ['read', 'write'] })
-    const get = await api('GET', `/api/v1/exercises/${exerciseB}`, m.key)
+    // B's workout does not exist from A's point of view
+    const get = await api('GET', `/api/v1/workouts/${workoutB}`, m.key)
     expect(get.status).toBe(404)
     expect((await json<ErrorBody>(get)).code).toBe('not_found')
-    expect((await api('PATCH', `/api/v1/exercises/${exerciseB}`, m.key, { name: 'Hijack' })).status).toBe(404)
-    expect((await api('DELETE', `/api/v1/exercises/${exerciseB}`, m.key)).status).toBe(404)
+    expect((await api('PATCH', `/api/v1/workouts/${workoutB}`, m.key, { name: 'Hijack' })).status).toBe(404)
+    expect((await api('DELETE', `/api/v1/workouts/${workoutB}`, m.key)).status).toBe(404)
+    const workouts = await json<{ data: Array<{ id: string }> }>(await api('GET', '/api/v1/workouts', m.key))
+    expect(workouts.data.some((w) => w.id === workoutB)).toBe(false)
+    // the shared exercise list: B's exercise is readable and usable from A …
+    expect((await api('GET', `/api/v1/exercises/${exerciseB}`, m.key)).status).toBe(200)
+    const list = await json<{ data: Array<{ id: string }> }>(await api('GET', `/api/v1/exercises?q=${stamp}`, m.key))
+    expect(list.data.map((e) => e.id).sort()).toEqual([exerciseA, exerciseB].sort())
+    const uses = await api('POST', '/api/v1/workouts', m.key, { name: 'X', rows: [{ exercise_id: exerciseB, prescription: { sets: [{ reps: 5, load: { kind: 'bodyweight' } }] } }] })
+    expect(uses.status).toBe(201)
+    // … but only the account that added it may change it
+    const patch = await api('PATCH', `/api/v1/exercises/${exerciseB}`, m.key, { name: 'Hijack' })
+    expect(patch.status).toBe(403)
+    expect((await json<ErrorBody>(patch)).details?.reason).toBe('not_your_exercise')
+    expect((await api('DELETE', `/api/v1/exercises/${exerciseB}`, m.key)).status).toBe(403)
     expect((await api('GET', `/api/v1/exercises/${NIL}`, m.key)).status).toBe(404)
     expect((await api('GET', '/api/v1/exercises/not-a-uuid', m.key)).status).toBe(404)
-    // and the list never contains B's rows
-    const list = await json<{ data: Array<{ id: string }> }>(await api('GET', '/api/v1/exercises', m.key))
-    expect(list.data.some((e) => e.id === exerciseB)).toBe(false)
-    expect(list.data.some((e) => e.id === exerciseA)).toBe(true)
-    // B's workout row referenced from A → 400 validation_error (foreign exercise)
-    const res = await api('POST', '/api/v1/workouts', m.key, { name: 'X', rows: [{ exercise_id: exerciseB, prescription: { sets: [{ reps: 5, load: { kind: 'bodyweight' } }] } }] })
-    expect(res.status).toBe(400)
-    expect((await json<ErrorBody>(res)).details?.reason).toBe('invalid_exercise')
   })
 
   it('athlete key (G6): sees only own sessions/assignments; another athlete\'s session is 404; coach writes are role_denied', async () => {

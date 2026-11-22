@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
+/** Exercises live in one shared list — a per-run stamp keeps this file's rows its own. */
+const EX = crypto.randomUUID().slice(0, 6)
+
 interface DayDto { id: string; workout_id: string | null; sequence_index: number | null }
 interface LogDto {
   id: string; exercise_id: string; workout_exercise_id: string | null; position: number; set_number: number
@@ -55,8 +58,8 @@ describe('sessions', () => {
     await addMember(orgId, coach.id, 'coach')
     await addMember(orgId, alva.id, 'athlete')
     await addMember(orgId, bo.id, 'athlete')
-    squat = (await json<{ id: string }>(await post(`/api/exercises/${orgId}`, owner.token, { name: 'Knäböj', load_type: 'weight' }))).id
-    lunge = (await json<{ id: string }>(await post(`/api/exercises/${orgId}`, owner.token, { name: 'Utfall', load_type: 'bodyweight' }))).id
+    squat = (await json<{ id: string }>(await post(`/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}`, load_type: 'weight' }))).id
+    lunge = (await json<{ id: string }>(await post(`/api/exercises/${orgId}`, owner.token, { name: `Utfall ${EX}`, load_type: 'bodyweight' }))).id
     const wa = await json<{ id: string; rows: Array<{ id: string; position: number }> }>(await post(`/api/workouts/${orgId}`, owner.token, {
       name: 'Pass A', rows: [{ exercise_id: squat, prescription: P2 }, { exercise_id: lunge, prescription: P1, superset_group: 'A' }],
     }))
@@ -113,7 +116,7 @@ describe('sessions', () => {
     expect(s.day?.plan_item_id).toBe(s1ItemId)
     expect(s.program).toEqual({ id: seqProgram, name: 'Grund', schedule_mode: 'sequence' })
     expect(s.snapshot?.rows.map((r) => [r.position, r.workout_exercise_id, r.exercise_id, r.exercise.name, r.prescription.sets.length])).toEqual([
-      [0, passRows[0].id, squat, 'Knäböj', 2], [1, passRows[1].id, lunge, 'Utfall', 1],
+      [0, passRows[0].id, squat, `Knäböj ${EX}`, 2], [1, passRows[1].id, lunge, `Utfall ${EX}`, 1],
     ])
     expect(s.summary).toEqual({ rows_total: 2, rows_logged: 0, done: 0, adjusted: 0, skipped: 0 })
     expect(s.logs).toEqual([])

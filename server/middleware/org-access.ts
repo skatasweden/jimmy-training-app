@@ -128,10 +128,11 @@ export type ObjectKind = 'organization' | 'membership' | 'exercise' | 'workout' 
  * a non-coach to see/act on the row (assignment, session). Favourites (slice 7b) have no kind:
  * they are keyed on the workout id (`requireBoundObject('workout')`) and self-only by construction.
  */
-export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string; ownerColumn?: string }> = {
+export const OBJECT_REGISTRY: Record<ObjectKind, { table: string; orgColumn: string; ownerColumn?: string; shared?: boolean }> = {
   organization: { table: 'organizations', orgColumn: 'id' },
   membership: { table: 'organization_memberships', orgColumn: 'org_id' },
-  exercise: { table: 'exercises', orgColumn: 'org_id' },
+  // The ONE shared exercise list (2026-11-22): a live exercise has org_id NULL and binds to every space.
+  exercise: { table: 'exercises', orgColumn: 'org_id', shared: true },
   workout: { table: 'workouts', orgColumn: 'org_id' },
   program: { table: 'programs', orgColumn: 'org_id' },
   assignment: { table: 'program_assignments', orgColumn: 'org_id', ownerColumn: 'athlete_user_id' },
@@ -151,7 +152,9 @@ export async function assertBelongsToOrg(
     console.warn('[org-access] assertBelongsToOrg query failed', error.message)
     return false
   }
-  return !!data && (data as unknown as Record<string, unknown>)[spec.orgColumn] === expectedOrgId
+  if (!data) return false
+  const owner = (data as unknown as Record<string, unknown>)[spec.orgColumn]
+  return spec.shared ? owner === null : owner === expectedOrgId
 }
 
 /**

@@ -15,7 +15,8 @@ import type { MediaKind, MediaSummary } from '@/lib/media'
 
 export interface Exercise {
   id: string
-  org_id: string
+  /** Always null: exercises are one shared list, not a space's own (spec 2026-11-22 §4.4). */
+  org_id: string | null
   slug: string
   name: string
   name_en: string | null

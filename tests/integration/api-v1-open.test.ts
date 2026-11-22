@@ -65,6 +65,21 @@ describe('/api/v1 — the open API, one account = one space', () => {
     expect(program).toMatchObject({ visibility: 'private', source_program_id: null, category: 'Skidor' })
   })
 
+  it('exercises are one shared list: Erik asking for the same name gets Jimmy\'s exercise (200), can use it, cannot change it', async () => {
+    const res = await v1('POST', '/exercises', erikKey, { name: `knäböj ${stamp}`, movement_pattern: 'hinge' })
+    expect(res.status).toBe(200)
+    const same = (await json<One<{ id: string; org_id: string | null; movement_pattern: string }>>(res)).data
+    expect(same).toMatchObject({ id: exerciseId, org_id: null, movement_pattern: 'squat' })
+    const found = await json<Page<{ id: string }>>(await v1('GET', `/exercises?q=${stamp}`, erikKey))
+    expect(found.data.map((e) => e.id)).toEqual([exerciseId])
+    const patch = await v1('PATCH', `/exercises/${exerciseId}`, erikKey, { name: 'Mitt namn' })
+    expect(patch.status).toBe(403)
+    expect((await json<ErrorBody>(patch)).details?.reason).toBe('not_your_exercise')
+    const del = await v1('DELETE', `/exercises/${exerciseId}`, jimmyKey) // in use by Jimmy's workouts
+    expect(del.status).toBe(409)
+    expect((await json<ErrorBody>(del)).details?.reason).toBe('exercise_in_use')
+  })
+
   it('a private program is not under /explore; publishing with PATCH visibility lists it for everybody', async () => {
     const before = await json<Page<{ id: string }>>(await v1('GET', `/explore/programs?q=${encodeURIComponent(programName)}`, erikKey))
     expect(before.data).toEqual([])

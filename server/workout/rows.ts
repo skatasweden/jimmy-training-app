@@ -2,7 +2,7 @@
  * The row engine — THE way workout_exercises are written (create-with-rows, PUT rows, duplicate).
  * Validation is pure (validate.ts); this file adds the two DB-backed binds (G3 for body-carried
  * ids) and calls the atomic RPC:
- *   1. every exercise_id must be a LIVE exercise of THIS org (one query, count must match)
+ *   1. every exercise_id must be a LIVE exercise of the shared list (one query, count must match)
  *   2. every row id sent must be a row of THIS workout (unknown / foreign → 400 invalid_row_id)
  * then `workout_replace_rows` deletes the missing, upserts by id, inserts the new — one transaction.
  */
@@ -15,11 +15,11 @@ export type ReplaceRowsResult =
   | { ok: true; workout: WorkoutDto }
   | { ok: false; status: 400 | 404 | 500; error: string }
 
-/** True iff every id is a live exercise of `orgId`. Empty list is true (a workout may have no rows). */
-export async function assertLiveOrgExercises(supabase: SupabaseClient, orgId: string, exerciseIds: string[]): Promise<boolean> {
+/** True iff every id is a live exercise of the shared list. Empty list is true (a workout may have no rows). */
+export async function assertLiveExercises(supabase: SupabaseClient, exerciseIds: string[]): Promise<boolean> {
   const unique = [...new Set(exerciseIds)]
   if (unique.length === 0) return true
-  const { data, error } = await supabase.from('exercises').select('id').in('id', unique).eq('org_id', orgId).is('deleted_at', null)
+  const { data, error } = await supabase.from('exercises').select('id').in('id', unique).is('org_id', null).is('deleted_at', null)
   if (error || !data) {
     if (error) console.error('[workout] exercise bind failed', error.message)
     return false
@@ -55,7 +55,7 @@ export async function replaceWorkoutRows(
 
   const ids = rows.flatMap((r) => (r.id ? [r.id] : []))
   if (!opts.allowIds && ids.length > 0) return { ok: false, status: 400, error: 'invalid_row_id' }
-  if (!(await assertLiveOrgExercises(supabase, orgId, rows.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
+  if (!(await assertLiveExercises(supabase, rows.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
   if (!(await assertRowsOfWorkout(supabase, workoutId, ids))) return { ok: false, status: 400, error: 'invalid_row_id' }
 
   const { data, error } = await supabase.rpc('workout_replace_rows', { p_workout_id: workoutId, p_org_id: orgId, p_rows: rows })

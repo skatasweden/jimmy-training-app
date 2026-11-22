@@ -280,29 +280,29 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
 
   // ── exercises ──
   app.get('/exercises', async (c) => {
-    const list = await listExercises(supabase, c.get('orgId'), {
+    const list = await listExercises(supabase, {
       q: c.req.query('q'), movement_pattern: c.req.query('movement_pattern'), load_type: c.req.query('load_type'), equipment: c.req.query('equipment'),
     })
     if (!list) return apiError(c, 'internal_error', '')
     return page(c, list, parsePagination(c))
   })
   app.post('/exercises', coach, async (c) => {
-    const r = await createExercise(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
+    const r = await createExercise(supabase, c.get('userId'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.exercise }, 201)
+    return c.json({ data: r.exercise }, r.created ? 201 : 200)
   })
   app.get('/exercises/:id', boundExercise, async (c) => {
-    const ex = await readExercise(supabase, c.get('orgId'), c.req.param('id'))
+    const ex = await readExercise(supabase, c.req.param('id'))
     if (!ex) return objectDeniedV1(c)
     return c.json({ data: ex })
   })
   app.patch('/exercises/:id', coach, boundExercise, async (c) => {
-    const r = await updateExercise(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
+    const r = await updateExercise(supabase, c.req.param('id'), c.get('userId'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: r.exercise })
   })
   app.delete('/exercises/:id', coach, boundExercise, async (c) => {
-    const r = await softDeleteExercise(supabase, c.get('orgId'), c.req.param('id'))
+    const r = await softDeleteExercise(supabase, c.req.param('id'), c.get('userId'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { id: c.req.param('id'), deleted: true } })
   })
