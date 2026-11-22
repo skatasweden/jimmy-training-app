@@ -7,6 +7,28 @@
 > list, workerd locally, CI + ruleset) is ✅ on `main` since 2026-08-17; every domain/table/page row
 > is ⬜ until its Phase 1 slice lands (`docs/ROADMAP.md`).
 
+> **2026-11-22 — one account = one space.** Read this before the tables below; rows that
+> disagree with it are history. Spec:
+> `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`.
+>
+> - **Removed:** the organization picker, create/open/join organization, the org switcher,
+>   Members, org Settings, the Athletes pages and the coach Hem page — with their hooks
+>   (`useMembers`, `nav-org`, `RoleGate`), and on the server `organization/join.ts`,
+>   `update.ts`, `membership.ts`, the member mutations and the create engine.
+>   `/api/organizations` is three reads (`GET /`, `GET /:orgId`, `GET /:orgId/my-role`).
+> - **App shell:** `AppShell` is ONE persistent layout route around every signed-in page; pages
+>   wrap themselves in `PageColumn`. Navigation (`components/shell/nav-tree.ts`): **Träna**
+>   (Idag · Program · Favoriter · Historik) and **Bygg** (Program · Pass · Övningar · API, desktop
+>   only). Phone bottom bar: Idag · Program · Historik.
+> - **Program page** (`/o/:orgId/train/programs`): my programs (follow / stop following) and
+>   everybody's public programs on one page; `/utforska` redirects there, `/utforska/:id` is the
+>   detail.
+> - **Open API** (`/api/v1` 1.2.0): explore + follow, the plan queue writes, favourites,
+>   duplicate — `docs/EXTERNAL-API.md` §3.3c. Rule: every app feature ships with its v1 route.
+> - **Exercises** are one shared list (`org_id NULL`), migration `20261122000020`: get-or-create
+>   by name, changed only by the account that added them; follow no longer copies exercises.
+> - **Install:** `manifest.webmanifest` + icons + iOS meta, no service worker.
+
 Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invariants) ·
 `docs/ARCHITECTURE.md` (where logic lives) · `docs/DIRECTORY_STRUCTURE.md` (tree).
 
