@@ -147,3 +147,14 @@ append-only the moment it is first pushed.
 Reference data seeds (Phase 2 `exercise_chart`) are idempotent (`ON CONFLICT DO UPDATE`) and
 protected by BEFORE DELETE / BEFORE TRUNCATE triggers, exactly like keyholder's global
 konteringsmallar.
+
+## One-off data steps (`supabase/one-off/`)
+
+SQL that is run once against a database by hand, in addition to the migrations — never by
+`db push`, never recorded in the migration ledger. Each file says what it does, when it refuses to
+run, and that it is idempotent. Rehearse on a local copy of the shape and on staging first, take a
+row backup, then run it in production through the Management API.
+
+| File | Ran in production | What |
+|---|---|---|
+| `20261122_fold_team_orgs.sql` | 2026-11-22 | Folds a pre-2026-11-22 team organization with a single member into that member's personal space |
