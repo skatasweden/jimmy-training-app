@@ -45,6 +45,8 @@ export interface Program {
   is_template: boolean
   /** private (default) | public — published through the "Dela offentligt" section, never autosaved. */
   visibility: 'private' | 'public'
+  /** The public program this one is your copy of (set when you followed it) — null when you built it yourself. Optional: older cached rows lack it. */
+  source_program_id?: string | null
   /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
   cover: MediaSummary | null
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
@@ -67,6 +69,8 @@ export interface ProgramSummary {
   is_template: boolean
   /** private (default) | public — published through the "Dela offentligt" section, never autosaved. */
   visibility: 'private' | 'public'
+  /** The public program this one is your copy of (set when you followed it) — null when you built it yourself. Optional: older cached rows lack it. */
+  source_program_id?: string | null
   /** Server-owned (uploaded through PUT …/cover); never part of ProgramInput. */
   cover: MediaSummary | null
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */

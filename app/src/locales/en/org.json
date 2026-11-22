@@ -1,68 +1,6 @@
 {
-  "coachHome": {
-    "comingNext": "Exercises, workouts, programs and athletes live in the menu. Athletes see their workout under Train.",
-    "greeting": "Hi {{name}}."
-  },
-  "errors": {
-    "generic": "Something went wrong. Please try again.",
-    "lastOwner": "The organization must have at least one owner."
-  },
-  "members": {
-    "confirmRemove": "Remove {{name}} from the organization?",
-    "empty": "No members yet. Open the organization under Settings so athletes can follow it from the start page.",
-    "leave": "Leave",
-    "remove": "Remove",
-    "roleLabel": "Role",
-    "title": "Members",
-    "you": "you"
-  },
-  "personal": {
-    "name": "My space"
-  },
-  "picker": {
-    "create": {
-      "name": "Organization name",
-      "submit": "Create organization",
-      "title": "Create organization"
-    },
-    "newOrg": "New organization",
-    "open": "Open",
-    "openOrgs": {
-      "follow": "Follow",
-      "text": "Organizations open to anyone with an account. Follow one to see its training.",
-      "title": "Open organizations"
-    },
-    "title": "Your organizations"
-  },
-  "roles": {
-    "athlete": "Athlete",
-    "coach": "Coach",
-    "owner": "Owner"
-  },
-  "settings": {
-    "joinMode": {
-      "hint": "Open: anyone who creates an account can tap \"Follow\" on the start page and becomes an athlete here. Invited: only the people you add.",
-      "invite": "Invited only",
-      "label": "Who can join",
-      "open": "Open to anyone with an account"
-    },
-    "name": "Name",
-    "saved": "Saved.",
-    "title": "Settings"
-  },
   "train": {
-    "empty": "Jimmy has not assigned a program yet.",
-    "emptyPersonal": "No program yet. Build your own or follow one.",
+    "empty": "No program yet. Follow one to get started.",
     "title": "Today"
-  },
-  "welcomeCard": {
-    "buildAction": "Create your first program",
-    "buildTitle": "Build your own",
-    "dismiss": "Hide",
-    "exploreAction": "Explore programs",
-    "exploreTitle": "Find a program",
-    "followTitle": "Follow an open organization",
-    "lead": "This is your own space. Build your own programs or follow an organization — everything you log lives here.",
-    "title": "Get started"
   }
 }

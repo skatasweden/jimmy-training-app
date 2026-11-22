@@ -1,12 +1,12 @@
 {
   "detail": {
     "alreadyFollowing": "Du följer redan det här programmet.",
-    "back": "Till Utforska",
+    "back": "Till Program",
     "dayN": "Dag {{n}}",
     "emptyWorkout": "Passet har inga övningar ännu.",
     "externalVideo": "Se video",
     "follow": "Följ programmet",
-    "followLead": "Programmet kopieras till ditt utrymme — skaparen ser aldrig din träning.",
+    "followLead": "Du får en egen kopia som du kan ändra.",
     "goToToday": "Till Idag",
     "minutes": "{{n}} min",
     "notFound": "Programmet finns inte längre — det kan ha avpublicerats.",
@@ -15,13 +15,8 @@
     "weekN": "Vecka {{n}}"
   },
   "list": {
-    "count_one": "{{count}} program",
-    "count_other": "{{count}} program",
     "empty": "Inga publika program ännu.",
-    "filterCategory": "Kategori",
-    "filterCreator": "Skapare",
     "search": "Sök",
-    "searchPlaceholder": "Sök program …",
-    "title": "Utforska"
+    "searchPlaceholder": "Sök program …"
   }
 }

@@ -35,10 +35,6 @@ describe('cross-org denial', () => {
     const probes: Array<['GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', string, unknown?]> = [
       ['GET', `/api/organizations/${orgB}`],
       ['GET', `/api/organizations/${orgB}/my-role`],
-      ['PATCH', `/api/organizations/${orgB}`, { name: 'pwned' }],
-      ['GET', `/api/organizations/${orgB}/members`],
-      ['PATCH', `/api/organizations/${orgB}/members/${b.id}`, { role: 'athlete' }],
-      ['DELETE', `/api/organizations/${orgB}/members/${b.id}`],
       // slice 3 — the exercise library
       ['GET', `/api/exercises/${orgB}`],
       ['POST', `/api/exercises/${orgB}`, { name: 'A plants an exercise in B' }],
@@ -111,16 +107,6 @@ describe('cross-org denial', () => {
     expect((await apiUpload(`/api/programs/${orgB}/${prB}/cover`, a.token, PNG_1X1)).status).toBe(403)
     // B untouched
     expect(((await (await api('GET', `/api/organizations/${orgB}`, b.token)).json()) as { name: string }).name).toBe('Org B')
-  })
-
-  it('an owner of A cannot address B\'s member inside A (G3 bind → 404 uniform)', async () => {
-    const r1 = await api('PATCH', `/api/organizations/${orgA}/members/${b.id}`, a.token, { role: 'owner' })
-    expect(r1.status).toBe(404)
-    expect(await r1.json()).toEqual({ error: 'not_found' })
-    const r2 = await api('DELETE', `/api/organizations/${orgA}/members/${b.id}`, a.token)
-    expect(r2.status).toBe(404)
-    // b still owner of B
-    expect(((await (await api('GET', `/api/organizations/${orgB}/my-role`, b.token)).json()) as { role: string }).role).toBe('owner')
   })
 
   it("an owner of A cannot address B's exercise inside A on any verb (G3 bind → 404 uniform)", async () => {
@@ -324,9 +310,6 @@ describe('personal org isolation', () => {
   it("a foreign user gets uniform denials on someone else's personal org", async () => {
     expect((await api('GET', `/api/organizations/${personalOrgId}`, userB.token)).status).toBe(403)
     expect((await api('GET', `/api/organizations/${personalOrgId}/my-role`, userB.token)).status).toBe(403)
-    expect((await api('PATCH', `/api/organizations/${personalOrgId}`, userB.token, { name: 'x' })).status).toBe(403)
-    expect((await api('GET', `/api/organizations/${personalOrgId}/members`, userB.token)).status).toBe(403)
-    expect((await api('POST', `/api/organizations/${personalOrgId}/join`, userB.token)).status).toBe(403)
     expect((await api('GET', `/api/programs/${personalOrgId}`, userB.token)).status).toBe(403)
     expect((await api('GET', `/api/sessions/${personalOrgId}`, userB.token)).status).toBe(403)
   })

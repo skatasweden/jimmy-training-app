@@ -1,67 +1,86 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { apiErrorText } from '@/lib/api-errors'
-import { categoriesOf, programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
-import { localToday, useMyAssignments, useSelfAssign } from '@/hooks/useAssignments'
-import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
-import { ChipGroup } from '@/components/ui/ChipGroup'
+import { programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
+import { localToday, useAssignmentTransition, useMyAssignments, useSelfAssign, type Assignment } from '@/hooks/useAssignments'
+import { useExplorePrograms, type ExploreProgramSummary } from '@/hooks/useExplore'
+import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Input } from '@/components/ui/Input'
 import { CoverImage } from '@/components/media/CoverImage'
 
 /**
- * `/train/programs` — the org's programs with "Följ program" (self-assign, start = today). A
- * program the athlete already follows shows "Följer". Category chips filter the list. Mobile: an
- * image-forward single-column feed (large 3:2 cover on top). Desktop (md+): hairline rows with a
- * small thumb. ≥44px targets, no table.
+ * `/train/programs` — the ONE place for programs on the phone (spec 2026-11-22 §4.2):
+ *
+ *   1. "Mina program" — every program in your space (built by you, or your copy of one you
+ *      followed). Following → open the plan or "Sluta följa"; not following → "Följ program".
+ *   2. "Hitta program" — everybody's public programs, with search. A row opens the program's
+ *      page, where "Följ programmet" copies it into your space.
+ *
+ * Unfollow cancels the assignment; the program itself stays in your space (nothing you edited is
+ * lost) and can be followed again. ≥44px targets, no table.
  */
 export function TrainProgramsPage() {
-  const { t } = useTranslation(['assignments', 'programs', 'common'])
+  const { t } = useTranslation(['assignments', 'explore', 'programs', 'common'])
   const { orgId } = useActiveOrg()
   const programs = usePrograms(orgId)
   const mine = useMyAssignments(orgId)
-  const followed = new Set((mine.data ?? []).map((a) => a.program_id))
-  const [category, setCategory] = useState<string | null>(null)
-  const all = programs.data ?? []
-  const categories = useMemo(() => categoriesOf(all), [all])
-  const activeCategory = category && categories.includes(category) ? category : null
-  const list = activeCategory ? all.filter((p) => p.category === activeCategory) : all
+  const [q, setQ] = useState('')
+  const explore = useExplorePrograms({ q })
+  const byProgram = new Map((mine.data ?? []).map((a) => [a.program_id, a]))
+  const own = programs.data ?? []
+  // Never list a program twice: your own published ones and the ones you already have a copy of
+  // are in "Mina program".
+  const copied = new Set(own.map((p) => p.source_program_id).filter((id): id is string => !!id))
+  const found = (explore.data ?? []).filter((p) => p.creator.org_id !== orgId && !copied.has(p.id))
 
   return (
     <>
       <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('assignments:trainPrograms.title')}</h1>
-      {categories.length > 0 ? (
-        <div className="mb-6">
-          <ChipGroup options={categories} value={activeCategory} onChange={setCategory} label={t('programs:list.filterCategory')} render={(c) => c} />
-        </div>
-      ) : null}
-      {programs.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {programs.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(programs.error)}</p> : null}
-      {programs.data && all.length === 0 ? <EmptyState text={t('assignments:trainPrograms.empty')} /> : null}
-      {list.length > 0 ? (
-        <ul className="flex max-w-[520px] list-none flex-col gap-10 p-0 m-0 animate-fade-up md:max-w-none md:gap-0 md:border-t md:border-line">
-          {list.map((p) => <ProgramRow key={p.id} orgId={orgId} program={p} following={followed.has(p.id)} />)}
-        </ul>
-      ) : null}
-      <p className="mt-8">
-        <Link to="/utforska" className="link-arrow text-[0.9rem]">{t('common:nav.explore')}</Link>
-      </p>
+
+      <section aria-labelledby="my-programs-title">
+        <h2 id="my-programs-title" className="eyebrow eyebrow--faint mb-3 block">{t('assignments:trainPrograms.mine')}</h2>
+        {programs.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
+        {programs.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(programs.error)}</p> : null}
+        {programs.data && own.length === 0 ? <EmptyState text={t('assignments:trainPrograms.empty')} /> : null}
+        {own.length > 0 ? (
+          <ul className="m-0 list-none border-t border-line p-0 animate-fade-up">
+            {own.map((p) => <MyProgramRow key={p.id} orgId={orgId} program={p} assignment={byProgram.get(p.id) ?? null} />)}
+          </ul>
+        ) : null}
+      </section>
+
+      <section aria-labelledby="find-programs-title" className="mt-12">
+        <h2 id="find-programs-title" className="eyebrow eyebrow--faint mb-3 block">{t('assignments:trainPrograms.find')}</h2>
+        <label className="mb-4 block">
+          <span className="sr-only">{t('explore:list.search')}</span>
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('explore:list.searchPlaceholder')} autoComplete="off" />
+        </label>
+        {explore.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
+        {explore.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(explore.error)}</p> : null}
+        {explore.data && found.length === 0 ? <EmptyState text={t('explore:list.empty')} /> : null}
+        {found.length > 0 ? (
+          <ul className="m-0 list-none border-t border-line p-0">
+            {found.map((p) => <FoundProgramRow key={p.id} program={p} />)}
+          </ul>
+        ) : null}
+      </section>
     </>
   )
 }
 
-function ProgramRow({ orgId, program: p, following }: { orgId: string; program: ProgramSummary; following: boolean }) {
+function MyProgramRow({ orgId, program: p, assignment }: { orgId: string; program: ProgramSummary; assignment: Assignment | null }) {
   const { t } = useTranslation(['assignments', 'programs'])
   const { t: tp } = useTranslation('programs')
   const href = useOrgHref()
   const navigate = useNavigate()
   const follow = useSelfAssign(orgId)
+  const transition = useAssignmentTransition(orgId)
   const [error, setError] = useState<string | null>(null)
-  const meta = programMeta(p, tp)
 
   async function onFollow() {
     setError(null)
@@ -73,37 +92,53 @@ function ProgramRow({ orgId, program: p, following }: { orgId: string; program: 
     }
   }
 
-  const action = following ? (
-    <div><Badge variant="accent">{t('assignments:actions.following')}</Badge></div>
-  ) : (
-    <Button type="button" variant="ghost" size="athlete" onClick={() => void onFollow()} loading={follow.isPending}>{t('assignments:actions.follow')}</Button>
-  )
+  async function onUnfollow() {
+    if (!assignment) return
+    setError(null)
+    try {
+      await transition.mutateAsync({ assignmentId: assignment.id, transition: 'cancel' })
+    } catch {
+      setError(t('assignments:errors.generic'))
+    }
+  }
 
   return (
-    <li className="md:border-b md:border-line md:py-5" data-testid="train-program-row">
-      {/* Mobile: the image-forward feed card. */}
-      <div className="flex flex-col gap-3 md:hidden">
-        <CoverImage variant="card" url={p.cover_url} name={p.name} />
-        <div className="min-w-0 flex flex-col gap-1">
-          <span className="font-display text-[1.45rem] leading-[1.15] text-ink">{p.name}</span>
-          <span className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta}</span>
-          {p.description ? <p className="text-[0.95rem] leading-[1.6] text-muted">{p.description}</p> : null}
+    <li className="border-b border-line py-4" data-testid="train-program-row">
+      <div className="flex items-center gap-4">
+        <CoverImage variant="thumb" url={p.cover_url} name={p.name} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-[1.1rem] font-semibold leading-[1.2] text-ink">{p.name}</p>
+          <p className="truncate font-mono text-[0.82rem] tracking-[0.02em] text-faint">{programMeta(p, tp)}</p>
         </div>
-        {action}
       </div>
-      {/* Desktop: hairline row with a small thumb. */}
-      <div className="hidden md:flex md:items-start md:justify-between md:gap-6">
-        <div className="flex min-w-0 items-start gap-4">
-          <CoverImage variant="thumb" url={p.cover_url} name={p.name} />
-          <div className="min-w-0 flex flex-col gap-1">
-            <span className="font-display text-[1.25rem] leading-[1.15] text-ink">{p.name}</span>
-            <span className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta}</span>
-            {p.description ? <p className="text-[0.95rem] leading-[1.6] text-muted">{p.description}</p> : null}
-          </div>
-        </div>
-        <div className="shrink-0">{action}</div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {assignment ? (
+          <>
+            <Link to={href(`/train/program/${assignment.id}`)} className={buttonClass({ variant: 'ghost', size: 'athlete' })}>{t('assignments:actions.viewPlan')}</Link>
+            <Button type="button" variant="ghost" size="athlete" onClick={() => void onUnfollow()} loading={transition.isPending}>{t('assignments:actions.unfollow')}</Button>
+          </>
+        ) : (
+          <Button type="button" variant="primary" size="athlete" onClick={() => void onFollow()} loading={follow.isPending}>{t('assignments:actions.follow')}</Button>
+        )}
       </div>
       {error ? <p role="alert" className="mt-2 text-[0.9rem] text-danger">{error}</p> : null}
+    </li>
+  )
+}
+
+function FoundProgramRow({ program: p }: { program: ExploreProgramSummary }) {
+  const { t } = useTranslation('programs')
+  return (
+    <li className="border-b border-line" data-testid="found-program-row">
+      <Link to={`/utforska/${p.id}`} className="flex min-h-[56px] items-center gap-4 py-4 transition-colors duration-250 hover:bg-paper-2/50">
+        <CoverImage url={p.cover_url} name={p.name} variant="thumb" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-[1.05rem] font-semibold">{p.name}</p>
+          <p className="truncate font-mono text-[0.82rem] tracking-[0.02em] text-faint">{programMeta(p, t)}</p>
+          <p className="truncate text-[0.85rem] text-muted">{p.creator.name}</p>
+        </div>
+        <span aria-hidden="true" className="shrink-0 text-faint">→</span>
+      </Link>
     </li>
   )
 }

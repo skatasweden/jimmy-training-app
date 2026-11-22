@@ -5,7 +5,7 @@ import i18n from '../locales'
 
 type QueryState<T> = { isLoading: boolean; isError: boolean; data: T | undefined }
 
-const orgState: QueryState<{ id: string; name: string }> = { isLoading: true, isError: false, data: undefined }
+const orgState: QueryState<{ id: string; name: string; is_personal: boolean }> = { isLoading: true, isError: false, data: undefined }
 const roleState: QueryState<{ role: 'owner' | 'coach' | 'athlete' }> = { isLoading: true, isError: false, data: undefined }
 
 vi.mock('@/hooks/useOrganizations', () => ({
@@ -24,6 +24,7 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
+        <Route path="/" element={<div data-testid="home">home</div>} />
         <Route
           path="/o/:orgId/*"
           element={
@@ -66,10 +67,20 @@ describe('OrgProvider', () => {
 
   it('renders the probe with the resolved role once org + role are both loaded', () => {
     orgState.isLoading = false
-    orgState.data = { id: 'o1', name: 'Klubben' }
+    orgState.data = { id: 'o1', name: 'Fia', is_personal: true }
     roleState.isLoading = false
-    roleState.data = { role: 'coach' }
+    roleState.data = { role: 'owner' }
     renderAt('/o/o1/coach')
-    expect(screen.getByTestId('probe').textContent).toBe('coach')
+    expect(screen.getByTestId('probe').textContent).toBe('owner')
+  })
+
+  it('an old team organization is not a space: back to / (which forwards to your own space)', () => {
+    orgState.isLoading = false
+    orgState.data = { id: 'o1', name: 'Klubben', is_personal: false }
+    roleState.isLoading = false
+    roleState.data = { role: 'athlete' }
+    renderAt('/o/o1/train')
+    expect(screen.getByTestId('home')).toBeTruthy()
+    expect(screen.queryByTestId('probe')).toBeNull()
   })
 })

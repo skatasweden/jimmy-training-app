@@ -1,12 +1,12 @@
 {
   "detail": {
     "alreadyFollowing": "You are already following this program.",
-    "back": "To Explore",
+    "back": "To Programs",
     "dayN": "Day {{n}}",
     "emptyWorkout": "This workout has no exercises yet.",
     "externalVideo": "Watch video",
     "follow": "Follow this program",
-    "followLead": "The program is copied into your space — the creator never sees your training.",
+    "followLead": "You get your own copy that you can change.",
     "goToToday": "To Today",
     "minutes": "{{n}} min",
     "notFound": "This program is no longer available — it may have been unpublished.",
@@ -15,13 +15,8 @@
     "weekN": "Week {{n}}"
   },
   "list": {
-    "count_one": "{{count}} program",
-    "count_other": "{{count}} programs",
     "empty": "No public programs yet.",
-    "filterCategory": "Category",
-    "filterCreator": "Creator",
     "search": "Search",
-    "searchPlaceholder": "Search programs …",
-    "title": "Explore"
+    "searchPlaceholder": "Search programs …"
   }
 }

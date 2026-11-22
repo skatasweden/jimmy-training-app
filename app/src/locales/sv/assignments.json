@@ -8,6 +8,7 @@
     "following": "Följer",
     "pause": "Pausa",
     "resume": "Återuppta",
+    "unfollow": "Sluta följa",
     "viewPlan": "Se hela programmet"
   },
   "assign": {
@@ -129,7 +130,9 @@
     "upcoming": "Börjar {{date}}."
   },
   "trainPrograms": {
-    "empty": "Inga program ännu.",
+    "empty": "Inga program än. Hitta ett här nedanför.",
+    "find": "Hitta program",
+    "mine": "Mina program",
     "title": "Program"
   },
   "weekday": {

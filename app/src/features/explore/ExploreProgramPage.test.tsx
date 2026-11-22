@@ -32,10 +32,9 @@ vi.mock('@/hooks/useExplore', async (importOriginal) => ({
   useFollowProgram: () => ({ mutateAsync: followMutate, isPending: false }),
 }))
 vi.mock('@/hooks/useOrganizations', () => ({
-  useOrganizations: () => ({ data: [{ id: 'po1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: true, created_at: '' }], isLoading: false }),
+  useMySpace: () => ({ id: 'po1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: true, created_at: '' }),
 }))
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1', email: 'f@x.se' }, loading: false, signOut: vi.fn() }), roleLanding: () => '/' }))
-vi.mock('@/lib/org-context', () => ({ useOptionalActiveOrg: () => null }))
+vi.mock('@/lib/auth', () => ({ spaceLanding: (id: string) => `/o/${id}/train` }))
 
 import { ExploreProgramPage } from './ExploreProgramPage'
 
