@@ -62,8 +62,12 @@ export const RESOURCE_BY_SEGMENT: Readonly<Record<string, ScopeResource>> = {
   onboarding: 'sessions',
 }
 
-/** Contract/introspection reads every valid key may make. */
-const CONTRACT_SEGMENTS: ReadonlySet<string> = new Set(['openapi.json', 'prompt', 'me'])
+/**
+ * Contract/introspection reads every valid key may make. `mcp` is the MCP endpoint (server/mcp/):
+ * speaking the protocol is open to any valid key, because every tool call is then made as the
+ * /api/v1 request it stands for and scope-checked HERE as that request.
+ */
+const CONTRACT_SEGMENTS: ReadonlySet<string> = new Set(['openapi.json', 'prompt', 'me', 'mcp'])
 
 export type ScopeCheck = { ok: true } | { ok: false; message: string }
 
