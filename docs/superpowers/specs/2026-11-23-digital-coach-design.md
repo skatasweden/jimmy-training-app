@@ -1,7 +1,8 @@
 # The digital coach — design
 
 **Date:** 2026-11-23 · **Status:** merged to `main` (PR #85, 2026-11-23) on Erik's go after he
-was shown it locally; **not deployed to production yet** — decided by delegation (Erik: "review it
+was shown it locally; **live in production since 2026-11-23** (tag `45b02dd`, version `63c4dbd8…`,
+staging first; sound and vibration still untested on a real phone) — decided by delegation (Erik: "review it
 and surprise me"), so every choice below that is not marked **ERIK** is Claude's call and can be
 overruled.
 
