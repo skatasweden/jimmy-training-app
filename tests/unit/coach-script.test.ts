@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildCoachScript, ESTIMATE, type CoachRow } from '../../server/coach/script'
-import { logForSet, mergeSetLog } from '../../server/session/derive'
+import { isEmptyExtraSet, logForSet } from '../../server/session/derive'
 import { progressOf, rowOutcome, summarize } from '../../server/session/shared'
 import { normalizeSetInput, parseSetNumber } from '../../server/session/validate'
 import { readSnapshot } from '../../server/session/snapshot'
@@ -71,7 +71,7 @@ describe('coach script', () => {
   })
 })
 
-/** server/session — logging ONE set (derive.ts logForSet / mergeSetLog, validate.ts, shared.ts rowOutcome). */
+/** server/session — logging ONE set (derive.ts logForSet / isEmptyExtraSet, validate.ts, shared.ts rowOutcome). */
 describe('one set at a time', () => {
   const snapRow = { position: 0, workout_exercise_id: 'we', exercise_id: 'ex', exercise: { id: 'ex', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets: [kg(5, 80), kg(5, 85)] } as never }
 
@@ -94,14 +94,14 @@ describe('one set at a time', () => {
     expect(logForSet(hold, 1, { skipped: false, patch: { rpe: 9 } }).outcome).toBe('adjusted')
   })
 
-  it('mergeSetLog replaces or removes exactly one set and keeps the others in order', () => {
-    const one = logForSet(snapRow, 1, { skipped: false, patch: {} })
-    const two = logForSet(snapRow, 2, { skipped: false, patch: {} })
-    expect(mergeSetLog([], 2, two).map((l) => l.set_number)).toEqual([2])
-    expect(mergeSetLog([two], 1, one).map((l) => l.set_number)).toEqual([1, 2])
-    const changed = logForSet(snapRow, 1, { skipped: false, patch: { reps: 3 } })
-    expect(mergeSetLog([one, two], 1, changed).map((l) => [l.set_number, l.reps])).toEqual([[1, 3], [2, 5]])
-    expect(mergeSetLog([one, two], 1, null).map((l) => l.set_number)).toEqual([2])
+  it('an extra set must say what was done: nothing to copy and no value (or "skipped") is empty; a planned set never is', () => {
+    expect(isEmptyExtraSet(logForSet(snapRow, 3, { skipped: false, patch: {} }))).toBe(true)
+    expect(isEmptyExtraSet(logForSet(snapRow, 3, { skipped: false, patch: { rpe: 8 } }))).toBe(true)
+    expect(isEmptyExtraSet(logForSet(snapRow, 3, { skipped: true, patch: {} }))).toBe(true)
+    expect(isEmptyExtraSet(logForSet(snapRow, 3, { skipped: false, patch: { reps: 4 } }))).toBe(false)
+    expect(isEmptyExtraSet(logForSet(snapRow, 3, { skipped: false, patch: { time_s: 30 } }))).toBe(false)
+    expect(isEmptyExtraSet(logForSet(snapRow, 1, { skipped: false, patch: {} }))).toBe(false)
+    expect(isEmptyExtraSet(logForSet(snapRow, 1, { skipped: true, patch: {} }))).toBe(false)
   })
 
   it('normalizeSetInput keeps only the keys that were sent; bad values and bad set numbers are refused', () => {

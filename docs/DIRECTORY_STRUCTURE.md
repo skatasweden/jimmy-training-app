@@ -94,7 +94,7 @@ server/                       Hono route modules + engines — ALL business logi
                               set_log rows), shared.ts (DTOs, summarize), read.ts (list / mine / one + logs),
                               start.ts (THE engine: plan item of own assignment OR ad hoc; /api/v1 resolves the
                               legacy program_day_id shape), log.ts (verdict →
-                              RPC session_replace_row_logs), complete.ts (RPC session_complete — finishes the linked
+                              RPC session_replace_row_logs; one set → RPC session_write_set_log), complete.ts (RPC session_complete — finishes the linked
                               plan item, no cursor since 2026-08-24), status.ts (abandon), correct.ts, routes.ts — slice 7
   favorites/                  read.ts (listMyFavorites — own rows + embedded workout summary, live only), toggle.ts
                               (addFavorite upsert / removeFavorite — idempotent, keyed on the workout), routes.ts — slice 7b

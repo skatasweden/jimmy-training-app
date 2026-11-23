@@ -11,7 +11,7 @@
  *              prescribed null); the note on every row of the exercise.
  *   skipped  → one row per prescribed set, actuals NULL, optional note.
  *
- * And the per-set rule (mergeSetLog): ONE set is logged at a time — the prescribed values with the
+ * And the per-set rule (logForSet): ONE set is logged at a time — the prescribed values with the
  * athlete's changes on top. A set that stays inside the plan (deviatesFromPlan) is `done`, anything
  * else `adjusted`, a skipped set `skipped` with NULL actuals. The other sets of the row are untouched.
  */
@@ -19,7 +19,7 @@ import type { SetTarget } from '../workout/prescription.js'
 import type { SnapshotRow } from './snapshot.js'
 import type { ActualSet, Outcome, SetInput, VerdictInput } from './validate.js'
 
-/** One row as sent to the RPC session_replace_row_logs (jsonb). */
+/** One row as sent to the RPCs session_replace_row_logs / session_write_set_log (jsonb). */
 export interface SetLogWrite {
   exercise_id: string
   workout_exercise_id: string | null
@@ -107,8 +107,11 @@ export function logForSet(row: SnapshotRow, setNumber: number, input: SetInput, 
   return { ...base, outcome: prescribed && !deviatesFromPlan(actual, prescribed) ? 'done' : 'adjusted', ...actual }
 }
 
-/** The row's logs with ONE set written (replaced when it was already logged) or — `next` null — removed. Ordered by set number. */
-export function mergeSetLog(existing: SetLogWrite[], setNumber: number, next: SetLogWrite | null): SetLogWrite[] {
-  const others = existing.filter((l) => l.set_number !== setNumber)
-  return (next ? [...others, next] : others).sort((a, b) => a.set_number - b.set_number)
+/**
+ * A set beyond the plan that says nothing: no prescription to copy and no reps, kilos, time or
+ * distance (also a "skipped" extra set — there was nothing to skip). Never stored: it would count
+ * as a logged set and hide a mistaken set number.
+ */
+export function isEmptyExtraSet(log: SetLogWrite): boolean {
+  return log.prescribed === null && log.reps === null && log.weight_kg === null && log.time_s === null && log.distance_m === null
 }

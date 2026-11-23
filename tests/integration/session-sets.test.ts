@@ -99,9 +99,40 @@ describe('coach script + logging one set at a time', () => {
     expect((await api('PUT', `${base()}/rows/9/sets/1`, user.token, {})).status).toBe(404)
     expect((await api('PUT', `${base()}/rows/0/sets/0`, user.token, {})).status).toBe(404)
     expect((await api('PUT', `${base()}/rows/0/sets/51`, user.token, {})).status).toBe(404)
+    // a set number above the plan is an extra set: it has nothing to copy, so it must carry a value
+    const empty = await api('PUT', `${base()}/rows/0/sets/9`, user.token, {})
+    expect(empty.status).toBe(400)
+    expect(await json<{ error: string }>(empty)).toEqual({ error: 'invalid_sets' })
+    expect((await api('PUT', `${base()}/rows/0/sets/9`, user.token, { skipped: true })).status).toBe(400)
+    expect((await json<Session>(await api('GET', base(), user.token))).logs.some((l) => l.set_number === 9)).toBe(false)
     expect((await api('PUT', `${base()}/rows/0/sets/1`, null, {})).status).toBe(401)
     expect((await api('POST', `${base()}/complete`, user.token, {})).status).toBe(200)
     expect((await api('PUT', `${base()}/rows/0/sets/1`, user.token, {})).status).toBe(409)
     expect((await api('DELETE', `${base()}/rows/0/sets/1`, user.token)).status).toBe(409)
+  })
+
+  it('sets of the same row logged at the same time all survive (an AI sends "I did all four sets" as four calls at once)', async () => {
+    const set = { reps: 5, load: { kind: 'kg', value: 80 } }
+    const w = await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, user.token, {
+      name: `Fyra set ${STAMP}`, rows: [{ exercise_id: squat, prescription: { sets: [set, set, set, set], rest_s: 120 } }],
+    }))
+    const s = await json<Session>(await api('POST', `/api/sessions/${orgId}`, user.token, { workout_id: w.id }))
+    const path = `/api/sessions/${orgId}/${s.id}`
+    const read = async () => (await json<Session>(await api('GET', path, user.token))).logs.map((l) => l.set_number)
+    for (let round = 0; round < 3; round++) {
+      const logged = await Promise.all([1, 2, 3, 4].map((n) => api('PUT', `${path}/rows/0/sets/${n}`, user.token, {})))
+      expect(logged.map((r) => r.status)).toEqual([200, 200, 200, 200])
+      expect(await read()).toEqual([1, 2, 3, 4])
+      // un-logging two sets at the same time leaves the other two
+      const removed = await Promise.all([2, 4].map((n) => api('DELETE', `${path}/rows/0/sets/${n}`, user.token)))
+      expect(removed.map((r) => r.status)).toEqual([200, 200])
+      expect(await read()).toEqual([1, 3])
+      // re-logging a set that is already there replaces it, never doubles it
+      const again = await Promise.all([1, 1, 3].map((n) => api('PUT', `${path}/rows/0/sets/${n}`, user.token, { reps: 4 })))
+      expect(again.map((r) => r.status)).toEqual([200, 200, 200])
+      expect(await read()).toEqual([1, 3])
+      await Promise.all([1, 3].map((n) => api('DELETE', `${path}/rows/0/sets/${n}`, user.token)))
+    }
+    expect((await api('POST', `${path}/abandon`, user.token)).status).toBe(200)
   })
 })
