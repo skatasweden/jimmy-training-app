@@ -316,3 +316,39 @@ applied with `npx supabase migration up` (never `db reset`); a happy-path test a
 new route; `ARCHITECTURE_PRD.md`, `docs/EXTERNAL-API.md`, `app/DESIGN_SYSTEM.md` (the new player
 patterns), `app/src/locales/GLOSSARY.md` updated; the flows driven in a phone-sized browser and
 the MCP endpoint exercised with real JSON-RPC calls against the local Worker.
+
+## 7. As built — the open API and MCP (2026-11-23)
+
+Where the build differs from §4.6–§4.7, and why. `docs/EXTERNAL-API.md` §3.3e and §3.6 are the
+reference for what exists.
+
+- **Scopes.** `abilities` and `onboarding` ride on the existing `sessions` resource (the person's
+  own training record; `sessions:write` is the one write an athlete key may hold). `mcp` is a
+  contract segment: any valid key may open the endpoint, and each tool call is scope-checked as the
+  request it becomes.
+- **`GET /sessions/current`** answers `{ "data": null }` (200) when nothing is in progress — an
+  AI asking "is there a session?" should not have to treat the normal case as an error.
+- **A refused start names the open session**: `details.session_id` beside
+  `details.reason: session_in_progress` (also on the import `POST /sessions`).
+- **Server instructions are the SHORT form of the integration prompt.** Claude Code shows a model
+  only the first 4 096 characters of a server's instructions and the prompt is about 28 000. The
+  instructions (`buildMcpInstructions`, under 4 000 characters, same constants) carry the eight
+  rules that matter most and point at the tool `get_guide`, which answers the whole prompt
+  (`GET /prompt?via=mcp`, an additive query).
+- **The prompt lists every endpoint.** The whole OpenAPI document is 191 000 characters — more
+  than one tool result can carry (Claude: about 150 000) — so the prompt ends with every route on
+  one line (method, path, summary, the fields of the body), generated from `V1_ROUTES`.
+- **The key in the URL** is a path segment, `/api/v1/mcp/<key>`; a miss on that form is a JSON 404,
+  never a 401 (a 401 makes an MCP client start an OAuth sign-in). `/.well-known/*` reaches the
+  Worker and answers a JSON 404 for the same reason (`run_worker_first` in `wrangler.toml`).
+- **Two protocol eras on one endpoint**: `initialize` / `ping` for 2025-11-25 … 2025-03-26 and
+  `server/discover` with per-request `_meta` for 2026-07-28 (the current specification, which
+  Claude's connector asks for first). Lenient where it cannot hurt: the mirrored headers and
+  `clientCapabilities` may be absent; `Origin` is not checked.
+- **34 tools**: the set in §4.7 plus `get_guide`, `get_onboarding`, `remove_ability`,
+  `remove_exercise_max`, `get_public_program`, `get_current_session`, `remove_set_log`,
+  `abandon_session`, `set_program_visibility` (publish / unpublish). Assigning a program you built
+  yourself, the plan edits, favourites, deletes and duplicates go through `api_request`.
+- **Not in v1:** the whole-row verdict and the correction of a completed session stay app-only.
+- **Not verified:** a real Claude connector against a public URL (nothing is deployed). Verified
+  locally: curl and the official MCP inspector CLI, both credential forms.
