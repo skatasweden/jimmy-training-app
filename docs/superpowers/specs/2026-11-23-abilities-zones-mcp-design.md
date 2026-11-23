@@ -375,6 +375,10 @@ Where the build differs from §4.8, or adds to it. `ARCHITECTURE_PRD.md` §4.2�
   to every load kind, not only the new ones.
 - **A `percent_rm` / `percent_top_set` set always has a kilo field**, also on an exercise whose
   load type is not `weight`.
+- **A zone line in the builder has no RPE and RIR boxes** (a zone already says how hard) unless a
+  set carries one, e.g. written through the API — a value is never hidden.
+- **The rest controls of the clock were cut at 320px** ("Hoppa öve") since the digital coach; fixed
+  here.
 - **The clock stays green for every zone**; the level word and five small bars (`ZoneBars`) say how
   hard. During a rest the next set's targets are shown under its line.
 - **The full-screen clock shrinks on a short screen** (ring, time and gaps), which it did not
