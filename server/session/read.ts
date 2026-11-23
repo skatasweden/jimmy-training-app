@@ -116,14 +116,29 @@ export async function readSession(supabase: SupabaseClient, orgId: string, sessi
 
 /** How far back "last time" looks: the athlete's latest completed sessions before this one. */
 const PREVIOUS_SESSIONS = 30
+/** PostgREST answers at most 1000 rows (supabase/config.toml max_rows), so the logs are read in pages. */
+const PREVIOUS_PAGE = 1000
+/** A ceiling on the paged read: 30 sessions × 300 sets is far beyond any real history. */
+const PREVIOUS_MAX_PAGES = 10
+
+interface PreviousLogRow {
+  session_id: string
+  exercise_id: string
+  reps: number | null
+  weight_kg: number | string | null
+  time_s: number | null
+  distance_m: number | null
+}
 
 /**
  * "Förra gången" — per exercise of the session's snapshot, the sets (not skipped) of the latest
- * completed session that logged it before this one started. Two bounded reads: the athlete's last
- * PREVIOUS_SESSIONS completed sessions, then their logs of these exercises. The session a
- * correction replaces is not "last time". A DB error answers nothing (a quiet line, not a gate).
+ * completed session that logged it before this one started. Bounded reads: the athlete's last
+ * PREVIOUS_SESSIONS completed sessions, then their logs of these exercises — in pages, on a stable
+ * order (one unpaged read was cut at 1000 rows, which dropped the exercises late in the workout
+ * and could leave half a session's sets). The session a correction replaces is not "last time".
+ * A DB error answers nothing (a quiet line, not a gate).
  */
-async function readPrevious(supabase: SupabaseClient, orgId: string, row: SessionRowRecord): Promise<Record<string, PreviousSets>> {
+export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
   const exerciseIds = [...new Set(readSnapshot(row.prescription_snapshot).rows.map((r) => r.exercise_id))]
   if (exerciseIds.length === 0) return {}
   let sessionsQuery = supabase
@@ -141,20 +156,28 @@ async function readPrevious(supabase: SupabaseClient, orgId: string, row: Sessio
     return {}
   }
   const completedAt = new Map((sessions as Array<{ id: string; completed_at: string }>).map((s) => [s.id, s.completed_at]))
-  const { data: logs, error: lErr } = await supabase
-    .from('set_logs')
-    .select('session_id, exercise_id, position, set_number, reps, weight_kg, time_s, distance_m')
-    .in('session_id', [...completedAt.keys()])
-    .in('exercise_id', exerciseIds)
-    .neq('outcome', 'skipped')
-    .order('position')
-    .order('set_number')
-  if (lErr || !logs) {
-    if (lErr) console.error('[session] previous logs read failed', lErr.message)
-    return {}
+  const logs: PreviousLogRow[] = []
+  for (let page = 0; page < PREVIOUS_MAX_PAGES; page++) {
+    // (session_id, position, set_number) is UNIQUE on set_logs → a stable order to page on, and a session's sets stay in order
+    const { data, error } = await supabase
+      .from('set_logs')
+      .select('session_id, exercise_id, position, set_number, reps, weight_kg, time_s, distance_m')
+      .in('session_id', [...completedAt.keys()])
+      .in('exercise_id', exerciseIds)
+      .neq('outcome', 'skipped')
+      .order('session_id')
+      .order('position')
+      .order('set_number')
+      .range(page * PREVIOUS_PAGE, (page + 1) * PREVIOUS_PAGE - 1)
+    if (error || !data) {
+      if (error) console.error('[session] previous logs read failed', error.message)
+      return {}
+    }
+    logs.push(...(data as unknown as PreviousLogRow[]))
+    if (data.length < PREVIOUS_PAGE) break
   }
   const out: Record<string, PreviousSets> = {}
-  for (const l of logs as Array<{ session_id: string; exercise_id: string; reps: number | null; weight_kg: number | string | null; time_s: number | null; distance_m: number | null }>) {
+  for (const l of logs) {
     const date = completedAt.get(l.session_id)
     if (!date) continue
     const cur = out[l.exercise_id]
