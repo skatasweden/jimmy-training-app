@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useSyncExternalStore } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '../../../locales'
-import type { CoachStep, Session, SetLog, SetLogInput } from '@/hooks/useSessions'
+import type { CoachStep, Session, SetLog, SetLogInput, StepGuide } from '@/hooks/useSessions'
 
 // A tiny store standing in for the query cache: the mocked hooks read it and the mocked writes
 // change it, so the player moves on exactly as it does when the cache is updated.
@@ -218,6 +218,115 @@ describe('SessionPage — the player', () => {
     expect(writes[1]).toEqual({ position: 1, setNumber: 2, input: { time_s: 10 } })
     expect(screen.queryByTestId('coach-screen')).toBeNull()
     expect(screen.getByTestId('complete-sheet')).toBeTruthy()
+  })
+
+  // ── abilities (spec 2026-11-23 §4.8): the page shows the person's own numbers, it never asks for them ──
+
+  const guide = (over: Partial<StepGuide>): StepGuide => ({ zone: null, level: null, kg: null, watts: null, bpm: null, pace_s_per_km: null, rpe: null, from: {}, ...over })
+  const pct = { reps: 5, load: { kind: 'percent_rm' as const, value: 80 } }
+  const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
+  const easy = guide({ zone: 2, level: 'easy', watts: { min: 140, max: 188 }, bpm: { min: 114, max: 133 }, pace_s_per_km: { min: 284, max: 321 }, rpe: { min: 3, max: 4 } })
+  const hard = guide({ zone: 4, level: 'hard', watts: { min: 228, max: 263 }, bpm: { min: 152, max: 171 }, pace_s_per_km: { min: 245, max: 263 }, rpe: { min: 7, max: 8 } })
+  /** Knäböj 2 × 5 @ 80 % of 1RM (rest 150), then Löpning 5 min easy + 30 s hard with no rest between — `guides` = what the server resolved for this person. */
+  const relative = (guides: { kg: StepGuide | null; easy: StepGuide | null; hard: StepGuide | null }): Session => {
+    const b = base()
+    return {
+      ...b,
+      snapshot: {
+        ...b.snapshot,
+        rows: [
+          { position: 0, workout_exercise_id: 'we1', exercise_id: 'ex1', exercise: { id: 'ex1', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets: [pct, pct], rest_s: 150 } },
+          { position: 1, workout_exercise_id: 'we2', exercise_id: 'ex2', exercise: { id: 'ex2', name: 'Löpning', load_type: 'time', movement_pattern: 'locomotion' }, superset_group: null, prescription: { sets: [zone(300, 2), zone(30, 4)], rest_s: 0 } },
+        ],
+        abilities: {},
+      },
+      coach: {
+        steps: [
+          { ...step(0, 0, 1, 2, 'Knäböj', pct, null, 150), guide: guides.kg }, { ...step(1, 0, 2, 2, 'Knäböj', pct, null, 150), guide: guides.kg },
+          { ...step(2, 1, 1, 2, 'Löpning', zone(300, 2), 300, 0), guide: guides.easy }, { ...step(3, 1, 2, 2, 'Löpning', zone(30, 4), 30, null), guide: guides.hard },
+        ],
+        totals: { steps: 4, timed_steps: 2, work_s: 330, rest_s: 300, estimated_s: 710 },
+        warnings: [],
+      },
+    }
+  }
+  const squatDone = (): SetLog[] => [1, 2].map((n) => ({ id: `d${n}`, exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: n, outcome: 'done' as const, reps: 5, weight_kg: 95, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' }))
+
+  it('a share of a max shows the relative ask and the person\'s kilos, and the kilo stepper starts from them; "Förra gången" is one quiet line', () => {
+    session = { ...relative({ kg: guide({ kg: 95, from: { one_rm_kg: { value: 120, source: 'entered' } } }), easy, hard }), previous: { ex1: { session_id: 's0', date: '2026-11-12T10:00:00Z', sets: Array.from({ length: 4 }, () => ({ reps: 6, weight_kg: 80, time_s: null, distance_m: null })) } } }
+    renderPage()
+    const editor = screen.getByTestId('set-editor')
+    expect(within(editor).getByText('5 × 80 % av 1RM')).toBeTruthy()
+    const shown = within(editor).getByTestId('set-guide')
+    expect(within(shown).getByText('≈ 95 kg')).toBeTruthy()
+    expect(within(shown).getByText('Ditt max 120 kg')).toBeTruthy()
+    expect((within(editor).getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('95')
+    expect(screen.getByTestId('previous-line').textContent).toMatch(/^Förra gången, 12 nov\.?: 6 × 80 kg · 4 set$/)
+    // the set to come carries its kilos too
+    expect(screen.getAllByTestId('set-row')[0].textContent).toBe('25 × 80 % av 1RM · ≈ 95 kg')
+    // Klar logs the kilos that were shown — nobody typed them
+    fireEvent.click(klar())
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { reps: 5, weight_kg: 95 } }])
+  })
+
+  it('a zone set shows its level word with the person\'s targets as chips; the clock says the level instead of "Kör", with the targets under it, and hands over to the next zone by itself', () => {
+    session = { ...relative({ kg: null, easy, hard }), logs: squatDone() }
+    vi.useFakeTimers()
+    renderPage()
+    const editor = screen.getByTestId('set-editor')
+    const shown = within(editor).getByTestId('set-guide')
+    expect(shown.textContent).toBe('Lätt140–188 W114–133 slag/min4:44–5:21 /km')
+    expect(within(shown).getByTestId('zone-bars').getAttribute('data-zone')).toBe('2')
+    // the header says how long; the level is not repeated there
+    expect(within(editor).getByText('5 min')).toBeTruthy()
+    expect(within(editor).queryByText('5 min · Lätt')).toBeNull()
+    expect(screen.getAllByTestId('set-row')[0].textContent).toBe('230 s · Hårt')
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 5:00' }))
+    const clock = () => screen.getByTestId('coach-screen')
+    expect(within(clock()).getByTestId('clock-phase').textContent).toBe('Lätt')
+    expect(within(clock()).getByTestId('clock-targets').textContent).toBe('140–188 W114–133 slag/min4:44–5:21 /km')
+    expect(within(clock()).getByText('Set 1 av 2 · 5 min')).toBeTruthy()
+    expect(within(clock()).getByText('Sedan: 30 s · Hårt')).toBeTruthy()
+    expect(within(clock()).queryByText('Kör')).toBeNull()
+    // five minutes later the hard bout runs — no tap, no rest between them
+    act(() => { vi.advanceTimersByTime(301_000) })
+    expect(writes).toEqual([{ position: 1, setNumber: 1, input: { time_s: 300 } }])
+    expect(clock().getAttribute('data-mode')).toBe('work')
+    expect(within(clock()).getByTestId('clock-phase').textContent).toBe('Hårt')
+    expect(within(clock()).getByTestId('zone-bars').getAttribute('data-zone')).toBe('4')
+    expect(within(clock()).getByTestId('clock-targets').textContent).toBe('228–263 W152–171 slag/min4:05–4:23 /km')
+    // small, it says the level too
+    fireEvent.click(within(clock()).getByRole('button', { name: 'Visa passet' }))
+    expect(within(screen.getByTestId('coach-dock')).getByText('Hårt')).toBeTruthy()
+  })
+
+  it('without abilities nothing is missing: the relative ask stands alone, the kilos are a faint dash, a zone says the effort it stands for', () => {
+    // no max for the squat → no guide; a zone still has its level and its effort range
+    const bare = (g: StepGuide) => guide({ zone: g.zone, level: g.level, rpe: g.rpe })
+    session = relative({ kg: null, easy: bare(easy), hard: bare(hard) })
+    renderPage()
+    const editor = screen.getByTestId('set-editor')
+    expect(within(editor).getByText('5 × 80 % av 1RM')).toBeTruthy()
+    expect(within(editor).queryByTestId('set-guide')).toBeNull()
+    const kilos = within(editor).getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement
+    expect([kilos.value, kilos.placeholder]).toEqual(['', '–'])
+    expect(screen.queryByTestId('previous-line')).toBeNull()
+    expect(screen.getAllByTestId('set-row')[0].textContent).toBe('25 × 80 % av 1RM')
+    // Klar still ticks the set: no kilos are made up
+    fireEvent.click(klar())
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { reps: 5, weight_kg: null } }])
+    session = { ...session, logs: squatDone() }
+    act(() => setSession(session))
+    expect(screen.getByTestId('set-guide').textContent).toBe('LättAnsträngning 3–4 av 10')
+  })
+
+  it('a session from before abilities existed (no guides, no `previous`) plays as it always did', () => {
+    const old = base()
+    session = { ...old, previous: undefined as never, snapshot: { ...old.snapshot, abilities: null } }
+    renderPage()
+    expect(screen.queryByTestId('set-guide')).toBeNull()
+    expect(screen.queryByTestId('previous-line')).toBeNull()
+    expect((screen.getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('80')
   })
 
   it('the finish sheet: what the session came to, RPE in one tap, a note → complete → Idag', async () => {

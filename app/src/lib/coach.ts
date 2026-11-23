@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { ActualSetInput, CoachStep, SetLog, SnapshotRow } from '@/hooks/useSessions'
+import type { ActualSetInput, CoachStep, PreviousSets, Range, SetLog, SnapshotRow, StepGuide } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
 import { fmtLoad, fmtTarget } from '@/lib/prescription'
 import { prefillFromPrescribed } from '@/lib/session'
@@ -34,23 +34,84 @@ export function formatNumber(n: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(n)
 }
 
-/** What one set asks for, in one line: "8 × 60 kg", "6–8 × 75 % av 1RM", "4 min", "400 m". */
+/** The target of one set without its load: "8", "6–8", "4 min", "400 m". */
+export function targetOnly(set: SetTarget | null, t: TFunction): string {
+  if (!set) return ''
+  return set.time_s !== undefined ? formatDuration(set.time_s, t) : fmtTarget(set, t as never)
+}
+
+/** What one set asks for, in one line: "8 × 60 kg", "6–8 × 75 % av 1RM", "4 min", "5 min · Lätt", "400 m". */
 export function targetText(set: SetTarget | null, t: TFunction): string {
   if (!set) return ''
-  const target = set.time_s !== undefined ? formatDuration(set.time_s, t) : fmtTarget(set, t as never)
+  const target = targetOnly(set, t)
   const load = fmtLoad(set.load ?? { kind: 'free' }, t as never)
   if (!load) return target
   return set.time_s !== undefined || set.distance_m !== undefined ? `${target} · ${load}` : `${target} × ${load}`
 }
 
 /** What was actually done in one logged set: "8 × 62,5 kg", "3:20", "400 m". */
-export function loggedText(log: SetLog, t: TFunction, locale: string): string {
+export function loggedText(log: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m'>, t: TFunction, locale: string): string {
   const parts: string[] = []
   if (log.reps !== null) parts.push(String(log.reps))
   if (log.time_s !== null) parts.push(formatDuration(log.time_s, t))
   if (log.distance_m !== null) parts.push(t('workouts:summary.meters', { n: log.distance_m }))
   if (log.weight_kg !== null) parts.push(`${formatNumber(log.weight_kg, locale)} kg`)
   return parts.join(' × ')
+}
+
+/**
+ * The guide (server/coach/guide.ts) — a set's relative ask in the person's own numbers. The server
+ * computes it; these only word it. A step without a guide shows the relative ask alone.
+ */
+
+const rangeText = (r: Range, one: (n: number) => string) => (r.min === r.max ? `≈ ${one(r.min)}` : `${one(r.min)}–${one(r.max)}`)
+
+/** The level word of a zone set: "Lätt", "Hårt". null for anything that is not a zone. */
+export function levelWord(guide: StepGuide | null | undefined, t: TFunction): string | null {
+  return guide?.level ? t(`workouts:zone.${guide.level}`) : null
+}
+
+/**
+ * The person's own targets for one step, each a small chip: "≈ 95 kg", "228–263 W",
+ * "152–171 slag/min", "4:05–4:23 /km". A zone the person has no numbers for gets its effort range
+ * ("Ansträngning 7–8 av 10") so the level word still has something to hold on to. [] = nothing to add.
+ */
+export function guideChips(step: Pick<CoachStep, 'set' | 'guide'> | null, t: TFunction, locale: string): string[] {
+  const g = step?.guide
+  if (!g) return []
+  const chips: string[] = []
+  if (g.kg !== null) chips.push(`≈ ${formatNumber(g.kg, locale)} kg`)
+  // an absolute `watts` load already says its watts
+  if (g.watts && step?.set.load?.kind !== 'watts') chips.push(t('sessions:coach.guide.watts', { range: rangeText(g.watts, String) }))
+  if (g.bpm) chips.push(t('sessions:coach.guide.bpm', { range: rangeText(g.bpm, String) }))
+  if (g.pace_s_per_km) chips.push(t('sessions:coach.guide.pace', { range: rangeText(g.pace_s_per_km, formatClock) }))
+  if (chips.length === 0 && g.rpe) chips.push(t('sessions:coach.guide.effort', { range: rangeText(g.rpe, String).replace('≈ ', '') }))
+  return chips
+}
+
+/** Where the kilos of a guide come from: "Ditt max 120 kg", "Beräknat max 116,5 kg", "Toppset 100 kg". null without kilos. */
+export function kgBasis(guide: StepGuide | null | undefined, t: TFunction, locale: string): string | null {
+  if (!guide || guide.kg === null) return null
+  const top = guide.from.top_set_kg
+  if (top) return t('sessions:coach.guide.topSet', { kg: formatNumber(top.value, locale) })
+  const max = guide.from.one_rm_kg
+  if (!max) return null
+  return t(max.source === 'entered' ? 'sessions:coach.guide.yourMax' : 'sessions:coach.guide.estimatedMax', { kg: formatNumber(max.value, locale) })
+}
+
+/**
+ * What the person did the last time they logged this exercise, as one quiet line: "6 × 80 kg · 4
+ * set" when every set was the same, else the sets one after another (at most four, then "…").
+ * Sets that only have a time and differ from each other (an interval row) say nothing useful → null.
+ */
+export function previousText(prev: PreviousSets | null | undefined, t: TFunction, locale: string): string | null {
+  const sets = prev?.sets ?? []
+  const lines = sets.map((s) => loggedText(s, t, locale)).filter(Boolean)
+  if (lines.length === 0) return null
+  const same = lines.every((l) => l === lines[0])
+  if (same) return lines.length === 1 ? lines[0] : t('sessions:coach.previousSame', { set: lines[0], count: lines.length })
+  if (sets.every((s) => s.reps === null && s.weight_kg === null && s.distance_m === null)) return null
+  return lines.length > 4 ? `${lines.slice(0, 4).join(', ')} …` : lines.join(', ')
 }
 
 /** The values a set is logged with, and how each is stepped. */
@@ -64,17 +125,20 @@ export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
   if (like?.time_s !== undefined) fields.push('time_s')
   else if (like?.distance_m !== undefined) fields.push('distance_m')
   else fields.push('reps')
-  if (like?.load?.kind === 'kg' || row.exercise.load_type === 'weight') fields.push('weight_kg')
+  const kind = like?.load?.kind
+  // a share of a max or of the top set is kilos too, whatever the exercise says it is loaded with
+  if (kind === 'kg' || kind === 'percent_rm' || kind === 'percent_top_set' || row.exercise.load_type === 'weight') fields.push('weight_kg')
   return fields
 }
 
 /**
  * What the editor of a set starts from: what was logged for it; else — when the set before it in
  * the same row asks for the same thing and is ticked — what was done there (a lighter bar stays
- * on for the next set, and kilos typed against a % load come along); else the plan. An extra set
- * (beyond the plan) starts like the last set that was done.
+ * on for the next set, and kilos typed against a % load come along); else the plan — where a share
+ * of a max starts on the kilos the server worked out for this person (`guideKg`), so nobody has to
+ * do the sum at the bar. An extra set (beyond the plan) starts like the last set that was done.
  */
-export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[]): ActualSetInput {
+export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[], guideKg: number | null = null): ActualSetInput {
   const mine = logs.filter((l) => l.position === row.position)
   const own = mine.find((l) => l.set_number === setNumber)
   if (own && own.outcome !== 'skipped') return { reps: own.reps, weight_kg: own.weight_kg, time_s: own.time_s, distance_m: own.distance_m }
@@ -87,6 +151,7 @@ export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog
     return last ? { reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m } : like
   }
   const plan = prefillFromPrescribed(planned)
+  if (plan.weight_kg === undefined && guideKg !== null) plan.weight_kg = guideKg
   const before = mine.find((l) => l.set_number === setNumber - 1)
   const sameAsk = JSON.stringify(planned) === JSON.stringify(sets[setNumber - 2] ?? null)
   if (!before || before.outcome === 'skipped' || !sameAsk) return plan

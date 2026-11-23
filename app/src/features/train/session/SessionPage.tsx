@@ -306,7 +306,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           {rows.map((row, i) => (
               <ExerciseCard
                 key={row.position} cardRef={(el) => { cards.current[row.position] = el }}
-                number={i + 1} row={row} label={labels[i]} slots={slotsOf(row)} logs={s.logs} activeKey={activeKey} open={activePosition === row.position}
+                number={i + 1} row={row} label={labels[i]} slots={slotsOf(row)} logs={s.logs} previous={s.previous?.[row.exercise_id] ?? null} activeKey={activeKey} open={activePosition === row.position}
                 clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => setExpanded(true)}
                 onPick={(key) => setPicked(key === activeKey && picked ? null : key)}
                 onLog={onLog} onSkip={onSkip}
