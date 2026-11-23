@@ -128,7 +128,7 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
         <SaveStatusChip status={status} onRetry={() => { if (failed) void commit(failed) }} />
       </div>
       <form
-        className="grid gap-x-6 gap-y-6 border-y border-line py-7 sm:grid-cols-2 lg:grid-cols-5" noValidate
+        className="grid gap-x-6 gap-y-6 border-y border-line py-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" noValidate
         onSubmit={(e: FormEvent) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.() }}
       >
         {PERSON_METRICS.map((m) => {
@@ -158,8 +158,9 @@ function ZoneTable({ zones }: { zones: ZoneRow[] }) {
   const { t } = useTranslation(['abilities', 'workouts'])
   const none = zones.every((z) => !z.bpm && !z.watts && !z.pace_s_per_km)
   const cell = (text: string | null) => (text ? <span className="text-ink">{text}</span> : <span className="text-faint">—</span>)
-  // `.eyebrow` is inline-block, so it sits in a span — a th must stay a table cell
-  const th = (text: string, first = false) => <th scope="col" className={`whitespace-nowrap pb-3 pr-4 text-left font-normal ${first ? 'w-[32%]' : ''}`}><span className="eyebrow eyebrow--faint">{text}</span></th>
+  // `.eyebrow` is inline-block, so it sits in a span — a th must stay a table cell. A head may wrap
+  // ("PULS (SLAG/MIN)" is wider than its column on a narrow desktop) and sits on the bottom line.
+  const th = (text: string, first = false) => <th scope="col" className={`pb-3 pr-4 text-left align-bottom font-normal ${first ? 'w-[32%]' : ''}`}><span className="eyebrow eyebrow--faint">{text}</span></th>
   return (
     <section aria-labelledby="abilities-zones">
       <h2 id="abilities-zones" className={`mb-5 ${H2}`}>{t('abilities:zones.title')}</h2>
@@ -223,6 +224,9 @@ type Editing = null | { exercise: { id: string; name: string }; isNew: boolean }
 /** The grid every strength row (and the column heads above them) sits on from `md`; below it the cells stack. */
 const STRENGTH_GRID = 'md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_auto] md:items-start md:gap-x-6'
 
+/** The action cell of a strength row and the spacer above it: wide enough for the longest label ("Ange max") on one line. */
+const ACTION_CELL = 'md:w-[124px]'
+
 /**
  * A max per exercise: what was entered, what the logs of the last 90 days point at (and from which
  * set), and the one the workouts use. When the logs say more than the entered max, one line offers
@@ -264,7 +268,7 @@ function Strength({ orgId, exercises }: { orgId: string; exercises: ExerciseAbil
             <span className={head}>{t('abilities:strength.entered')}</span>
             <span className={head}>{t('abilities:strength.logged')}</span>
             <span className={head}>{t('abilities:strength.used')}</span>
-            <span className="w-[92px]" />
+            <span className={ACTION_CELL} />
           </div>
           <ul className="m-0 list-none border-t border-line p-0 md:border-t-0" data-testid="strength-rows">
             {exercises.map((e) => (
@@ -329,8 +333,8 @@ function StrengthRow({ orgId, item, editing, onEdit }: { orgId: string; item: Ex
           <span className={label}>{t('abilities:strength.used')}</span>
           <span className="block font-display text-[1.35rem] font-medium leading-[1.1] tabular-nums text-ink" data-testid="used-max">{kg(item.effective_one_rm_kg)}</span>
         </div>
-        <div className="md:w-[92px] md:text-right">
-          <Button type="button" variant="ghost" onClick={() => onEdit(!editing)} aria-expanded={editing}>{editing ? t('common:actions.close') : entered ? t('abilities:strength.edit') : t('abilities:strength.set')}</Button>
+        <div className={`${ACTION_CELL} md:text-right`}>
+          <Button type="button" variant="ghost" className="whitespace-nowrap" onClick={() => onEdit(!editing)} aria-expanded={editing}>{editing ? t('common:actions.close') : entered ? t('abilities:strength.edit') : t('abilities:strength.set')}</Button>
         </div>
       </div>
 
@@ -366,6 +370,8 @@ function MaxForm({ orgId, exerciseId, entered, onDone }: { orgId: string; exerci
   const [error, setError] = useState<string | null>(null)
   const id = (s: string) => `max-${exerciseId}-${s}`
   const limit = METRIC_RANGE.one_rm_kg
+  /** A field changed: what the error said is no longer what is in the form. */
+  const edit = <V,>(set: (v: V) => void) => (v: V) => { set(v); setError(null) }
 
   function input(): ExerciseMaxInput | null {
     if (mode === 'max') {
@@ -401,19 +407,19 @@ function MaxForm({ orgId, exerciseId, entered, onDone }: { orgId: string; exerci
       <Segmented<MaxMode> options={['max', 'set']} value={mode} onChange={(m) => { setMode(m); setError(null) }} label={t('abilities:form.mode.label')} render={(m) => t(`abilities:form.mode.${m}`)} />
       {mode === 'max' ? (
         <Field label={t('abilities:form.oneRm')} htmlFor={id('one')}>
-          <NumberInput id={id('one')} autoFocus mode="decimal" widthClass="w-[120px]" maxLength={7} value={oneRm} onChange={(e) => setOneRm(e.target.value)} invalid={!!error && !input()} />
+          <NumberInput id={id('one')} autoFocus mode="decimal" widthClass="w-[120px]" maxLength={7} value={oneRm} onChange={(e) => edit(setOneRm)(e.target.value)} invalid={!!error && !input()} />
         </Field>
       ) : (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
           <Field label={t('abilities:form.weight')} htmlFor={id('weight')}>
-            <NumberInput id={id('weight')} autoFocus mode="decimal" widthClass="w-[120px]" maxLength={7} value={weight} onChange={(e) => setWeight(e.target.value)} />
+            <NumberInput id={id('weight')} autoFocus mode="decimal" widthClass="w-[120px]" maxLength={7} value={weight} onChange={(e) => edit(setWeight)(e.target.value)} />
           </Field>
           <Field label={t('abilities:form.reps', { max: ONE_RM_REPS_MAX })} htmlFor={id('reps')}>
-            <NumberInput id={id('reps')} mode="numeric" widthClass="w-[96px]" maxLength={2} value={reps} onChange={(e) => setReps(e.target.value)} />
+            <NumberInput id={id('reps')} mode="numeric" widthClass="w-[96px]" maxLength={2} value={reps} onChange={(e) => edit(setReps)(e.target.value)} />
           </Field>
           <div>
             <p className="eyebrow eyebrow--faint mb-2 block">{t('abilities:form.formula')}</p>
-            <Segmented<OneRmFormula> options={ONE_RM_FORMULAS} value={formula} onChange={setFormula} label={t('abilities:form.formula')} render={(f) => t(`abilities:formula.${f}`)} />
+            <Segmented<OneRmFormula> options={ONE_RM_FORMULAS} value={formula} onChange={edit(setFormula)} label={t('abilities:form.formula')} render={(f) => t(`abilities:formula.${f}`)} />
           </div>
         </div>
       )}

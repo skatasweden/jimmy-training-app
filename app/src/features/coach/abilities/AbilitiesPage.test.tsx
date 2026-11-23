@@ -187,7 +187,10 @@ describe('AbilitiesPage — "Förmåga"', () => {
     fireEvent.change(form().getByLabelText('Reps (1–12)'), { target: { value: '13' } })
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
     expect(setMax).not.toHaveBeenCalled()
+    expect(form().getByRole('alert').textContent).toBe('Skriv vikten i kilo och 1–12 reps.')
+    // the error goes away as soon as a field changes — it no longer says what is in the form
     fireEvent.change(form().getByLabelText('Reps (1–12)'), { target: { value: '5' } })
+    expect(form().queryByRole('alert')).toBeNull()
     fireEvent.click(form().getByRole('button', { name: 'Brzycki' }))
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
     await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { from_set: { weight_kg: 102.5, reps: 5, formula: 'brzycki' } } }))
@@ -198,6 +201,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
     expect(form().getByRole('alert').textContent).toBe('Skriv ett max mellan 1 och 1000 kg.')
     fireEvent.change(form().getByLabelText('1RM (kg)'), { target: { value: '125' } })
+    expect(form().queryByRole('alert')).toBeNull()
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
     await waitFor(() => expect(setMax).toHaveBeenLastCalledWith({ exerciseId: 'e1', input: { one_rm_kg: 125 } }))
     // remove the entered max (the estimate from the logs takes over on the server)
