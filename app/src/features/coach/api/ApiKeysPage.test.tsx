@@ -22,7 +22,7 @@ vi.mock('@/hooks/useApiKeys', async () => {
   }
 })
 
-import { ApiKeysPage, promptWithKey } from './ApiKeysPage'
+import { ApiKeysPage, connectorUrl, promptWithKey } from './ApiKeysPage'
 
 const record = {
   id: 'k1', org_id: 'o1', user_id: 'u-owner', label: 'Claude', token_prefix: 'fs_live_abc123', scopes: ['read', 'write'],
@@ -69,6 +69,33 @@ describe('ApiKeysPage — one key + one prompt', () => {
     expect(copy).toHaveBeenLastCalledWith('fs_live_SECRETSECRETSECRET')
     fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
     expect(screen.queryByTestId('minted-key')).toBeNull()
+  })
+
+  it('the connector (MCP): three steps and where the key goes; right after a key is made the whole address is there to copy', async () => {
+    render(<ApiKeysPage />)
+    expect(screen.getByRole('heading', { name: 'Koppla Claude till appen' })).toBeTruthy()
+    const origin = window.location.origin
+    // no key in hand: the address shows the place of the key, and there is nothing to copy
+    expect(screen.getByTestId('connector-url').textContent).toBe(`${origin}/api/v1/mcp/<din-nyckel>`)
+    expect(screen.queryByRole('button', { name: 'Kopiera adressen' })).toBeNull()
+    expect(screen.getByText(/Skapa en nyckel här ovanför/)).toBeTruthy()
+    const steps = screen.getByTestId('connector-steps').querySelectorAll('li')
+    expect(steps).toHaveLength(3)
+    expect(steps[0]!.textContent).toContain('Add custom connector')
+    expect(steps[1]!.textContent).toContain('No sign-in')
+    expect(screen.getByText(/Adressen innehåller nyckeln/)).toBeTruthy()
+    // the header form names the endpoint without a key in it
+    expect(screen.getByTestId('connector-claude-code').textContent).toBe(`claude mcp add --transport http finsksisu ${origin}/api/v1/mcp --header "Authorization: Bearer <din-nyckel>"`)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skapa nyckel' }))
+    await waitFor(() => expect(screen.getByTestId('connector-url').textContent).toBe(`${origin}/api/v1/mcp/fs_live_SECRETSECRETSECRET`))
+    expect(connectorUrl('fs_live_SECRETSECRETSECRET')).toBe(`${origin}/api/v1/mcp/fs_live_SECRETSECRETSECRET`)
+    fireEvent.click(screen.getByRole('button', { name: 'Kopiera adressen' }))
+    expect(copy).toHaveBeenLastCalledWith(`${origin}/api/v1/mcp/fs_live_SECRETSECRETSECRET`)
+    expect(screen.getByTestId('connector-claude-code').textContent).toContain('Bearer fs_live_SECRETSECRETSECRET')
+    // the key is shown once: when the panel is closed the address is the placeholder again
+    fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
+    expect(screen.getByTestId('connector-url').textContent).toBe(`${origin}/api/v1/mcp/<din-nyckel>`)
   })
 
   it('list: prefix (never a hash); revoke is an inline confirm → DELETE; a revoked key has no button', async () => {
