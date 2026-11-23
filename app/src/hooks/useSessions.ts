@@ -46,6 +46,30 @@ export interface SetLog {
   logged_at: string
 }
 
+/** Mirrors server/coach/script.ts — one set of the workout, in the order it is performed, with its clocks. */
+export interface CoachStep {
+  index: number
+  position: number
+  set_number: number
+  set_count: number
+  group: string | null
+  round: number | null
+  exercise: { id: string; name: string }
+  set: SetTarget
+  /** Seconds of timed work; null = not timed. */
+  work_s: number | null
+  /** Seconds of rest after the step (0 = go straight on); null = nothing prescribed. */
+  rest_after_s: number | null
+}
+export interface CoachScript {
+  steps: CoachStep[]
+  totals: { steps: number; timed_steps: number; work_s: number; rest_s: number; estimated_s: number }
+  warnings: Array<{ code: string; position: number; exercise: string; message: string }>
+}
+
+/** Mirrors server/session/shared.ts RowProgress. */
+export interface RowProgress { position: number; sets_planned: number; sets_logged: number; outcome: Outcome | null }
+
 export interface SessionSummary { rows_total: number; rows_logged: number; done: number; adjusted: number; skipped: number }
 
 /** The list shape (history, coach). */
@@ -78,6 +102,10 @@ export interface Session extends SessionListItem {
   workout_cover_url: string | null
   snapshot: Snapshot
   logs: SetLog[]
+  /** Per snapshot row: sets planned / logged and what the row amounts to so far (server-computed). */
+  progress: RowProgress[]
+  /** The coach script of the snapshot — what the training page plays (server-computed). */
+  coach: CoachScript
 }
 
 export interface SessionFilters {
@@ -170,6 +198,53 @@ export function useRecordVerdict(orgId: string, sessionId: string) {
       qc.setQueryData(qk.session(orgId, sessionId), s)
       void qc.invalidateQueries({ queryKey: qk.mySessions(orgId) })
       void qc.invalidateQueries({ queryKey: qk.sessions(orgId) })
+    },
+  })
+}
+
+/** One set as the athlete logs it: only the values that are sent replace the plan; `skipped` skips the set. */
+export interface SetLogInput extends ActualSetInput { skipped?: boolean }
+
+const sameSet = (l: SetLog, position: number, setNumber: number) => l.position === position && l.set_number === setNumber
+
+/**
+ * Tick ONE set (`input` null = un-tick it). The tap shows at once: the log is written into the
+ * cached session before the request leaves, and rolled back if the server refuses. Writes of one
+ * session run one after another (`scope`), so two quick taps never overwrite each other, and a
+ * dropped connection is retried before the tap is given up.
+ */
+export function useLogSet(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  const key = qk.session(orgId, sessionId)
+  return useMutation({
+    mutationKey: ['log-set', sessionId],
+    scope: { id: `session-${sessionId}` },
+    retry: 2,
+    mutationFn: (p: { position: number; setNumber: number; input: SetLogInput | null }) =>
+      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/rows/${p.position}/sets/${p.setNumber}`, p.input === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(p.input) }),
+    onMutate: async (p) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Session>(key)
+      if (before) {
+        const row = before.snapshot.rows.find((r) => r.position === p.position)
+        const others = before.logs.filter((l) => !sameSet(l, p.position, p.setNumber))
+        const optimistic: SetLog | null = p.input === null || !row ? null : {
+          id: `pending-${p.position}-${p.setNumber}`, exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id, position: p.position, set_number: p.setNumber,
+          outcome: p.input.skipped ? 'skipped' : 'done',
+          reps: p.input.reps ?? null, weight_kg: p.input.weight_kg ?? null, time_s: p.input.time_s ?? null, distance_m: p.input.distance_m ?? null, rpe: p.input.rpe ?? null, rir: p.input.rir ?? null,
+          adjustment_note: null, prescribed: row.prescription.sets?.[p.setNumber - 1] ?? null, logged_at: new Date().toISOString(),
+        }
+        qc.setQueryData<Session>(key, { ...before, logs: optimistic ? [...others, optimistic] : others })
+      }
+      return { before }
+    },
+    onError: (_err, _p, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    },
+    onSuccess: (s) => {
+      // while later taps are still on their way the cache already holds them — the last answer wins
+      if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
+      void qc.invalidateQueries({ queryKey: qk.mySessions(orgId) })
     },
   })
 }

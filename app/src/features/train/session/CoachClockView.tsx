@@ -1,0 +1,156 @@
+import { useTranslation } from 'react-i18next'
+import type { CoachStep } from '@/hooks/useSessions'
+import { formatClock, targetText } from '@/lib/coach'
+import type { CoachClock } from './coach/useCoachClock'
+import { ChevronDownIcon, CloseIcon, ForwardIcon, PauseIcon, PlayIcon, SoundOffIcon, SoundOnIcon } from './icons'
+import { Ring } from './Ring'
+
+/** What the clock is about, worked out by the player from the script. */
+export interface ClockScene {
+  /** The step being worked, or — during a rest — the step that comes next (null when the workout is over). */
+  focus: CoachStep | null
+  /** The steps of the block the clock is in, with which are done — the row of segments. */
+  block: Array<{ step: CoachStep; done: boolean; current: boolean }>
+  /** During work: the rest that follows (seconds; null = none prescribed), and the step after it. */
+  restAfter: number | null
+  after: CoachStep | null
+  /** During a rest: the next set is of the exercise that was just done (so its name need not be repeated). */
+  sameExercise: boolean
+}
+
+function stepLine(step: CoachStep, t: ReturnType<typeof useTranslation>['t']): string {
+  const where = step.round !== null ? t('sessions:coach.roundOf', { n: step.round, total: step.set_count }) : t('sessions:coach.setOf', { n: step.set_number, total: step.set_count })
+  return `${where} · ${targetText(step.set, t)}`
+}
+
+/**
+ * The clock, small: a dark bar that floats over the bottom of the session while a rest (or a
+ * minimised work clock) runs. The time, what it is, what comes next; +15 s and skip for a rest.
+ * Tapping it opens the full clock.
+ */
+export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachClock; scene: ClockScene; onExpand: () => void; onSkip: () => void }) {
+  const { t } = useTranslation(['sessions', 'workouts'])
+  const s = clock.state
+  if (s.mode === 'idle') return null
+  const work = s.mode === 'work'
+  const countUp = s.endsAt === null
+  return (
+    <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[536px] animate-rise" data-testid="coach-dock" data-mode={s.mode}>
+      <div className="flex items-center gap-2 rounded-card bg-ink p-2 pl-3 text-paper shadow-dock">
+        <button type="button" onClick={onExpand} className="flex min-w-0 flex-1 items-center gap-3 text-left [touch-action:manipulation]" aria-label={t('sessions:coach.expand')}>
+          <Ring size={52} stroke={5} progress={countUp ? 0 : clock.progress} className={work ? 'text-[#9cc9ab]' : 'text-rest'} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline gap-2">
+              <span className="font-display text-[1.9rem] font-medium leading-none tabular-nums" role="timer">{formatClock(clock.seconds)}</span>
+              <span className="text-[0.9rem] text-paper/70">{clock.paused ? t('sessions:coach.paused') : work ? t('sessions:coach.work') : t('sessions:coach.rest')}</span>
+            </span>
+            <span className="mt-1 block truncate text-[0.85rem] text-paper/70">
+              {work
+                ? scene.focus?.exercise.name
+                : scene.focus ? `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : scene.focus.exercise.name} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
+            </span>
+          </span>
+        </button>
+        {!work && !countUp ? (
+          <button type="button" onClick={() => clock.add(15)} className="flex h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
+        ) : null}
+        {work ? (
+          <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
+            {clock.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
+          </button>
+        ) : (
+          <button type="button" onClick={onSkip} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper text-ink active:scale-95 [touch-action:manipulation]" aria-label={countUp ? t('sessions:coach.closeRest') : t('sessions:coach.skipRest')}>
+            {countUp ? <CloseIcon size={20} /> : <ForwardIcon size={20} />}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The clock, full screen — what you look at across the room. The whole screen is the phase:
+ * green while you work, warm sand while you rest. One big ring with the time, the exercise and
+ * what this bout asks for, a segment per bout of the block, and "Sedan" — what the clock hands
+ * over to. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
+ */
+export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, onSkip }: {
+  clock: CoachClock
+  scene: ClockScene
+  sound: boolean
+  onToggleSound: () => void
+  onCollapse: () => void
+  onSkip: () => void
+}) {
+  const { t } = useTranslation(['sessions', 'workouts'])
+  const s = clock.state
+  if (s.mode === 'idle') return null
+  const work = s.mode === 'work'
+  const countUp = s.endsAt === null
+  const last3 = !countUp && !clock.paused && clock.seconds <= 3 && clock.seconds > 0
+  const soft = work ? 'bg-paper/15 active:bg-paper/25' : 'bg-rest-ink/10 active:bg-rest-ink/20'
+  const round = `flex h-12 w-12 items-center justify-center rounded-full ${soft} [touch-action:manipulation]`
+
+  return (
+    <div
+      className={`fixed inset-0 z-[60] flex flex-col px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] transition-colors duration-500 ${work ? 'bg-accent text-paper' : 'bg-rest text-rest-ink'}`}
+      role="dialog" aria-modal="true" aria-label={work ? t('sessions:coach.work') : t('sessions:coach.rest')} data-testid="coach-screen" data-mode={s.mode}
+    >
+      <div className="mx-auto flex w-full max-w-[520px] items-center justify-between">
+        <button type="button" onClick={onCollapse} className={round} aria-label={t('sessions:coach.minimize')}><ChevronDownIcon /></button>
+        <button type="button" onClick={onToggleSound} className={round} aria-label={sound ? t('sessions:coach.soundOn') : t('sessions:coach.soundOff')} aria-pressed={sound}>
+          {sound ? <SoundOnIcon size={22} /> : <SoundOffIcon size={22} />}
+        </button>
+      </div>
+
+      <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col items-center justify-center text-center">
+        <p className="font-display text-[1.6rem] font-semibold leading-none">{clock.paused ? t('sessions:coach.paused') : work ? t('sessions:coach.work') : t('sessions:coach.rest')}</p>
+        <Ring size={264} stroke={14} progress={countUp ? 0 : clock.progress} className={`mt-6 ${last3 ? 'motion-safe:animate-beat' : ''}`}>
+          <span className="font-display text-[5rem] font-medium leading-none tabular-nums" role="timer" aria-live="off">{formatClock(clock.seconds)}</span>
+        </Ring>
+        {scene.focus ? (
+          <div className="mt-6 min-w-0 max-w-full">
+            {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
+            <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focus.exercise.name}</p>
+            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t)}</p>
+          </div>
+        ) : <p className="mt-6 text-[1.05rem] opacity-80">{t('sessions:coach.last')}</p>}
+
+        {scene.block.length > 1 ? (
+          <div className="mt-6 flex w-full max-w-[320px] gap-1.5" aria-hidden="true">
+            {scene.block.map((b) => (
+              <span key={b.step.index} className={`h-2 flex-1 rounded-full ${b.done ? 'bg-current' : b.current ? 'bg-current opacity-60' : 'bg-current opacity-20'}`} />
+            ))}
+          </div>
+        ) : null}
+
+        {work ? (
+          <p className="mt-5 text-[1rem] opacity-80">
+            {scene.after
+              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.after.exercise.name}`
+              : t('sessions:coach.last')}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="mx-auto flex w-full max-w-[520px] items-center justify-center gap-3">
+        {work ? (
+          <>
+            <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-paper text-accent transition-transform active:scale-95 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
+              {clock.paused ? <PlayIcon size={30} /> : <PauseIcon size={30} />}
+            </button>
+            <button type="button" onClick={clock.finishWork} className={`flex h-14 items-center rounded-full px-6 text-[1rem] font-medium ${soft} [touch-action:manipulation]`}>{t('sessions:coach.finishEarly')}</button>
+          </>
+        ) : (
+          <>
+            {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 items-center rounded-full px-5 text-[1rem] font-medium tabular-nums ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
+            <button type="button" onClick={onSkip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-4 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] [touch-action:manipulation]">
+              <ForwardIcon size={20} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
+            </button>
+            {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 items-center rounded-full px-5 text-[1rem] font-medium tabular-nums ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

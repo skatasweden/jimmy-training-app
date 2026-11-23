@@ -83,6 +83,17 @@ describe('one set at a time', () => {
     expect(logForSet(snapRow, 3, { skipped: false, patch: { reps: 4, weight_kg: 70 } })).toMatchObject({ set_number: 3, outcome: 'adjusted', reps: 4, weight_kg: 70, prescribed: null })
   })
 
+  it('only what the plan states can be deviated from: reps inside a range, kilos against a % load and an unprescribed RPE are done, not adjusted', () => {
+    const range = { ...snapRow, prescription: { sets: [{ reps_range: { min: 6, max: 8 }, load: { kind: 'percent_rm', value: 75 } }] } as never }
+    expect(logForSet(range, 1, { skipped: false, patch: { reps: 8, weight_kg: 100, rpe: 8 } })).toMatchObject({ outcome: 'done', reps: 8, weight_kg: 100, rpe: 8 })
+    expect(logForSet(range, 1, { skipped: false, patch: { reps: 5 } }).outcome).toBe('adjusted')
+    expect(logForSet(range, 1, { skipped: false, patch: { reps: null } }).outcome).toBe('adjusted')
+    const hold = { ...snapRow, prescription: { sets: [{ time_s: 60, load: { kind: 'bodyweight' }, rpe: 7 }] } as never }
+    expect(logForSet(hold, 1, { skipped: false, patch: {} })).toMatchObject({ outcome: 'done', time_s: 60, rpe: 7 })
+    expect(logForSet(hold, 1, { skipped: false, patch: { time_s: 45 } }).outcome).toBe('adjusted')
+    expect(logForSet(hold, 1, { skipped: false, patch: { rpe: 9 } }).outcome).toBe('adjusted')
+  })
+
   it('mergeSetLog replaces or removes exactly one set and keeps the others in order', () => {
     const one = logForSet(snapRow, 1, { skipped: false, patch: {} })
     const two = logForSet(snapRow, 2, { skipped: false, patch: {} })

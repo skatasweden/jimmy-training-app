@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import type { Session } from '@/hooks/useSessions'
 import { summarizePrescription, supersetLabels } from '@/lib/prescription'
-import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdictLabel, verdictOf } from '@/lib/session'
+import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdictLabel } from '@/lib/session'
 import { Badge } from '@/components/ui/Badge'
 
 /**
  * The read-only record of a session — the SAME component for the athlete's history detail and the
- * coach's session page (one truth, two chromes). Every snapshot row with its verdict; adjusted
+ * coach's session page (one truth, two chromes). Every snapshot row with its outcome (computed by
+ * the server from its sets — `session.progress`); adjusted
  * rows list the performed sets against the plan; skipped rows show the reason; then session RPE
  * and note. Stacked, no tables (usable on the phone).
  */
@@ -29,7 +30,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
 
       <ul className="mt-6 border-t border-line list-none p-0 m-0">
         {s.snapshot.rows.map((row, i) => {
-          const verdict = verdictOf(s.logs, row.position)
+          const verdict = s.progress.find((p) => p.position === row.position)?.outcome ?? null
           const rowLogs = s.logs.filter((l) => l.position === row.position)
           const note = rowLogs.find((l) => l.adjustment_note)?.adjustment_note ?? null
           return (
@@ -51,7 +52,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
                   {rowLogs.map((l) => (
                     <li key={l.id} className="text-[0.9rem] text-ink">
                       <span className="font-mono text-[0.72rem] uppercase tracking-[0.12em] text-faint mr-2">{t('sessions:record.setN', { n: l.set_number })}</span>
-                      {actualsLabel(l, t)}
+                      {l.outcome === 'skipped' ? t('sessions:verdict.skipped') : actualsLabel(l, t)}
                     </li>
                   ))}
                 </ul>

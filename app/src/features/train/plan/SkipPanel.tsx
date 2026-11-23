@@ -14,7 +14,7 @@ export function SkipPanel({ pending, onCancel, onSkip }: { pending: boolean; onC
   const { t } = useTranslation(['assignments', 'common'])
   const [reason, setReason] = useState<Reason | null>(null)
   return (
-    <div className="rounded border border-line p-4 space-y-4 animate-fade-up" data-testid="skip-panel">
+    <div className="space-y-4 rounded-control bg-paper-2/70 p-4" data-testid="skip-panel">
       <p className="eyebrow eyebrow--faint">{t('assignments:queue.skipReasonLabel')}</p>
       <ChipGroup options={REASONS} value={reason} onChange={setReason} label={t('assignments:queue.skipReasonLabel')} render={(r) => t(`assignments:queue.skipReasons.${r}`)} />
       <div className="grid grid-cols-2 gap-3">

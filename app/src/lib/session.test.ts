@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TFunction } from 'i18next'
 import i18n from '../locales'
-import { actualFields, actualsLabel, prefillFromPrescribed, sessionTitle, summaryLabel, verdictOf } from './session'
+import { actualsLabel, prefillFromPrescribed, sessionTitle, summaryLabel } from './session'
 import type { SetLog, SnapshotRow } from '@/hooks/useSessions'
 
 const t = i18n.getFixedT('sv') as TFunction
@@ -23,17 +23,7 @@ describe('lib/session (slice 7)', () => {
     expect(prefillFromPrescribed(null)).toEqual({})
   })
 
-  it('actualFields follows the first set + the exercise load type', () => {
-    expect(actualFields(row())).toEqual(['reps', 'weight_kg'])
-    expect(actualFields(row({ exercise: { id: 'ex', name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat' }, prescription: { sets: [{ reps: 10, load: { kind: 'bodyweight' } }] } }))).toEqual(['reps'])
-    expect(actualFields(row({ exercise: { id: 'ex', name: 'Plank', load_type: 'time', movement_pattern: 'core' }, prescription: { sets: [{ time_s: 40, load: { kind: 'bodyweight' } }] } }))).toEqual(['time_s'])
-    expect(actualFields(row({ exercise: { id: 'ex', name: 'Rodd', load_type: 'distance', movement_pattern: 'locomotion' }, prescription: { sets: [{ distance_m: 500, load: { kind: 'free' } }] } }))).toEqual(['distance_m'])
-    expect(actualFields(row({ prescription: { sets: [] } }))).toEqual(['reps', 'weight_kg'])
-  })
-
-  it('labels: verdictOf, summaryLabel, sessionTitle, actualsLabel', () => {
-    expect(verdictOf([log({ position: 1, outcome: 'skipped' })], 1)).toBe('skipped')
-    expect(verdictOf([], 0)).toBeNull()
+  it('labels: summaryLabel, sessionTitle, actualsLabel', () => {
     expect(summaryLabel({ rows_total: 6, rows_logged: 5, done: 3, adjusted: 2, skipped: 0 }, t)).toBe('5 av 6 klara')
     const base = { workout: { id: 'w', name: 'Pass A', slug: 'a', description: null, est_duration_min: null }, program: null }
     expect(sessionTitle({ ...base, day: { id: 'd', label: 'Dag 2 — Ben', notes: null, sequence_index: 2, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null } }, t)).toBe('Dag 2 — Ben')

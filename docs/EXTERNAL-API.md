@@ -177,6 +177,39 @@ logging a session set by set while it is in progress (`POST /sessions` imports a
 A remote MCP endpoint over the same engines, so Claude.ai chat can use the API as a connector, is
 the natural next step.
 
+
+### 3.3d Version 1.3.0 — the coach script (2026-11-23, additive)
+
+Erik, 2026-11-23: "an AI is going to build the workouts and the intervals, and the system has to be
+built so well that the clocks and timers are always used — so everybody always gets a really good
+digital coach" (spec `docs/superpowers/specs/2026-11-23-digital-coach-design.md`). The training
+page no longer interprets a prescription itself: the server turns the rows into a **coach script**
+(`server/coach/script.ts`) and the page plays it. The same script is in the API, so the writer
+sees exactly what the person training will get.
+
+Added in 1.3.0 (nothing removed or reshaped):
+
+| Field | Where | What it is |
+|---|---|---|
+| `coach.steps[]` | `Workout` (every full read and every write answer), `Session` | every set in the order it is performed: `position`, `set_number`, `set_count`, superset `group` + `round`, `exercise`, the prescribed `set`, `work_s` (timed work = the set's `time_s`, else null) and `rest_after_s` (`set.rest_s ?? prescription.rest_s`; 0 = go straight on; null = nothing prescribed) |
+| `coach.totals` | same | `steps`, `timed_steps`, `work_s`, `rest_s`, `estimated_s` |
+| `coach.warnings[]` | same | what the app cannot time, per row: `rest_missing`, `timing_in_notes`, `timed_exercise_without_time` — each with a `message` saying how to fix it. `[]` = the app has every clock it needs |
+| `progress[]` | `Session` | per row: `sets_planned`, `sets_logged`, `outcome` |
+
+How the script is built: rows in order; rows sharing a `superset_group` run in rounds (set 1 of
+every row, then set 2 …); inside a round a missing rest means "go straight on" and the round's
+rest is the LAST row's; the last set of the workout has no rest. The prompt (`GET /prompt`) has a
+new rule 3 — "the app is a digital coach, every clock comes from the numbers you write" — with the
+interval patterns (4 × 4, Tabata, circuits) and the instruction to read `coach.warnings` after each
+`POST /workouts` / `PUT /workouts/:id/rows` and write again until it is empty.
+
+Warnings never refuse a write: a workout without rest is still a valid workout (the app then counts
+the rest up instead of down). They are how the API teaches the writer, not a gate.
+
+Not in v1 (app only, as before): logging a session set by set — the app's
+`PUT/DELETE /api/sessions/:orgId/:sessionId/rows/:position/sets/:setNumber`. `POST /sessions` still
+imports a completed session.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

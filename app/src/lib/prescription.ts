@@ -209,7 +209,7 @@ export function supersetLabels(groups: Array<string | null | undefined>): Array<
 
 type T = (key: string, opts?: Record<string, unknown>) => string
 
-function fmtTarget(s: SetTarget, t: T): string {
+export function fmtTarget(s: SetTarget, t: T): string {
   if (s.reps !== undefined) return String(s.reps)
   if (s.reps_range) return `${s.reps_range.min}–${s.reps_range.max}`
   if (s.time_s !== undefined) return t('workouts:summary.seconds', { n: s.time_s })
@@ -217,7 +217,7 @@ function fmtTarget(s: SetTarget, t: T): string {
   return '?'
 }
 
-function fmtLoad(l: SetTarget['load'], t: T): string | null {
+export function fmtLoad(l: SetTarget['load'], t: T): string | null {
   switch (l.kind) {
     case 'kg': return l.value !== undefined ? `${l.value} kg` : null
     case 'percent_rm': return l.value !== undefined ? t('workouts:summary.percentRm', { n: l.value, rm: l.rm_reps ?? 1 }) : null

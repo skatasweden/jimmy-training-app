@@ -1,13 +1,32 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '../../../locales'
-import type { Session } from '@/hooks/useSessions'
+import type { CoachStep, Session, SetLog, SetLogInput } from '@/hooks/useSessions'
 
+// A tiny store standing in for the query cache: the mocked hooks read it and the mocked writes
+// change it, so the player moves on exactly as it does when the cache is updated.
 let session: Session
+const listeners = new Set<() => void>()
+const setSession = (next: Session) => { session = next; listeners.forEach((l) => l()) }
+const writes: Array<{ position: number; setNumber: number; input: SetLogInput | null }> = []
 const verdicts: unknown[] = []
 const completed: unknown[] = []
-vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
+
+function applyWrite(p: { position: number; setNumber: number; input: SetLogInput | null }) {
+  writes.push(p)
+  const others = session.logs.filter((l) => !(l.position === p.position && l.set_number === p.setNumber))
+  const row = session.snapshot.rows.find((r) => r.position === p.position)!
+  const log: SetLog | null = p.input === null ? null : {
+    id: `l-${p.position}-${p.setNumber}`, exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id, position: p.position, set_number: p.setNumber,
+    outcome: p.input.skipped ? 'skipped' : 'done', reps: p.input.reps ?? null, weight_kg: p.input.weight_kg ?? null, time_s: p.input.time_s ?? null, distance_m: p.input.distance_m ?? null,
+    rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '',
+  }
+  setSession({ ...session, logs: log ? [...others, log] : others })
+}
+
+vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Mitt utrymme' }, role: 'owner' }) }))
 vi.mock('@/hooks/useFavorites', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useFavorites')>()
   return { ...mod, useMyFavorites: () => ({ data: [], isLoading: false, isError: false }), useToggleFavorite: () => ({ isPending: false, mutateAsync: async () => ({ favorite: true }) }) }
@@ -16,7 +35,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
   return {
     ...mod,
-    useSession: () => ({ data: session, isLoading: false, isError: false }),
+    useSession: () => ({ data: useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => session), isLoading: false, isError: false }),
+    useLogSet: () => ({ isPending: false, mutate: applyWrite }),
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
     useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { completed.push(p); return session } }),
     useAbandonSession: () => ({ isPending: false, mutateAsync: async () => session }),
@@ -33,8 +53,14 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 
 import { SessionPage } from './SessionPage'
 
+const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg' as const, value } })
+const hold = { time_s: 45, load: { kind: 'bodyweight' as const } }
+const step = (index: number, position: number, set_number: number, set_count: number, name: string, set: CoachStep['set'], work_s: number | null, rest_after_s: number | null): CoachStep =>
+  ({ index, position, set_number, set_count, group: null, round: null, exercise: { id: `ex${position + 1}`, name }, set, work_s, rest_after_s })
+
+/** Knäböj 2 × 5 @ 80 kg (rest 120) then Planka 2 × 45 s (rest 30) — as the server would script it. */
 const base = (): Session => ({
-  id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: '2026-08-19T10:00:00Z', completed_at: null,
+  id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: new Date().toISOString(), completed_at: null,
   athlete_notes: null, rpe_session: null, corrects_session_id: null,
   workout: { id: 'w1', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 },
   day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
@@ -43,13 +69,22 @@ const base = (): Session => ({
   snapshot: {
     workout: { id: 'w1', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 },
     rows: [
-      { position: 0, workout_exercise_id: 'we1', exercise_id: 'ex1', exercise: { id: 'ex1', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] } },
-      { position: 1, workout_exercise_id: 'we2', exercise_id: 'ex2', exercise: { id: 'ex2', name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat' }, superset_group: 'A', prescription: { sets: [{ reps: 10, load: { kind: 'bodyweight' } }] } },
+      { position: 0, workout_exercise_id: 'we1', exercise_id: 'ex1', exercise: { id: 'ex1', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets: [kg(5, 80), kg(5, 80)], rest_s: 120, notes: 'Knäna ut.' } },
+      { position: 1, workout_exercise_id: 'we2', exercise_id: 'ex2', exercise: { id: 'ex2', name: 'Planka', load_type: 'time', movement_pattern: 'core' }, superset_group: null, prescription: { sets: [hold, hold], rest_s: 30 } },
     ],
     day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
     program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
   },
   logs: [],
+  progress: [{ position: 0, sets_planned: 2, sets_logged: 0, outcome: null }, { position: 1, sets_planned: 2, sets_logged: 0, outcome: null }],
+  coach: {
+    steps: [
+      step(0, 0, 1, 2, 'Knäböj', kg(5, 80), null, 120), step(1, 0, 2, 2, 'Knäböj', kg(5, 80), null, 120),
+      step(2, 1, 1, 2, 'Planka', hold, 45, 30), step(3, 1, 2, 2, 'Planka', hold, 45, null),
+    ],
+    totals: { steps: 4, timed_steps: 2, work_s: 90, rest_s: 270, estimated_s: 440 },
+    warnings: [],
+  },
   workout_cover_url: null,
 })
 
@@ -63,115 +98,155 @@ function renderPage() {
     </MemoryRouter>,
   )
 }
+const klar = () => within(screen.getByTestId('set-editor')).getByRole('button', { name: 'Klar' })
 
-describe('SessionPage (slice 7)', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); session = base(); verdicts.length = 0; completed.length = 0 })
+describe('SessionPage — the player', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv')
+    localStorage.clear()
+    session = base(); writes.length = 0; verdicts.length = 0; completed.length = 0
+  })
+  afterEach(() => { vi.useRealTimers() })
 
-  it('renders the snapshot: title, program, day note, rows with prescription summary and "—" verdicts, ghost "Slutför passet"', () => {
+  it('opens on the first set of the script: title, progress, the day note, one card per exercise, the set in hand with its values on steppers', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: 'Dag 1 — Ben' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Spara som favorit' }).getAttribute('aria-pressed')).toBe('false') // slice 7b star in the header
-    expect(screen.getByText(/Grund · Pass A · Startat/)).toBeTruthy()
+    expect(screen.getByText(/0 av 4 set/)).toBeTruthy()
     expect(screen.getByText('Lugnt tempo.')).toBeTruthy()
-    expect(screen.queryByTestId('cover-hero')).toBeNull() // slice 3b: no hero without a cover
-    const rows = screen.getAllByTestId('session-row')
-    expect(rows).toHaveLength(2)
-    expect(within(rows[0]).getByText('Knäböj')).toBeTruthy()
-    expect(within(rows[0]).getByText('2 × 5 @ 80 kg')).toBeTruthy()
-    expect(within(rows[1]).getByText('A1')).toBeTruthy()
-    expect(rows[0].getAttribute('data-verdict')).toBe('unanswered')
-    expect(screen.getByText('0/2')).toBeTruthy()
-    const finish = screen.getByRole('button', { name: 'Slutför passet' })
-    expect(finish.className).toContain('border-line') // ghost until every row is answered
+    const cards = screen.getAllByTestId('exercise-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0].getAttribute('data-open')).toBe('true')
+    expect(cards[1].getAttribute('data-open')).toBe('false')
+    expect(within(cards[0]).getByText('Knäna ut.')).toBeTruthy()
+    const editor = screen.getByTestId('set-editor')
+    expect(within(editor).getByText('Set 1 av 2')).toBeTruthy()
+    const reps = within(editor).getByRole('textbox', { name: 'Reps' }) as HTMLInputElement
+    const weight = within(editor).getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement
+    expect([reps.value, weight.value]).toEqual(['5', '80'])
+    expect([reps.getAttribute('inputmode'), weight.getAttribute('inputmode')]).toEqual(['numeric', 'decimal'])
+    expect(within(editor).getByText('Sedan vila 2:00')).toBeTruthy()
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
   })
 
-  it('renders the hero image when the workout has a cover (slice 3b)', () => {
-    session = { ...base(), workout_cover_url: 'https://x/hero.jpg' }
+  it('Klar ticks the set as it stands, moves to the next one and starts the rest the script gives: a dock with the time and what comes next; +15 s and skip', () => {
     renderPage()
-    expect(screen.getByTestId('cover-hero').querySelector('img')?.getAttribute('src')).toBe('https://x/hero.jpg')
+    fireEvent.click(klar())
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { reps: 5, weight_kg: 80 } }])
+    expect(within(screen.getByTestId('set-editor')).getByText('Set 2 av 2')).toBeTruthy()
+    const dock = screen.getByTestId('coach-dock')
+    expect(dock.getAttribute('data-mode')).toBe('rest')
+    expect(within(dock).getByRole('timer').textContent).toBe('2:00')
+    expect(within(dock).getByText('Sedan: Set 2 · 5 × 80 kg')).toBeTruthy()
+    fireEvent.click(within(dock).getByRole('button', { name: '+15 s' }))
+    expect(within(dock).getByRole('timer').textContent).toBe('2:15')
+    fireEvent.click(within(dock).getByRole('button', { name: 'Hoppa över vilan' }))
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
   })
 
-  it('tapping a row shows the exercise detail + Klar/Justera/Hoppade över; Klar → PUT {outcome: done}', async () => {
+  it('plus and minus change the values: −1 rep and +2,5 kg are logged, and the next set of the same ask starts from them', () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: /Knäböj/ }))
-    expect(screen.getByTestId('exercise-detail')).toBeTruthy()
-    expect(screen.getByText('Djupt, kontrollerat.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Video' }).getAttribute('href')).toBe('https://youtu.be/x')
-    fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
-    await waitFor(() => expect(verdicts).toEqual([{ position: 0, verdict: { outcome: 'done' } }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Minska Reps' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Öka Vikt (kg)' }))
+    expect((screen.getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('82,5')
+    fireEvent.click(klar())
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { reps: 4, weight_kg: 82.5 } }])
+    expect((screen.getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('82,5')
+    // a typed value (comma or dot) is taken as it is
+    fireEvent.change(screen.getByRole('textbox', { name: 'Vikt (kg)' }), { target: { value: '77,5' } })
+    fireEvent.click(klar())
+    expect(writes[1]).toEqual({ position: 0, setNumber: 2, input: { reps: 4, weight_kg: 77.5 } })
   })
 
-  it('Justera: per-set inputs prefilled from the prescription (16px, inputMode), edited values + note → PUT adjusted sets', async () => {
+  it('a ticked set can be taken in hand again: Spara rewrites it, Ångra un-ticks it; Hoppa över skips a set; an extra set can be added', () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: /Knäböj/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Justera' }))
-    const form = screen.getByTestId('adjust-form')
-    const reps1 = within(form).getByLabelText('Set 1 Reps') as HTMLInputElement
-    const kg2 = within(form).getByLabelText('Set 2 kg') as HTMLInputElement
-    expect(reps1.value).toBe('5')
-    expect(kg2.value).toBe('80')
-    expect(kg2.getAttribute('inputmode')).toBe('decimal')
-    expect(reps1.getAttribute('inputmode')).toBe('numeric')
-    fireEvent.change(kg2, { target: { value: '82,5' } })
-    fireEvent.change(within(form).getByLabelText('Set 2 Reps'), { target: { value: '4' } })
-    fireEvent.change(within(form).getByLabelText('Set 2 RPE'), { target: { value: '9' } })
-    fireEvent.click(within(form).getAllByRole('button', { name: 'Ta bort' })[0]) // removes set 1 → set 2's values move up
-    fireEvent.click(within(form).getByRole('button', { name: 'Lägg till set' }))
-    fireEvent.change(within(form).getByPlaceholderText('T.ex. lättare vikt, färre set …'), { target: { value: 'Tungt idag' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Spara' }))
-    await waitFor(() => expect(verdicts).toHaveLength(1))
-    expect(verdicts[0]).toEqual({
-      position: 0,
-      verdict: {
-        outcome: 'adjusted',
-        adjustment_note: 'Tungt idag',
-        sets: [
-          { reps: 4, weight_kg: 82.5, time_s: null, distance_m: null, rpe: 9, rir: null },
-          { reps: 4, weight_kg: 82.5, time_s: null, distance_m: null, rpe: 9, rir: null },
-        ],
-      },
-    })
+    fireEvent.click(klar())
+    fireEvent.click(screen.getAllByTestId('set-row')[0]) // set 1, ticked
+    const editor = screen.getByTestId('set-editor')
+    expect(within(editor).getByText('Set 1 av 2')).toBeTruthy()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Minska Reps' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Spara' }))
+    expect(writes[1]).toEqual({ position: 0, setNumber: 1, input: { reps: 4, weight_kg: 80 } })
+    fireEvent.click(screen.getAllByTestId('set-row')[0])
+    fireEvent.click(within(screen.getByTestId('set-editor')).getByRole('button', { name: 'Ångra' }))
+    expect(writes[2]).toEqual({ position: 0, setNumber: 1, input: null })
+    fireEvent.click(within(screen.getByTestId('set-editor')).getByRole('button', { name: 'Hoppa över' }))
+    expect(writes[3]).toEqual({ position: 0, setNumber: 1, input: { skipped: true } })
+    fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Lägg till set' }))
+    expect(within(screen.getByTestId('set-editor')).getByText('Extra set 3')).toBeTruthy()
+    fireEvent.click(klar())
+    expect(writes[4]).toMatchObject({ position: 0, setNumber: 3, input: { reps: 5, weight_kg: 80 } })
   })
 
-  it('Hoppade över with a note → PUT skipped; the verdict shows on the row', async () => {
-    session.logs = [{ id: 'l1', exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: 1, outcome: 'done', reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' }]
-    session.summary = { rows_total: 2, rows_logged: 1, done: 1, adjusted: 0, skipped: 0 }
+  it('Hoppa över övningen skips a whole exercise that has nothing ticked; Teknik opens the exercise in a sheet', async () => {
     renderPage()
-    const rows = screen.getAllByTestId('session-row')
-    expect(rows[0].getAttribute('data-verdict')).toBe('done')
-    expect(within(rows[0]).getByText('Klar')).toBeTruthy()
-    fireEvent.click(within(rows[1]).getByRole('button', { name: /Utfall/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hoppade över' }))
-    fireEvent.change(within(screen.getByTestId('skip-form')).getByRole('textbox'), { target: { value: 'Ont i knät' } })
-    fireEvent.click(within(screen.getByTestId('skip-form')).getByRole('button', { name: 'Hoppade över' }))
-    await waitFor(() => expect(verdicts).toEqual([{ position: 1, verdict: { outcome: 'skipped', adjustment_note: 'Ont i knät' } }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik' }))
+    expect(within(screen.getByRole('dialog')).getByText('Djupt, kontrollerat.')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stäng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hoppa över övningen' }))
+    await waitFor(() => expect(verdicts).toEqual([{ position: 0, verdict: { outcome: 'skipped' } }]))
   })
 
-  it('all rows answered → primary "Slutför passet" → the sheet (RPE 1–10 + note) → POST complete {rpe_session, athlete_notes} → Idag', async () => {
-    session.summary = { rows_total: 2, rows_logged: 2, done: 2, adjusted: 0, skipped: 0 }
+  it('a timed set runs on the clock: Starta opens the full-screen clock, the clock ticks the set off when it runs out, rests, and starts the next bout by itself', () => {
+    session = { ...base(), logs: [
+      { id: 'a', exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: 1, outcome: 'done', reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' },
+      { id: 'b', exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: 2, outcome: 'done', reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' },
+    ] }
+    vi.useFakeTimers()
     renderPage()
-    const finish = screen.getByRole('button', { name: 'Slutför passet' })
-    expect(finish.className).toContain('bg-accent')
-    fireEvent.click(finish)
+    expect(screen.getAllByTestId('exercise-card')[1].getAttribute('data-open')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 0:45' }))
+    const clock = () => screen.getByTestId('coach-screen')
+    expect(clock().getAttribute('data-mode')).toBe('work')
+    expect(within(clock()).getByRole('timer').textContent).toBe('0:45')
+    expect(within(clock()).getByText('Planka')).toBeTruthy()
+    expect(within(clock()).getByText('Sedan: vila 0:30')).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(20_000) })
+    expect(within(clock()).getByRole('timer').textContent).toBe('0:25')
+    act(() => { vi.advanceTimersByTime(26_000) })
+    // the bout is over: ticked with its 45 s, and the rest runs
+    expect(writes).toEqual([{ position: 1, setNumber: 1, input: { time_s: 45 } }])
+    expect(clock().getAttribute('data-mode')).toBe('rest')
+    expect(within(clock()).getByText('Set 2 av 2 · 45 s · Kroppsvikt')).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(31_000) })
+    // the rest is over: the next bout of the same exercise started by itself
+    expect(clock().getAttribute('data-mode')).toBe('work')
+    // ended early: ticked with the seconds actually held, and — the last set — the finish sheet opens
+    act(() => { vi.advanceTimersByTime(10_000) })
+    fireEvent.click(within(clock()).getByRole('button', { name: 'Klar' }))
+    expect(writes[1]).toEqual({ position: 1, setNumber: 2, input: { time_s: 10 } })
+    expect(screen.queryByTestId('coach-screen')).toBeNull()
+    expect(screen.getByTestId('complete-sheet')).toBeTruthy()
+  })
+
+  it('the finish sheet: what the session came to, RPE in one tap, a note → complete → Idag', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
     const sheet = screen.getByTestId('complete-sheet')
-    expect(within(sheet).queryByText(/inte svarat/)).toBeNull()
+    expect(within(sheet).getByText('Du har inte svarat på alla övningar än. Du kan slutföra ändå.')).toBeTruthy()
     fireEvent.click(within(sheet).getByRole('radio', { name: '8' }))
     fireEvent.change(within(sheet).getByPlaceholderText('Hur kändes det?'), { target: { value: 'Bra!' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
     await waitFor(() => expect(completed).toEqual([{ rpe_session: 8, athlete_notes: 'Bra!' }]))
     await waitFor(() => expect(screen.getByText('today page')).toBeTruthy())
   })
 
-  it('a completed session renders as the read-only record (one URL, both states) with the history link', () => {
+  it('renders the picture when the workout has a cover', () => {
+    session.workout_cover_url = 'https://signed.example/w1.jpg'
+    renderPage()
+    expect(screen.getByTestId('cover-hero').querySelector('img')?.getAttribute('src')).toBe('https://signed.example/w1.jpg')
+  })
+
+  it('a completed session renders as the read-only record (one URL, both states) with the history link; a row\'s outcome comes from the server', () => {
     session.status = 'completed'
     session.completed_at = '2026-08-19T11:00:00Z'
     session.rpe_session = 7
     session.logs = [{ id: 'l1', exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: 1, outcome: 'adjusted', reps: 4, weight_kg: 82.5, time_s: null, distance_m: null, rpe: 9, rir: null, adjustment_note: 'Tungt', prescribed: null, logged_at: '' }]
     session.summary = { rows_total: 2, rows_logged: 1, done: 0, adjusted: 1, skipped: 0 }
+    session.progress = [{ position: 0, sets_planned: 2, sets_logged: 1, outcome: 'adjusted' }, { position: 1, sets_planned: 2, sets_logged: 0, outcome: null }]
     renderPage()
     expect(screen.getByTestId('session-record')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Historik' }).getAttribute('href')).toBe('/o/o1/train/history')
-    expect(screen.queryByRole('button', { name: 'Slutför passet' })).toBeNull()
+    expect(screen.queryByTestId('player')).toBeNull()
     expect(screen.getByText('1 av 2 klara · RPE 7')).toBeTruthy()
     const rows = screen.getAllByTestId('record-row')
     expect(rows[0].getAttribute('data-verdict')).toBe('adjusted')

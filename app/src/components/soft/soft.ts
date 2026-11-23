@@ -1,0 +1,25 @@
+/**
+ * Soft cards — the shapes of the training surface on the phone (DESIGN_SYSTEM.md "Soft cards"):
+ * white cards resting on the paper, full pills for actions, one green per screen. Class recipes,
+ * so a link and a button can wear the same shape.
+ */
+
+/** A card: white, 24px corners, one low ink-tinted shadow. */
+export const CARD = 'rounded-card bg-surface shadow-card'
+/** The ONE green action of a screen: a full pill, 56px. */
+export const PRIMARY = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[1.05rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 [touch-action:manipulation]'
+const QUIET_BASE = 'flex items-center justify-center gap-2 rounded-full bg-paper-2 font-medium text-ink transition-transform duration-150 active:scale-[0.97] active:bg-paper-3 disabled:opacity-50 [touch-action:manipulation]'
+/** A quiet action beside or under it: a soft pill, 48px. */
+export const QUIET = `${QUIET_BASE} min-h-[48px] px-5 text-[0.95rem]`
+/** The same pill where several share one narrow row: tighter, never wraps. */
+export const QUIET_TIGHT = `${QUIET_BASE} min-h-[48px] min-w-0 flex-1 whitespace-nowrap px-2 text-[0.92rem]`
+/** A smaller quiet pill for the tools of a card (44px). */
+export const QUIET_SMALL = `${QUIET_BASE} min-h-[44px] px-4 text-[0.9rem]`
+/** A small pill that starts something from a list row: green-tinted, so it reads as the row's action without being the screen's green button. */
+export const START_SMALL = 'flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent-tint px-4 text-[0.9rem] font-semibold text-accent transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 [touch-action:manipulation]'
+/** A round quiet button holding one icon (48px). */
+export const QUIET_ICON = `${QUIET_BASE} h-12 w-12 shrink-0`
+/** A fact about a thing ("ca 45 min", "4 övningar"): a small tinted chip, never tappable. */
+export const FACT = 'inline-flex items-center gap-1.5 rounded-chip bg-accent-tint px-2.5 py-1.5 text-[0.85rem] font-medium leading-none text-accent'
+/** The same pill on a green card: paper with green text. */
+export const PRIMARY_ON_GREEN = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-paper px-6 text-[1.05rem] font-semibold text-accent transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]'

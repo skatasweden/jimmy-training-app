@@ -122,11 +122,18 @@
     "paused": "Pausat"
   },
   "today": {
+    "aboutMinutes": "ca {{n}} min",
     "browse": "Hitta program",
     "coachNote": "Från Jimmy",
     "ended": "Programmet är klart. Bra jobbat!",
+    "moreActions": "Fler val",
+    "more_one": "+ {{count}} övning till",
+    "more_other": "+ {{count}} övningar till",
     "noPlan": "Programmet har inga pass ännu.",
     "paused": "Pausat — återuppta när du är redo.",
+    "restDay": "Vilodag",
+    "sets_one": "{{count}} set",
+    "sets_other": "{{count}} set",
     "title": "Idag",
     "upcoming": "Börjar {{date}}."
   },

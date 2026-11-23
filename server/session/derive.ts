@@ -11,8 +11,8 @@
  *   skipped  → one row per prescribed set, actuals NULL, optional note.
  *
  * And the per-set rule (mergeSetLog): ONE set is logged at a time — the prescribed values with the
- * athlete's changes on top. A set that ends up exactly as prescribed is `done`, anything else
- * `adjusted`, a skipped set `skipped` with NULL actuals. The other sets of the row are untouched.
+ * athlete's changes on top. A set that stays inside the plan (deviatesFromPlan) is `done`, anything
+ * else `adjusted`, a skipped set `skipped` with NULL actuals. The other sets of the row are untouched.
  */
 import type { SetTarget } from '../workout/prescription.js'
 import type { SnapshotRow } from './snapshot.js'
@@ -66,10 +66,23 @@ export function logsForVerdict(row: SnapshotRow, verdict: VerdictInput): SetLogW
   }))
 }
 
-const ACTUAL_KEYS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir'] as const
-
-function sameActuals(a: ActualSet, b: ActualSet): boolean {
-  return ACTUAL_KEYS.every((k) => a[k] === b[k])
+/**
+ * Did the athlete do something else than the plan? Only what the plan states can be deviated
+ * from: reps outside the prescribed number (or range), another time / distance, other kilos than a
+ * `kg` load, another RPE / RIR than the prescribed one. Logging kilos against a % load, or an RPE
+ * where none was prescribed, adds information — it is not an adjustment.
+ */
+export function deviatesFromPlan(actual: ActualSet, prescribed: SetTarget): boolean {
+  const plan = actualsFromPrescribed(prescribed)
+  if (prescribed.reps_range) {
+    if (actual.reps === null || actual.reps < prescribed.reps_range.min || actual.reps > prescribed.reps_range.max) return true
+  } else if (plan.reps !== null && actual.reps !== plan.reps) return true
+  if (plan.time_s !== null && actual.time_s !== plan.time_s) return true
+  if (plan.distance_m !== null && actual.distance_m !== plan.distance_m) return true
+  if (plan.weight_kg !== null && actual.weight_kg !== plan.weight_kg) return true
+  if (plan.rpe !== null && actual.rpe !== plan.rpe) return true
+  if (plan.rir !== null && actual.rir !== plan.rir) return true
+  return false
 }
 
 /** The write row for ONE logged set of a snapshot row. */
@@ -80,7 +93,7 @@ export function logForSet(row: SnapshotRow, setNumber: number, input: SetInput):
   if (input.skipped) return { ...base, outcome: 'skipped', ...EMPTY }
   const asPrescribed = prescribed ? actualsFromPrescribed(prescribed) : EMPTY
   const actual: ActualSet = { ...asPrescribed, ...input.patch }
-  return { ...base, outcome: prescribed && sameActuals(actual, asPrescribed) ? 'done' : 'adjusted', ...actual }
+  return { ...base, outcome: prescribed && !deviatesFromPlan(actual, prescribed) ? 'done' : 'adjusted', ...actual }
 }
 
 /** The row's logs with ONE set written (replaced when it was already logged) or — `next` null — removed. Ordered by set number. */

@@ -48,7 +48,16 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
 vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: [{ workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } }] }) }))
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
-  return { ...mod, useWorkouts: () => ({ data: [{ id: 'w9', name: 'Extra pass' }], isLoading: false, isError: false }) }
+  return {
+    ...mod,
+    useWorkouts: () => ({ data: [{ id: 'w9', name: 'Extra pass' }], isLoading: false, isError: false }),
+    useWorkout: (_org: string, id: string | undefined) => ({
+      data: id ? {
+        rows: [{ id: 'r1', position: 0, exercise_id: 'e1', superset_group: null, exercise: { id: 'e1', name: 'Knäböj' }, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] } }],
+        coach: { steps: [], totals: { steps: 2, timed_steps: 0, work_s: 0, rest_s: 120, estimated_s: 200 }, warnings: [] },
+      } : undefined,
+    }),
+  }
 })
 
 import { TrainHomePage } from './TrainHomePage'
