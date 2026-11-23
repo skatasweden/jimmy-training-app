@@ -31,7 +31,8 @@ import { listExercises, readExercise } from '../exercise/read.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { createWorkout } from '../workout/create.js'
 import { duplicateWorkout } from '../workout/duplicate.js'
-import { listWorkouts, readWorkout } from '../workout/read.js'
+import { listWorkouts, personalizeWorkout, readWorkout } from '../workout/read.js'
+import type { WorkoutDto } from '../workout/shared.js'
 import { replaceWorkoutRows } from '../workout/rows.js'
 import { softDeleteWorkout, updateWorkout } from '../workout/update.js'
 import { createProgram } from '../program/create.js'
@@ -247,6 +248,8 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   const coach = withEnvelope(requireRole('owner', 'coach'), 'role_denied', 'This action requires the owner or coach role')
   const boundExercise = withEnvelope(requireBoundObject(supabase, 'exercise', 'id'), 'not_found', NOT_FOUND)
   const boundWorkout = withEnvelope(requireBoundObject(supabase, 'workout', 'id'), 'not_found', NOT_FOUND)
+  /** Every workout answer carries the coach script in the key owner's own numbers (workout/read.ts personalizeWorkout). */
+  const mine = (c: Ctx, w: WorkoutDto) => personalizeWorkout(supabase, c.get('orgId'), c.get('userId'), w)
   const boundProgram = withEnvelope(requireBoundObject(supabase, 'program', 'id'), 'not_found', NOT_FOUND)
   const boundAssignment = withEnvelope(requireBoundOwnedObject(supabase, 'assignment', 'id'), 'not_found', NOT_FOUND)
   const boundSession = withEnvelope(requireBoundOwnedObject(supabase, 'session', 'id'), 'not_found', NOT_FOUND)
@@ -316,24 +319,24 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.post('/workouts', coach, async (c) => {
     const r = await createWorkout(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout }, 201)
+    return c.json({ data: await mine(c, r.workout) }, 201)
   })
   app.get('/workouts/:id', boundWorkout, async (c) => {
     const w = await readWorkout(supabase, c.get('orgId'), c.req.param('id'))
     if (!w) return objectDeniedV1(c)
-    return c.json({ data: w })
+    return c.json({ data: await mine(c, w) })
   })
   app.patch('/workouts/:id', coach, boundWorkout, async (c) => {
     const r = await updateWorkout(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout })
+    return c.json({ data: await mine(c, r.workout) })
   })
   app.put('/workouts/:id/rows', coach, boundWorkout, async (c) => {
     const body = (await jsonBody(c)) as { rows?: unknown } | null
     if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { rows: [...] }', { reason: 'invalid_body' })
     const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('id'), body.rows)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout })
+    return c.json({ data: await mine(c, r.workout) })
   })
   app.delete('/workouts/:id', coach, boundWorkout, async (c) => {
     const r = await softDeleteWorkout(supabase, c.get('orgId'), c.req.param('id'))
@@ -343,7 +346,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.post('/workouts/:id/duplicate', coach, boundWorkout, async (c) => {
     const r = await duplicateWorkout(supabase, c.get('orgId'), c.get('userId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout }, 201)
+    return c.json({ data: await mine(c, r.workout) }, 201)
   })
 
   // ── programs ──

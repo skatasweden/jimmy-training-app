@@ -4,6 +4,8 @@
  * id with requireBoundObject (G3); the filter here is the second lock.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { effectiveAbilities } from '../ability/read.js'
+import { buildCoachScript } from '../coach/script.js'
 import { signCovers } from '../media/cover.js'
 import {
   toWorkoutDto, toWorkoutSummaryDto, WORKOUT_SUMMARY_SELECT, WORKOUT_WITH_ROWS_SELECT,
@@ -59,4 +61,18 @@ export async function readWorkout(supabase: SupabaseClient, orgId: string, worko
   if (!data) return null
   const row = data as unknown as WorkoutRowRecord & { rows: WorkoutExerciseRecord[] }
   return toWorkoutDto(row, await signCovers(supabase, [row.cover]))
+}
+
+/**
+ * The same workout with its coach script resolved for ONE person: every step's `guide` in their
+ * own kilos / watts / heart rate / pace (spec 2026-11-23 §4.5). The routes that know the caller
+ * (in-app and /api/v1) answer through this; the engines stay caller-agnostic. A workout without
+ * relative loads costs no query; a caller without a self (the local service bypass) or a failed
+ * abilities read gets the workout as it is — guides are an addition, never a gate.
+ */
+export async function personalizeWorkout(supabase: SupabaseClient, orgId: string, userId: string | null, workout: WorkoutDto): Promise<WorkoutDto> {
+  if (!userId) return workout
+  const abilities = await effectiveAbilities(supabase, orgId, userId, workout.rows)
+  if (!abilities) return workout
+  return { ...workout, coach: buildCoachScript(workout.rows, abilities) }
 }
