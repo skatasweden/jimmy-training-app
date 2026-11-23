@@ -18,6 +18,7 @@ import { COACH_WARNINGS } from '../coach/script.js'
 import { EQUIPMENT, EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX, LOAD_TYPES, MOVEMENT_PATTERNS } from '../exercise/validate.js'
 import { EST_DURATION_MAX, EST_DURATION_MIN, ROWS_MAX, WORKOUT_DESCRIPTION_MAX, WORKOUT_NAME_MAX } from '../workout/validate.js'
 import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
+import { ZONE_LEVELS } from '../ability/zones.js'
 import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
 import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
@@ -334,7 +335,8 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const P = PRESCRIPTION_LIMITS
   const load = obj({
     kind: { type: 'string', enum: [...LOAD_KINDS] },
-    value: { type: 'number', minimum: 0, description: 'kg / % / RPE / RIR value — absent for bodyweight and free.' },
+    value: { type: 'number', minimum: 0, description: `kg / % / RPE / RIR / zone (1–5) / watts (≤ ${P.wattsMax}) value — absent for bodyweight and free. percent_ftp goes to ${P.percentFtpMax}. A zone always has one.` },
+    level: { type: 'string', enum: [...ZONE_LEVELS], description: 'zone only, WRITE-ONLY alias for value: very_easy = 1 … max = 5. Stored and read back as value.' },
     rm_reps: { type: 'integer', minimum: 1, maximum: P.rmRepsMax, description: 'percent_rm only: which RM the percentage refers to (1 = 1RM). Default 1.' },
     text: str(P.freeTextMax),
   }, ['kind'])
@@ -388,6 +390,18 @@ export function buildComponentSchemas(): Record<string, Schema> {
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
   }
   const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  // The guide of a step: a relative load (zone, % of FTP / max heart rate / 1RM / the top set) in the reader's own numbers (server/coach/guide.ts)
+  const range = obj({ min: { type: 'number' }, max: { type: 'number' } }, ['min', 'max'])
+  const stepGuide = obj({
+    zone: nullable({ type: 'integer', minimum: 1, maximum: 5 }),
+    level: nullable({ type: 'string', enum: [...ZONE_LEVELS] }),
+    kg: nullable({ type: 'number', description: 'Kilos for a percent_rm / percent_top_set load, rounded to 2.5.' }),
+    watts: nullable(range), bpm: nullable(range),
+    pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }),
+    rpe: nullable(range),
+    from: { type: 'object', additionalProperties: true, description: 'Which of the person\'s numbers were used: one_rm_kg { value, source: entered|estimated }, ftp_w, max_hr_bpm, threshold_pace_s_per_km, top_set_kg { value, source: logged|prescribed }.' },
+  })
+  ;(stepGuide as { description?: string }).description = 'Read-only. The set\'s relative load in the numbers of the person the key belongs to. null when the load is already absolute, or when the person has not got the ability it needs.'
   // 1.3.0 — the coach script: how the training page runs a workout, computed from its rows (server/coach/script.ts)
   const coachStep = obj({
     index: { type: 'integer', description: '0-based place in the script.' },
@@ -399,6 +413,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     set: setTarget,
     work_s: nullable({ type: 'integer', description: 'Seconds of timed work — the set\'s time_s. The app runs a countdown. null = the set is not timed (reps / distance).' }),
     rest_after_s: nullable({ type: 'integer', description: 'Seconds of rest the app counts down after this step (0 = go straight on). null = nothing prescribed: the app can only count up.' }),
+    guide: nullable(stepGuide),
   })
   const coachWarning = obj({
     code: { type: 'string', enum: [...COACH_WARNINGS] },

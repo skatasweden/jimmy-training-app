@@ -18,14 +18,21 @@
  *              missing rest between the exercises means "go straight on" (0); the rest after the
  *              round is the LAST exercise's. `null` = nothing prescribed → the player counts up.
  *              The very last step of the workout has no rest.
+ *   guide      a relative ask (zone, % of FTP, % of max heart rate, % of 1RM, % of the top set)
+ *              in the person's own numbers — when `abilities` are given and hold what the ask
+ *              needs (guide.ts). Without them the step has no guide and the relative ask stands.
  */
+import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { Prescription, SetTarget } from '../workout/prescription.js'
+import { guidesOfRow, type StepGuide } from './guide.js'
+
+export type { StepGuide } from './guide.js'
 
 /** What the engine needs of a row — satisfied by WorkoutRowDto and by a session SnapshotRow. */
 export interface CoachRow {
   position: number
   exercise_id: string
-  exercise: { name: string; load_type: string } | null
+  exercise: { name: string; load_type: string; movement_pattern?: string } | null
   superset_group: string | null
   prescription: Prescription
 }
@@ -47,9 +54,11 @@ export interface CoachStep {
   work_s: number | null
   /** Seconds of rest after this step: a number (0 = go straight on), or null when nothing is prescribed. */
   rest_after_s: number | null
+  /** The set's relative ask in the person's own numbers (kilos, watts, beats/min, pace, RPE) — null when there is nothing to add. */
+  guide: StepGuide | null
 }
 
-export const COACH_WARNINGS = ['rest_missing', 'timing_in_notes', 'timed_exercise_without_time'] as const
+export const COACH_WARNINGS = ['rest_missing', 'timing_in_notes', 'timed_exercise_without_time', 'intensity_missing'] as const
 export type CoachWarningCode = (typeof COACH_WARNINGS)[number]
 
 export interface CoachWarning {
@@ -118,8 +127,15 @@ function blocksOf(rows: CoachRow[]): CoachRow[][] {
   return blocks
 }
 
-export function buildCoachScript(rows: CoachRow[]): CoachScript {
+/**
+ * @param abilities   the person's effective abilities (server/ability/read.ts) — a session passes
+ *                    the ones frozen in its snapshot. Omitted → no personal numbers.
+ * @param loggedTopKg per row position, the heaviest weight logged so far in a session in progress
+ *                    (guide.ts topSetsFromLogs) — what a percent_top_set is a share of.
+ */
+export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, loggedTopKg?: ReadonlyMap<number, number>): CoachScript {
   const steps: CoachStep[] = []
+  const guides = new Map(rows.map((r) => [r.position, guidesOfRow(r, abilities, loggedTopKg?.get(r.position))]))
   for (const block of blocksOf(rows)) {
     const superset = block.length > 1
     const rounds = Math.max(0, ...block.map((r) => setsOf(r.prescription).length))
@@ -141,6 +157,7 @@ export function buildCoachScript(rows: CoachRow[]): CoachScript {
           set,
           work_s: typeof set.time_s === 'number' ? set.time_s : null,
           rest_after_s: superset && !lastOfRound ? prescribed ?? 0 : prescribed,
+          guide: guides.get(row.position)?.[round - 1] ?? null,
         })
       })
     }
@@ -181,6 +198,10 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[]): CoachWarning[] {
     const anyRest = typeof row.prescription?.rest_s === 'number' || sets.some((s) => typeof s.rest_s === 'number')
     if (DURATION_IN_TEXT.test(notes) && !timedSets && !anyRest) {
       add('timing_in_notes', 'The notes mention a duration but the row has no time_s and no rest_s. Text is never timed: put work time in sets[].time_s and rest in rest_s, and keep notes for cues.')
+    }
+    const noIntensity = (s: SetTarget) => s.load?.kind === 'bodyweight' || (s.load?.kind === 'free' && !s.load.text)
+    if (row.exercise?.movement_pattern === 'locomotion' && sets.some((s) => typeof s.time_s === 'number' && noIntensity(s))) {
+      add('intensity_missing', "This is timed running / cycling / rowing with no intensity, so the person does not know how hard to go. Say how hard on each set: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' } (or 'very_easy' / 'max', or percent_ftp, percent_max_hr, watts) — the app then shows it in the person's own heart rate, watts and pace.")
     }
   }
   return out
