@@ -65,6 +65,8 @@
     "load": "Load",
     "loadText": "Text",
     "loadValue": "Value",
+    "mixedNote": "This row has sets of different kinds (a different target or load per set), so it cannot be changed here. It is saved exactly as it is.",
+    "mixedRewrite": "Start the row over from the first set",
     "moveDown": "Move down",
     "moveUp": "Move up",
     "noMatch": "No exercise matches.",

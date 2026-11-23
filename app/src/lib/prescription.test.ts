@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import i18n from '../locales'
 import type { WorkoutRow } from '@/hooks/useWorkouts'
-import { DEFAULT_ZONE, draftFromRow, newDraft, prescriptionFromDraft, rowFromDraft, summarizePrescription, summarizeTargets, supersetLabels, validateDraft, zoneOfDraft } from './prescription'
+import { DEFAULT_ZONE, draftFromRow, isExpressible, newDraft, prescriptionFromDraft, rewriteDraft, rowFromDraft, summarizePrescription, summarizeTargets, supersetLabels, validateDraft, zoneOfDraft } from './prescription'
 
 const t = (k: string, o?: Record<string, unknown>) => String(i18n.t(k, o as never))
 
@@ -123,6 +123,36 @@ describe('prescription helpers (slice 4)', () => {
     fresh.load_kind = 'watts'
     fresh.sets[0].load = ''
     expect(prescriptionFromDraft(fresh).sets[0].load).toEqual({ kind: 'watts' })
+  })
+
+  it('a row whose sets mix target or load kinds is kept as stored: never folded onto the first set\'s kinds, sent back untouched', () => {
+    // an AI wrote: 20 min at 75 % of max heart rate, 45 s all out, 400 m hard
+    const mixed = { sets: [{ time_s: 1200, load: { kind: 'percent_max_hr' as const, value: 75 } }, { time_s: 45, load: { kind: 'zone' as const, value: 5 } }, { distance_m: 400, load: { kind: 'zone' as const, value: 4 } }], rest_s: 60 }
+    expect(isExpressible(mixed)).toBe(false)
+    const d = draftFromRow(row({ prescription: mixed }))
+    expect(d.raw).toBe(mixed)
+    expect(validateDraft(d)).toBeNull()
+    expect(rowFromDraft(d).prescription).toBe(mixed)
+    expect(rowFromDraft({ ...d, superset_group: 'B' })).toEqual({ id: 'r1', exercise_id: 'e1', superset_group: 'B', prescription: mixed })
+    expect(summarizePrescription(prescriptionFromDraft(d), t)).toBe('20 min/45 s/400 m @ 75 % av maxpuls/Max/Hårt · vila 60 s')
+
+    // one kind of target, two kinds of load (easy, then % of FTP): not three easy sets
+    const zoneThenFtp = { sets: [{ time_s: 600, load: { kind: 'zone' as const, value: 2 } }, { time_s: 1200, load: { kind: 'percent_ftp' as const, value: 90 } }] }
+    expect(rowFromDraft(draftFromRow(row({ prescription: zoneThenFtp }))).prescription).toBe(zoneThenFtp)
+    // a top set by RPE with a back-off set in percent: used to be saved as "RPE 85" and refused
+    const topSet = { sets: [{ reps: 5, load: { kind: 'rpe' as const, value: 8 } }, { reps: 5, load: { kind: 'percent_top_set' as const, value: 85 } }] }
+    expect(rowFromDraft(draftFromRow(row({ prescription: topSet }))).prescription).toBe(topSet)
+    // the row has ONE rm_reps and ONE free text: sets that differ there are not expressible either
+    expect(isExpressible({ sets: [{ reps: 5, load: { kind: 'percent_rm', value: 80, rm_reps: 1 } }, { reps: 5, load: { kind: 'percent_rm', value: 80, rm_reps: 3 } }] })).toBe(false)
+    expect(isExpressible({ sets: [{ reps: 5, load: { kind: 'free', text: 'lätt' } }, { reps: 5, load: { kind: 'free', text: 'tungt' } }] })).toBe(false)
+    // same kinds, different values: the builder's own "varied" row
+    expect(isExpressible({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 3, load: { kind: 'kg', value: 90 } }] })).toBe(true)
+    expect(draftFromRow(row({})).raw).toBeUndefined()
+
+    // starting over: every set becomes the first one, in the editor's own model
+    const again = rewriteDraft(d)
+    expect(again.raw).toBeUndefined()
+    expect(rowFromDraft(again).prescription).toEqual({ sets: [1, 2, 3].map(() => ({ time_s: 1200, load: { kind: 'percent_max_hr', value: 75 } })), rest_s: 60 })
   })
 
   it('supersetLabels numbers rows within a group in list order', () => {

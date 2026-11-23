@@ -147,6 +147,36 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     expect(screen.queryByTestId('zone-0')).toBeNull()
   })
 
+  it('a row with sets of different kinds (written through the API) has no editor and survives edits to the other rows untouched', () => {
+    const mixed: WorkoutRow = {
+      id: 'r5', position: 1, exercise_id: 'e2', superset_group: null,
+      prescription: { sets: [{ time_s: 1200, load: { kind: 'percent_max_hr', value: 75 } }, { time_s: 45, load: { kind: 'zone', value: 5 } }, { distance_m: 400, load: { kind: 'zone', value: 4 } }] },
+      exercise: { id: 'e2', name: 'Rodd', load_type: 'time', movement_pattern: 'locomotion', deleted: false },
+    }
+    render(<Harness initial={[row('r1', 'e1', 'Knäböj'), mixed].map(draftFromRow)} />)
+    // the real summary, not the first set's kinds stretched over the others
+    expect(screen.getByTestId('row-summary-1').textContent).toBe('20 min/45 s/400 m @ 75 % av maxpuls/Max/Hårt')
+
+    // editing the other row leaves it exactly as stored
+    fireEvent.click(within(screen.getByTestId('workout-row-0')).getByRole('button', { name: 'Redigera' }))
+    fireEvent.change(screen.getByLabelText('Vila (s)'), { target: { value: '120' } })
+    const payload = latest.drafts.map(rowFromDraft)
+    expect(payload[0].prescription.rest_s).toBe(120)
+    expect(payload[1].prescription).toBe(mixed.prescription)
+    fireEvent.click(within(screen.getByTestId('workout-row-0')).getByRole('button', { name: 'Klar' }))
+
+    // opened: the sets as stored, no inputs for them, and one way out
+    fireEvent.click(within(screen.getByTestId('workout-row-1')).getByRole('button', { name: 'Redigera' }))
+    expect(within(screen.getByTestId('stored-sets-r5')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Set 120 min @ 75 % av maxpuls', 'Set 245 s @ Max', 'Set 3400 m @ Hårt'])
+    expect(screen.queryByLabelText('Antal set')).toBeNull()
+    expect(screen.queryByTestId('zone-0')).toBeNull()
+    expect(latest.drafts.map(rowFromDraft)[1].prescription).toBe(mixed.prescription)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gör om raden från första setet' }))
+    expect(screen.getByLabelText('Antal set')).toBeTruthy()
+    expect(latest.drafts.map(rowFromDraft)[1].prescription.sets).toEqual([1, 2, 3].map(() => ({ time_s: 1200, load: { kind: 'percent_max_hr', value: 75 } })))
+  })
+
   it('"Variera per set" exposes one line per set and the payload carries per-set values', () => {
     render(<Harness initial={[draftFromRow(row('r1', 'e1', 'Knäböj'))]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Redigera' }))

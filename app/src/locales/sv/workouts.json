@@ -65,6 +65,8 @@
     "load": "Belastning",
     "loadText": "Text",
     "loadValue": "Värde",
+    "mixedNote": "Raden har set av olika slag (olika mål eller belastning per set), så den kan inte ändras här. Den sparas precis som den är.",
+    "mixedRewrite": "Gör om raden från första setet",
     "moveDown": "Flytta ner",
     "moveUp": "Flytta upp",
     "noMatch": "Ingen övning matchar.",

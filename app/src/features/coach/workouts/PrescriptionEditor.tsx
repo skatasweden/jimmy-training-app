@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { LOAD_KINDS, WORKOUT_LIMITS, ZONE_LEVELS, levelOfZone, type LoadKind, type ZoneLevel } from '@/hooks/useWorkouts'
-import { TARGET_KINDS, VALUE_LOAD_KINDS, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
+import { TARGET_KINDS, VALUE_LOAD_KINDS, fmtLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
+import { Button } from '@/components/ui/Button'
 import { ChipGroup } from '@/components/ui/ChipGroup'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
@@ -14,9 +15,14 @@ import { Textarea } from '@/components/ui/Textarea'
  * template line) or varied per set (one line per set — values only). Everything is a string
  * while typing; `lib/prescription.ts` parses on save. A `zone` load is not typed: each set picks
  * one of the five level chips (a zone always has a level — the first one chosen is "Lätt").
+ *
+ * A row whose sets do not share one target kind and one load kind (`draft.raw`, e.g. written
+ * through the API) has no editor: it shows its sets as they are stored and is saved untouched,
+ * until the coach starts it over from its first set.
  */
 export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft; onChange: (d: RowDraft) => void; error?: string | null }) {
   const { t } = useTranslation('workouts')
+  if (draft.raw) return <StoredPrescription draft={draft} onChange={onChange} />
   const id = (suffix: string) => `row-${draft.key}-${suffix}`
   const set = <K extends keyof RowDraft>(k: K, v: RowDraft[K]) => onChange({ ...draft, [k]: v })
   const hasLoadValue = VALUE_LOAD_KINDS.includes(draft.load_kind)
@@ -142,6 +148,29 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
         </Field>
       </div>
       {error ? <p role="alert" className="text-[0.85rem] text-danger">{error}</p> : null}
+    </div>
+  )
+}
+
+/** The read-only view of a row the builder cannot express: one line per stored set, and the way out. */
+function StoredPrescription({ draft, onChange }: { draft: RowDraft; onChange: (d: RowDraft) => void }) {
+  const { t } = useTranslation('workouts')
+  const tt = (key: string, opts?: Record<string, unknown>) => String(t(key, opts as never))
+  return (
+    <div className="space-y-4 pt-2" data-testid={`prescription-${draft.key}`}>
+      <p className="max-w-[560px] text-[0.9rem] text-muted">{t('rows.mixedNote')}</p>
+      <ol className="space-y-1.5" data-testid={`stored-sets-${draft.key}`}>
+        {(draft.raw?.sets ?? []).map((s, i) => {
+          const load = fmtLoad(s.load, tt)
+          return (
+            <li key={i} className="flex flex-wrap items-baseline gap-x-3 font-mono text-[0.85rem] tracking-[0.02em] text-ink">
+              <span className="w-[52px] text-[0.75rem] uppercase tracking-[0.12em] text-faint">{t('rows.setN', { n: i + 1 })}</span>
+              <span>{load ? `${fmtTarget(s, tt)} @ ${load}` : fmtTarget(s, tt)}</span>
+            </li>
+          )
+        })}
+      </ol>
+      <Button type="button" variant="ghost" onClick={() => onChange(rewriteDraft(draft))}>{t('rows.mixedRewrite')}</Button>
     </div>
   )
 }

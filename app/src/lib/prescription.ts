@@ -2,9 +2,12 @@
  * Prescription helpers for the builder (frontend only — the server's `normalizePrescription` is
  * the authority). The builder edits a `RowDraft`: ONE target kind and ONE load kind per row, N
  * sets that are either uniform (one template set) or varied per set (values only). `rowFromDraft`
- * expands that into the API's per-set schema; `draftFromRow` folds an API row back — a
- * prescription the UI cannot express (mixed kinds per set) still round-trips: it is shown as
- * varied with the first set's kinds and re-saved from the values the coach sees.
+ * expands that into the API's per-set schema; `draftFromRow` folds an API row back. A
+ * prescription the builder cannot express — sets that do not share one target kind and one load
+ * kind, e.g. written by an AI through the API as "20 min @ 75 % of max HR, 45 s @ max" — is kept
+ * as it is stored (`RowDraft.raw`): shown with its real summary, sent back untouched by every
+ * save, and only rewritten when the coach explicitly starts the row over (`rewriteDraft`). A zone
+ * read as a percentage, or metres as seconds, would otherwise be saved without anybody touching it.
  */
 import type { LoadType } from '@/hooks/useExercises'
 import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
@@ -52,6 +55,12 @@ export interface RowDraft {
   rest_s: string
   tempo: string
   notes: string
+  /**
+   * Set when the stored prescription cannot be expressed as ONE target kind and ONE load kind
+   * (isExpressible): the prescription as the server gave it. While set, the row is read-only in
+   * the builder and `prescriptionFromDraft` answers it untouched.
+   */
+  raw?: Prescription
 }
 
 const emptySet = (): SetDraft => ({ value: '', max: '', load: '', rpe: '', rir: '' })
@@ -106,6 +115,22 @@ function setDraftOf(s: SetTarget): SetDraft {
 
 const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b.max && a.load === b.load && a.rpe === b.rpe && a.rir === b.rir
 
+/**
+ * Can the builder's row model hold this prescription without changing it? Every set must share the
+ * first set's target kind and load kind — and, where the row has ONE field for it, the same
+ * `rm_reps` (percent_rm) and the same text (free).
+ */
+export function isExpressible(p: Prescription): boolean {
+  const first = p.sets[0]
+  if (!first) return true
+  const kind = targetOf(first).kind
+  const load = first.load ?? { kind: 'free' as const }
+  return p.sets.every((s) => {
+    const l = s.load ?? { kind: 'free' as const }
+    return targetOf(s).kind === kind && l.kind === load.kind && (l.rm_reps ?? 1) === (load.rm_reps ?? 1) && (l.text ?? '') === (load.text ?? '')
+  })
+}
+
 export function draftFromRow(row: WorkoutRow): RowDraft {
   const p = row.prescription
   const first = p.sets[0]
@@ -128,7 +153,19 @@ export function draftFromRow(row: WorkoutRow): RowDraft {
     rest_s: str(p.rest_s),
     tempo: p.tempo ?? '',
     notes: p.notes ?? '',
+    ...(isExpressible(p) ? {} : { raw: p }),
   }
+}
+
+/**
+ * Start a row the builder cannot express over, from its first set: every set becomes the first
+ * one (same target, same load), so what the editor then shows is what will be saved. The row's
+ * rest, tempo and notes stay.
+ */
+export function rewriteDraft(d: RowDraft): RowDraft {
+  const { raw: _raw, ...rest } = d
+  const first = d.sets[0] ?? emptySet()
+  return { ...rest, uniform: true, sets: Array.from({ length: Math.max(d.set_count, 1) }, () => ({ ...first })) }
 }
 
 /** Parses a decimal typed with comma or dot; NaN → undefined. */
@@ -151,6 +188,7 @@ export function effectiveSets(d: RowDraft): SetDraft[] {
 
 /** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min. */
 export function validateDraft(d: RowDraft): string | null {
+  if (d.raw) return null // stored as it is — the server already accepted it
   if (d.set_count < 1) return 'setsRequired'
   for (const s of effectiveSets(d)) {
     const v = int(s.value)
@@ -176,6 +214,7 @@ function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
 }
 
 export function prescriptionFromDraft(d: RowDraft): Prescription {
+  if (d.raw) return d.raw
   const sets: SetTarget[] = effectiveSets(d).map((s) => {
     const set: SetTarget = { load: loadOf(d, s) }
     const v = int(s.value) ?? 1
