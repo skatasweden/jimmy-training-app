@@ -233,8 +233,18 @@ Added in 1.4.0 (nothing removed or reshaped):
 | `GET /onboarding` | `server/ability/onboarding.ts` | the conversation to have with a new person: `{ complete, intro, questions[{ id, ask{sv,en}, why, applies_if, answered, current, save{method,path,body_example}, tips[] }], then[] }`. Generated from the engines' constants and from what the person has already set; every `save` is a real request the API accepts |
 | `POST /sessions/start` | `server/session/start.ts` | `{ workout_id }` or `{ assignment_id, plan_item_id }` → 201 with the session in progress. One at a time: `resource_conflict` with `details.reason: session_in_progress` and `details.session_id` (the import `POST /sessions` now carries `details.session_id` too) |
 | `GET /sessions/current` | `server/session/read.ts` | the key owner's session in progress, or `{ "data": null }` |
-| `PUT /sessions/:id/rows/:position/sets/:setNumber` · `DELETE …` | `server/session/log.ts` `logSet` | log ONE set: no body / `{}` = done as prescribed (a `percent_rm` / `percent_top_set` set logs the person's resolved kilos), or only what differed, or `{ "skipped": true }`; `DELETE` un-logs it. `not_in_progress` (409) on a finished session |
-| `POST /sessions/:id/complete` · `POST /sessions/:id/abandon` | `server/session/complete.ts`, `status.ts` | finish (`{ rpe_session?, athlete_notes? }`) or stop the session in progress |
+| `PUT /sessions/:id/rows/:position/sets/:setNumber` · `DELETE …` | `server/session/log.ts` `logSet` | log ONE set: no body / `{}` = done as prescribed (a `percent_rm` / `percent_top_set` set logs the person's resolved kilos), or only what differed, or `{ "skipped": true }`; `DELETE` un-logs it. `not_in_progress` (409) on a finished session. Written through the RPC `session_write_set_log` — exactly that one set under the session's row lock, so sets of one row sent at the same time all survive. A set number above the plan is an extra set and must carry a value (`invalid_sets` otherwise). A body that is not valid JSON is `validation_error` (`invalid_body`), never "no body" |
+| `POST /sessions/:id/complete` · `POST /sessions/:id/abandon` | `server/session/complete.ts`, `status.ts` | finish (`{ rpe_session?, athlete_notes? }`) or stop the session in progress. A body that does not parse is refused (`invalid_body`) — a completed session cannot be changed afterwards |
+
+**`?view=compact`** (on the set `PUT` / `DELETE`, `complete` and `abandon`; `server/session/compact.ts`,
+pure, built from the same engine answer): `data` is `SessionCompact` instead of the whole session —
+`id`, `status`, `started_at`, `completed_at`, `rpe_session`, `athlete_notes`, `set` (the set this
+call wrote, as stored; null otherwise), `rest_after_s` (the script's rest after that set),
+`summary`, `progress[]`, `sets_left` and `next` (the next coach step not logged yet, with its
+`guide`; null when everything is logged or the session is over). The whole session is 20–30 000
+characters per answer; logging an ordinary workout of 24 sets one call at a time came to about
+600 000 characters, more than a conversation holds. Default `view=full` is unchanged; another value
+is `validation_error` (`invalid_view`).
 
 New in the payloads (additive):
 
@@ -320,7 +330,10 @@ would need the key anyway).
 Every tool carries a `title` and the read-only / destructive / idempotent hints; every writing
 tool takes an optional `idempotency_key`. A tool answers the API's JSON as text; a failed call
 answers the error envelope with `isError: true`. An answer above 140 000 characters is refused
-with "ask for less" (Claude takes about 150 000 per tool result).
+with "ask for less" (Claude takes about 150 000 per tool result). The live-session writes
+(`log_set`, `remove_set_log`, `complete_session`, `abandon_session`) always send `view=compact`
+(§3.3e), so logging a workout set by set costs about a thousand characters per set, not the whole
+session each time; `start_session`, `get_session` and `get_current_session` answer the whole record.
 
 **Instructions.** The design said "server instructions = the integration prompt". Claude Code
 shows a model only the first 4 096 characters of a server's instructions, and the prompt is about

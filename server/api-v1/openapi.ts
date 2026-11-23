@@ -24,6 +24,7 @@ import { LEARN_WINDOW_DAYS } from '../ability/learn.js'
 import { ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
 import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
 import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
+import { SESSION_VIEWS } from '../session/compact.js'
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
 import { MEMBER_ROLES } from '../middleware/org-access.js'
 import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_STATUS } from './errors.js'
@@ -78,8 +79,11 @@ export interface V1RouteEntry {
   description?: string
   /** Component schema name of the request body (writes). */
   request?: string
-  /** Component schema name of `data` in the response; `list` wraps it in the pagination envelope. */
-  response: { schema: string; list?: boolean; status?: 200 | 201 }
+  /**
+   * Component schema name of `data` in the response; `list` wraps it in the pagination envelope.
+   * `compact` = the schema `data` has instead when the request says `?view=compact`.
+   */
+  response: { schema: string; list?: boolean; status?: 200 | 201; compact?: string }
   query?: V1QueryParam[]
   /** Path params that are NOT a uuid (the default): name → schema + what it is. */
   params?: Record<string, { schema: Record<string, unknown>; description: string }>
@@ -96,6 +100,7 @@ const PAGINATION: V1QueryParam[] = [
 const POSITION_PARAM = { schema: { type: 'integer', minimum: 0 }, description: 'Row position in the session\'s snapshot (0-based) — `position` of a coach step.' }
 const SET_NUMBER_PARAM = { schema: { type: 'integer', minimum: 1, maximum: SESSION_LIMITS.setsMax }, description: 'Set number inside the row (1-based) — `set_number` of a coach step. A number above the plan logs an extra set, which must carry what was done (reps, weight_kg, time_s or distance_m) — an empty one is refused (`invalid_sets`), so a coach step\'s `index` sent by mistake is an error, not a silent empty set.' }
 const METRIC_PARAM = { schema: { type: 'string', enum: [...PERSON_METRICS] }, description: `Which ability: ${PERSON_METRICS.map((m) => `${m} (${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit})`).join(', ')}.` }
+const VIEW_PARAM: V1QueryParam = { name: 'view', schema: { type: 'string', enum: [...SESSION_VIEWS], default: 'full' }, description: 'compact = a short answer (`SessionCompact`): the set just written, the progress and `next`, the next set to do with the person\'s own numbers — instead of the whole session (20–30 000 characters). For logging set by set from a chat; the MCP tools use it. Read the whole record with GET /sessions/{id}.' }
 const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', format: 'date' }, description: "The caller's local day (YYYY-MM-DD) for schedule maths. Defaults to today (UTC)." }
 
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
@@ -201,10 +206,10 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   // the live session (1.4.0) — what the training page does while the person trains
   { method: 'get', path: '/sessions/current', summary: 'The key owner\'s session in progress, or null when nothing is started.', response: { schema: 'CurrentSession' } },
   { method: 'post', path: '/sessions/start', summary: 'Start a session for the key owner: an ad hoc workout, or a planned item of an assignment. One session at a time — 409 session_in_progress carries details.session_id.', request: 'SessionStart', response: { schema: 'Session', status: 201 } },
-  { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', response: { schema: 'Session' }, params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
-  { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session' }, params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
-  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', response: { schema: 'Session' }, query: [DATE_PARAM] },
-  { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session' } },
+  { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
+  { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
+  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
+  { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
 
   // ── abilities: what the key owner can do (1.4.0) ──
   { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },
@@ -538,10 +543,21 @@ export function buildComponentSchemas(): Record<string, Schema> {
     session_id: uuid, date: { ...ts, description: 'When that session was completed.' },
     sets: { type: 'array', items: obj({ reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }), time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }) }) },
   })
+  const rowProgress = obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) })
   const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program) and `abilities` — the person\'s abilities frozen when the session started, which the guides of `coach` are computed from.' }, logs: { type: 'array', items: setLog },
     previous: { type: 'object', additionalProperties: previousSets, description: 'A session in progress: per exercise id of the snapshot, the sets the person logged the last time they did that exercise. `{}` for a session that is not in progress; no key for an exercise never logged before.' },
-    progress: { type: 'array', items: obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) }), description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
+    progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
     coach: coachScript, workout_cover_url: coverUrl })
+  const sessionCompact = obj({
+    id: uuid, status: sessionBase.status, started_at: ts, completed_at: nullable(ts), rpe_session: nullable({ type: 'number' }), athlete_notes: nullable(str()),
+    set: { anyOf: [{ $ref: '#/components/schemas/SetLog' }, { type: 'null' }], description: 'The set this call wrote, as stored. null when the call removed a log or wrote no set (complete, abandon).' },
+    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). null = nothing prescribed, or no set was written.' }),
+    summary: sessionBase.summary,
+    progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
+    sets_left: { type: 'integer', description: 'Planned sets not logged yet (0 for a session that is not in progress).' },
+    next: { anyOf: [{ $ref: '#/components/schemas/CoachStep' }, { type: 'null' }], description: 'The next set to do: the first step of the coach script after the set just written that is not logged yet (else the first one not logged at all), with its `guide`. null when every planned set is logged, or the session is not in progress.' },
+  })
+  ;(sessionCompact as { description?: string }).description = 'The short answer of a live-session write with `?view=compact` (1.4.0). The whole record is GET /sessions/{id}.'
   const sessionImportRow = obj({
     position: { type: 'integer', minimum: 0, description: 'Row position in the workout snapshot (0-based).' },
     outcome: { type: 'string', enum: [...OUTCOMES] },
@@ -681,7 +697,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
-    CurrentSession: currentSession, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
+    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
     Abilities: abilities, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
@@ -716,7 +732,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       ? { type: 'object', properties: { data: { type: 'array', items: ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
       : r.response.schema === 'PromptText' || r.response.schema === 'OpenApiDocument'
         ? ref(r.response.schema)
-        : { type: 'object', properties: { data: ref(r.response.schema) }, required: ['data'] }
+        : { type: 'object', properties: { data: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, required: ['data'] }
     const content = r.response.schema === 'PromptText' ? { 'text/plain': { schema: dataSchema } } : { 'application/json': { schema: dataSchema } }
     const op: Record<string, unknown> = {
       operationId: `${r.method}${r.path.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}`,

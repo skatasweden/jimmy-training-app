@@ -193,7 +193,11 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
     expect(props.position!.type).toBe('integer')
     expect(Object.keys(props)).toEqual(expect.arrayContaining(['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir', 'skipped', 'idempotency_key']))
     expect(logSet.toCall({ session_id: 'S', position: 2, set_number: 3, weight_kg: 100, reps: 4, idempotency_key: 'k1' }))
-      .toEqual({ method: 'PUT', path: '/sessions/S/rows/2/sets/3', query: {}, body: { weight_kg: 100, reps: 4 }, idempotencyKey: 'k1' })
+      .toEqual({ method: 'PUT', path: '/sessions/S/rows/2/sets/3', query: { view: 'compact' }, body: { weight_kg: 100, reps: 4 }, idempotencyKey: 'k1' })
+    // the live-session writes ask for the short answer themselves — it is not an argument
+    expect(props.view).toBeUndefined()
+    for (const name of ['remove_set_log', 'complete_session', 'abandon_session']) expect(byName(name).toCall({ session_id: 'S', position: 0, set_number: 1 }).query, name).toEqual({ view: 'compact' })
+    expect(byName('start_session').toCall({ workout_id: 'W' }).query).toEqual({})
     expect(logSet.toCall({ session_id: 'S', position: 0, set_number: 1 }).body).toEqual({}) // done as prescribed
 
     const search = byName('search_exercises')

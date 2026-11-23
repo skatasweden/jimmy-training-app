@@ -60,6 +60,7 @@ import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
 import { logSet, recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
+import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession } from '../session/status.js'
 import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
 import { buildOnboarding } from '../ability/onboarding.js'
@@ -215,6 +216,7 @@ function isCoach(c: Ctx): boolean {
   return (COACH_ROLES as readonly string[]).includes(c.get('memberRole')) || c.get('userId') === null
 }
 
+const BAD_VIEW = 'view must be full or compact'
 const NOT_JSON = 'The body is not valid JSON. Send a JSON object, or no body at all.'
 
 async function jsonBody(c: Ctx): Promise<unknown> {
@@ -663,37 +665,45 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const position = parsePosition(c.req.param('position'))
     const setNumber = parseSetNumber(c.req.param('setNumber'))
     if (position === null || setNumber === null) return objectDeniedV1(c)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
     // No body (or `{}`) = the set was done as prescribed; a body that does not parse is refused.
     const body = await readOptionalJsonBody(c)
     if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
     const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, body.body)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.session })
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session, { position, setNumber }) : r.session })
   })
   app.delete('/sessions/:id/rows/:position/sets/:setNumber', boundSession, async (c) => {
     if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
     const position = parsePosition(c.req.param('position'))
     const setNumber = parseSetNumber(c.req.param('setNumber'))
     if (position === null || setNumber === null) return objectDeniedV1(c)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
     const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, null)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.session })
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
   })
   app.post('/sessions/:id/complete', boundSession, async (c) => {
     if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
     const date = parseDateParam(c.req.query('date'))
     if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
     const body = await readOptionalJsonBody(c)
     if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
     const r = await completeSession(supabase, c.get('orgId'), c.req.param('id'), body.body, date.value)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.session })
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
   })
   app.post('/sessions/:id/abandon', boundSession, async (c) => {
     if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
     const r = await abandonSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.session })
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
   })
   app.post('/sessions', async (c) => {
     // Import a COMPLETED session for the key owner: start → verdict per row → complete, through

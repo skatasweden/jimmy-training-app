@@ -350,6 +350,14 @@ reference for what exists.
   `remove_exercise_max`, `get_public_program`, `get_current_session`, `remove_set_log`,
   `abandon_session`, `set_program_visibility` (publish / unpublish). Assigning a program you built
   yourself, the plan edits, favourites, deletes and duplicates go through `api_request`.
+- **The live-session writes have a short answer** (`?view=compact` on the set `PUT` / `DELETE`,
+  `complete` and `abandon`; added after review): the set just written, the progress and `next`,
+  the next set to do with its guide. The MCP tools `log_set`, `remove_set_log`, `complete_session`
+  and `abandon_session` always ask for it — the whole session on every set (20–30 000 characters)
+  filled a conversation before an ordinary workout was logged.
+- **One set is written atomically** (RPC `session_write_set_log`, migration `20261123000022`,
+  added after review): four `log_set` calls sent at once store four sets. A set number above the
+  plan must carry a value; a body that is not valid JSON is refused, never read as "no body".
 - **Not in v1:** the whole-row verdict and the correction of a completed session stay app-only.
 - **Not verified:** a real Claude connector against a public URL (nothing is deployed). Verified
   locally: curl and the official MCP inspector CLI, both credential forms.

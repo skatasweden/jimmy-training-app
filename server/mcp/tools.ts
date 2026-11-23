@@ -57,6 +57,13 @@ const IDEMPOTENCY: Schema = { type: 'string', maxLength: 200, description: 'Opti
 const id = (arg: string, description: string) => ({ id: { arg, description } })
 
 /**
+ * The live-session writes answer the short form (`?view=compact`, server/session/compact.ts): a
+ * person logging from a chat ticks sets off one call at a time, and the whole session on every
+ * call (20–30 000 characters) filled a conversation before an ordinary workout was done.
+ */
+const COMPACT = { view: 'compact' } as const
+
+/**
  * The same schema, written the way every tool-calling client reads: the OpenAPI components say
  * "string or null" as `type: ["string", "null"]`, which is legal JSON Schema but which clients
  * that map onto a single-`type` dialect drop. Here it becomes `anyOf` with one type per branch.
@@ -126,15 +133,17 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   {
     name: 'log_set', title: 'Log a set', route: 'put /sessions/:id/rows/:position/sets/:setNumber',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row: `set_number` of the coach step.' } },
-    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. Logging the same set again replaces it.',
+    fixedQuery: COMPACT,
+    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
   },
   {
     name: 'remove_set_log', title: 'Un-log a set', route: 'delete /sessions/:id/rows/:position/sets/:setNumber',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row.' } },
-    description: 'Remove the log of one set of the session in progress (it was logged by mistake).',
+    fixedQuery: COMPACT,
+    description: 'Remove the log of one set of the session in progress (it was logged by mistake). Answers the same short form as log_set.',
   },
-  { name: 'complete_session', title: 'Finish the session', route: 'post /sessions/:id/complete', path: id('session_id', 'The session in progress.'), description: 'Finish the session in progress. It becomes a permanent record and the plan item it was started from is done. Optional: rpe_session (how hard the whole session felt, 1–10) and athlete_notes.' },
-  { name: 'abandon_session', title: 'Abandon the session', route: 'post /sessions/:id/abandon', path: id('session_id', 'The session in progress.'), description: 'Stop the session in progress without finishing it. What was logged is kept; the plan item stays planned. Ask the person first.' },
+  { name: 'complete_session', title: 'Finish the session', route: 'post /sessions/:id/complete', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Finish the session in progress. It becomes a permanent record and the plan item it was started from is done. Optional: rpe_session (how hard the whole session felt, 1–10) and athlete_notes. Answers the short form (status, summary, progress); read the record with get_session.' },
+  { name: 'abandon_session', title: 'Abandon the session', route: 'post /sessions/:id/abandon', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Stop the session in progress without finishing it. What was logged is kept; the plan item stays planned. Ask the person first.' },
   { name: 'import_session', title: 'Log a finished session in one call', route: 'post /sessions', description: 'Record a whole session that is already done (the person tells you afterwards): the workout (or assignment + plan item) and a verdict per row — done, adjusted with the sets actually performed, or skipped. For logging while they train use start_session and log_set instead.' },
 ]
 

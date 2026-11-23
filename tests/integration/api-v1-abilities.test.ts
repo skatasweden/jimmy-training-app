@@ -248,6 +248,21 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
     expect((await v1('DELETE', `/sessions/${sessionId}/rows/0/sets/1`, otherKey)).status).toBe(404)
   })
 
+  it('?view=compact answers the short form of a live-session write; the default stays the whole session; an unknown view is refused', async () => {
+    const res = await v1('PUT', `/sessions/${sessionId}/rows/0/sets/2?view=compact`, key, { weight_kg: 100 })
+    expect(res.status).toBe(200)
+    const short = (await json<One<Record<string, unknown>>>(res)).data
+    expect(short).toMatchObject({ id: sessionId, status: 'in_progress', set: { position: 0, set_number: 2, weight_kg: 100 } })
+    expect(Object.keys(short).sort()).toEqual(['athlete_notes', 'completed_at', 'id', 'next', 'progress', 'rest_after_s', 'rpe_session', 'set', 'sets_left', 'started_at', 'status', 'summary'])
+    const removed = await v1('DELETE', `/sessions/${sessionId}/rows/0/sets/2?view=compact`, key)
+    expect((await json<One<Record<string, unknown>>>(removed)).data).toMatchObject({ set: null, next: { position: 0, set_number: 2, guide: { kg: expect.any(Number) } } })
+    const bad = await v1('PUT', `/sessions/${sessionId}/rows/0/sets/2?view=tiny`, key, {})
+    expect(bad.status).toBe(400)
+    expect(await json<ErrorBody>(bad)).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_view' } })
+    const full = (await json<One<Session>>(await v1('GET', `/sessions/${sessionId}`, key))).data
+    expect(full.logs.map((l) => l.set_number)).toEqual([1]) // nothing was written by the refused call
+  })
+
   it('a body that is not valid JSON is refused, never read as "no body": the set is not logged and the session is not completed', async () => {
     const raw = (method: 'PUT' | 'POST', path: string, body: string) =>
       SELF.fetch(`http://app.local/api/v1${path}`, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body })

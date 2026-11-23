@@ -202,12 +202,26 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(replay).toMatchObject({ isError: false, body: { data: { id: sessionId } } })
     expect((await call<{ data: { id: string } | null }>(key, 'get_current_session')).body.data?.id).toBe(sessionId)
 
-    await call(key, 'log_set', { session_id: sessionId, position: 0, set_number: 1 })
-    const second = await call<{ data: { logs: Array<{ set_number: number; outcome: string; time_s: number | null }> } }>(key, 'log_set', { session_id: sessionId, position: 0, set_number: 2, time_s: 25 })
-    expect(second.body.data.logs.map((l) => [l.set_number, l.time_s])).toEqual([[1, 300], [2, 25]])
+    // logging answers the short form: the set, where the session stands and the next set — never the whole record
+    type Short = { data: { status: string; set: { set_number: number; time_s: number | null } | null; rest_after_s: number | null; sets_left: number; next: { position: number; set_number: number; guide: { level: string; watts: unknown } | null } | null; rpe_session: number | null; logs?: unknown; snapshot?: unknown; coach?: unknown } }
+    const first = await call<Short>(key, 'log_set', { session_id: sessionId, position: 0, set_number: 1 })
+    expect(first.body.data).toMatchObject({ status: 'in_progress', set: { set_number: 1, time_s: 300 }, rest_after_s: 0, sets_left: 3, next: { position: 0, set_number: 2, guide: { level: 'hard', watts: { min: 228, max: 263 } } } })
+    expect([first.body.data.logs, first.body.data.snapshot, first.body.data.coach]).toEqual([undefined, undefined, undefined])
+    expect(first.raw.length).toBeLessThan(3000) // the whole session is about 10 000 characters here, and grows with every set
+    expect(started.raw.length).toBeGreaterThan(first.raw.length * 2)
+    const second = await call<Short>(key, 'log_set', { session_id: sessionId, position: 0, set_number: 2, time_s: 25 })
+    expect(second.body.data).toMatchObject({ set: { set_number: 2, time_s: 25 }, sets_left: 2, next: { set_number: 3 } })
+    // four sets reported at once (an AI client runs the calls in parallel): every one is stored
+    const many = await Promise.all([1, 2, 3, 4].map((n) => call<Short>(key, 'log_set', { session_id: sessionId, position: 0, set_number: n })))
+    expect(many.map((r) => r.isError)).toEqual([false, false, false, false])
+    const removed = await call<Short>(key, 'remove_set_log', { session_id: sessionId, position: 0, set_number: 4 })
+    expect(removed.body.data).toMatchObject({ set: null, sets_left: 1, next: { set_number: 4 } })
+    const whole = await call<{ data: { logs: Array<{ set_number: number; time_s: number | null }> } }>(key, 'get_session', { session_id: sessionId })
+    expect(whole.body.data.logs.map((l) => [l.set_number, l.time_s])).toEqual([[1, 300], [2, 30], [3, 300]])
 
-    const done = await call<{ data: { status: string; rpe_session: number } }>(key, 'complete_session', { session_id: sessionId, rpe_session: 8 })
-    expect(done.body.data).toMatchObject({ status: 'completed', rpe_session: 8 })
+    const done = await call<Short>(key, 'complete_session', { session_id: sessionId, rpe_session: 8 })
+    expect(done.body.data).toMatchObject({ status: 'completed', rpe_session: 8, next: null, sets_left: 0 })
+    expect(done.raw.length).toBeLessThan(3000)
     expect((await call<{ data: unknown }>(key, 'get_current_session')).body.data).toBeNull()
     const history = await call<{ data: Array<{ id: string }> }>(key, 'list_sessions', { status: 'completed' })
     expect(history.body.data.map((s) => s.id)).toContain(sessionId)
