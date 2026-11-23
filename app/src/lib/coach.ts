@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { ActualSetInput, CoachStep, PreviousSets, Range, SetLog, SnapshotRow, StepGuide } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
+import { formatNumber } from '@/lib/number'
 import { fmtLoad, fmtTarget } from '@/lib/prescription'
 import { prefillFromPrescribed } from '@/lib/session'
 
@@ -29,10 +30,7 @@ export function formatDuration(seconds: number, t: TFunction): string {
   return t('sessions:coach.minutes', { n: formatClock(seconds) })
 }
 
-/** A number the way it is typed here: "62,5" in Swedish, "62.5" in English; no thousands separator. */
-export function formatNumber(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(n)
-}
+export { formatNumber }
 
 /** The target of one set without its load: "8", "6–8", "4 min", "400 m". */
 export function targetOnly(set: SetTarget | null, t: TFunction): string {

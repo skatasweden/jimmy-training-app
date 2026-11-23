@@ -9,7 +9,9 @@
  * save, and only rewritten when the coach explicitly starts the row over (`rewriteDraft`). A zone
  * read as a percentage, or metres as seconds, would otherwise be saved without anybody touching it.
  */
+import i18n from '@/locales'
 import type { LoadType } from '@/hooks/useExercises'
+import { formatNumber } from '@/lib/number'
 import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
 export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m'
@@ -267,19 +269,23 @@ export function fmtTarget(s: SetTarget, t: T): string {
   return '?'
 }
 
+/** A load value the way the reader writes numbers: "82,5" in Swedish, "82.5" in English — like the guide chips beside it. */
+const fmtValue = (n: number) => formatNumber(n, i18n.language)
+
 export function fmtLoad(l: SetTarget['load'], t: T): string | null {
+  const n = l.value !== undefined ? fmtValue(l.value) : undefined
   switch (l.kind) {
-    case 'kg': return l.value !== undefined ? `${l.value} kg` : null
-    case 'percent_rm': return l.value !== undefined ? t('workouts:summary.percentRm', { n: l.value, rm: l.rm_reps ?? 1 }) : null
-    case 'percent_top_set': return l.value !== undefined ? t('workouts:summary.percentTopSet', { n: l.value }) : null
-    case 'percent_max_hr': return l.value !== undefined ? t('workouts:summary.percentMaxHr', { n: l.value }) : null
-    case 'rpe': return l.value !== undefined ? `RPE ${l.value}` : 'RPE'
-    case 'rir': return l.value !== undefined ? `RIR ${l.value}` : 'RIR'
+    case 'kg': return n !== undefined ? `${n} kg` : null
+    case 'percent_rm': return n !== undefined ? t('workouts:summary.percentRm', { n, rm: l.rm_reps ?? 1 }) : null
+    case 'percent_top_set': return n !== undefined ? t('workouts:summary.percentTopSet', { n }) : null
+    case 'percent_max_hr': return n !== undefined ? t('workouts:summary.percentMaxHr', { n }) : null
+    case 'rpe': return n !== undefined ? `RPE ${n}` : 'RPE'
+    case 'rir': return n !== undefined ? `RIR ${n}` : 'RIR'
     case 'bodyweight': return t('workouts:load.bodyweight')
     // a zone reads as its level word: "Lätt", "Hårt" — the person's own numbers come from the coach script's guide
     case 'zone': { const level = levelOfZone(l.value); return level ? t(`workouts:zone.${level}`) : null }
-    case 'watts': return l.value !== undefined ? t('workouts:summary.watts', { n: l.value }) : null
-    case 'percent_ftp': return l.value !== undefined ? t('workouts:summary.percentFtp', { n: l.value }) : null
+    case 'watts': return n !== undefined ? t('workouts:summary.watts', { n }) : null
+    case 'percent_ftp': return n !== undefined ? t('workouts:summary.percentFtp', { n }) : null
     case 'free': return l.text ?? null
   }
 }
@@ -326,7 +332,7 @@ export function summarizePrescription(p: Prescription, t: T): string {
     // same kind, different values → print the kind once ("80/80/85 kg", "RIR 2/2/1", "70/75 % av 3RM")
     const first = p.sets[0].load
     const sameKind = p.sets.every((s) => s.load.kind === first.kind && s.load.rm_reps === first.rm_reps)
-    const values = p.sets.map((s) => (s.load.value !== undefined ? String(s.load.value) : '–'))
+    const values = p.sets.map((s) => (s.load.value !== undefined ? fmtValue(s.load.value) : '–'))
     if (sameKind && VALUE_LOAD_KINDS.includes(first.kind)) {
       const joined = values.join('/')
       const asOne = fmtLoad({ ...first, value: 0 }, t) ?? ''
@@ -336,7 +342,7 @@ export function summarizePrescription(p: Prescription, t: T): string {
   }
   const rpes = p.sets.map((s) => s.rpe).filter((x): x is number => x !== undefined)
   const rirs = p.sets.map((s) => s.rir).filter((x): x is number => x !== undefined)
-  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${rpes[0]}` : `RPE ${rpes.join('/')}`)
+  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${fmtValue(rpes[0])}` : `RPE ${rpes.map(fmtValue).join('/')}`)
   if (rirs.length > 0 && p.sets[0].load.kind !== 'rir') parts.push(rirs.every((x) => x === rirs[0]) ? `RIR ${rirs[0]}` : `RIR ${rirs.join('/')}`)
   if (p.tempo) parts.push(t('workouts:summary.tempo', { tempo: p.tempo }))
   if (p.rest_s !== undefined) parts.push(t('workouts:summary.rest', { n: p.rest_s }))

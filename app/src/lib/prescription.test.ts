@@ -93,6 +93,22 @@ describe('prescription helpers (slice 4)', () => {
     expect(summarizePrescription({ sets: [zone(300, 9)] }, t)).toBe('1 × 5 min')
   })
 
+  it('a load value is written the way the reader writes numbers: a decimal comma in Swedish, a point in English', async () => {
+    const half = { sets: [{ reps: 5, load: { kind: 'percent_rm' as const, value: 82.5 } }, { reps: 5, load: { kind: 'percent_rm' as const, value: 82.5 } }, { reps: 5, load: { kind: 'percent_rm' as const, value: 82.5 } }] }
+    const ftp = { sets: [{ time_s: 1200, load: { kind: 'percent_ftp' as const, value: 87.5 } }, { time_s: 1200, load: { kind: 'percent_ftp' as const, value: 87.5 } }] }
+    expect(summarizePrescription(half, t)).toBe('3 × 5 @ 82,5 % av 1RM')
+    expect(summarizePrescription(ftp, t)).toBe('2 × 20 min @ 87,5 % av FTP')
+    expect(summarizePrescription({ sets: [{ reps: 5, load: { kind: 'kg', value: 62.5 } }] }, t)).toBe('1 × 5 @ 62,5 kg')
+    expect(summarizePrescription({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 82.5 } }] }, t)).toBe('2 × 5 @ 80/82,5 kg')
+    expect(summarizePrescription({ sets: [{ reps: 3, load: { kind: 'rpe', value: 7.5 } }] }, t)).toBe('1 × 3 @ RPE 7,5')
+    expect(summarizePrescription({ sets: [{ reps: 8, load: { kind: 'bodyweight' }, rpe: 8.5 }] }, t)).toBe('1 × 8 @ Kroppsvikt · RPE 8,5')
+    await i18n.changeLanguage('en')
+    expect(summarizePrescription(half, t)).toBe('3 × 5 @ 82.5 % of 1RM')
+    expect(summarizePrescription({ sets: [{ reps: 5, load: { kind: 'kg', value: 62.5 } }] }, t)).toBe('1 × 5 @ 62.5 kg')
+    // what is saved is a number, whatever it reads as
+    expect(rowFromDraft(draftFromRow(row({ prescription: half }))).prescription.sets[0].load.value).toBe(82.5)
+  })
+
   it('sets that repeat as a block are the block and how many times it runs — "5 min lätt, 30 s hårt"', () => {
     const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
     const fartlek = { sets: Array.from({ length: 6 }, () => [zone(300, 2), zone(30, 4)]).flat(), rest_s: 0 }
