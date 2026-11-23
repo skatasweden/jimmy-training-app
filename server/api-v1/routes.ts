@@ -45,8 +45,8 @@ import { listAssignments, readAssignment, readAssignmentRow } from '../assignmen
 import { transitionAssignment } from '../assignment/status.js'
 import { updateAssignment } from '../assignment/update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
-import { listSessions, readSession } from '../session/read.js'
-import { startSession } from '../session/start.js'
+import { findOpenSessionId, listSessions, readSession } from '../session/read.js'
+import { startSession, type StartSessionResult } from '../session/start.js'
 import { findPlannedItemForDay, readPlan } from '../assignment-plan/read.js'
 import { completePlanItem, skipPlanItem } from '../assignment-plan/finish.js'
 import { reorderPlanItems } from '../assignment-plan/reorder.js'
@@ -58,10 +58,13 @@ import { listExplorePrograms, readExploreProgram } from '../explore/read.js'
 import { followProgram } from '../explore/follow.js'
 import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
-import { recordRowVerdict } from '../session/log.js'
+import { logSet, recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { abandonSession } from '../session/status.js'
-import { parseStatusFilter as parseSessionStatus } from '../session/validate.js'
+import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
+import { buildOnboarding } from '../ability/onboarding.js'
+import { readAbilities } from '../ability/read.js'
+import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
 import { listMembers } from '../organization/members.js'
 import { apiError, engineError } from './errors.js'
 import { isMutatingMethod, resourceIdOf, sanitizeLogField, writeApiKeyAudit } from './audit.js'
@@ -558,7 +561,58 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     return c.json({ data: { workout_id: c.req.param('id'), favorite: false } })
   })
 
+  // ── abilities: what the key owner can do (1.4.0) — self-only, the same engine as the abilities page ──
+  const PERSON_ONLY = 'This belongs to a person (no service caller)'
+  const abilityAnswer = (c: Ctx, r: AbilityResult) => (r.ok ? c.json({ data: r.abilities }) : engineError(c, r))
+  app.get('/abilities', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const abilities = await readAbilities(supabase, c.get('orgId'), userId)
+    if (!abilities) return apiError(c, 'internal_error', '')
+    return c.json({ data: abilities })
+  })
+  app.put('/abilities/metrics/:metric', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await setMetric(supabase, c.get('orgId'), userId, c.req.param('metric'), await jsonBody(c)))
+  })
+  app.delete('/abilities/metrics/:metric', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await deleteMetric(supabase, c.get('orgId'), userId, c.req.param('metric')))
+  })
+  app.put('/abilities/exercises/:id', boundExercise, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await setExerciseMax(supabase, c.get('orgId'), userId, c.req.param('id'), await jsonBody(c)))
+  })
+  app.delete('/abilities/exercises/:id', boundExercise, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await deleteExerciseMax(supabase, c.get('orgId'), userId, c.req.param('id')))
+  })
+
+  // ── onboarding: the questions to ask a new person, from what is already set (1.4.0) ──
+  app.get('/onboarding', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const abilities = await readAbilities(supabase, c.get('orgId'), userId)
+    if (!abilities) return apiError(c, 'internal_error', '')
+    return c.json({ data: buildOnboarding(abilities) })
+  })
+
   // ── sessions ──
+  /** A refused start: the one-in-progress rule also says WHICH session is open (details.session_id). */
+  const startRefused = (c: Ctx, r: Extract<StartSessionResult, { ok: false }>) =>
+    r.session_id ? apiError(c, 'resource_conflict', `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
+  /** Session writes are self-only: the bound row's athlete must be the caller (same rule as the app). */
+  const ownSession = (c: Ctx): boolean => {
+    const userId = c.get('userId')
+    const owner = c.get('objectOwnerId')
+    return !!userId && !!owner && owner.toLowerCase() === userId.toLowerCase()
+  }
+  const NOT_YOUR_SESSION = 'Only the person training can log their own session'
+
   app.get('/sessions', async (c) => {
     const status = parseSessionStatus(c.req.query('status'))
     if (!status.ok) return apiError(c, 'validation_error', 'Unknown status filter', { reason: status.error })
@@ -581,10 +635,58 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!list) return apiError(c, 'internal_error', '')
     return c.json({ data: list.slice(0, p.limit), pagination: { limit: p.limit, offset: p.offset, has_more: list.length > p.limit } })
   })
+  // The live session (1.4.0) — what the training page does: start, tick sets off, finish. Registered
+  // BEFORE /sessions/:id so `current` and `start` are never read as a session id.
+  app.get('/sessions/current', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const openId = await findOpenSessionId(supabase, c.get('orgId'), userId)
+    return c.json({ data: openId ? await readSession(supabase, c.get('orgId'), openId) : null })
+  })
+  app.post('/sessions/start', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await startSession(supabase, c.get('orgId'), userId, await jsonBody(c))
+    if (!r.ok) return startRefused(c, r)
+    return c.json({ data: r.session }, 201)
+  })
   app.get('/sessions/:id', boundSession, async (c) => {
     const s = await readSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!s) return objectDeniedV1(c)
     return c.json({ data: s })
+  })
+  app.put('/sessions/:id/rows/:position/sets/:setNumber', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return objectDeniedV1(c)
+    // No body (or `{}`) = the set was done as prescribed.
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, (await jsonBody(c)) ?? {})
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.delete('/sessions/:id/rows/:position/sets/:setNumber', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return objectDeniedV1(c)
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, null)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.post('/sessions/:id/complete', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const r = await completeSession(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c), date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.post('/sessions/:id/abandon', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await abandonSession(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
   })
   app.post('/sessions', async (c) => {
     // Import a COMPLETED session for the key owner: start → verdict per row → complete, through
@@ -614,7 +716,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       planItemId = resolved
     }
     const started = await startSession(supabase, orgId, userId, { assignment_id: body.assignment_id, plan_item_id: planItemId, workout_id: body.workout_id })
-    if (!started.ok) return engineError(c, started)
+    if (!started.ok) return startRefused(c, started)
     const sessionId = started.session.id
     const fail = async (failure: { status: number; error: string }) => {
       await abandonSession(supabase, orgId, sessionId)

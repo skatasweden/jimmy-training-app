@@ -56,6 +56,10 @@ export const RESOURCE_BY_SEGMENT: Readonly<Record<string, ScopeResource>> = {
   // public programs are programs; favourites are a mark on workouts.
   explore: 'programs',
   favorites: 'workouts',
+  // 1.4.0 — a person's abilities (and the onboarding that reads them) belong with their own
+  // training record: the same scope as their sessions, the one write an athlete may hold.
+  abilities: 'sessions',
+  onboarding: 'sessions',
 }
 
 /** Contract/introspection reads every valid key may make. */

@@ -50,4 +50,20 @@ describe('api-v1 OpenAPI ↔ V1_ROUTES ↔ mounted routes parity', () => {
     for (const status of new Set(Object.values(ERROR_CODE_STATUS))) expect(op.responses[String(status)]).toBeDefined()
     expect(op.responses['201']).toBeDefined()
   })
+
+  it('1.4.0: path params that are not ids carry their own schema; the live session and abilities are on the sessions scope', () => {
+    type Param = { name: string; in: string; schema: { type: string; format?: string; enum?: string[] } }
+    type Op = { parameters: Param[]; 'x-finsksisu': { scope: string } }
+    const logSet = doc.paths['/sessions/{id}/rows/{position}/sets/{setNumber}'].put as Op
+    const path = Object.fromEntries(logSet.parameters.filter((p) => p.in === 'path').map((p) => [p.name, p.schema]))
+    expect(path.id).toMatchObject({ type: 'string', format: 'uuid' })
+    expect(path.position).toMatchObject({ type: 'integer' })
+    expect(path.setNumber).toMatchObject({ type: 'integer' })
+    const metric = doc.paths['/abilities/metrics/{metric}'].put as Op
+    expect(metric.parameters.find((p) => p.name === 'metric')!.schema.enum).toEqual(['max_hr_bpm', 'ftp_w', 'threshold_pace_s_per_km', 'vo2max', 'body_weight_kg'])
+    expect(metric['x-finsksisu'].scope).toBe('sessions:write')
+    expect((doc.paths['/abilities'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
+    expect((doc.paths['/onboarding'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
+    expect(V1_VERSION).toBe('1.4.0')
+  })
 })
