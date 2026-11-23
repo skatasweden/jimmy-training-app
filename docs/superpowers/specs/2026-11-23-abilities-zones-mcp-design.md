@@ -394,6 +394,13 @@ Where the build differs from §4.8, or adds to it. `ARCHITECTURE_PRD.md` §4.2�
   before — the targets under the phase word needed the room.
 - **The connector card is always on the API page**; the whole address is copyable only while the
   key is shown (right after it is made), because the app never sees a key again.
+- **After review (2026-11-23):** a `percent_top_set` follows its row's top set per set — each
+  other set counts as lifted when it is logged, as planned until then, so a ticked warm-up never
+  stands in for a top set still to come. The builder keeps a row whose sets mix target or load
+  kinds exactly as stored (read-only, "Gör om raden från första setet" is the way out) — it used
+  to fold such a row onto the first set's kinds and save it. On the clock "Sedan" names the next
+  bout of the same exercise also across rows; paused, the bout line carries the level. Load
+  values follow the language (`82,5 % av 1RM`).
 - **Not built:** the builder does not show the person's own numbers beside a row (the workout
   answer carries them in `coach.steps[].guide`), and still does not show `coach.warnings`.
 
