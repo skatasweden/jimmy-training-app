@@ -3,8 +3,12 @@
  * PRESCRIBED, the planned day and program (when started from an assignment). Built from the SAME
  * WorkoutDto the coach builder reads, so the athlete performs exactly what the coach saved.
  * Exercise description / media are NOT snapshotted (catalog truth, read live by the client).
+ * The person's abilities ARE (spec 2026-11-23 §4.5): the effective 1RM / FTP / max heart rate /
+ * threshold pace the workout's relative loads need, as they were at start — so an ability changed
+ * later never changes what a started session asked for.
  * Pure — no DB.
  */
+import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { ProgramDayDto } from '../program/shared.js'
 import type { ScheduleMode } from '../program/validate.js'
 import type { Prescription } from '../workout/prescription.js'
@@ -36,6 +40,8 @@ export interface Snapshot {
     plan_position: number | null
   } | null
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null
+  /** The abilities frozen at start (only what the rows need). null = a session started before abilities existed. */
+  abilities: EffectiveAbilities | null
 }
 
 export function buildSnapshot(
@@ -43,6 +49,7 @@ export function buildSnapshot(
   day: ProgramDayDto | null,
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null,
   planItem: { id: string; position: number; label: string | null; notes: string | null; is_optional: boolean } | null = null,
+  abilities: EffectiveAbilities | null = null,
 ): Snapshot {
   return {
     workout: { id: workout.id, name: workout.name, slug: workout.slug, description: workout.description ?? null, est_duration_min: workout.est_duration_min ?? null },
@@ -62,6 +69,7 @@ export function buildSnapshot(
         ? { id: planItem.id, label: planItem.label, notes: planItem.notes, sequence_index: null, week_number: null, weekday: null, is_optional: planItem.is_optional, plan_item_id: planItem.id, plan_position: planItem.position }
         : null,
     program: program ? { id: program.id, name: program.name, schedule_mode: program.schedule_mode } : null,
+    abilities,
   }
 }
 
@@ -74,5 +82,6 @@ export function readSnapshot(raw: unknown): Snapshot {
     rows,
     day: s.day ?? null,
     program: s.program ?? null,
+    abilities: s.abilities && typeof s.abilities === 'object' && !Array.isArray(s.abilities) ? s.abilities : null,
   }
 }

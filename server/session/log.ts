@@ -10,16 +10,28 @@
  * (derive.ts mergeSetLog) and the row is replaced through the same RPC.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { guidesOfRow, topSetsFromLogs } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
-import { logForSet, logsForVerdict, mergeSetLog, type SetLogWrite } from './derive.js'
+import { logForSet, logsForVerdict, mergeSetLog, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
-import { readSnapshot } from './snapshot.js'
+import { readSnapshot, type Snapshot, type SnapshotRow } from './snapshot.js'
 import { LOG_COLUMNS, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
 import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from './validate.js'
 
 export type VerdictResult =
   | { ok: true; session: SessionDto }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string }
+
+/**
+ * The kilos the coach script resolves for the sets of one row — the SAME guide the training page
+ * shows (server/coach/guide.ts), from the abilities frozen in the snapshot. `rowLogs` = the sets
+ * already logged in the row: a percent_top_set is a share of the heaviest of them.
+ */
+function guideKgOf(snapshot: Snapshot, row: SnapshotRow, rowLogs: SetLogWrite[] = []): GuideKg {
+  const top = topSetsFromLogs([row], rowLogs.map((l) => ({ position: row.position, set_number: l.set_number, outcome: l.outcome, weight_kg: l.weight_kg }))).get(row.position)
+  const guides = guidesOfRow(row, snapshot.abilities, top)
+  return (setNumber) => guides[setNumber - 1]?.kg ?? null
+}
 
 export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, body: unknown): Promise<VerdictResult> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, status: 400, error: 'invalid_body' }
@@ -29,10 +41,12 @@ export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, 
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshotRow = readSnapshot(row.prescription_snapshot).rows.find((r) => r.position === position)
+  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
-  const logs = logsForVerdict(snapshotRow, v.value)
+  // The verdict replaces every set of the row, so nothing logged in it can be the top set.
+  const logs = logsForVerdict(snapshotRow, v.value, guideKgOf(snapshot, snapshotRow))
   const { data, error } = await supabase.rpc('session_replace_row_logs', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_logs: logs })
   if (error) {
     console.error('[session] verdict failed', error.message)
@@ -78,12 +92,13 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshotRow = readSnapshot(row.prescription_snapshot).rows.find((r) => r.position === position)
+  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
   const existing = await readRowLogs(supabase, sessionId, position)
   if (!existing) return { ok: false, status: 500, error: 'update_failed' }
-  const logs = mergeSetLog(existing, setNumber, input ? logForSet(snapshotRow, setNumber, input) : null)
+  const logs = mergeSetLog(existing, setNumber, input ? logForSet(snapshotRow, setNumber, input, guideKgOf(snapshot, snapshotRow, existing)) : null)
   const { data, error } = await supabase.rpc('session_replace_row_logs', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_logs: logs })
   if (error) {
     console.error('[session] set log failed', error.message)

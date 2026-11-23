@@ -15,7 +15,7 @@ const log = (over: Partial<SetLog> = {}): SetLog => ({
   adjustment_note: null, prescribed: null, logged_at: '', ...over,
 })
 const step = (over: Partial<CoachStep> = {}): CoachStep => ({
-  index: 0, position: 0, set_number: 1, set_count: 2, group: null, round: null, exercise: { id: 'ex', name: 'Löpning' }, set: { time_s: 240, load: { kind: 'free' } }, work_s: 240, rest_after_s: 180, ...over,
+  index: 0, position: 0, set_number: 1, set_count: 2, group: null, round: null, exercise: { id: 'ex', name: 'Löpning' }, set: { time_s: 240, load: { kind: 'free' } }, work_s: 240, rest_after_s: 180, guide: null, ...over,
 })
 
 /** lib/coach.ts — how a coach step is shown; the order and the clocks come from the server. */

@@ -2,10 +2,11 @@
  * The D6 copy rules — pure: given a snapshot row and the athlete's verdict, the set_log rows to
  * write (one per prescribed set for done/skipped, one per actual set for adjusted).
  *
- *   done     → actual = prescribed: reps ← reps | reps_range.min; weight_kg ← load.value only when
- *              load.kind = 'kg'; time_s / distance_m copied; rpe ← set.rpe | rpe-load value;
- *              rir ← set.rir | rir-load value; everything else NULL (a % load has no kg until §6
- *              reference values exist).
+ *   done     → actual = prescribed: reps ← reps | reps_range.min; weight_kg ← load.value when
+ *              load.kind = 'kg', or — for a percent_rm / percent_top_set load — the kilos the coach
+ *              script resolved for THIS person (`guideKg`, server/coach/guide.ts; NULL when the
+ *              person has no 1RM for the exercise); time_s / distance_m copied; rpe ← set.rpe |
+ *              rpe-load value; rir ← set.rir | rir-load value; everything else NULL.
  *   adjusted → the athlete's sets as given; log i carries prescribed = plan.sets[i] (extra sets →
  *              prescribed null); the note on every row of the exercise.
  *   skipped  → one row per prescribed set, actuals NULL, optional note.
@@ -36,12 +37,21 @@ export interface SetLogWrite {
 
 const EMPTY: ActualSet = { reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null }
 
-/** The "done" actuals of one prescribed set (D6). */
-export function actualsFromPrescribed(s: SetTarget): ActualSet {
+/** The kilos the coach script resolved for a set of the row (1-based set number), or null. */
+export type GuideKg = (setNumber: number) => number | null
+
+const NO_GUIDE: GuideKg = () => null
+
+/**
+ * The "done" actuals of one prescribed set (D6). `guideKg` = the kilos the coach script resolved
+ * for a % load (percent_rm / percent_top_set) — "done as prescribed" then logs those kilos.
+ */
+export function actualsFromPrescribed(s: SetTarget, guideKg: number | null = null): ActualSet {
   const load = s.load ?? { kind: 'free' as const }
+  const relative = load.kind === 'percent_rm' || load.kind === 'percent_top_set'
   return {
     reps: s.reps ?? s.reps_range?.min ?? null,
-    weight_kg: load.kind === 'kg' && typeof load.value === 'number' ? load.value : null,
+    weight_kg: load.kind === 'kg' && typeof load.value === 'number' ? load.value : relative ? guideKg : null,
     time_s: s.time_s ?? null,
     distance_m: s.distance_m ?? null,
     rpe: s.rpe ?? (load.kind === 'rpe' && typeof load.value === 'number' ? load.value : null),
@@ -49,7 +59,7 @@ export function actualsFromPrescribed(s: SetTarget): ActualSet {
   }
 }
 
-export function logsForVerdict(row: SnapshotRow, verdict: VerdictInput): SetLogWrite[] {
+export function logsForVerdict(row: SnapshotRow, verdict: VerdictInput, guideKg: GuideKg = NO_GUIDE): SetLogWrite[] {
   const planned = Array.isArray(row.prescription?.sets) ? row.prescription.sets : []
   const base = { exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id ?? null, adjustment_note: verdict.adjustment_note }
   if (verdict.outcome === 'adjusted') {
@@ -61,7 +71,7 @@ export function logsForVerdict(row: SnapshotRow, verdict: VerdictInput): SetLogW
     ...base,
     set_number: i + 1,
     outcome: verdict.outcome,
-    ...(verdict.outcome === 'done' && p ? actualsFromPrescribed(p) : EMPTY),
+    ...(verdict.outcome === 'done' && p ? actualsFromPrescribed(p, guideKg(i + 1)) : EMPTY),
     prescribed: p,
   }))
 }
@@ -69,8 +79,9 @@ export function logsForVerdict(row: SnapshotRow, verdict: VerdictInput): SetLogW
 /**
  * Did the athlete do something else than the plan? Only what the plan states can be deviated
  * from: reps outside the prescribed number (or range), another time / distance, other kilos than a
- * `kg` load, another RPE / RIR than the prescribed one. Logging kilos against a % load, or an RPE
- * where none was prescribed, adds information — it is not an adjustment.
+ * `kg` load, another RPE / RIR than the prescribed one. Logging kilos against a % load (the
+ * resolved ones or any other), or an RPE where none was prescribed, adds information — it is not
+ * an adjustment.
  */
 export function deviatesFromPlan(actual: ActualSet, prescribed: SetTarget): boolean {
   const plan = actualsFromPrescribed(prescribed)
@@ -86,12 +97,12 @@ export function deviatesFromPlan(actual: ActualSet, prescribed: SetTarget): bool
 }
 
 /** The write row for ONE logged set of a snapshot row. */
-export function logForSet(row: SnapshotRow, setNumber: number, input: SetInput): SetLogWrite {
+export function logForSet(row: SnapshotRow, setNumber: number, input: SetInput, guideKg: GuideKg = NO_GUIDE): SetLogWrite {
   const planned = Array.isArray(row.prescription?.sets) ? row.prescription.sets : []
   const prescribed = planned[setNumber - 1] ?? null
   const base = { exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id ?? null, set_number: setNumber, adjustment_note: null, prescribed }
   if (input.skipped) return { ...base, outcome: 'skipped', ...EMPTY }
-  const asPrescribed = prescribed ? actualsFromPrescribed(prescribed) : EMPTY
+  const asPrescribed = prescribed ? actualsFromPrescribed(prescribed, guideKg(setNumber)) : EMPTY
   const actual: ActualSet = { ...asPrescribed, ...input.patch }
   return { ...base, outcome: prescribed && !deviatesFromPlan(actual, prescribed) ? 'done' : 'adjusted', ...actual }
 }

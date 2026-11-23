@@ -56,7 +56,7 @@ import { SessionPage } from './SessionPage'
 const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg' as const, value } })
 const hold = { time_s: 45, load: { kind: 'bodyweight' as const } }
 const step = (index: number, position: number, set_number: number, set_count: number, name: string, set: CoachStep['set'], work_s: number | null, rest_after_s: number | null): CoachStep =>
-  ({ index, position, set_number, set_count, group: null, round: null, exercise: { id: `ex${position + 1}`, name }, set, work_s, rest_after_s })
+  ({ index, position, set_number, set_count, group: null, round: null, exercise: { id: `ex${position + 1}`, name }, set, work_s, rest_after_s, guide: null })
 
 /** Knäböj 2 × 5 @ 80 kg (rest 120) then Planka 2 × 45 s (rest 30) — as the server would script it. */
 const base = (): Session => ({
@@ -74,6 +74,7 @@ const base = (): Session => ({
     ],
     day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
     program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
+    abilities: null,
   },
   logs: [],
   progress: [{ position: 0, sets_planned: 2, sets_logged: 0, outcome: null }, { position: 1, sets_planned: 2, sets_logged: 0, outcome: null }],
@@ -85,6 +86,7 @@ const base = (): Session => ({
     totals: { steps: 4, timed_steps: 2, work_s: 90, rest_s: 270, estimated_s: 440 },
     warnings: [],
   },
+  previous: {},
   workout_cover_url: null,
 })
 
