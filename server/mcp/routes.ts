@@ -21,11 +21,15 @@ import type { AppDeps } from '../mountRoutes.js'
 import { isV1Path, MCP_PATH, requestCredential } from '../middleware/auth.js'
 import { apiError } from '../api-v1/errors.js'
 import { IDEMPOTENCY_HEADER } from '../api-v1/idempotency.js'
-import { buildIntegrationPrompt } from '../api-v1/prompt.js'
+import { buildMcpInstructions } from '../api-v1/prompt.js'
 import { handleMcpMessage, type ToolOutcome } from './protocol.js'
 import { describeTools, mcpTools, ToolInputError, type V1Call } from './tools.js'
 
-/** Claude takes about 150 000 characters per tool result; past this the model is told to ask for less. */
+/**
+ * Claude takes about 150 000 characters per tool result; past this the model is told to ask for
+ * less. (The whole OpenAPI document is larger than that — which is why the guide lists every
+ * endpoint itself, see prompt.ts endpointIndex.)
+ */
 export const TOOL_RESULT_MAX_CHARS = 140_000
 
 /** `c.executionCtx` throws outside a Workers fetch handler (some test harnesses). */
@@ -77,7 +81,7 @@ export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv>
       {
         instructions: async () => {
           const { data: org } = await supabase.from('organizations').select('name').eq('id', key.orgId).maybeSingle()
-          return buildIntegrationPrompt({ baseUrl: new URL(c.req.url).origin, orgId: key.orgId, orgName: (org as { name: string } | null)?.name ?? null, via: 'mcp' })
+          return buildMcpInstructions({ orgName: (org as { name: string } | null)?.name ?? null })
         },
         tools: describeTools,
         callTool: async (name, args) => {

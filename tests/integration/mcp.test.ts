@@ -66,9 +66,11 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     const { id, result } = (await res.json()) as Rpc<{ protocolVersion: string; capabilities: unknown; serverInfo: { name: string; version: string }; instructions: string }>
     expect(id).toBe(1)
     expect(result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'finsksisu', version: V1_VERSION } })
-    expect(result!.instructions).toContain('as an MCP server')
-    expect(result!.instructions).toContain(space) // the caller's own space
+    // the short form of the integration prompt — a client may cut instructions at 4 096 characters
+    expect(result!.instructions.length).toBeLessThan(4096)
+    expect(result!.instructions).toContain('("Erik")') // the caller's own space
     expect(result!.instructions).toContain('Write for everybody, resolve per person')
+    expect(result!.instructions).toContain('get_guide')
     expect(result!.instructions).not.toContain(key)
   })
 
@@ -101,7 +103,7 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     const res = await rpc(key, { jsonrpc: '2.0', id: 4, method: 'tools/list' }, { 'MCP-Protocol-Version': '2025-06-18' })
     const { result } = (await res.json()) as Rpc<{ tools: Tool[] }>
     const names = result!.tools.map((t) => t.name)
-    for (const n of ['whoami', 'get_onboarding', 'get_abilities', 'set_ability', 'create_workout', 'start_session', 'log_set', 'complete_session', 'api_request']) expect(names, n).toContain(n)
+    for (const n of ['whoami', 'get_guide', 'get_onboarding', 'get_abilities', 'set_ability', 'create_workout', 'start_session', 'log_set', 'complete_session', 'api_request']) expect(names, n).toContain(n)
     for (const t of result!.tools) expect(t.inputSchema.type, t.name).toBe('object')
     const setAbility = result!.tools.find((t) => t.name === 'set_ability')!
     expect(setAbility.inputSchema.required).toEqual(['metric', 'value'])
@@ -132,7 +134,21 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(found.body.data.map((e) => e.id)).toEqual([exerciseId])
     expect(found.body.pagination.limit).toBe(5)
     const prompt = await call<string>(key, 'api_request', { method: 'GET', path: '/prompt' })
-    expect(prompt.raw).toContain('Finsk Sisu') // text/plain passes through as text
+    expect(prompt.raw).toContain('Authorization: Bearer fs_live_...') // text/plain passes through as text
+  })
+
+  it('get_guide is the full integration prompt, worded for a reader with tools, with every endpoint in it', async () => {
+    const guide = await call<string>(key, 'get_guide')
+    expect(guide.isError).toBe(false)
+    expect(guide.raw.startsWith('You are connected to Finsk Sisu, a training app, as an MCP server.')).toBe(true)
+    for (const needle of [space, 'Write for everybody, resolve per person', '## Every endpoint', '`POST /sessions/start`', '`DELETE /favorites/{id}`']) expect(guide.raw).toContain(needle)
+    expect(guide.raw).not.toContain('Authorization: Bearer')
+  })
+
+  it('an answer too large for one tool result is refused with how to ask for less (the whole OpenAPI document)', async () => {
+    const res = await call<string>(key, 'api_request', { method: 'GET', path: '/openapi.json' })
+    expect(res.isError).toBe(true)
+    expect(res.raw).toContain('too large for one tool result')
   })
 
   it('api_request cannot leave /api/v1 and cannot call the MCP endpoint itself', async () => {
@@ -213,7 +229,7 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(result).toMatchObject({ resultType: 'complete', capabilities: { tools: {} } })
     expect(result!.supportedVersions).toEqual([MODERN, '2025-11-25', '2025-06-18', '2025-03-26'])
     expect(result!._meta['io.modelcontextprotocol/serverInfo']!.name).toBe('finsksisu')
-    expect(result!.instructions).toContain(space)
+    expect(result!.instructions).toContain('get_guide')
   })
 
   it('modern tools/list and tools/call carry resultType; an unknown method is 404 and a header that disagrees with the body 400', async () => {

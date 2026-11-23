@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildIntegrationPrompt } from '../../server/api-v1/prompt'
-import { V1_VERSION } from '../../server/api-v1/openapi'
+import { buildIntegrationPrompt, buildMcpInstructions, MCP_INSTRUCTIONS_MAX_CHARS } from '../../server/api-v1/prompt'
+import { honoPathToOpenApi, V1_ROUTES, V1_VERSION } from '../../server/api-v1/openapi'
+import { mcpTools } from '../../server/mcp/tools'
 import { LOAD_KINDS } from '../../server/workout/prescription'
 import { ZONES } from '../../server/ability/zones'
 import { METRIC_SPECS, PERSON_METRICS } from '../../server/ability/metrics'
@@ -51,12 +52,36 @@ describe('the integration prompt', () => {
     expect(numbers.length).toBe(14)
   })
 
-  it('as MCP instructions it opens with how the tools map onto the API and does not point at itself', () => {
+  it('every endpoint of the inventory is listed, with the fields of its body', () => {
+    for (const r of V1_ROUTES) expect(text, `${r.method} ${r.path}`).toContain(`- \`${r.method.toUpperCase()} ${honoPathToOpenApi(r.path)}\` — `)
+    expect(text).toContain('`PATCH /workouts/{id}` — Update workout meta (partial; rows via PUT …/rows). Body: name, description, est_duration_min, tags.')
+    expect(text).toContain('`POST /assignments/{id}/plan/reorder`')
+    expect(text).toContain('Body: item_ids*, plan_version*.')
+    expect(text).toContain('`PUT /abilities/metrics/{metric}`')
+  })
+
+  it('via mcp: the same rules for a reader with tools — how tools map onto the API, no key to send, no pointer at itself', () => {
     const mcp = buildIntegrationPrompt({ ...input, via: 'mcp' })
     expect(mcp.startsWith('You are connected to Finsk Sisu, a training app, as an MCP server.')).toBe(true)
     expect(mcp).toContain('api_request')
     expect(mcp).not.toContain('is also an MCP server')
     expect(mcp).not.toContain('Authorization: Bearer')
+    // the whole OpenAPI document is larger than a tool result can carry: the opening points at the endpoint list instead
+    expect(mcp.split('## How the app works')[0]).not.toContain('openapi.json')
+    expect(mcp).toContain('## Every endpoint')
     expect(text).toContain('https://finsksisu.app/api/v1/mcp')
+  })
+
+  it('the MCP server instructions fit the 4 096 characters a client shows, name only tools that exist, and point at get_guide', () => {
+    const short = buildMcpInstructions({ orgName: 'Erik' })
+    expect(short.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_MAX_CHARS)
+    expect(MCP_INSTRUCTIONS_MAX_CHARS).toBeLessThan(4096)
+    expect(short).toContain('("Erik")')
+    expect(short).toContain('Call `get_guide` once')
+    expect(short).toContain('"very_easy" | "easy" | "moderate" | "hard" | "max"')
+    const tools = new Set(mcpTools().map((t) => t.name))
+    const named = [...short.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!).filter((n) => !n.includes('.'))
+    expect(named.length).toBeGreaterThan(10)
+    for (const n of named) expect(tools.has(n), n).toBe(true)
   })
 })

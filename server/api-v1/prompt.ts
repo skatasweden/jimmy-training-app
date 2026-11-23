@@ -17,7 +17,7 @@ import { ZONE_LEVELS, ZONES } from '../ability/zones.js'
 import { ERROR_CODE_STATUS, ERROR_CODE_DESCRIPTIONS, type ApiErrorCode } from './errors.js'
 import { SCOPE_RESOURCES } from './scopes.js'
 import { API_KEY_PREFIX } from '../api-keys/generate.js'
-import { V1_VERSION } from './openapi.js'
+import { buildComponentSchemas, honoPathToOpenApi, V1_ROUTES, V1_VERSION } from './openapi.js'
 
 /** Older keys may carry narrower scopes; keys made in the app today are always full access. */
 const SCOPE_NOTE = `Older keys may carry narrower scopes than full access (\`read\` / \`write\`, or \`<resource>:<read|write>\` over ${SCOPE_RESOURCES.map((r) => `\`${r}\``).join(', ')}); a call outside the key's scopes answers \`scope_denied\`.`
@@ -31,6 +31,25 @@ const METRIC_LIST = PERSON_METRICS.map((m) => `\`${m}\` (${METRIC_SPECS[m].unit}
 
 /** "at least 2.5 %" — from the factor the suggestion engine uses. */
 const SUGGEST_PERCENT = Math.round((SUGGEST_FACTOR - 1) * 1000) / 10
+
+/**
+ * Every endpoint on one line each, straight from the inventory (V1_ROUTES): method, path, what it
+ * does, and — for a write — the top-level fields of its body. An AI that cannot (or should not)
+ * read the whole OpenAPI document still knows what exists and what to send.
+ */
+function endpointIndex(): string {
+  const schemas = buildComponentSchemas()
+  return V1_ROUTES
+    .filter((r) => (r.lifecycle?.status ?? 'active') !== 'retired')
+    .map((r) => {
+      const fields = r.request ? Object.keys((schemas[r.request]?.properties as Record<string, unknown> | undefined) ?? {}) : []
+      const required = new Set((r.request ? (schemas[r.request]?.required as string[] | undefined) : undefined) ?? [])
+      const body = fields.length > 0 ? ` Body: ${fields.map((f) => (required.has(f) ? `${f}*` : f)).join(', ')}.` : ''
+      const query = (r.query ?? []).filter((q) => q.name !== 'limit' && q.name !== 'offset').map((q) => q.name)
+      return `- \`${r.method.toUpperCase()} ${honoPathToOpenApi(r.path)}\` — ${r.summary}${query.length > 0 ? ` Query: ${query.join(', ')}.` : ''}${body}`
+    })
+    .join('\n')
+}
 
 export interface IntegrationPromptInput {
   baseUrl: string
@@ -49,7 +68,7 @@ export function buildIntegrationPrompt(input: IntegrationPromptInput): string {
   const opening = input.via === 'mcp'
     ? `You are connected to Finsk Sisu, a training app, as an MCP server. Each tool is ONE call of the app's HTTP API, which is described below; the user's API key is already attached to the connection, so never ask for it. Where the text says \`GET /abilities\` use the tool that does it (\`get_abilities\`); for an endpoint without a tool of its own use \`api_request { method, path, query?, body? }\` with the path as written here (relative to ${api}). A tool answers the API's JSON; a failed call answers the error envelope below with \`isError\`.
 
-With the key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, set what the user can do (their abilities), log their training set by set, and read what they have trained. Never invent endpoints — \`api_request { "method": "GET", "path": "/openapi.json" }\` returns the complete, always-true interface (OpenAPI 3.1, version ${V1_VERSION}).`
+With the key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, set what the user can do (their abilities), log their training set by set, and read what they have trained. Never invent endpoints — every endpoint of the API (version ${V1_VERSION}) is listed at the end of this text, and each tool's input schema is the exact shape of the request it makes.`
     : `You are helping a person on Finsk Sisu, a training app, through its HTTP API. With the user's API key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, set what the user can do (their abilities), log their training set by set, and read what they have trained. Use this contract. Never invent endpoints — fetch ${api}/openapi.json (OpenAPI 3.1, version ${V1_VERSION}) for the complete, always-true interface.`
   const errorTable = Object.entries(ERROR_CODE_STATUS)
     .map(([code, status]) => `| \`${code}\` | ${status} | ${ERROR_CODE_DESCRIPTIONS[code as ApiErrorCode]} |`)
@@ -152,9 +171,39 @@ Common \`details.reason\` values: \`invalid_prescription\`, \`invalid_load\`, \`
 8. Train: \`GET /assignments/<assignment_id>/plan\` → \`POST /sessions/start { "assignment_id": "<id>", "plan_item_id": "<next.id>" }\` → \`PUT /sessions/<id>/rows/0/sets/1 {}\` per set as the person reports it → \`POST /sessions/<id>/complete { "rpe_session": 7 }\`.
 9. Later: \`GET /sessions\` → what was actually done; \`GET /abilities\` → what the logs now say, and any \`suggestion\` to tell the person about.
 
+## Every endpoint
+
+Paths are relative to ${api}. A \`*\` marks a required body field; every list also takes \`limit\` and \`offset\`.
+
+${endpointIndex()}
+
 ${SCOPE_NOTE}
 
-Keep payloads minimal, reuse ids, and read the OpenAPI document for every field you are unsure about.${input.via === 'mcp' ? '' : `
+Keep payloads minimal and reuse ids.${input.via === 'mcp' ? '' : ` Read the OpenAPI document for every field you are unsure about.
 
 The same API is also an MCP server (Streamable HTTP, tools only) at ${api}/mcp — authenticated with the same key.`}`
+}
+
+/** Claude Code shows a model only the first 4 096 characters of a server's instructions. */
+export const MCP_INSTRUCTIONS_MAX_CHARS = 4000
+
+/**
+ * The `instructions` of the MCP server (server/mcp/): the rules that matter most, short enough to
+ * survive a client that cuts long instructions, and pointing at `get_guide` — the full prompt
+ * above — for the rest. Generated from the same constants.
+ */
+export function buildMcpInstructions(input: { orgName?: string | null }): string {
+  const levels = ZONE_LEVELS.map((l) => `"${l}"`).join(' | ')
+  return `Finsk Sisu is a training app. This connection acts as ONE person in their own space${input.orgName ? ` ("${input.orgName}")` : ''}: every tool is one call of the app's HTTP API with their key already attached. You can build workouts and programs, publish and follow programs, set what the person can do (their abilities), log their training set by set, and read what they have trained. \`api_request\` reaches every endpoint that has no tool of its own.
+
+Call \`get_guide\` once before you build or change a workout or a program: it is the full rulebook, with examples and every endpoint. The rules that matter most:
+
+1. Start with \`whoami\`. For a new person call \`get_onboarding\` and ask its questions one at a time before you build anything.
+2. Exercises are ONE list shared by every account: \`search_exercises\` first, \`add_exercise\` only when it is missing. A workout row always points at an exercise id.
+3. Prescriptions are numbers, never prose: one set per bout with exactly one of reps | reps_range | time_s | distance_m, a load, and rest_s. The app plays the workout as a coach with clocks, from those numbers only. Intervals are sets ("4 × 4 min" = four sets with time_s 240 and rest_s 180).
+4. Write for everybody, resolve per person: say how hard in RELATIVE terms. Strength: { "kind": "percent_rm", "value": 80 }. Conditioning: an effort zone, { "kind": "zone", "level": ${levels} } (zones 1–${ZONES.length}). "5 min easy, then 30 s hard" is ONE row whose sets alternate time_s 300 / easy and time_s 30 / hard, with rest_s 0. The server turns this into the person's own kilos, watts, heart rate and pace: read \`coach.steps[].guide\` in the answer, and \`coach.warnings\` must be [] after every write.
+5. Abilities (\`get_abilities\`, \`set_ability\`, \`set_exercise_max\`): max heart rate, FTP, threshold pace, the max in each lift. A heavy set of 1–${ONE_RM_REPS_MAX} reps is enough to work a max out; never ask for a real one-rep-max test. When an exercise carries a \`suggestion\`, the logs say the person is stronger than the entered max: tell them, and set it only if they agree.
+6. Logging while the person trains: \`list_assignments\` (the plan's \`next\`) → \`start_session\` → \`log_set\` for each set as they report it (no values = done as prescribed) → \`complete_session\`. Afterwards, in one call: \`import_session\`. A finished session cannot be changed.
+7. Following a public program copies it into the person's own space; changing it changes only their copy. Ask before you publish, delete or abandon anything.
+8. A failed call answers the API's error envelope: act on \`code\` and \`details.reason\`, not on the prose.`
 }

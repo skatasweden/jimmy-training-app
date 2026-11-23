@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { handleMcpMessage, LEGACY_VERSIONS, MODERN_VERSION, RPC, SERVER_INFO, SUPPORTED_VERSIONS, type McpHandlers, type McpHeaders } from '../../server/mcp/protocol'
-import { describeTools, mcpTools, ToolInputError } from '../../server/mcp/tools'
+import { describeTools, mcpTools, portableSchema, ToolInputError } from '../../server/mcp/tools'
 import { V1_ROUTES, V1_VERSION } from '../../server/api-v1/openapi'
 import { mcpUrlKey, requestCredential } from '../../server/middleware/auth'
 
@@ -179,7 +179,7 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
 
   it('the spec\'s tool set is there', () => {
     for (const name of [
-      'whoami', 'get_onboarding', 'get_abilities', 'set_ability', 'set_exercise_max', 'search_exercises', 'add_exercise',
+      'whoami', 'get_guide', 'get_onboarding', 'get_abilities', 'set_ability', 'set_exercise_max', 'search_exercises', 'add_exercise',
       'list_workouts', 'get_workout', 'create_workout', 'replace_workout_rows', 'list_programs', 'get_program', 'create_program',
       'replace_program_days', 'set_program_visibility', 'explore_programs', 'follow_program', 'list_assignments', 'get_plan',
       'list_sessions', 'get_session', 'import_session', 'start_session', 'log_set', 'complete_session', 'api_request',
@@ -200,8 +200,28 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
     expect(search.toCall({ q: 'knäböj', limit: 5 })).toEqual({ method: 'GET', path: '/exercises', query: { q: 'knäböj', limit: '5' } })
     expect(byName('list_sessions').inputSchema.properties).not.toHaveProperty('athlete_user_id')
     expect(byName('whoami').inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false })
+    expect(byName('get_guide').inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false }) // `via` is fixed, not an argument
+    expect(byName('get_guide').toCall({ via: 'http' })).toEqual({ method: 'GET', path: '/prompt', query: { via: 'mcp' } })
     expect(byName('set_program_visibility').toCall({ program_id: 'P', visibility: 'public', name: 'ignored' })).toEqual({ method: 'PATCH', path: '/programs/P', query: {}, body: { visibility: 'public' } })
     expect(byName('create_workout').inputSchema.required).toEqual(['name'])
+  })
+
+  it('input schemas use one type per schema: "T or null" is anyOf, never a type array (same contract, readable by every client)', () => {
+    expect(portableSchema({ type: ['string', 'null'], maxLength: 80, description: 'A label.' })).toEqual({ anyOf: [{ type: 'string', maxLength: 80 }, { type: 'null' }], description: 'A label.' })
+    expect(portableSchema({ type: 'object', properties: { a: { type: 'array', items: { type: ['integer', 'null'], minimum: 0 } } }, required: ['a'] }))
+      .toEqual({ type: 'object', properties: { a: { type: 'array', items: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] } } }, required: ['a'] })
+    const typeArrays: string[] = []
+    const walk = (node: unknown, at: string) => {
+      if (Array.isArray(node)) return node.forEach((n, i) => walk(n, `${at}[${i}]`))
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray((node as { type?: unknown }).type)) typeArrays.push(at)
+      for (const [k, v] of Object.entries(node)) walk(v, `${at}.${k}`)
+    }
+    for (const t of tools) walk(t.inputSchema, t.name)
+    expect(typeArrays).toEqual([])
+    // a nullable field is still nullable: the session notes
+    const notes = (byName('complete_session').inputSchema.properties as Record<string, { anyOf?: Array<{ type: string }> }>).athlete_notes!
+    expect(notes.anyOf!.map((b) => b.type)).toEqual(['string', 'null'])
   })
 
   it('a missing path argument is a tool input error', () => {

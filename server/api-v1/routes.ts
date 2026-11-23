@@ -281,7 +281,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.get('/openapi.json', (c) => c.json(buildOpenApiDocument(baseUrlOf(c))))
   app.get('/prompt', async (c) => {
     const { data: org } = await supabase.from('organizations').select('name').eq('id', c.get('orgId')).maybeSingle()
-    return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null }))
+    return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null, via: c.req.query('via') === 'mcp' ? 'mcp' : 'http' }))
   })
 
   // ── exercises ──

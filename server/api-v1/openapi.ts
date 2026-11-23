@@ -101,7 +101,9 @@ const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', forma
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
   { method: 'get', path: '/openapi.json', summary: 'This document.', response: { schema: 'OpenApiDocument' } },
-  { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' } },
+  { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' }, query: [
+    { name: 'via', schema: { type: 'string', enum: ['http', 'mcp'], default: 'http' }, description: 'mcp = the same rules worded for a reader that uses the MCP tools (1.4.0).' },
+  ] },
 
   // ── exercises ──
   { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true }, query: [

@@ -45,6 +45,8 @@ interface RouteTool {
   path?: Record<string, { arg: string; description: string }>
   /** Query params of the route that mean nothing for one account's key. */
   omitQuery?: readonly string[]
+  /** Query params the tool always sends (not arguments). */
+  fixedQuery?: Record<string, string>
   /** Use this body schema instead of the route's request schema (a narrower write). */
   body?: Schema
 }
@@ -54,8 +56,29 @@ const IDEMPOTENCY: Schema = { type: 'string', maxLength: 200, description: 'Opti
 
 const id = (arg: string, description: string) => ({ id: { arg, description } })
 
+/**
+ * The same schema, written the way every tool-calling client reads: the OpenAPI components say
+ * "string or null" as `type: ["string", "null"]`, which is legal JSON Schema but which clients
+ * that map onto a single-`type` dialect drop. Here it becomes `anyOf` with one type per branch.
+ * Nothing is added or removed — it is the same contract.
+ */
+export function portableSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(portableSchema)
+  if (!schema || typeof schema !== 'object') return schema
+  const out: Schema = {}
+  for (const [k, v] of Object.entries(schema as Schema)) {
+    out[k] = k === 'properties' && v && typeof v === 'object'
+      ? Object.fromEntries(Object.entries(v as Schema).map(([name, sub]) => [name, portableSchema(sub)]))
+      : k === 'items' || k === 'additionalProperties' || k === 'anyOf' ? portableSchema(v) : v
+  }
+  if (!Array.isArray(out.type)) return out
+  const { type, description, ...rest } = out
+  return { anyOf: (type as string[]).map((t) => (t === 'null' ? { type: 'null' } : { ...rest, type: t })), ...(description === undefined ? {} : { description }) }
+}
+
 const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'whoami', title: 'Who am I', route: 'get /me', description: 'Check the connection: whose account and space this is (user_id, space name) and what the key may do. Call it first.' },
+  { name: 'get_guide', title: 'The full guide', route: 'get /prompt', fixedQuery: { via: 'mcp' }, description: 'The complete rulebook of the app, as text: how workouts, programs, abilities, zones and sessions work, how to write a workout so the app\'s clocks run it, worked examples, the error codes, and a list of every endpoint (for api_request). Read it once before you build or change a workout or a program.' },
 
   // ── abilities ──
   { name: 'get_onboarding', title: 'Onboarding questions', route: 'get /onboarding', description: 'The questions to ask a new person about what they can do (body weight, main lifts, max heart rate, FTP, running pace, VO2max) — one at a time, with which are already answered and exactly how to save each answer. Use it before building the first program for somebody whose `complete` is false.' },
@@ -143,7 +166,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
   // query params → optional arguments
   const queryArgs: string[] = []
   for (const q of route.query ?? []) {
-    if (spec.omitQuery?.includes(q.name)) continue
+    if (spec.omitQuery?.includes(q.name) || spec.fixedQuery?.[q.name] !== undefined) continue
     properties[q.name] = { ...q.schema, description: q.description }
     queryArgs.push(q.name)
   }
@@ -155,7 +178,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
   for (const key of (body?.required as string[] | undefined) ?? []) required.push(key)
   if (write) properties.idempotency_key = IDEMPOTENCY
 
-  const inputSchema: Schema = { type: 'object', properties, ...(required.length > 0 ? { required } : {}) }
+  const inputSchema = portableSchema({ type: 'object', properties, ...(required.length > 0 ? { required } : {}) }) as Schema
   if (Object.keys(properties).length === 0) inputSchema.additionalProperties = false
 
   return {
@@ -177,7 +200,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
         if ((typeof value !== 'string' || value.length === 0) && !(typeof value === 'number' && Number.isInteger(value))) throw new ToolInputError(`Missing argument: ${arg}`)
         path = path.replace(`:${param}`, encodeURIComponent(String(value)))
       }
-      const query: Record<string, string> = {}
+      const query: Record<string, string> = { ...spec.fixedQuery }
       for (const name of queryArgs) {
         const value = args[name]
         if (value !== undefined && value !== null && value !== '') query[name] = String(value)
@@ -197,13 +220,13 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
 const API_REQUEST: McpTool = {
   name: 'api_request',
   title: 'Any API request',
-  description: 'Make any request of the HTTP API (everything under /api/v1) for which there is no tool of its own: edit or delete a workout, a program or an exercise, duplicate, start or stop following a program you built, change a plan (skip, move, reorder, add), favourites, GET /openapi.json for the full interface. `path` is relative to /api/v1 and written as in the API documentation, e.g. "/assignments/{id}/cancel" with the id filled in.',
+  description: 'Make any request of the HTTP API (everything under /api/v1) for which there is no tool of its own: edit or delete a workout, a program or an exercise, duplicate, start or stop following a program you built, change a plan (skip, move, reorder, add), favourites. Every endpoint, with the fields of its body, is listed at the end of get_guide. `path` is relative to /api/v1 and written as in that list, e.g. "/assignments/{id}/cancel" with the id filled in.',
   inputSchema: {
     type: 'object',
     properties: {
       method: { type: 'string', enum: [...HTTP_METHODS] },
       path: { type: 'string', description: 'Path under /api/v1, starting with "/". Example: "/workouts/3f6c…/duplicate".' },
-      query: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] }, description: 'Query parameters, e.g. { "limit": 20 }.' },
+      query: { type: 'object', additionalProperties: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] }, description: 'Query parameters, e.g. { "limit": 20 }.' },
       body: { type: 'object', additionalProperties: true, description: 'The JSON body of a POST, PATCH or PUT.' },
       idempotency_key: IDEMPOTENCY,
     },

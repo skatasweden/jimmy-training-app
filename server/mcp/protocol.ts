@@ -63,7 +63,7 @@ export interface ToolOutcome {
 }
 
 export interface McpHandlers {
-  /** The server instructions (the integration prompt for the caller's space). */
+  /** The server instructions: the short form of the integration prompt (prompt.ts buildMcpInstructions). */
   instructions(): Promise<string>
   tools(): McpToolDescriptor[]
   /** null = there is no tool with that name. */
