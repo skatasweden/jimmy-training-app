@@ -24,7 +24,7 @@ package.json          ONE package root: hono, @supabase/supabase-js, jose, react
                       vitest, tailwind…; scripts: dev, build, typecheck, test, test:app, deploy, deploy:staging
 wrangler.toml         ONE runtime config: name "finsksisu-app", main = "worker/src/index.ts",
                       compatibility_flags ["nodejs_compat"], [assets] not_found_handling = "single-page-application"
-                      + run_worker_first = ["/api/*", "/public/*"], [observability], [env.staging], secrets as comments
+                      + run_worker_first = ["/api/*", "/public/*", "/.well-known/*"], [observability], [env.staging], secrets as comments
 worker-configuration.d.ts   generated: `npm run types` (= wrangler types --include-runtime=false; Env from wrangler.toml + .dev.vars) — committed
 vite.config.ts        root: "app", plugins [react(), cloudflare()], inspectorPort off unless VITE_INSPECTOR_PORT
 tsconfig.json         include ["server","worker","tests"], types ["@cloudflare/workers-types"], NO @types/node, noEmit

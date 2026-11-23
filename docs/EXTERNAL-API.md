@@ -15,6 +15,9 @@
 > `sessions:write` is the one write scope an athlete may mint (D5); `PUT /workouts/:id/rows` exists
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
+>
+> **Current version: 1.4.0** (2026-11-23, not deployed): abilities, onboarding, the live session
+> (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3e.
 
 ---
 
@@ -46,6 +49,9 @@ Same reasoning as keyholder: MCP serves MCP clients only; REST + OpenAPI 3.1 + a
 lowest common denominator every LLM, iPaaS node and script can consume. MCP can be layered later
 on the same engines.
 
+**Layered on 2026-11-23:** `/api/v1/mcp` is an MCP server whose tools are the `/api/v1` requests
+themselves (§3.6). REST stays the contract; MCP is a second door to the same rooms.
+
 ---
 
 ## 3. Design (to build)
@@ -75,7 +81,8 @@ Wildcards `read` / `write` (valid forever) + granular `<resource>:<read|write>` 
 list `SCOPE_RESOURCES = ['exercises','workouts','programs','assignments','sessions','members']`
 (+ `reports` in Phase 2). Enforcement is ONE central function `checkV1Scope()` called from the
 auth branch before any handler; no handler re-implements scope logic. Reference reads
-(`GET /me`, `GET /openapi.json`, `GET /prompt`) are open to any valid key.
+(`GET /me`, `GET /openapi.json`, `GET /prompt`) are open to any valid key, and so is speaking to
+the MCP endpoint (`/mcp`, §3.6) — each tool call is scope-checked as the request it becomes.
 
 ### 3.3 The `/api/v1` facade (`server/api-v1/routes.ts`, mounted in BOTH entry points)
 
@@ -172,10 +179,9 @@ scope list itself is unchanged, so no migration. Stop following is the existing
 The prompt (`server/api-v1/prompt.ts`) is rewritten around this model, and the API page has one
 button that copies the prompt and the new key together — one paste into Claude.
 
-Not in v1 yet: uploading images/videos (covers, exercise media — set `video_url` instead) and
-logging a session set by set while it is in progress (`POST /sessions` imports a finished one).
-A remote MCP endpoint over the same engines, so Claude.ai chat can use the API as a connector, is
-the natural next step.
+Not in v1 yet: uploading images/videos (covers, exercise media — set `video_url` instead).
+Logging a session set by set and a remote MCP endpoint, both named here as the next step, came in
+1.4.0 (§3.3e, §3.6).
 
 
 ### 3.3d Version 1.3.0 — the coach script (2026-11-23, additive)
@@ -206,9 +212,55 @@ interval patterns (4 × 4, Tabata, circuits) and the instruction to read `coach.
 Warnings never refuse a write: a workout without rest is still a valid workout (the app then counts
 the rest up instead of down). They are how the API teaches the writer, not a gate.
 
-Not in v1 (app only, as before): logging a session set by set — the app's
-`PUT/DELETE /api/sessions/:orgId/:sessionId/rows/:position/sets/:setNumber`. `POST /sessions` still
-imports a completed session.
+Logging a session set by set was app-only in 1.3.0; it is in v1 since 1.4.0 (§3.3e).
+
+### 3.3e Version 1.4.0 — abilities, onboarding, the live session (2026-11-23, additive)
+
+Erik, 2026-11-23: time-based training ("5 min easy, 30 seconds hard"), hard / easy / moderate that
+turn into your own watts and heart rate, "a place on your own account to enter your abilities —
+and the AI must be able to enter them through the open API", "an onboarding GET with questions to
+the user", and logging from the phone through Claude (spec
+`docs/superpowers/specs/2026-11-23-abilities-zones-mcp-design.md`). A workout says the relative
+thing; the account holds the personal thing; the server resolves one into the other.
+
+Added in 1.4.0 (nothing removed or reshaped):
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /abilities` | `server/ability/read.ts` | the key owner's abilities: `metrics` (`max_hr_bpm`, `ftp_w`, `threshold_pace_s_per_km`, `vo2max`, `body_weight_kg` — null when not set), `exercises[]` (per lift: `entered`, `estimated` from the logs of the last 90 days, `effective_one_rm_kg`, `suggestion`), `zones` (their own five-zone table in beats/min, watts and pace) |
+| `PUT /abilities/metrics/:metric` · `DELETE …` | `server/ability/write.ts` | `{ value, measured_on?, note? }` — one current value per metric; every write answers the fresh abilities. Unknown metric → `validation_error` (`invalid_metric`); out of range → `invalid_value`. Delete is idempotent |
+| `PUT /abilities/exercises/:id` · `DELETE …` | same | the max in one exercise (`:id` = exercise id): `{ one_rm_kg }` or `{ from_set: { weight_kg, reps (1–12), formula? } }` — the server does the formula (Epley unless told otherwise) and keeps the set as `basis`. Exactly one of the two (`invalid_body`); unknown exercise → `not_found` |
+| `GET /onboarding` | `server/ability/onboarding.ts` | the conversation to have with a new person: `{ complete, intro, questions[{ id, ask{sv,en}, why, applies_if, answered, current, save{method,path,body_example}, tips[] }], then[] }`. Generated from the engines' constants and from what the person has already set; every `save` is a real request the API accepts |
+| `POST /sessions/start` | `server/session/start.ts` | `{ workout_id }` or `{ assignment_id, plan_item_id }` → 201 with the session in progress. One at a time: `resource_conflict` with `details.reason: session_in_progress` and `details.session_id` (the import `POST /sessions` now carries `details.session_id` too) |
+| `GET /sessions/current` | `server/session/read.ts` | the key owner's session in progress, or `{ "data": null }` |
+| `PUT /sessions/:id/rows/:position/sets/:setNumber` · `DELETE …` | `server/session/log.ts` `logSet` | log ONE set: no body / `{}` = done as prescribed (a `percent_rm` / `percent_top_set` set logs the person's resolved kilos), or only what differed, or `{ "skipped": true }`; `DELETE` un-logs it. `not_in_progress` (409) on a finished session |
+| `POST /sessions/:id/complete` · `POST /sessions/:id/abandon` | `server/session/complete.ts`, `status.ts` | finish (`{ rpe_session?, athlete_notes? }`) or stop the session in progress |
+
+New in the payloads (additive):
+
+| Field | Where | What it is |
+|---|---|---|
+| `load.kind` `zone` / `watts` / `percent_ftp` | every prescription | `zone` takes `value` 1–5 or, on write, `level` (`very_easy`, `easy`, `moderate`, `hard`, `max`); read back as `value` |
+| `coach.steps[].guide` | `Workout`, `Session` | the set in the key owner's own numbers: `zone`, `level`, `kg` (rounded to 2.5), `watts`, `bpm`, `pace_s_per_km`, `rpe`, `from` (which ability was used). null when the load is absolute or the person has not got the ability |
+| `coach.warnings[]` code `intensity_missing` | same | a timed set of a `locomotion` exercise that does not say how hard |
+| `snapshot.abilities`, `previous` | `Session` | the abilities frozen when the session started; per exercise what the person did last time (a session in progress) |
+| `GET /prompt?via=mcp` | prompt | the same text worded for a reader that uses the MCP tools |
+
+Scopes: `abilities` and `onboarding` count as `sessions` (`RESOURCE_BY_SEGMENT`) — a person's
+abilities belong with their own training record, and `sessions:write` is the one write an athlete
+key may hold. The scope list is unchanged, so no migration. All new writes are self-only: they act
+on the key owner, there is no user id in a path or a body.
+
+The prompt (`server/api-v1/prompt.ts`) has three new rules — **4** "write for everybody, resolve
+per person" (relative loads, the zone table straight from `server/ability/zones.ts`, continuous
+work as one row with `rest_s: 0`, read `coach.steps[].guide`), **5** abilities (onboarding first
+for a new person, never test a real one-rep max, tell the person about a `suggestion`) and **13**
+logging training set by set — and ends with every endpoint on one line each (method, path,
+summary, the fields of the body), generated from `V1_ROUTES`: an AI that cannot read the whole
+OpenAPI document (191 000 characters) still knows what exists.
+
+Not in v1 (app only): the whole-row verdict `PUT /api/sessions/:orgId/:sessionId/rows/:position`
+(logging set by set does the same) and `POST …/correct` (a correction of a completed session).
 
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
@@ -225,6 +277,102 @@ Write `server/api-v1/VERSION-LIFECYCLE.md` when slice 8 is built (copy keyholder
 expiry), list (label, prefix, scopes, creator, last used — never hashes), revoke, and the two
 copy buttons (key once, prompt always). Swedish UI via `t()`.
 
+### 3.6 MCP — Claude as a connector (`server/mcp/`, 2026-11-23)
+
+Erik, 2026-11-23: "it would be really nice to have an MCP so you can connect Claude from the phone
+and log and update." The Worker is an MCP server at **`/api/v1/mcp`**.
+
+**What it is.** A facade over `/api/v1`, never a second implementation: a tool call is turned into
+the `/api/v1` request it stands for and sent back through the Worker in-process with the caller's
+key (`server/mcp/routes.ts`). It passes the auth middleware again as that request, so scopes, the
+idempotency ledger, the audit row (with the real `/api/v1/…` path, never the MCP path) and the
+engines all apply unchanged. `server/mcp/tools.ts` builds each tool from a `V1_ROUTES` entry — the
+path params, the query params and the request body's OpenAPI component schema — so a tool cannot
+accept what the API does not.
+
+**Transport** (`server/mcp/protocol.ts`, hand-written, no dependency). Streamable HTTP, stateless,
+tools only: one JSON-RPC message per `POST`, one `application/json` object back; no session id, no
+SSE stream; `GET` and `DELETE` answer `405`. Both protocol eras are served on the one endpoint:
+
+| | Legacy (`2025-11-25`, `2025-06-18`, `2025-03-26`) | Modern (`2026-07-28`) |
+|---|---|---|
+| Opens with | `initialize` → `notifications/initialized` (202) | nothing — every request carries `params._meta["io.modelcontextprotocol/protocolVersion"]` |
+| Methods | `initialize`, `ping`, `tools/list`, `tools/call` | `server/discover`, `tools/list`, `tools/call` |
+| Results | plain | `resultType: "complete"`, `_meta` server info; `ttlMs` + `cacheScope` on discover and the list |
+| Unknown method | `-32601` in a 200 | `-32601` with HTTP 404 |
+| Bad version | 400 `-32022` with `data.supported` | the same; a mirrored header that disagrees with the body → 400 `-32020` |
+
+A request is modern when it carries the `_meta` version (or the `MCP-Protocol-Version: 2026-07-28`
+header) or is `server/discover`; `initialize` and everything else is legacy. The server is lenient
+where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Version`,
+`Mcp-Method`, `Mcp-Name`) and `clientCapabilities` may be absent; a header that is present and
+wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
+would need the key anyway).
+
+**Tools** (34): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `set_ability`,
+`set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
+`list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
+`get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
+`explore_programs`, `get_public_program`, `follow_program`, `list_assignments`, `get_plan`,
+`list_sessions`, `get_session`, `get_current_session`, `start_session`, `log_set`,
+`remove_set_log`, `complete_session`, `abandon_session`, `import_session` — and the generic
+**`api_request { method, path, query?, body? }`**, so nothing the API can do is out of reach.
+Every tool carries a `title` and the read-only / destructive / idempotent hints; every writing
+tool takes an optional `idempotency_key`. A tool answers the API's JSON as text; a failed call
+answers the error envelope with `isError: true`. An answer above 140 000 characters is refused
+with "ask for less" (Claude takes about 150 000 per tool result).
+
+**Instructions.** The design said "server instructions = the integration prompt". Claude Code
+shows a model only the first 4 096 characters of a server's instructions, and the prompt is about
+28 000, so: `instructions` is the **short form** (`buildMcpInstructions`, under 4 000 characters,
+from the same constants — the eight rules that matter most) and it tells the model to call
+**`get_guide`** once, which answers the whole prompt (`GET /prompt?via=mcp`).
+
+**The credential is the account's API key — two ways to present it:**
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --transport http finsksisu https://finsksisu.app/api/v1/mcp --header "Authorization: Bearer fs_live_…"` |
+| Claude Messages API | `"mcp_servers": [{ "type": "url", "url": "https://finsksisu.app/api/v1/mcp", "name": "finsksisu", "authorization_token": "fs_live_…" }]` |
+| Claude (web, desktop, phone) | a custom connector whose URL ends with the key: `https://finsksisu.app/api/v1/mcp/fs_live_…` |
+
+How to add it in Claude: **Customize → Connectors → Add custom connector**; name it "Finsk Sisu";
+paste `https://finsksisu.app/api/v1/mcp/<your key>` as the URL; if the dialog asks how to sign in,
+choose **No sign-in**; add it and allow its tools. A connector added on the web or in the desktop
+app is in the phone app at the next login (Anthropic's documentation: adding a custom connector
+from the phone itself is in beta).
+
+**The secret URL is a deliberate hobby-project call, not the proper design.** Claude's connector
+dialog takes a URL and OAuth; a pasted bearer header ("Request headers") is in beta for a limited
+set of organizations. So the key may ride in the URL — `/api/v1/mcp/<key>`, the one path where
+`server/middleware/auth.ts` reads a key from the URL (`mcpUrlKey`), through the same check as the
+header, still confined to `/api/v1/*`. What that costs: the key is in a URL, so it is stored by
+Claude as connector configuration and appears in request logs (Cloudflare Workers Logs record the
+URL). Anybody who has the URL has the account. Revoking the key in the app kills the connector at
+once. The proper way is **OAuth** (protected-resource and authorization-server metadata,
+`/authorize` + `/token` with PKCE, the issued token being a freshly minted `fs_live_` key) — named
+here as the later step, not built ("we do not need to build security at all", Erik 2026-11-22).
+
+What keeps a client from starting a sign-in that does not exist:
+
+- A miss on the URL form (unknown, revoked or expired key, or something that is not a key) is a
+  plain JSON **404** — never a 401, which would make an MCP client start an OAuth flow.
+- `/.well-known/*` reaches the Worker (`run_worker_first` in `wrangler.toml`, both environments)
+  and answers a JSON 404. Before this the SPA fallback answered `200 text/html` to
+  `/.well-known/oauth-protected-resource`, which a client reads as broken OAuth metadata.
+- On the header form a wrong key is the usual `401 invalid_api_key` (no `WWW-Authenticate`).
+
+Only an API key speaks MCP: a signed-in session (JWT) on `/api/v1/mcp` is `403 forbidden`. Any
+valid key may open the endpoint (`mcp` is a contract segment in `checkV1Scope`) — the scope check
+happens on each request a tool makes.
+
+Verified 2026-11-23 against the local Worker with curl and with the official MCP inspector CLI
+(handshake, tool list, a read tool, a write tool, both credential forms). **Not verified:** a real
+Claude connector against a public URL — the endpoint is not deployed. Known unknowns from
+Anthropic's public tracker: a secret in the *query string* stopped working for tool calls in 2026
+(so the key is a path segment, not `?key=`); whether a path secret is tolerated long-term is not
+documented anywhere.
+
 ---
 
 ## 4. Tests required (Definition of Done for slice 8)
@@ -236,3 +384,10 @@ copy buttons (key once, prompt always). Swedish UI via `t()`.
 - Athlete key: cannot read another athlete's sessions.
 - OpenAPI ↔ `V1_ROUTES` parity test; lifecycle validator test.
 - Idempotency replay test.
+- 1.4.0 (`tests/integration/api-v1-abilities.test.ts`): a happy path and the rule per new route —
+  abilities, onboarding (every `save` in it is accepted as written), the live session.
+- MCP (`tests/unit/mcp.test.ts`, `tests/integration/mcp.test.ts`): real JSON-RPC messages through
+  the Worker entry — initialize → tools/list → a read tool, a write tool, the generic tool; both
+  eras; a wrong key (401 on the header, 404 in the URL); an unknown method; a notification; scopes
+  enforced on the request a tool becomes; the audit rows carry `/api/v1/…` paths; every curated
+  tool is a `V1_ROUTES` route.
