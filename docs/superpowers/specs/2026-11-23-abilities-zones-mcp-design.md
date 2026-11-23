@@ -1,0 +1,318 @@
+# Abilities, zones, learning, onboarding and MCP — design
+
+**Date:** 2026-11-23 · **Status:** being built on `work/abilities` — decided by delegation (Erik:
+"you can do this yourself … take your own initiative … I am going away, you have to manage on your
+own"), so every choice below that is not marked **ERIK** is Claude's call and can be overruled.
+Builds on `2026-11-23-digital-coach-design.md` (the coach script and the player) — read that first.
+
+## 1. What Erik asked for
+
+**ERIK, 2026-11-23** (translated):
+
+- "What about more time-based training, say 5 min easy, 30 seconds hard?"
+- "And if there actually are watts and such that you should try to hold? The simplest would be
+  hard / easy / moderate, but you may want to train by your own FTP, VO2max. So through the open
+  API you choose moderate, easy, hard on things like conditioning and intervals — but it should be
+  possible to choose zones, so that it can be converted to other units."
+- "Then you need a place on your own account to enter your abilities — and the AI must be able to
+  enter them through the open API."
+- "Since there are statistics, the system should be able to update and learn from how you actually
+  train, so that it comes out right — then you can build programs by ability, say 70 % of max, and
+  the system can suggest from earlier data or from data you entered with the AI." He pasted the
+  1RM formulas: Epley `w × (1 + r/30)`, Brzycki `w × 36 / (37 − r)`, Lombardi `w × r^0.10`,
+  O'Conner `w × (1 + 0.025 r)`.
+- "But the system should be super simple: all these special functions exist only in the web
+  dashboard and the open API, so an AI can create an ability on yourself — you chat with your AI,
+  tell it what you can do, and the AI sets the system up so the coming workouts get good
+  recommendations. So the API should maybe have an onboarding GET with questions to the user."
+- "It would be really nice to have an MCP so you can connect Claude from the phone and log and
+  update."
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+1. A workout can say how hard timed work is in the simplest words (easy / moderate / hard) and
+   every person sees it in their own numbers (watts, heart rate, pace) when they have told the
+   system what they can do.
+2. A workout can say "80 % of max" and every person sees their own kilos.
+3. One place per account holds what you can do (abilities). An AI can read and write it through
+   `/api/v1`; a person can in the web dashboard.
+4. The system learns the strength numbers from what is logged, uses them when nothing is entered,
+   and suggests an update when the logs say you are stronger than the entered number.
+5. An AI gets the questions to ask a new user from the API (onboarding).
+6. Claude can be connected to the account as an MCP connector and do what the API can do,
+   including logging training from the phone.
+7. The phone app stays as simple as it is: it shows the numbers, it never asks for them.
+
+**Non-goals**
+
+- Editing abilities on the phone. Heart-rate or power data from devices. Learning endurance
+  abilities (FTP, max heart rate, pace) from logs — nothing logged today can carry them.
+- A history of ability values over time (only the current value is stored; the logs are the history).
+- EMOM as its own structure; a spoken coach.
+- OAuth for the MCP endpoint (see §4.7).
+
+**Anti-goals**
+
+- A second place that decides what a set asks for. The coach script stays the one definition; the
+  personal numbers are part of it.
+- Rewriting a logged session when an ability changes. A session freezes the abilities it was
+  started with.
+- Refusing a workout because the person has not entered an ability. Without it the page shows the
+  relative ask ("80 % av 1RM", "Hårt").
+
+## 3. Approaches
+
+| | What | Trade-off |
+|---|---|---|
+| A | Zones and percentages stay text the athlete interprets | Nothing to build; no personal numbers, nothing to learn from |
+| B | **Chosen.** Relative asks in the prescription (zone, % of FTP, % of 1RM), one abilities record per account, the server resolves them into the coach script per person | One new table, one new engine folder, additive API |
+| C | Per-athlete copies of every workout with absolute numbers written in | Simple to show, but a program stops being shareable and every ability change means rewriting workouts |
+
+B: a public program must fit everybody who follows it, so the program says the relative thing and
+the account holds the personal thing.
+
+## 4. The design
+
+### 4.1 Abilities — what an account can do
+
+One table, **`athlete_abilities`** (migration `20261123000021_athlete_abilities.sql`), one row per
+(space, person, metric, exercise):
+
+| Column | |
+|---|---|
+| `id` uuid pk · `org_id` → organizations (cascade) · `user_id` → auth.users (cascade) | |
+| `metric` text, CHECK in the closed list below | |
+| `exercise_id` uuid null → exercises — set exactly when `metric = 'one_rm_kg'` (CHECK) | |
+| `value` numeric(8,2), > 0 | |
+| `source` text CHECK in (`entered`, `from_set`) | how the value was given |
+| `basis` jsonb null (object) | `from_set`: `{ weight_kg, reps, formula }` |
+| `measured_on` date null · `note` text null (≤ 280) · `created_at` · `updated_at` (trigger) | |
+
+Unique per (org_id, user_id, metric, exercise_id) with NULL exercise treated as one value (a
+`NULLS NOT DISTINCT` unique index, or two partial unique indexes). RLS: SELECT own row
+(`user_id = (select auth.uid())`); no client writes; service role writes. Hard delete is allowed
+(a setting, not a record). Follow "Database Lint & Realtime Conventions" in CLAUDE.md.
+
+**Metrics** (the closed list, `server/ability/metrics.ts`, with unit and range):
+
+| metric | unit | range | used for |
+|---|---|---|---|
+| `one_rm_kg` (per exercise) | kg | 1–1000 | `percent_rm` loads → kilos |
+| `max_hr_bpm` | beats/min | 80–240 | zones and `percent_max_hr` → beats/min |
+| `ftp_w` | watts | 30–700 | zones and `percent_ftp` → watts |
+| `threshold_pace_s_per_km` | s/km | 120–900 | zones → pace |
+| `vo2max` | ml/kg/min | 10–100 | kept and shown; no conversion in this version |
+| `body_weight_kg` | kg | 20–300 | kept and shown (W/kg on the abilities page) |
+
+**Engine folder `server/ability/`** (pure where possible, same style as `server/coach/`):
+
+- `metrics.ts` — the list above, validation.
+- `formulas.ts` — the four 1RM formulas, pure: `estimateOneRm(weight_kg, reps, formula = 'epley')`.
+  Valid for reps 1–12; reps 1 → the weight itself. Result rounded to 0.5 kg.
+- `zones.ts` — the zone table and `resolveZone` (§4.3).
+- `learn.ts` — estimates from the logs (§4.4).
+- `read.ts` — `readAbilities(supabase, orgId, userId)` → the DTO below; `effectiveAbilities(...)` →
+  the compact object the coach script and a session snapshot use.
+- `write.ts` — `setMetric`, `setExerciseMax` (`{ one_rm_kg }` or `{ from_set: { weight_kg, reps,
+  formula? } }` — the server does the formula), `deleteMetric`, `deleteExerciseMax`.
+- `routes.ts` — in-app routes, mounted in `server/mountRoutes.ts`.
+
+**AbilitiesDto** (in-app and `/api/v1`, one shape):
+
+```
+{
+  metrics: { max_hr_bpm: { value, source, measured_on, note, updated_at } | null, ftp_w: …, … },   // every non-exercise metric, null when not set
+  exercises: [ {
+     exercise: { id, name },
+     entered:   { one_rm_kg, source, basis, measured_on, note, updated_at } | null,
+     estimated: { one_rm_kg, formula: 'epley', from: { weight_kg, reps, session_id, date }, alternatives: { brzycki, lombardi, oconner } } | null,
+     effective_one_rm_kg: number,            // entered ?? estimated
+     suggestion: { one_rm_kg, reason } | null   // see §4.4
+  } ],                                        // every exercise that has an entered value or an estimate, by name
+  zones: [ { zone: 1..5, level, bpm: {min,max} | null, watts: {min,max} | null, pace_s_per_km: {min,max} | null, rpe: {min,max} } ]   // the person's own zone table
+}
+```
+
+**In-app routes** (`/api/abilities`, self-only — the space's one member):
+
+- `GET /:orgId` → AbilitiesDto
+- `PUT /:orgId/metrics/:metric` `{ value, measured_on?, note? }` · `DELETE /:orgId/metrics/:metric`
+- `PUT /:orgId/exercises/:exerciseId` `{ one_rm_kg, … }` or `{ from_set: { weight_kg, reps, formula? }, … }` · `DELETE /:orgId/exercises/:exerciseId`
+
+Every write answers the fresh AbilitiesDto. Abilities are personal data: add them to
+`server/user/gdpr-export.ts`.
+
+### 4.2 How hard — new load kinds
+
+`server/workout/prescription.ts` `LOAD_KINDS` gains three (the prescription is jsonb validated in
+TypeScript — no migration):
+
+| kind | value | means |
+|---|---|---|
+| `zone` | integer 1–5 | effort zone. **Input alias:** `{ kind: 'zone', level }` with `level` ∈ `very_easy` (1) · `easy` (2) · `moderate` (3) · `hard` (4) · `max` (5) is normalised to `value`. Stored and read back as `value`. |
+| `watts` | 1–2000 | an absolute power target |
+| `percent_ftp` | 1–300 | percent of the person's FTP |
+
+`percent_max_hr`, `percent_rm`, `rpe`, `kg` … stay as they are. "5 min easy, 30 s hard" is one row
+with sets `[{ time_s: 300, load: {kind:'zone', level:'easy'} }, { time_s: 30, load: {kind:'zone',
+level:'hard'} }, …]` and `rest_s: 0` — the clock already chains timed sets with no rest.
+
+New coach warning **`intensity_missing`**: a timed set (`time_s`) of an exercise whose
+`movement_pattern` is `locomotion` and whose load is `free` without text or `bodyweight` — "say how
+hard: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' }".
+
+### 4.3 Zones — one scale, converted per person (`server/ability/zones.ts`)
+
+| zone | level | Swedish · English | % of max HR | % of FTP | % of threshold speed | RPE |
+|---|---|---|---|---|---|---|
+| 1 | very_easy | Mycket lätt · Very easy | 50–60 | 40–55 | 65–78 | 1–2 |
+| 2 | easy | Lätt · Easy | 60–70 | 56–75 | 78–88 | 3–4 |
+| 3 | moderate | Måttligt · Moderate | 70–80 | 76–90 | 88–95 | 5–6 |
+| 4 | hard | Hårt · Hard | 80–90 | 91–105 | 95–102 | 7–8 |
+| 5 | max | Max · Max | 90–100 | 106–130 | 102–115 | 9–10 |
+
+`resolveZone(zone, abilities)` → `{ bpm, watts, pace_s_per_km, rpe }`, each a `{min, max}` range or
+null when the ability is missing (RPE is always there). Pace: speed fraction f of threshold speed →
+pace = threshold_pace / f (so the faster end is the smaller number: `min` = fastest). Round bpm
+and watts to whole numbers, pace to whole seconds.
+
+### 4.4 Learning from the logs (`server/ability/learn.ts`)
+
+Calculated on read, never stored (docs/ARCHITECTURE.md "stored vs calculated").
+
+- **Estimated 1RM per exercise:** the best Epley value over the person's logged sets of that
+  exercise in the last 90 days — sets of completed, not soft-deleted sessions, outcome not
+  `skipped`, `weight_kg > 0`, reps 1–12. The DTO carries the set it came from and the other three
+  formulas' values for the same set.
+- **Effective 1RM** = entered ?? estimated. So with nothing entered, a few logged weeks are enough
+  for `percent_rm` to turn into kilos.
+- **Suggestion:** when both exist and estimated ≥ entered × 1.025 → `suggestion: { one_rm_kg:
+  estimated, reason: 'logged_more' }` ("you lifted 100 kg × 5 on 12 Nov — that points to 116.5 kg").
+  The system never changes an entered value by itself; accepting a suggestion is a normal
+  `PUT …/exercises/:id { one_rm_kg }`. No suggestion to lower.
+
+### 4.5 The coach script carries the personal numbers
+
+`buildCoachScript(rows, abilities?)` — each step gets **`guide`** (null when there is nothing to add):
+
+```
+guide: {
+  zone: 1..5 | null,                 // load.kind = zone
+  level: 'very_easy' | … | null,
+  kg: number | null,                 // percent_rm × effective 1RM of that exercise, rounded to 2.5; percent_top_set × the row's heaviest resolved set
+  watts: { min, max } | null,        // zone → range · percent_ftp / watts → min = max
+  bpm: { min, max } | null,          // zone → range · percent_max_hr → min = max
+  pace_s_per_km: { min, max } | null,// zone → range
+  rpe: { min, max } | null,          // zone
+  from: { one_rm_kg?: { value, source: 'entered' | 'estimated' }, ftp_w?, max_hr_bpm?, threshold_pace_s_per_km? }   // which abilities were used
+}
+```
+
+- **Sessions:** `startSession` freezes `effectiveAbilities` (only what the workout's rows need) into
+  the snapshot as `snapshot.abilities`; the session's `coach` is built with it. Old snapshots
+  without it read fine (no guides). An ability changed later never changes a started session.
+- **"Done as prescribed"** (`server/session/derive.ts`): a `percent_rm` / `percent_top_set` set whose
+  guide has kilos logs those kilos as `weight_kg`. Logging other kilos against a % load is still not
+  a deviation.
+- **Workout reads:** `WorkoutDto.coach` is resolved for the caller where the route knows the caller
+  (in-app and `/api/v1`), so the builder and an AI see the person's numbers; otherwise guides are null.
+- **`previous`** on a session in progress: per exercise of the snapshot, the sets of the latest
+  completed session that logged it before this one — `{ [exercise_id]: { session_id, date, sets:
+  [{ reps, weight_kg, time_s, distance_m }] } }`. Shown as one quiet line in the player.
+
+### 4.6 The open API (`/api/v1` 1.4.0, additive) and onboarding
+
+| Route | Engine |
+|---|---|
+| `GET /abilities` · `PUT`/`DELETE /abilities/metrics/:metric` · `PUT`/`DELETE /abilities/exercises/:id` | `server/ability/*` |
+| `GET /onboarding` | `server/ability/onboarding.ts` |
+| `POST /sessions/start` · `GET /sessions/current` · `PUT`/`DELETE /sessions/:id/rows/:position/sets/:setNumber` · `POST /sessions/:id/complete` · `POST /sessions/:id/abandon` | `server/session/*` — the app's live session, now in v1 too (the gap named in the 2026-11-22 spec) |
+
+`GET /onboarding` answers the conversation an AI should have with a new person, generated from the
+same constants and from what is already set:
+
+```
+{ data: {
+    complete: boolean,                       // at least one ability is set
+    intro: string,                           // how to run the conversation: one question at a time, skip what the person does not know, never guess a number without saying so
+    questions: [ { id, ask: { sv, en }, why, applies_if: string | null, answered: boolean, current: … | null,
+                   save: { method, path, body_example }, tips: string[] } ],
+    then: string[]                           // what to do after: build or follow a program with relative loads, read coach.warnings, …
+} }
+```
+
+Questions (in order): what and how often they train and with what equipment (not stored — for the
+AI's own planning); body weight; strength — for each main lift, a recent heavy set (→ `from_set`) or
+a known max; max heart rate (tip: a recent all-out effort; `220 − age` only as a stated rough
+start); cycling FTP (only if they ride with a power meter); running threshold pace (tip: the pace
+they can hold for about an hour; a recent 10 km race pace is close); VO2max if their watch shows it.
+
+The integration prompt (`server/api-v1/prompt.ts`) gets a rule "write for everybody, resolve per
+person": use `percent_rm`, `zone` (or `level`), `percent_ftp` instead of absolute numbers in
+programs meant to be shared; start with `GET /onboarding` for a new person; read `coach.steps[].guide`
+to see the person's numbers; tell the person about `suggestion`s in `GET /abilities`. OpenAPI,
+`V1_ROUTES`, scopes (reuse the existing resources — the scope list is frozen with a DB CHECK),
+`docs/EXTERNAL-API.md` §3.3e.
+
+### 4.7 MCP — Claude as a connector
+
+A remote MCP endpoint in the same Worker: `server/mcp/` (Streamable HTTP, stateless: one JSON-RPC
+request → one JSON response; no SSE stream, no session), mounted from `server/mountRoutes.ts`.
+
+- **Tools are a facade over `/api/v1`**, never a second implementation: each tool call is turned
+  into a request to the v1 router in-process with the caller's key. A curated set with clear
+  descriptions and JSON-Schema inputs (who am I · onboarding · abilities read/write · exercises
+  search/add · workouts list/read/create/replace rows · programs list/read/create/days/publish ·
+  explore + follow · assignments + today's plan · sessions list/read/import/start/log set/complete)
+  plus one generic `api_request { method, path, query?, body? }` so nothing the API can do is out
+  of reach.
+- **Server `instructions`** = the integration prompt, so a connected Claude knows the domain rules.
+- **Auth:** the account's API key. `Authorization: Bearer fs_live_…` for clients that can send a
+  header. Claude's custom-connector dialog takes a URL (and OAuth) but no header, so the key may
+  also be part of the URL (`/api/v1/mcp/<key>`), handled by the same key check. This is a secret
+  URL, not OAuth — a deliberate hobby-project call ("no security work"); written down as such in
+  `docs/EXTERNAL-API.md`, with OAuth named as the later proper way. The builder verifies against the
+  current MCP specification and Claude's connector documentation and adjusts the transport details
+  to what actually connects — the decision that stays fixed is "a facade over v1, the key is the
+  credential".
+- The API page (`/coach/api`) shows the connector URL and the three steps to add it in Claude.
+
+### 4.8 The web dashboard and the phone
+
+- **Dashboard (desktop only, the build group of the nav): "Förmåga"** at `/o/:orgId/coach/abilities`
+  — the metrics as a short form; the person's zone table in their own units; the strength maxes as
+  rows (entered · estimated from which set · the value used) with "Använd" on a suggestion and
+  "Räkna ut från ett set" (weight × reps → the formula); one line saying an AI can fill this in
+  through the API (link to the API page). Coach-dashboard style (hairline rows), not soft cards.
+- **Builder:** `PrescriptionEditor` offers the new load kinds — `zone` as five named chips,
+  `watts`, `percent_ftp`.
+- **Player (phone):** shows, never asks. The set in hand shows the relative ask and the personal
+  number ("5 × 80 % av 1RM · ≈ 95 kg"), the kilo stepper starts from it; a zone set shows the level
+  word with the person's targets as chips ("Hårt" · "228–263 W" · "152–171 slag/min" · "4:06–4:26
+  /km"); the full-screen clock shows the level word as its phase word ("Lätt" / "Hårt") with the
+  targets under it; one quiet line "Förra gången: 6 × 80 kg" on the open exercise card. Without
+  abilities nothing is missing — the relative ask stands alone.
+- Swedish via `t()` with English added; glossary: ability = förmåga, zone = zon, effort level names
+  as in §4.3.
+
+## 5. Claude's calls (overrule any of them)
+
+- Five zones, with easy / moderate / hard as zones 2 / 3 / 4; the zone percentages in §4.3.
+- Epley is the formula the system uses; the other three are shown beside it.
+- Learned values are used when nothing is entered, and only *suggest* when something is.
+- 90 days of logs count for the estimate.
+- Kilos from a percentage are rounded to 2.5 kg.
+- Abilities are edited in the dashboard and the API only; the phone shows them.
+- The MCP endpoint is authenticated by the API key, in a header or in the URL.
+- `/api/v1` now has the live session (start, log a set, complete) because an MCP that logs from
+  the phone needs it.
+
+## 6. Definition of done
+
+`npm run typecheck`, `npx vitest run`, `npm run test:app`, `npx vite build` green; the migration
+applied with `npx supabase migration up` (never `db reset`); a happy-path test and a rule test per
+new route; `ARCHITECTURE_PRD.md`, `docs/EXTERNAL-API.md`, `app/DESIGN_SYSTEM.md` (the new player
+patterns), `app/src/locales/GLOSSARY.md` updated; the flows driven in a phone-sized browser and
+the MCP endpoint exercised with real JSON-RPC calls against the local Worker.
