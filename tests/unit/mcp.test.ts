@@ -247,7 +247,8 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
 describe('the key in the MCP URL', () => {
   it('only /api/v1/mcp/<one segment> carries a key', () => {
     expect(mcpUrlKey('/api/v1/mcp/fs_live_abc-DEF_1')).toBe('fs_live_abc-DEF_1')
-    for (const p of ['/api/v1/mcp', '/api/v1/mcp/', '/api/v1/mcp/a/b', '/api/v1/mcpx/fs_live_a', '/api/v1/workouts/fs_live_a', '/api/mcp/fs_live_a']) expect(mcpUrlKey(p), p).toBeNull()
+    expect(mcpUrlKey('/api/v1/mcp/fs_live_abc-DEF_1/')).toBe('fs_live_abc-DEF_1') // pasted with a slash at the end
+    for (const p of ['/api/v1/mcp', '/api/v1/mcp/', '/api/v1/mcp//', '/api/v1/mcp/a/b', '/api/v1/mcp/a/b/', '/api/v1/mcp/a//', '/api/v1/mcpx/fs_live_a', '/api/v1/workouts/fs_live_a', '/api/mcp/fs_live_a']) expect(mcpUrlKey(p), p).toBeNull()
   })
 
   it('the URL key wins on that path; everywhere else it is the bearer header or nothing', () => {

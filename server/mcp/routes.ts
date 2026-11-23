@@ -102,10 +102,13 @@ export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv>
   /** No SSE stream to open and no session to end (both eras of the specification say 405). */
   const notAllowed = (c: Context<AppEnv>) => c.json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' })
 
+  // `/:key/` — the same address pasted with a slash at the end (routing is strict about it).
   app.post('/', handle)
   app.post('/:key', handle)
+  app.post('/:key/', handle)
   app.all('/', notAllowed)
   app.all('/:key', notAllowed)
+  app.all('/:key/', notAllowed)
 
   return app
 }

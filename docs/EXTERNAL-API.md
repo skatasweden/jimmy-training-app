@@ -369,7 +369,9 @@ here as the later step, not built ("we do not need to build security at all", Er
 What keeps a client from starting a sign-in that does not exist:
 
 - A miss on the URL form (unknown, revoked or expired key, or something that is not a key) is a
-  plain JSON **404** — never a 401, which would make an MCP client start an OAuth flow.
+  plain JSON **404** — never a 401, which would make an MCP client start an OAuth flow. The
+  same goes for everything below `/api/v1/mcp/` that holds no usable key when no header is sent
+  (`/api/v1/mcp/x/y`); a slash after the key (`/api/v1/mcp/<key>/`) is the same address.
 - `/.well-known/*` reaches the Worker (`run_worker_first` in `wrangler.toml`, both environments)
   and answers a JSON 404. Before this the SPA fallback answered `200 text/html` to
   `/.well-known/oauth-protected-resource`, which a client reads as broken OAuth metadata.

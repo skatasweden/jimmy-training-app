@@ -17,8 +17,9 @@
  * ONE place where the key may ride in the URL instead of the header: the MCP endpoint,
  * `/api/v1/mcp/<fs_live_…>` (spec 2026-11-23 §4.7 — Claude's connector dialog takes a URL, not a
  * header). It is the SAME key through the SAME check below, still confined to /api/v1/*. Every
- * miss on that path answers 404 instead of 401/403: a 401 would make an MCP client start an OAuth
- * sign-in that this server does not have.
+ * miss below `/api/v1/mcp/` answers 404 instead of 401/403 — a wrong key, and also a path that
+ * holds no usable key when no header is sent: a 401 would make an MCP client start an OAuth
+ * sign-in that this server does not have. A trailing slash after the key is accepted.
  */
 import type { MiddlewareHandler } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -85,10 +86,18 @@ export function isV1Path(path: string): boolean {
 /** Where the MCP endpoint is mounted (server/mountRoutes.ts). */
 export const MCP_PATH = '/api/v1/mcp'
 
-/** `/api/v1/mcp/<key>` → the key. null for every other path (the bare endpoint included). */
+/** Anything below the MCP endpoint — where a miss is a 404, never a 401 (see the header). */
+export function isBelowMcp(path: string): boolean {
+  return path.startsWith(`${MCP_PATH}/`)
+}
+
+/**
+ * `/api/v1/mcp/<key>` → the key; one trailing slash is fine (an address pasted with a slash at
+ * the end is the same address). null for every other path (the bare endpoint included).
+ */
 export function mcpUrlKey(path: string): string | null {
-  if (!path.startsWith(`${MCP_PATH}/`)) return null
-  const rest = path.slice(MCP_PATH.length + 1)
+  if (!isBelowMcp(path)) return null
+  const rest = path.slice(MCP_PATH.length + 1).replace(/\/$/, '')
   return rest.length > 0 && !rest.includes('/') ? rest : null
 }
 
@@ -110,10 +119,11 @@ export function authMiddleware(
 ): MiddlewareHandler<{ Variables: AuthVariables }> {
   return async (c, next) => {
     const credential = requestCredential(c.req.path, c.req.header('Authorization'))
-    if (!credential) return c.json(UNAUTHORIZED_BODY, 401)
-    const { token, viaUrl } = credential
-    // A URL credential is an API key or nothing — and every miss is a plain 404 (see the header).
+    // A URL credential is an API key or nothing — and every miss is a plain 404 (see the header),
+    // also a path below the endpoint that holds no usable key (`/api/v1/mcp/x/y`) and no header.
     const urlMiss = () => apiError(c, 'not_found', 'No such endpoint')
+    if (!credential) return isBelowMcp(c.req.path) ? urlMiss() : c.json(UNAUTHORIZED_BODY, 401)
+    const { token, viaUrl } = credential
     if (viaUrl && !isApiKeyToken(token)) return urlMiss()
 
     if (timingSafeEqual(token, config.supabaseServiceKey)) {

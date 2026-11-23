@@ -276,6 +276,11 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     const me = (await (await rpc(null, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'whoami', arguments: {} } }, {}, url)).json()) as Rpc<ToolResult>
     expect(JSON.parse(me.result!.content[0]!.text).data.user_id).toBe(erik.id)
     expect((await SELF.fetch(url, { method: 'GET' })).status).toBe(405)
+    // the address pasted with a slash at the end is the same address
+    const slash = await rpc(null, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'whoami', arguments: {} } }, {}, `${url}/`)
+    expect(slash.status).toBe(200)
+    expect(JSON.parse(((await slash.json()) as Rpc<ToolResult>).result!.content[0]!.text).data.user_id).toBe(erik.id)
+    expect((await SELF.fetch(`${url}/`, { method: 'GET' })).status).toBe(405)
   })
 
   it('a wrong key: in the header it is the one 401 invalid_api_key; in the URL it is a plain 404 — never a 401 that would start an OAuth sign-in', async () => {
@@ -290,6 +295,12 @@ describe('/api/v1/mcp — Claude as a connector', () => {
       expect(res.status, bad.slice(0, 12)).toBe(404)
       expect(res.headers.get('content-type')).toContain('application/json')
       expect(((await res.json()) as { code: string }).code).toBe('not_found')
+    }
+    // anything else below the endpoint without a header is a 404 too — a wrong key with a slash, or more path after the key
+    for (const path of [`${MCP}/fs_live_not-a-real-key/`, `${MCP}/${key}/extra`, `${MCP}/x/y`, `${MCP}/`]) {
+      const res = await rpc(null, init, {}, path)
+      expect(res.status, path.slice(MCP.length, MCP.length + 14)).toBe(404)
+      expect(res.headers.get('www-authenticate')).toBeNull()
     }
     // no credential at all: the same uniform 401 as the rest of /api
     const none = await rpc(null, init)
