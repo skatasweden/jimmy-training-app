@@ -352,3 +352,35 @@ reference for what exists.
 - **Not in v1:** the whole-row verdict and the correction of a completed session stay app-only.
 - **Not verified:** a real Claude connector against a public URL (nothing is deployed). Verified
   locally: curl and the official MCP inspector CLI, both credential forms.
+
+## 8. As built — the dashboard, the builder and the player (2026-11-23)
+
+Where the build differs from §4.8, or adds to it. `ARCHITECTURE_PRD.md` §4.2–4.3 and
+`app/DESIGN_SYSTEM.md` ("Soft cards", the component table) are the reference for what exists.
+
+- **The metrics form has no save button.** A field is written when it is left (a number sets it, an
+  empty field clears it), like the other editors since 2026-08-28. Threshold pace is typed as
+  `4:10`. `measured_on` and `note` exist in the API but have no field on the page.
+- **"Räkna ut från ett set" is a mode of the row's form**, beside "Ange max" — not a button of its
+  own on every row. The page does not preview the result: the server does the formula, and the row
+  shows it after the save.
+- **The zone table has an effort column** (the RPE range) besides heart rate, watts and pace, so a
+  person with nothing entered still sees what the five levels mean.
+- **A zone without the person's numbers shows one chip, "Ansträngning 7–8 av 10"** (from the
+  guide's RPE range) in the player and on the clock. With any of watts / heart rate / pace it is
+  left out.
+- **The sets to come carry their kilos too** (` · ≈ 95 kg`), not only the set in hand.
+- **One-line summaries**: whole minutes from two up read as minutes (`3 × 2 min`, was `3 × 120 s`),
+  and sets that repeat as a block read as the block: `6 × (5 min @ Lätt + 30 s @ Hårt)`. Both apply
+  to every load kind, not only the new ones.
+- **A `percent_rm` / `percent_top_set` set always has a kilo field**, also on an exercise whose
+  load type is not `weight`.
+- **The clock stays green for every zone**; the level word and five small bars (`ZoneBars`) say how
+  hard. During a rest the next set's targets are shown under its line.
+- **The full-screen clock shrinks on a short screen** (ring, time and gaps), which it did not
+  before — the targets under the phase word needed the room.
+- **The connector card is always on the API page**; the whole address is copyable only while the
+  key is shown (right after it is made), because the app never sees a key again.
+- **Not built:** the builder does not show the person's own numbers beside a row (the workout
+  answer carries them in `coach.steps[].guide`), and still does not show `coach.warnings`.
+

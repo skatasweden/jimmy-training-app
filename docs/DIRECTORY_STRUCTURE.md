@@ -159,6 +159,7 @@ app/                          React SPA (Vite root; served by the same Worker; c
                               useJoinOrganization (slice 2), useAssignments/useMyAssignments/useAssignment/
                               useCreateAssignment/useSelfAssign/useAssignmentTransition (slice 6) — built;
                               useSessions, useApiKeys — built; useInvitations (slice 2b, deferred);
+                              useAbilities.ts (2026-11-23): useAbilities/useSetMetric/useSetExerciseMax/useDeleteExerciseMax;
                               usePlan.ts (2026-08-24): usePlan/useSkipPlanItem/useCompletePlanItem/useReorderPlan/
                               useAddPlanItem/useRemovePlanItem/useMovePlanItem/useMySkippedItems/plannedIds —
                               useAdvanceAssignment DELETED (replaced by skip/done)
