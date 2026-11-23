@@ -44,7 +44,7 @@ function endpointIndex(): string {
     .map((r) => {
       const fields = r.request ? Object.keys((schemas[r.request]?.properties as Record<string, unknown> | undefined) ?? {}) : []
       const required = new Set((r.request ? (schemas[r.request]?.required as string[] | undefined) : undefined) ?? [])
-      const body = fields.length > 0 ? ` Body: ${fields.map((f) => (required.has(f) ? `${f}*` : f)).join(', ')}.` : ''
+      const body = fields.length > 0 ? ` Body${r.bodyOptional ? ' (optional)' : ''}: ${fields.map((f) => (required.has(f) ? `${f}*` : f)).join(', ')}.` : ''
       const query = (r.query ?? []).filter((q) => q.name !== 'limit' && q.name !== 'offset').map((q) => q.name)
       return `- \`${r.method.toUpperCase()} ${honoPathToOpenApi(r.path)}\` — ${r.summary}${query.length > 0 ? ` Query: ${query.join(', ')}.` : ''}${body}`
     })

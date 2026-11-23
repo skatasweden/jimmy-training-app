@@ -80,7 +80,9 @@ export function portableSchema(schema: unknown): unknown {
   }
   if (!Array.isArray(out.type)) return out
   const { type, description, ...rest } = out
-  return { anyOf: (type as string[]).map((t) => (t === 'null' ? { type: 'null' } : { ...rest, type: t })), ...(description === undefined ? {} : { description }) }
+  // a nullable enum carries null in its list (openapi.ts nullable): the null branch says it here
+  const branch = Array.isArray(rest.enum) ? { ...rest, enum: (rest.enum as unknown[]).filter((v) => v !== null) } : rest
+  return { anyOf: (type as string[]).map((t) => (t === 'null' ? { type: 'null' } : { ...branch, type: t })), ...(description === undefined ? {} : { description }) }
 }
 
 const ROUTE_TOOLS: readonly RouteTool[] = [

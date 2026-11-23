@@ -79,6 +79,8 @@ export interface V1RouteEntry {
   description?: string
   /** Component schema name of the request body (writes). */
   request?: string
+  /** The route also accepts no body at all (the document then says `requestBody.required: false`). */
+  bodyOptional?: boolean
   /**
    * Component schema name of `data` in the response; `list` wraps it in the pagination envelope.
    * `compact` = the schema `data` has instead when the request says `?view=compact`.
@@ -120,7 +122,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   ] },
   { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
-  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExerciseInput', response: { schema: 'Exercise' }, coachOnly: true },
+  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExercisePatch', response: { schema: 'Exercise' }, coachOnly: true },
   { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
 
   // ── workouts ──
@@ -206,9 +208,9 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   // the live session (1.4.0) — what the training page does while the person trains
   { method: 'get', path: '/sessions/current', summary: 'The key owner\'s session in progress, or null when nothing is started.', response: { schema: 'CurrentSession' } },
   { method: 'post', path: '/sessions/start', summary: 'Start a session for the key owner: an ad hoc workout, or a planned item of an assignment. One session at a time — 409 session_in_progress carries details.session_id.', request: 'SessionStart', response: { schema: 'Session', status: 201 } },
-  { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
+  { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
   { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
-  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
+  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
   { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
 
   // ── abilities: what the key owner can do (1.4.0) ──
@@ -357,8 +359,11 @@ type Schema = Record<string, unknown>
 const uuid: Schema = { type: 'string', format: 'uuid' }
 const ts: Schema = { type: 'string', format: 'date-time' }
 /** OpenAPI 3.1 nullability: `type: [T, 'null']` for simple schemas, anyOf for refs/objects without a type. */
+/** "… or null". An `enum` gets null too: `type: ['string','null']` with an enum that has no null still refuses null. */
 const nullable = (s: Schema): Schema =>
-  typeof s.type === 'string' ? { ...s, type: [s.type, 'null'] } : { anyOf: [s, { type: 'null' }] }
+  typeof s.type === 'string'
+    ? { ...s, type: [s.type, 'null'], ...(Array.isArray(s.enum) ? { enum: [...(s.enum as unknown[]), null] } : {}) }
+    : { anyOf: [s, { type: 'null' }] }
 const str = (max?: number): Schema => (max ? { type: 'string', maxLength: max } : { type: 'string' })
 const strArr: Schema = { type: 'array', items: { type: 'string' } }
 const obj = (properties: Record<string, Schema>, required?: string[]): Schema => ({ type: 'object', properties, ...(required ? { required } : {}) })
@@ -405,7 +410,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable({ type: 'string', format: 'uri', description: 'https link (YouTube/Vimeo/…). Uploads are app-only.' }),
   }, ['name'])
-  ;(exerciseInput as { description?: string }).description = 'POST requires name; PATCH is partial (send only what changes).'
+  // PATCH is partial: the same fields, none required (the prompt's endpoint list and the MCP tools read `required` from here)
+  const exercisePatch = obj(exerciseInput.properties as Record<string, Schema>)
+  ;(exercisePatch as { description?: string }).description = 'Partial update: send only what changes.'
 
   const workoutRowInput = obj({
     id: { ...uuid, description: 'Existing row id to keep (PUT …/rows); omit for new rows.' },
@@ -689,7 +696,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
 
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
-    Exercise: exercise, ExerciseInput: exerciseInput,
+    Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
     CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
@@ -740,7 +747,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       ...(r.description ? { description: r.description } : {}),
       tags: [r.path.split('/').filter(Boolean)[0] ?? 'root'],
       ...(parameters.length ? { parameters } : {}),
-      ...(r.request ? { requestBody: { required: true, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
+      ...(r.request ? { requestBody: { required: !r.bodyOptional, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
       responses: { [String(okStatus)]: { description: 'OK', content }, ...errorResponses },
       [VENDOR_EXT]: { scope: scopeOf(r), ...(r.coachOnly ? { roles: ['owner', 'coach'] } : {}) },
     }

@@ -69,6 +69,10 @@ describe('the integration prompt', () => {
     // the whole OpenAPI document is larger than a tool result can carry: the opening points at the endpoint list instead
     expect(mcp.split('## How the app works')[0]).not.toContain('openapi.json')
     expect(mcp).toContain('## Every endpoint')
+    // a partial update requires nothing; a route that takes no body says its body is optional
+    expect(mcp).toMatch(/`PATCH \/exercises\/\{id\}`[^\n]*Body: name, name_en,/)
+    expect(mcp).toMatch(/`POST \/exercises`[^\n]*Body: name\*, name_en,/)
+    expect(mcp).toMatch(/`PUT \/sessions\/\{id\}\/rows\/\{position\}\/sets\/\{setNumber\}`[^\n]*Query: view\. Body \(optional\): /)
     expect(text).toContain('https://finsksisu.app/api/v1/mcp')
   })
 
