@@ -77,7 +77,8 @@ const GAP = 'mt-[min(1.5rem,2.8dvh)]'
  * The clock, full screen — what you look at across the room. The whole screen is the phase:
  * green while you work, warm sand while you rest. One big ring with the time, the exercise and
  * what this bout asks for, a segment per bout of the block, and "Sedan" — what the clock hands
- * over to. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
+ * over to: the next bout's ask when it is the same exercise (also across rows: warm-up →
+ * intervals → cool-down of one run), the exercise's name when it is another one. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
  *
  * A zone set says how hard instead of "Kör": the phase word is its level word ("Lätt", "Hårt")
  * with the zone bars, and the person's own targets sit under it as chips. During a rest the chips
@@ -134,7 +135,8 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
           <div className={`${GAP} min-w-0 max-w-full`}>
             {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
             <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focus.exercise.name}</p>
-            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level)}</p>
+            {/* the load is left out only while the level word is on screen above the ring — paused, the line says it */}
+            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level && !clock.paused)}</p>
             {!work ? chipRow : null}
           </div>
         ) : <p className={`${GAP} text-[1.05rem] opacity-80`}>{t('sessions:coach.last')}</p>}
@@ -150,7 +152,7 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
         {work ? (
           <p className="mt-[min(1.25rem,2.4dvh)] text-[1rem] opacity-80">
             {scene.after
-              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.focus && scene.after.position === scene.focus.position ? targetText(scene.after.set, t) : scene.after.exercise.name}`
+              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.focus && scene.after.exercise.id === scene.focus.exercise.id ? targetText(scene.after.set, t) : scene.after.exercise.name}`
               : t('sessions:coach.last')}
           </p>
         ) : null}

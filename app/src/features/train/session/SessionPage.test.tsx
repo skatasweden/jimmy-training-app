@@ -261,7 +261,7 @@ describe('SessionPage — the player', () => {
     expect(within(shown).getByText('≈ 95 kg')).toBeTruthy()
     expect(within(shown).getByText('Ditt max 120 kg')).toBeTruthy()
     expect((within(editor).getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('95')
-    expect(screen.getByTestId('previous-line').textContent).toMatch(/^Förra gången, 12 nov\.?: 6 × 80 kg · 4 set$/)
+    expect(screen.getByTestId('previous-line').textContent).toBe('Förra gången, 12 nov: 6 × 80 kg · 4 set')
     // the set to come carries its kilos too
     expect(screen.getAllByTestId('set-row')[0].textContent).toBe('25 × 80 % av 1RM · ≈ 95 kg')
     // Klar logs the kilos that were shown — nobody typed them
@@ -298,6 +298,56 @@ describe('SessionPage — the player', () => {
     // small, it says the level too
     fireEvent.click(within(clock()).getByRole('button', { name: 'Visa passet' }))
     expect(within(screen.getByTestId('coach-dock')).getByText('Hårt')).toBeTruthy()
+  })
+
+  it('"Sedan" names the next bout of the same exercise also when it is another row (warm-up → intervals); a paused clock still says the level', () => {
+    const b = base()
+    const run = { id: 'run', name: 'Löpning', load_type: 'time', movement_pattern: 'locomotion' }
+    const bout = (index: number, position: number, set_number: number, set_count: number, set: CoachStep['set'], rest: number | null, g: StepGuide): CoachStep =>
+      ({ ...step(index, position, set_number, set_count, 'Löpning', set, set.time_s ?? null, rest), exercise: { id: 'run', name: 'Löpning' }, guide: g })
+    const bare = (g: StepGuide) => guide({ zone: g.zone, level: g.level, rpe: g.rpe })
+    session = {
+      ...b,
+      snapshot: {
+        ...b.snapshot,
+        rows: [
+          { position: 0, workout_exercise_id: 'we1', exercise_id: 'run', exercise: run, superset_group: null, prescription: { sets: [zone(600, 2)], rest_s: 0 } },
+          { position: 1, workout_exercise_id: 'we2', exercise_id: 'run', exercise: run, superset_group: null, prescription: { sets: [zone(300, 2), zone(30, 4)], rest_s: 0 } },
+        ],
+        abilities: {},
+      },
+      progress: [{ position: 0, sets_planned: 1, sets_logged: 0, outcome: null }, { position: 1, sets_planned: 2, sets_logged: 0, outcome: null }],
+      coach: { steps: [bout(0, 0, 1, 1, zone(600, 2), 0, bare(easy)), bout(1, 1, 1, 2, zone(300, 2), 0, bare(easy)), bout(2, 1, 2, 2, zone(30, 4), null, bare(hard))], totals: { steps: 3, timed_steps: 3, work_s: 930, rest_s: 0, estimated_s: 930 }, warnings: [] },
+    }
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 10:00' }))
+    const clock = () => within(screen.getByTestId('coach-screen'))
+    // the warm-up hands over to the first interval: the same exercise, another row — the bout, not "Löpning" again
+    expect(clock().getByText('Sedan: 5 min · Lätt')).toBeTruthy()
+    expect(clock().queryByText('Sedan: Löpning')).toBeNull()
+    expect(clock().getByText('Set 1 av 1 · 10 min')).toBeTruthy()
+    // paused: the phase word is "Pausad", so the bout line carries the level
+    fireEvent.click(clock().getByRole('button', { name: 'Pausa' }))
+    expect(clock().getByTestId('clock-phase').textContent).toBe('Pausad')
+    expect(clock().getByText('Set 1 av 1 · 10 min · Lätt')).toBeTruthy()
+    fireEvent.click(clock().getByRole('button', { name: 'Fortsätt' }))
+    expect(clock().getByTestId('clock-phase').textContent).toBe('Lätt')
+    expect(clock().getByText('Set 1 av 1 · 10 min')).toBeTruthy()
+    // inside the interval row it is the next bout too; a different exercise is still named
+    act(() => { vi.advanceTimersByTime(601_000) })
+    expect(clock().getByText('Sedan: 30 s · Hårt')).toBeTruthy()
+  })
+
+  it('a different exercise after the clock is named, not described', () => {
+    session = { ...session, logs: [1, 2].map((n) => ({ id: `d${n}`, exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number: n, outcome: 'done' as const, reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' })) }
+    const b = session
+    // Planka 45 s with no rest, then another exercise
+    session = { ...b, coach: { ...b.coach, steps: [b.coach.steps[0], b.coach.steps[1], { ...b.coach.steps[2], rest_after_s: 0 }, { ...b.coach.steps[3], position: 2, set_number: 1, set_count: 1, exercise: { id: 'ex3', name: 'Sidoplanka' } }] } }
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 0:45' }))
+    expect(within(screen.getByTestId('coach-screen')).getByText('Sedan: Sidoplanka')).toBeTruthy()
   })
 
   it('without abilities nothing is missing: the relative ask stands alone, the kilos are a faint dash, a zone says the effort it stands for', () => {

@@ -85,7 +85,8 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
           {row.prescription.notes ? <p className="mb-3 rounded-control bg-paper px-4 py-3 text-[0.95rem] leading-[1.5] text-ink whitespace-pre-line">{row.prescription.notes}</p> : null}
           {before && previous ? (
             <p className="mb-2 px-2 text-[0.88rem] leading-[1.4] tabular-nums text-muted" data-testid="previous-line">
-              {t('sessions:coach.previous', { date: new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(new Date(previous.date)), sets: before })}
+              {/* the Swedish short month ends in a full stop ("23 nov.") — not before the colon */}
+              {t('sessions:coach.previous', { date: new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(new Date(previous.date)).replace(/\.$/, ''), sets: before })}
             </p>
           ) : null}
           <ul className="m-0 list-none p-0">
@@ -171,11 +172,12 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
 
   return (
     <div className="my-1 animate-rise rounded-control bg-paper p-4" data-testid="set-editor">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="text-[0.9rem] font-semibold text-accent">
+      {/* at 320px a long ask ("20 min · 87,5 % av FTP") goes under the label instead of being cut */}
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="whitespace-nowrap text-[0.9rem] font-semibold text-accent">
           {slot.planned ? t('sessions:coach.setOf', { n: slot.setNumber, total }) : t('sessions:coach.extraSetN', { n: slot.setNumber })}
         </span>
-        {slot.planned ? <span className="min-w-0 truncate text-[0.9rem] tabular-nums text-muted">{level ? targetOnly(slot.planned, t) : targetText(slot.planned, t)}</span> : null}
+        {slot.planned ? <span className="min-w-0 text-[0.9rem] tabular-nums text-muted" data-testid="set-ask">{level ? targetOnly(slot.planned, t) : targetText(slot.planned, t)}</span> : null}
       </div>
       {level || chips.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 tabular-nums" data-testid="set-guide">
