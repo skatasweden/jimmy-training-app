@@ -9,6 +9,11 @@ import { MOVEMENT_PATTERNS, LOAD_TYPES, EQUIPMENT } from '../exercise/validate.j
 import { SCHEDULE_MODES } from '../program/validate.js'
 import { TRANSITIONS } from '../assignment/validate.js'
 import { OUTCOMES } from '../session/validate.js'
+import { KG_STEP } from '../coach/guide.js'
+import { ONE_RM_FORMULAS, ONE_RM_REPS_MAX, SYSTEM_FORMULA } from '../ability/formulas.js'
+import { LEARN_WINDOW_DAYS, SUGGEST_FACTOR } from '../ability/learn.js'
+import { METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
+import { ZONE_LEVELS, ZONES } from '../ability/zones.js'
 import { ERROR_CODE_STATUS, ERROR_CODE_DESCRIPTIONS, type ApiErrorCode } from './errors.js'
 import { SCOPE_RESOURCES } from './scopes.js'
 import { API_KEY_PREFIX } from '../api-keys/generate.js'
@@ -17,20 +22,40 @@ import { V1_VERSION } from './openapi.js'
 /** Older keys may carry narrower scopes; keys made in the app today are always full access. */
 const SCOPE_NOTE = `Older keys may carry narrower scopes than full access (\`read\` / \`write\`, or \`<resource>:<read|write>\` over ${SCOPE_RESOURCES.map((r) => `\`${r}\``).join(', ')}); a call outside the key's scopes answers \`scope_denied\`.`
 
+/** The effort scale, straight from the zone table the server converts with (server/ability/zones.ts). */
+const ZONE_TABLE = ZONES
+  .map((z) => `| ${z.zone} | \`${z.level}\` | ${z.name.sv} | ${z.percent_max_hr.min}–${z.percent_max_hr.max} | ${z.percent_ftp.min}–${z.percent_ftp.max} | ${z.rpe.min}–${z.rpe.max} |`)
+  .join('\n')
+
+const METRIC_LIST = PERSON_METRICS.map((m) => `\`${m}\` (${METRIC_SPECS[m].unit}, ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max})`).join(', ')
+
+/** "at least 2.5 %" — from the factor the suggestion engine uses. */
+const SUGGEST_PERCENT = Math.round((SUGGEST_FACTOR - 1) * 1000) / 10
+
 export interface IntegrationPromptInput {
   baseUrl: string
   orgId: string
   orgName?: string | null
+  /**
+   * `mcp` = the text is the `instructions` of the MCP server (server/mcp/): the reader already has
+   * the tools and the key, so it opens with how the tools map onto the API. Default: plain HTTP.
+   */
+  via?: 'http' | 'mcp'
 }
 
 export function buildIntegrationPrompt(input: IntegrationPromptInput): string {
   const { baseUrl, orgId, orgName } = input
   const api = `${baseUrl}/api/v1`
+  const opening = input.via === 'mcp'
+    ? `You are connected to Finsk Sisu, a training app, as an MCP server. Each tool is ONE call of the app's HTTP API, which is described below; the user's API key is already attached to the connection, so never ask for it. Where the text says \`GET /abilities\` use the tool that does it (\`get_abilities\`); for an endpoint without a tool of its own use \`api_request { method, path, query?, body? }\` with the path as written here (relative to ${api}). A tool answers the API's JSON; a failed call answers the error envelope below with \`isError\`.
+
+With the key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, set what the user can do (their abilities), log their training set by set, and read what they have trained. Never invent endpoints — \`api_request { "method": "GET", "path": "/openapi.json" }\` returns the complete, always-true interface (OpenAPI 3.1, version ${V1_VERSION}).`
+    : `You are helping a person on Finsk Sisu, a training app, through its HTTP API. With the user's API key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, set what the user can do (their abilities), log their training set by set, and read what they have trained. Use this contract. Never invent endpoints — fetch ${api}/openapi.json (OpenAPI 3.1, version ${V1_VERSION}) for the complete, always-true interface.`
   const errorTable = Object.entries(ERROR_CODE_STATUS)
     .map(([code, status]) => `| \`${code}\` | ${status} | ${ERROR_CODE_DESCRIPTIONS[code as ApiErrorCode]} |`)
     .join('\n')
 
-  return `You are helping a person on Finsk Sisu, a training app, through its HTTP API. With the user's API key you can do everything the app can do: build training programs, publish them, find and follow other people's programs, change the user's own copy of a program, and read what they have trained. Use this contract. Never invent endpoints — fetch ${api}/openapi.json (OpenAPI 3.1, version ${V1_VERSION}) for the complete, always-true interface.
+  return `${opening}
 
 ## How the app works
 
@@ -38,22 +63,23 @@ export function buildIntegrationPrompt(input: IntegrationPromptInput): string {
 - **Building blocks:** EXERCISES → WORKOUTS ("pass": ordered rows of exercises, each with a structured prescription) → PROGRAMS (days of workouts, scheduled as \`sequence\` or \`weekly\`).
 - **Sharing:** a program is \`private\` until its owner sets \`visibility: "public"\`. Public programs from every account are listed under \`/explore/programs\`.
 - **Following = your own copy.** \`POST /explore/programs/{id}/follow\` copies the program and its workouts into the user's space and starts it (the exercises are shared, not copied). The copy is theirs: change it with the normal program/workout endpoints. The creator never sees the follower or their training.
-- **Training:** following a program creates an ASSIGNMENT with a PLAN (a queue of workouts). The user trains from the plan in the app and logs SESSIONS (one per workout done, with set logs).
+- **Training:** following a program creates an ASSIGNMENT with a PLAN (a queue of workouts). The user trains from the plan in the app and logs SESSIONS (one per workout done, with set logs) — and you can log for them through the API.
+- **Abilities:** each account holds what that person can do (max heart rate, FTP, threshold pace, the max in each lift). A workout says the RELATIVE thing ("hard", "80 % of 1RM"); the app shows each person their own watts, heart rate, pace and kilos.
 
 The API is a thin facade over the exact code the app runs, so whatever you write shows up in the app immediately. Base URL: ${api}
 
 ## Authentication
 
-Every request carries the user's API key:
+${input.via === 'mcp' ? 'The connection carries the user\'s API key — you never send it.' : `Every request carries the user's API key:
 
     Authorization: Bearer ${API_KEY_PREFIX}...
-
+`}
 The key belongs to one person and their space (\`${orgId}\`). Never send a space or organization id — the server takes it from the key. **Start with \`GET /me\`** to check that the key works. Keys made in the app have full access (\`read\` + \`write\`); the role is always \`owner\`.
 
 ## Domain rules (get it right on the first try)
 
 1. **Exercises are ONE shared list for every account** — so everybody logs against the same "Knäböj" and training can be compared. A workout row references an \`exercise_id\` — never free text. Search first (\`GET /exercises?q=\`) and reuse. \`POST /exercises\` is get-or-create by name: a new name answers 201; a name that already exists (any case) answers 200 with the EXISTING exercise and changes nothing. Only the account that added an exercise can change or delete it (\`role_denied\`, \`details.reason: not_your_exercise\`), and an exercise used by any workout cannot be deleted (\`exercise_in_use\`) — never rename a shared exercise to fit one program; add a new one instead. Create what is missing with \`POST /exercises\` (\`movement_pattern\` ∈ ${MOVEMENT_PATTERNS.join('|')}; \`load_type\` ∈ ${LOAD_TYPES.join('|')}; \`equipment\` ⊆ ${EQUIPMENT.join('|')}).
-2. **Prescriptions are structured, not prose.** Each workout row has \`prescription: { sets: [...], rest_s?, tempo?, notes? }\`; each set target has EXACTLY ONE of \`reps\` | \`reps_range {min,max}\` | \`time_s\` | \`distance_m\`, plus \`load: { kind, value?, rm_reps?, text? }\` with \`kind\` ∈ ${LOAD_KINDS.join('|')} (\`percent_rm\` takes \`rm_reps\`, default 1 = 1RM; \`free\` takes \`text\`; \`bodyweight\` takes nothing), and optional per-set \`rpe\` (${PRESCRIPTION_LIMITS.rpeMin}–${PRESCRIPTION_LIMITS.rpeMax}), \`rir\`, \`rest_s\`. Max ${PRESCRIPTION_LIMITS.setsMax} sets per row. Numbers are JSON numbers, never strings. Put coaching cues in \`notes\`, not in the numbers. Supersets: give rows the same \`superset_group\` letter (\`A\`, \`B\`, …).
+2. **Prescriptions are structured, not prose.** Each workout row has \`prescription: { sets: [...], rest_s?, tempo?, notes? }\`; each set target has EXACTLY ONE of \`reps\` | \`reps_range {min,max}\` | \`time_s\` | \`distance_m\`, plus \`load: { kind, value?, rm_reps?, text? }\` with \`kind\` ∈ ${LOAD_KINDS.join('|')} (\`percent_rm\` takes \`rm_reps\`, default 1 = 1RM; \`zone\` takes \`value\` 1–5 or the word \`level\` ∈ ${ZONE_LEVELS.join('|')}; \`watts\` ≤ ${PRESCRIPTION_LIMITS.wattsMax}; \`percent_ftp\` ≤ ${PRESCRIPTION_LIMITS.percentFtpMax}; \`free\` takes \`text\`; \`bodyweight\` takes nothing), and optional per-set \`rpe\` (${PRESCRIPTION_LIMITS.rpeMin}–${PRESCRIPTION_LIMITS.rpeMax}), \`rir\`, \`rest_s\`. Max ${PRESCRIPTION_LIMITS.setsMax} sets per row. Numbers are JSON numbers, never strings. Put coaching cues in \`notes\`, not in the numbers. Supersets: give rows the same \`superset_group\` letter (\`A\`, \`B\`, …).
 3. **The app is a digital coach — every clock comes from the numbers you write.** When a person trains, the app plays the workout set by set: it counts timed work down, counts the rest down after each set, and shows what comes next. It can only do that from the structured fields, never from text. So:
    - **Always give the rest.** \`rest_s\` on the prescription is the rest after every set of that row; \`rest_s\` on one set overrides it for that set. \`0\` means "go straight on". A row without rest gets no countdown.
    - **Timed work is \`time_s\`**, never "30 sek" in \`notes\`. Planks, holds, runs, rowing, cycling, skipping, mobility: one set per bout with \`time_s\`.
@@ -62,18 +88,37 @@ The key belongs to one person and their space (\`${orgId}\`). Never send a space
    - **A warm-up, a cool-down and a run are rows too** — one set with \`time_s\` (or \`distance_m\`) on a fitting exercise — never a paragraph in the workout description.
    - **Check your work.** Every workout you read or write comes back with \`coach\`: \`steps\` (exactly what the app will play, in order, with \`work_s\` and \`rest_after_s\`), \`totals\` and \`warnings\`. After each \`POST /workouts\` and \`PUT /workouts/{id}/rows\`, read \`coach.warnings\`; if it is not empty, fix the rows and write them again. A workout is finished when \`warnings\` is \`[]\`.
    \`notes\` is for cues the person reads ("knees out", "easy pace") — never for sets, reps, load, time or rest.
-4. **One schedule mode per program** — \`schedule_mode\` ∈ ${SCHEDULE_MODES.join('|')}. \`sequence\`: \`days\` is an ordered list the user walks at their own pace (rest day = \`workout_id: null\`). \`weekly\`: every day carries \`week_number\` (1..\`length_weeks\`) and \`weekday\` (1 = Monday … 7 = Sunday). Never mix; the mode is locked once the program has days or is being followed (\`mode_locked\`). Replace the whole day list with \`PUT /programs/{id}/days\` (keep existing day \`id\`s to keep history).
-5. **Publish / unpublish** with \`PATCH /programs/{id} { "visibility": "public" | "private" }\`. A program needs at least one day to be published (\`empty_program\`).
-6. **Follow.** Somebody else's public program: \`POST /explore/programs/{id}/follow\` → \`{ program_id, assignment_id }\` (the copy in the user's space, and the assignment that drives their plan). A program the user built themselves: \`POST /assignments { program_id, athlete_user_id: <user_id from GET /me> }\`. One open assignment per program — following twice answers \`resource_conflict\` (\`details.reason: already_assigned\`).
-7. **Stop following:** \`POST /assignments/{id}/cancel\`. The program stays in the user's space. Other status moves: \`POST /assignments/{id}/${TRANSITIONS.join('|')}\`.
-8. **The plan** of an assignment: \`GET /assignments/{id}/plan\` (\`next\`, \`upcoming\`, \`optional\`, \`finished\`, \`plan_version\`). Change it with \`POST …/plan/items\` (add a workout), \`POST …/plan/items/{itemId}/skip|done|move\`, \`DELETE …/plan/items/{itemId}\` and \`POST …/plan/reorder { item_ids, plan_version }\`. "What is next" is always computed by the server — read it, never guess it.
-9. **Changing a followed program** changes the user's COPY only (\`source_program_id\` on the program tells which public program it came from). Edit the copy's workouts with \`PATCH /workouts/{id}\` and \`PUT /workouts/{id}/rows\`, its days with \`PUT /programs/{id}/days\`.
-10. **Logged sessions are immutable.** \`GET /sessions\` / \`GET /sessions/{id}\` read the record (snapshot of the prescription at start + every set log, outcome ∈ ${OUTCOMES.join('|')}). You cannot edit or delete a logged session. \`POST /sessions\` imports a completed session for the key owner.
-11. **Deletes are soft** (\`DELETE\` hides the object; history that references it stays). A program that is being followed cannot be deleted (\`program_in_use\`) — cancel the assignment first.
+4. **Write for everybody, resolve per person.** A program has to fit everyone who follows it, so say how hard in RELATIVE terms and let the server turn it into each person's own numbers:
+   - **Strength:** \`{ "kind": "percent_rm", "value": 80 }\` — not the kilos of the person you happen to be talking to. Use \`kg\` only when the person asks for fixed kilos in a workout that is theirs alone.
+   - **Conditioning and intervals:** an effort zone — \`{ "kind": "zone", "level": "easy" }\` (the same as \`"value": 2\`; \`level\` is accepted on write, a read gives \`value\`). Also \`percent_ftp\` and \`percent_max_hr\`; \`watts\` is an absolute target. The scale:
+
+     | zone | level | in the app | % of max heart rate | % of FTP | effort (RPE) |
+     |---|---|---|---|---|---|
+${ZONE_TABLE.split('\n').map((l) => `     ${l}`).join('\n')}
+
+   - **Continuous work that changes intensity is ONE row**: one set per piece and \`rest_s: 0\`. "5 min easy, then 30 s hard, six times" = twelve sets alternating \`{ "time_s": 300, "load": { "kind": "zone", "level": "easy" } }\` and \`{ "time_s": 30, "load": { "kind": "zone", "level": "hard" } }\`, with \`"rest_s": 0\` on the prescription. The app's clock runs straight from one piece into the next and shows the level word and the person's own targets for each.
+   - **Every timed set of running, cycling, rowing or skiing says how hard** (an exercise with \`movement_pattern: "locomotion"\`) — a zone, a percentage or watts. Without it \`coach.warnings\` carries \`intensity_missing\`.
+   - **Read \`coach.steps[].guide\`** in every workout and session answer: that set in the key owner's own numbers — \`kg\` (rounded to ${KG_STEP}), \`watts\`, \`bpm\`, \`pace_s_per_km\` (each \`{ min, max }\`; for pace \`min\` is the fastest), \`rpe\`, \`level\`, and \`from\` (which of their abilities was used). \`guide: null\` or a null field means the person has not got that ability: the app then shows the relative ask alone ("80 % av 1RM", "Hårt"). Never refuse or rewrite a workout because of that — offer to set the ability.
+5. **Abilities — what the person can do.** \`GET /abilities\` → \`metrics\` (${METRIC_LIST}; null when not set), \`exercises[]\` (per lift: \`entered\`, \`estimated\` = what the logs of the last ${LEARN_WINDOW_DAYS} days say, \`effective_one_rm_kg\` = entered, else estimated, and \`suggestion\`) and \`zones\` (the person's own zone table). Set one with \`PUT /abilities/metrics/{metric} { "value": 250 }\`; a lift with \`PUT /abilities/exercises/{exercise_id}\` and either \`{ "one_rm_kg": 120 }\` or \`{ "from_set": { "weight_kg": 100, "reps": 5 } }\` (a heavy set of 1–${ONE_RM_REPS_MAX} reps — the server works the max out; \`formula\` ∈ ${ONE_RM_FORMULAS.join('|')}, default ${SYSTEM_FORMULA}). \`DELETE\` on the same paths removes a value. Each write answers the fresh abilities.
+   - **A new person: start with \`GET /onboarding\`.** It answers the questions to ask (one at a time, in Swedish and English), which of them already have an answer, and exactly how to save each one. When \`complete\` is false, run it before you build the first program.
+   - **Nothing entered is fine.** A lift the person has logged gets an estimate by itself, and \`percent_rm\` uses it. Never ask anybody to test a real one-rep max.
+   - **Tell the person about suggestions.** \`exercises[].suggestion\` is set when the logs point at least ${SUGGEST_PERCENT} % above the entered max ("you lifted 100 kg × 5 — that points to 116.5 kg"). The system never changes an entered value itself and never suggests lowering one: say it, and if the person agrees \`PUT\` the suggested value.
+   - A session freezes the abilities it was started with; changing one changes coming sessions only.
+6. **One schedule mode per program** — \`schedule_mode\` ∈ ${SCHEDULE_MODES.join('|')}. \`sequence\`: \`days\` is an ordered list the user walks at their own pace (rest day = \`workout_id: null\`). \`weekly\`: every day carries \`week_number\` (1..\`length_weeks\`) and \`weekday\` (1 = Monday … 7 = Sunday). Never mix; the mode is locked once the program has days or is being followed (\`mode_locked\`). Replace the whole day list with \`PUT /programs/{id}/days\` (keep existing day \`id\`s to keep history).
+7. **Publish / unpublish** with \`PATCH /programs/{id} { "visibility": "public" | "private" }\`. A program needs at least one day to be published (\`empty_program\`).
+8. **Follow.** Somebody else's public program: \`POST /explore/programs/{id}/follow\` → \`{ program_id, assignment_id }\` (the copy in the user's space, and the assignment that drives their plan). A program the user built themselves: \`POST /assignments { program_id, athlete_user_id: <user_id from GET /me> }\`. One open assignment per program — following twice answers \`resource_conflict\` (\`details.reason: already_assigned\`).
+9. **Stop following:** \`POST /assignments/{id}/cancel\`. The program stays in the user's space. Other status moves: \`POST /assignments/{id}/${TRANSITIONS.join('|')}\`.
+10. **The plan** of an assignment: \`GET /assignments/{id}/plan\` (\`next\`, \`upcoming\`, \`optional\`, \`finished\`, \`plan_version\`). Change it with \`POST …/plan/items\` (add a workout), \`POST …/plan/items/{itemId}/skip|done|move\`, \`DELETE …/plan/items/{itemId}\` and \`POST …/plan/reorder { item_ids, plan_version }\`. "What is next" is always computed by the server — read it, never guess it.
+11. **Changing a followed program** changes the user's COPY only (\`source_program_id\` on the program tells which public program it came from). Edit the copy's workouts with \`PATCH /workouts/{id}\` and \`PUT /workouts/{id}/rows\`, its days with \`PUT /programs/{id}/days\`.
+12. **Logged sessions are immutable.** \`GET /sessions\` / \`GET /sessions/{id}\` read the record (snapshot of the prescription at start + every set log, outcome ∈ ${OUTCOMES.join('|')}). You cannot edit or delete a logged session.
+13. **Logging training** — two ways, both for the key owner only:
+   - **While the person trains** (what the app's training page does): \`POST /sessions/start { "workout_id" }\` or \`{ "assignment_id", "plan_item_id" }\` (the plan's \`next.id\`) → the answer's \`coach.steps\` is the workout set by set (\`position\`, \`set_number\`, the \`guide\`) and \`previous\` is what they did last time per exercise → for each set \`PUT /sessions/{id}/rows/{position}/sets/{set_number}\` with \`{}\` (done as prescribed — a percentage load logs the person's resolved kilos) or only what differed (\`{ "weight_kg": 100, "reps": 4 }\`, \`{ "skipped": true }\`); \`DELETE\` on the same path un-logs it → \`POST /sessions/{id}/complete { "rpe_session"?, "athlete_notes"? }\`. \`GET /sessions/current\` is the session in progress, or \`null\`. One session at a time: a second start answers \`resource_conflict\` (\`details.reason: session_in_progress\`, \`details.session_id\`); \`POST /sessions/{id}/abandon\` stops one and keeps what was logged.
+   - **Afterwards, in one call:** \`POST /sessions\` imports a whole completed session (a verdict per row).
+14. **Deletes are soft** (\`DELETE\` hides the object; history that references it stays). A program that is being followed cannot be deleted (\`program_in_use\`) — cancel the assignment first.
 
 ## Idempotency (never create twice)
 
-Send a unique \`Idempotency-Key\` header per logical write (any POST/PATCH/PUT/DELETE) — use your own stable id for the action. A retry with the same key + same body replays the stored response (\`Idempotency-Replayed: true\`). Same key + different body = 409 \`idempotency_conflict\`.
+Send a unique \`Idempotency-Key\` header per logical write (any POST/PATCH/PUT/DELETE) — use your own stable id for the action${input.via === 'mcp' ? ' (with the tools: the `idempotency_key` argument every writing tool takes)' : ''}. A retry with the same key + same body replays the stored response (\`Idempotency-Replayed: true\`). Same key + different body = 409 \`idempotency_conflict\`.
 
 ## Pagination
 
@@ -91,21 +136,25 @@ Branch on \`code\` (and \`details.reason\` for specifics), never on the prose.
 |---|---|---|
 ${errorTable}
 
-Common \`details.reason\` values: \`invalid_prescription\`, \`invalid_exercise\` (unknown or deleted exercise id), \`not_your_exercise\`, \`exercise_exists\`, \`exercise_in_use\`, \`invalid_workout\`, \`mode_locked\`, \`empty_program\`, \`program_in_use\`, \`already_assigned\`, \`session_in_progress\`.
+Common \`details.reason\` values: \`invalid_prescription\`, \`invalid_load\`, \`invalid_exercise\` (unknown or deleted exercise id), \`not_your_exercise\`, \`exercise_exists\`, \`exercise_in_use\`, \`invalid_workout\`, \`mode_locked\`, \`empty_program\`, \`program_in_use\`, \`already_assigned\`, \`session_in_progress\`, \`not_in_progress\`, \`invalid_metric\`, \`invalid_value\`, \`invalid_from_set\`.
 
 ## Worked flow — build a program, share it, follow somebody else's
 
-1. \`GET /me\` → the key works; note \`user_id\`.
+1. \`GET /me\` → the key works; note \`user_id\`. \`GET /onboarding\` → when \`complete\` is false, ask its questions and save the answers before building.
 2. \`GET /exercises?q=knäböj\` → reuse; else \`POST /exercises { "name": "Knäböj", "movement_pattern": "squat", "load_type": "weight", "equipment": ["barbell"] }\`.
 3. \`POST /workouts { "name": "Ben A", "rows": [ { "exercise_id": "<id>", "prescription": { "sets": [ { "reps": 5, "load": { "kind": "percent_rm", "value": 80 } }, { "reps": 5, "load": { "kind": "percent_rm", "value": 80 } } ], "rest_s": 180 } } ] }\`.
-   Intervals in the same shape — \`POST /workouts { "name": "4 × 4", "rows": [ { "exercise_id": "<löpning>", "prescription": { "sets": [ { "time_s": 600, "load": { "kind": "free", "text": "lugnt" } } ], "rest_s": 60, "notes": "Uppvärmning" } }, { "exercise_id": "<löpning>", "prescription": { "sets": [ { "time_s": 240, "load": { "kind": "percent_max_hr", "value": 90 } }, { "time_s": 240, "load": { "kind": "percent_max_hr", "value": 90 } }, { "time_s": 240, "load": { "kind": "percent_max_hr", "value": 90 } }, { "time_s": 240, "load": { "kind": "percent_max_hr", "value": 90 } } ], "rest_s": 180 } } ] }\` → read \`data.coach.warnings\` in the answer; \`[]\` means the app has every clock it needs.
+   Intervals in the same shape — \`POST /workouts { "name": "4 × 4", "rows": [ { "exercise_id": "<löpning>", "prescription": { "sets": [ { "time_s": 600, "load": { "kind": "zone", "level": "easy" } } ], "rest_s": 60, "notes": "Uppvärmning" } }, { "exercise_id": "<löpning>", "prescription": { "sets": [ { "time_s": 240, "load": { "kind": "zone", "level": "hard" } }, { "time_s": 240, "load": { "kind": "zone", "level": "hard" } }, { "time_s": 240, "load": { "kind": "zone", "level": "hard" } }, { "time_s": 240, "load": { "kind": "zone", "level": "hard" } } ], "rest_s": 180 } } ] }\` → read \`data.coach.warnings\` in the answer (\`[]\` means the app has every clock it needs) and \`data.coach.steps[].guide\` (the person's own heart rate, watts and pace for each piece).
+   Changing intensity without rest — \`{ "exercise_id": "<cykel>", "prescription": { "rest_s": 0, "sets": [ { "time_s": 300, "load": { "kind": "zone", "level": "easy" } }, { "time_s": 30, "load": { "kind": "zone", "level": "hard" } }, { "time_s": 300, "load": { "kind": "zone", "level": "easy" } }, { "time_s": 30, "load": { "kind": "zone", "level": "hard" } } ] } }\`.
 4. \`POST /programs { "name": "Grundblock", "schedule_mode": "sequence", "days": [ { "workout_id": "<id>" }, { "workout_id": null, "label": "Vila" } ] }\`.
 5. Share it: \`PATCH /programs/<id> { "visibility": "public" }\`. Train it yourself: \`POST /assignments { "program_id": "<id>", "athlete_user_id": "<user_id>" }\`.
 6. Find others: \`GET /explore/programs?q=skid\` → \`GET /explore/programs/<id>\` to read it → \`POST /explore/programs/<id>/follow\`.
 7. Adjust the copy: \`GET /programs/<program_id from step 6>\` → change a workout with \`PUT /workouts/<id>/rows\`.
-8. Later: \`GET /sessions\` → what was actually done.
+8. Train: \`GET /assignments/<assignment_id>/plan\` → \`POST /sessions/start { "assignment_id": "<id>", "plan_item_id": "<next.id>" }\` → \`PUT /sessions/<id>/rows/0/sets/1 {}\` per set as the person reports it → \`POST /sessions/<id>/complete { "rpe_session": 7 }\`.
+9. Later: \`GET /sessions\` → what was actually done; \`GET /abilities\` → what the logs now say, and any \`suggestion\` to tell the person about.
 
 ${SCOPE_NOTE}
 
-Keep payloads minimal, reuse ids, and read the OpenAPI document for every field you are unsure about.`
+Keep payloads minimal, reuse ids, and read the OpenAPI document for every field you are unsure about.${input.via === 'mcp' ? '' : `
+
+The same API is also an MCP server (Streamable HTTP, tools only) at ${api}/mcp — authenticated with the same key.`}`
 }
