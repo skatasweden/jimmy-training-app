@@ -14,6 +14,7 @@
  * advertised deprecation and the sunset, retired only after the sunset has elapsed.
  * Full procedure: server/api-v1/VERSION-LIFECYCLE.md.
  */
+import { COACH_WARNINGS } from '../coach/script.js'
 import { EQUIPMENT, EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX, LOAD_TYPES, MOVEMENT_PATTERNS } from '../exercise/validate.js'
 import { EST_DURATION_MAX, EST_DURATION_MIN, ROWS_MAX, WORKOUT_DESCRIPTION_MAX, WORKOUT_NAME_MAX } from '../workout/validate.js'
 import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
@@ -26,7 +27,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.2.0'
+export const V1_VERSION = '1.3.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -387,7 +388,35 @@ export function buildComponentSchemas(): Record<string, Schema> {
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
   }
   const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
-  const workout = obj({ ...workoutBase, rows: { type: 'array', items: workoutRow } })
+  // 1.3.0 — the coach script: how the training page runs a workout, computed from its rows (server/coach/script.ts)
+  const coachStep = obj({
+    index: { type: 'integer', description: '0-based place in the script.' },
+    position: { type: 'integer', description: 'The row this step belongs to.' },
+    set_number: { type: 'integer' }, set_count: { type: 'integer' },
+    group: nullable({ type: 'string', description: 'Superset letter; null for a straight row.' }),
+    round: nullable({ type: 'integer', description: 'Round inside the superset (1-based); null for a straight row.' }),
+    exercise: obj({ id: uuid, name: str() }),
+    set: setTarget,
+    work_s: nullable({ type: 'integer', description: 'Seconds of timed work — the set\'s time_s. The app runs a countdown. null = the set is not timed (reps / distance).' }),
+    rest_after_s: nullable({ type: 'integer', description: 'Seconds of rest the app counts down after this step (0 = go straight on). null = nothing prescribed: the app can only count up.' }),
+  })
+  const coachWarning = obj({
+    code: { type: 'string', enum: [...COACH_WARNINGS] },
+    position: { type: 'integer', description: 'The row the warning is about.' },
+    exercise: str(),
+    message: { type: 'string', description: 'What is missing and how to fix it.' },
+  })
+  const coachScript = obj({
+    steps: { type: 'array', items: coachStep },
+    totals: obj({
+      steps: { type: 'integer' }, timed_steps: { type: 'integer' },
+      work_s: { type: 'integer', description: 'Sum of all timed work.' }, rest_s: { type: 'integer', description: 'Sum of all prescribed rest.' },
+      estimated_s: { type: 'integer', description: 'Rough length of the whole workout.' },
+    }),
+    warnings: { type: 'array', items: coachWarning, description: 'Empty = every clock the app needs is in the structured fields. Fix each warning and write the rows again.' },
+  })
+  ;(coachScript as { description?: string }).description = 'Read-only. How the app will run this workout for the person training: every set in order, with the countdown for timed work and the rest after it. Computed from the rows on every read and write — check `warnings` after each write.'
+  const workout = obj({ ...workoutBase, rows: { type: 'array', items: workoutRow }, coach: coachScript })
   const workoutSummary = obj({ ...workoutBase, exercise_count: { type: 'integer' } })
   const workoutMetaInput = obj(workoutMeta)
   const workoutInput = obj({ ...workoutMeta, rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput } }, ['name'])
@@ -463,7 +492,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     athlete: obj({ user_id: uuid, display_name: str() }), created_at: ts, updated_at: ts,
   }
   const sessionSummary = obj(sessionBase)
-  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog }, workout_cover_url: coverUrl })
+  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog },
+    progress: { type: 'array', items: obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) }), description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
+    coach: coachScript, workout_cover_url: coverUrl })
   const sessionImportRow = obj({
     position: { type: 'integer', minimum: 0, description: 'Row position in the workout snapshot (0-based).' },
     outcome: { type: 'string', enum: [...OUTCOMES] },
@@ -531,6 +562,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput,
+    CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
     ProgramDay: day, ProgramDayInput: dayInput, Program: program, ProgramSummary: programSummary,

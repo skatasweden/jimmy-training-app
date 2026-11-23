@@ -3,6 +3,7 @@
  * folder answers `toSessionDto()`; the read side decorates it with the athlete's display name and
  * the per-row summary computed from the logs (never stored — DOMAIN §4).
  */
+import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
@@ -67,7 +68,16 @@ export interface SetLogDto {
   logged_at: string
 }
 
-/** Per-exercise verdict counts, computed from the logs (all sets of a row share the outcome). */
+/** One snapshot row's state, computed from its logs: how many sets are logged and what the row amounts to. */
+export interface RowProgress {
+  position: number
+  sets_planned: number
+  sets_logged: number
+  /** null = nothing logged yet. */
+  outcome: Outcome | null
+}
+
+/** Per-exercise verdict counts, computed from the logs (see rowOutcome). */
 export interface SessionSummary {
   rows_total: number
   rows_logged: number
@@ -104,6 +114,10 @@ export interface SessionSummaryDto {
 export interface SessionDto extends SessionSummaryDto {
   snapshot: Snapshot
   logs: SetLogDto[]
+  /** Per snapshot row: sets planned / logged and the row's outcome so far. */
+  progress: RowProgress[]
+  /** The coach script of the snapshot (server/coach/script.ts): the ordered steps with their clocks — what the training page plays. */
+  coach: CoachScript
   /** Signed URL (1 h) of the LIVE workout's cover (catalog truth, like exercise media — not snapshotted); null without one. */
   workout_cover_url: string | null
 }
@@ -134,17 +148,40 @@ export function toLogDto(r: SetLogRecord): SetLogDto {
   }
 }
 
-/** rows_total from the snapshot; the rest from distinct positions in the logs. */
+/**
+ * What a row amounts to, from the outcomes of its logged sets: every set skipped → skipped; every
+ * planned set logged exactly as prescribed → done; anything else (a changed value, a skipped set
+ * among done ones, fewer or more sets than planned) → adjusted.
+ */
+export function rowOutcome(setsPlanned: number, outcomes: Outcome[]): Outcome | null {
+  if (outcomes.length === 0) return null
+  if (outcomes.every((o) => o === 'skipped')) return 'skipped'
+  if (outcomes.every((o) => o === 'done') && outcomes.length >= Math.max(setsPlanned, 1)) return 'done'
+  return 'adjusted'
+}
+
+/** Every snapshot row with its logged-set count and outcome (rows without logs included). */
+export function progressOf(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'outcome'>>): RowProgress[] {
+  const byPosition = new Map<number, Outcome[]>()
+  for (const l of logs) byPosition.set(l.position, [...(byPosition.get(l.position) ?? []), l.outcome])
+  return snapshot.rows.map((row) => {
+    const planned = Array.isArray(row.prescription?.sets) ? row.prescription.sets.length : 0
+    const outcomes = byPosition.get(row.position) ?? []
+    return { position: row.position, sets_planned: planned, sets_logged: outcomes.length, outcome: rowOutcome(planned, outcomes) }
+  })
+}
+
+/** rows_total from the snapshot; the rest from the rows that have at least one logged set. */
 export function summarize(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'outcome'>>): SessionSummary {
-  const byPosition = new Map<number, Outcome>()
-  for (const l of logs) if (!byPosition.has(l.position)) byPosition.set(l.position, l.outcome)
-  let done = 0, adjusted = 0, skipped = 0
-  for (const o of byPosition.values()) {
-    if (o === 'done') done++
-    else if (o === 'adjusted') adjusted++
+  let logged = 0, done = 0, adjusted = 0, skipped = 0
+  for (const r of progressOf(snapshot, logs)) {
+    if (r.outcome === null) continue
+    logged++
+    if (r.outcome === 'done') done++
+    else if (r.outcome === 'adjusted') adjusted++
     else skipped++
   }
-  return { rows_total: snapshot.rows.length, rows_logged: byPosition.size, done, adjusted, skipped }
+  return { rows_total: snapshot.rows.length, rows_logged: logged, done, adjusted, skipped }
 }
 
 export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName: string; logs: Array<Pick<SetLogDto, 'position' | 'outcome'>> }): SessionSummaryDto {
@@ -175,5 +212,13 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
 
 export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null }): SessionDto {
   const logs = [...extras.logs].sort((a, b) => a.position - b.position || a.set_number - b.set_number).map(toLogDto)
-  return { ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }), snapshot: readSnapshot(row.prescription_snapshot), logs, workout_cover_url: extras.workoutCoverUrl ?? null }
+  const snapshot = readSnapshot(row.prescription_snapshot)
+  return {
+    ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }),
+    snapshot,
+    logs,
+    progress: progressOf(snapshot, logs),
+    coach: buildCoachScript(snapshot.rows),
+    workout_cover_url: extras.workoutCoverUrl ?? null,
+  }
 }
