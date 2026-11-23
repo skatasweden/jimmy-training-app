@@ -45,6 +45,7 @@
     "videoUnsupported": "Your browser cannot play the video here."
   },
   "nav": {
+    "abilities": "Abilities",
     "account": "Account",
     "api": "API",
     "buildOnComputer": "You build programs on a computer.",

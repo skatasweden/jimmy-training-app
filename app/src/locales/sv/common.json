@@ -45,6 +45,7 @@
     "videoUnsupported": "Din webbläsare kan inte spela upp videon här."
   },
   "nav": {
+    "abilities": "Förmåga",
     "account": "Konto",
     "api": "API",
     "buildOnComputer": "Bygga program gör du på datorn.",

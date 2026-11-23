@@ -8,6 +8,8 @@ export const qk = {
     filters ? (['org', orgId, 'exercises', 'list', filters] as const) : (['org', orgId, 'exercises', 'list'] as const),
   exercise: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'one', exerciseId] as const,
   exerciseMedia: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'media', exerciseId] as const,
+  /** Prefix of every workout query in the org (list · one) — a workout answer carries the reader's own numbers, so an ability change stales them all. */
+  workoutsRoot: (orgId: string) => ['org', orgId, 'workouts'] as const,
   workouts: (orgId: string, filters?: Record<string, string | undefined>) =>
     filters ? (['org', orgId, 'workouts', 'list', filters] as const) : (['org', orgId, 'workouts', 'list'] as const),
   workout: (orgId: string, workoutId: string) => ['org', orgId, 'workouts', 'one', workoutId] as const,
@@ -37,6 +39,8 @@ export const qk = {
   /** The org's API keys + the generated integration prompt (slice 8). */
   apiKeys: (orgId: string) => ['org', orgId, 'api-keys'] as const,
   apiPrompt: (orgId: string) => ['org', orgId, 'api-prompt'] as const,
+  /** What the signed-in person can do (max heart rate, FTP, pace, a max per exercise) + their zone table. */
+  abilities: (orgId: string) => ['org', orgId, 'abilities'] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
   /** User-scoped (like profile/events): the explore surface has no org (spec 2026-08-28 §2.2). */

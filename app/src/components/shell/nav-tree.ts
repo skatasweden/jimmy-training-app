@@ -8,7 +8,7 @@ import type { NavIconName } from './icons'
  * they can never drift apart. Pure data: no hooks, no JSX.
  *
  * The phone only trains: follow a program, stop following, do the workout. Building (programs,
- * workouts, exercises, the API key) is `desktopOnly` and never rendered below `lg`. The phone's
+ * workouts, exercises, your abilities, the API key) is `desktopOnly` and never rendered below `lg`. The phone's
  * whole navigation is the bottom bar: five icons, no menu behind them.
  */
 export interface NavLeaf {
@@ -48,6 +48,7 @@ function buildLeaves(t: T, spaceId: string): NavLeaf[] {
     { key: 'build-programs', label: t('nav.programs'), to: `${base}/programs` },
     { key: 'build-workouts', label: t('nav.workouts'), to: `${base}/workouts` },
     { key: 'build-exercises', label: t('nav.exercises'), to: `${base}/exercises` },
+    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities` },
     { key: 'api', label: t('nav.api'), to: `${base}/api` },
   ]
 }

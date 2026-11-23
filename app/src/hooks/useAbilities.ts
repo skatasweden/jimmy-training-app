@@ -1,0 +1,109 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiJson } from '@/lib/api-client'
+import { qk } from '@/lib/query-keys'
+import type { Range } from './useSessions'
+import type { ZoneLevel } from './useWorkouts'
+
+/** Mirrors server/ability/metrics.ts — the metrics a person has ONE value of, with the range the server accepts. */
+export const PERSON_METRICS = ['max_hr_bpm', 'ftp_w', 'threshold_pace_s_per_km', 'vo2max', 'body_weight_kg'] as const
+export type PersonMetric = (typeof PERSON_METRICS)[number]
+export const METRIC_RANGE: Record<PersonMetric | 'one_rm_kg', { min: number; max: number }> = {
+  max_hr_bpm: { min: 80, max: 240 },
+  ftp_w: { min: 30, max: 700 },
+  threshold_pace_s_per_km: { min: 120, max: 900 },
+  vo2max: { min: 10, max: 100 },
+  body_weight_kg: { min: 20, max: 300 },
+  one_rm_kg: { min: 1, max: 1000 },
+}
+
+/** Mirrors server/ability/formulas.ts. */
+export const ONE_RM_FORMULAS = ['epley', 'brzycki', 'lombardi', 'oconner'] as const
+export type OneRmFormula = (typeof ONE_RM_FORMULAS)[number]
+/** A set estimates a max only up to this many reps. */
+export const ONE_RM_REPS_MAX = 12
+
+export type AbilitySource = 'entered' | 'from_set'
+
+/** Mirrors server/ability/read.ts. */
+export interface MetricValue {
+  value: number
+  source: AbilitySource
+  measured_on: string | null
+  note: string | null
+  updated_at: string
+}
+
+export interface ExerciseAbility {
+  exercise: { id: string; name: string }
+  /** What the person (or their AI) said the max is; `basis` = the set the server worked it out from. */
+  entered: { one_rm_kg: number; source: AbilitySource; basis: { weight_kg: number; reps: number; formula: OneRmFormula } | null; measured_on: string | null; note: string | null; updated_at: string } | null
+  /** What the logs of the last 90 days say (Epley), the set it came from and the other formulas on that set. */
+  estimated: { one_rm_kg: number; formula: 'epley'; from: { weight_kg: number; reps: number; session_id: string; date: string }; alternatives: Record<Exclude<OneRmFormula, 'epley'>, number> } | null
+  /** entered ?? estimated — the max a "% of 1RM" is taken of. */
+  effective_one_rm_kg: number
+  /** The logs point at more than the entered max. */
+  suggestion: { one_rm_kg: number; reason: 'logged_more' } | null
+}
+
+export interface ZoneRow {
+  zone: number
+  level: ZoneLevel
+  bpm: Range | null
+  watts: Range | null
+  /** Seconds per km; `min` is the fastest end. */
+  pace_s_per_km: Range | null
+  rpe: Range
+}
+
+/** THE abilities shape (GET /api/abilities/:orgId and every write's answer). */
+export interface Abilities {
+  metrics: Record<PersonMetric, MetricValue | null>
+  exercises: ExerciseAbility[]
+  zones: ZoneRow[]
+}
+
+export type ExerciseMaxInput = { one_rm_kg: number } | { from_set: { weight_kg: number; reps: number; formula?: OneRmFormula } }
+
+/** What the signed-in person can do, in their own space. */
+export function useAbilities(orgId: string | undefined) {
+  return useQuery({
+    queryKey: qk.abilities(orgId ?? ''),
+    queryFn: () => apiJson<Abilities>(`/api/abilities/${orgId}`),
+    enabled: !!orgId,
+  })
+}
+
+/**
+ * Every write answers the fresh abilities, so the page never refetches. Workout answers carry the
+ * reader's own numbers (the coach script's guides), so the cached workouts are stale after a write;
+ * a session in progress is not — it froze the abilities it started with.
+ */
+function useAbilityWrite<P>(orgId: string, request: (p: P) => Promise<Abilities>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: request,
+    onSuccess: (abilities) => {
+      qc.setQueryData(qk.abilities(orgId), abilities)
+      void qc.invalidateQueries({ queryKey: qk.workoutsRoot(orgId) })
+    },
+  })
+}
+
+/** Set one metric (`value` a number) or clear it (`value` null). */
+export function useSetMetric(orgId: string) {
+  return useAbilityWrite(orgId, (p: { metric: PersonMetric; value: number | null }) =>
+    p.value === null
+      ? apiJson<Abilities>(`/api/abilities/${orgId}/metrics/${p.metric}`, { method: 'DELETE' })
+      : apiJson<Abilities>(`/api/abilities/${orgId}/metrics/${p.metric}`, { method: 'PUT', body: JSON.stringify({ value: p.value }) }))
+}
+
+/** Set the max of one exercise — the max itself, or a heavy set the server turns into one. */
+export function useSetExerciseMax(orgId: string) {
+  return useAbilityWrite(orgId, (p: { exerciseId: string; input: ExerciseMaxInput }) =>
+    apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${p.exerciseId}`, { method: 'PUT', body: JSON.stringify(p.input) }))
+}
+
+/** Remove the entered max of one exercise (an estimate from the logs, if there is one, takes over). */
+export function useDeleteExerciseMax(orgId: string) {
+  return useAbilityWrite(orgId, (exerciseId: string) => apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${exerciseId}`, { method: 'DELETE' }))
+}
