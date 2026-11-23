@@ -5,14 +5,15 @@ import { useMyFavorites } from '@/hooks/useFavorites'
 import { useWorkouts } from '@/hooks/useWorkouts'
 import { itemName } from '@/lib/schedule'
 import { Sheet } from '@/components/ui/Sheet'
-import { Button } from '@/components/ui/Button'
+import type { ReactNode } from 'react'
+import { CARD, START_SMALL } from '@/components/soft/soft'
 
 /**
- * "Gör ett annat ▸" (spec §4.1) — the ONE overlay on Idag: Favoriter first, then Kommande i
- * planen, then Alla pass. Row emphasis = Starta (ghost, deliberately — one green per screen, and
- * the screen's one green is the NÄSTA card's Starta passet; ad hoc for workouts — the queue does
- * not move; the actual item for plan rows — completes out of order). Quiet secondary = Lägg in i
- * planen (adds to the queue instead of starting).
+ * "Gör ett annat" — a sheet on Idag: Favoriter first, then Kommande i planen, then Alla pass, each
+ * a soft card of rows (an empty group is not shown). A row's action is a small tinted "Starta
+ * passet" pill (never the full green — that is the NÄSTA card's): ad hoc for workouts — the queue
+ * does not move; the actual item for plan rows — completes out of order. Under a workout's name,
+ * the quiet "Lägg in i planen" adds it to the queue instead of starting it.
  */
 export function DoSomethingElseSheet({
   orgId, assignmentId, plan, startBlocked, onStartWorkout, onStartItem, onClose,
@@ -30,42 +31,42 @@ export function DoSomethingElseSheet({
   const workouts = useWorkouts(orgId)
   const add = useAddPlanItem(orgId, assignmentId)
 
+  const startPill = (onClick: () => void) => (
+    <button type="button" onClick={onClick} className={START_SMALL}>{t('sessions:actions.start')}</button>
+  )
+
   function workoutRow(w: { id: string; name: string }, key: string) {
     return (
-      <li key={key} className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line py-2">
-        <span className="min-w-0 truncate text-[0.95rem] text-ink">{w.name}</span>
-        <span className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={() => void add.mutateAsync({ workout_id: w.id }).then(onClose).catch(() => undefined)} className="min-h-[44px] px-2 text-[0.85rem] text-muted hover:text-ink [touch-action:manipulation]">
+      <li key={key} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[1rem] font-medium text-ink">{w.name}</span>
+          <button type="button" onClick={() => void add.mutateAsync({ workout_id: w.id }).then(onClose).catch(() => undefined)} className="-ml-1 min-h-[32px] px-1 text-[0.85rem] text-muted underline decoration-line underline-offset-4 [touch-action:manipulation]">
             {t('assignments:queue.addToPlan')}
           </button>
-          {!startBlocked ? <Button type="button" variant="ghost" onClick={() => onStartWorkout(w.id)}>{t('sessions:actions.start')}</Button> : null}
         </span>
+        {!startBlocked ? startPill(() => onStartWorkout(w.id)) : null}
       </li>
     )
   }
 
+  const group = (title: string, rows: ReactNode[]) => rows.length === 0 ? null : (
+    <section>
+      <h3 className="mb-2 text-[0.95rem] font-semibold text-ink">{title}</h3>
+      <ul className={`${CARD} m-0 list-none divide-y divide-line-soft p-0`}>{rows}</ul>
+    </section>
+  )
+
   return (
     <Sheet label={t('assignments:queue.somethingElse')} closeLabel={t('sessions:actions.close')} onClose={onClose}>
       <div className="space-y-6 py-4">
-        <section>
-          <p className="eyebrow eyebrow--faint mb-1">{t('assignments:queue.favorites')}</p>
-          <ul className="list-none p-0 m-0">{(favorites.data ?? []).map((f) => workoutRow(f.workout, `fav-${f.workout_id}`))}</ul>
-        </section>
-        <section>
-          <p className="eyebrow eyebrow--faint mb-1">{t('assignments:queue.upcomingInPlan')}</p>
-          <ul className="list-none p-0 m-0">
-            {plan.upcoming.filter((i) => i.workout).map((i) => (
-              <li key={i.id} className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line py-2">
-                <span className="min-w-0 truncate text-[0.95rem] text-ink">{itemName(i, t)}</span>
-                {!startBlocked ? <Button type="button" variant="ghost" onClick={() => onStartItem(i)}>{t('sessions:actions.start')}</Button> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <p className="eyebrow eyebrow--faint mb-1">{t('assignments:queue.allWorkouts')}</p>
-          <ul className="list-none p-0 m-0">{(workouts.data ?? []).map((w) => workoutRow(w, `all-${w.id}`))}</ul>
-        </section>
+        {group(t('assignments:queue.favorites'), (favorites.data ?? []).map((f) => workoutRow(f.workout, `fav-${f.workout_id}`)))}
+        {group(t('assignments:queue.upcomingInPlan'), plan.upcoming.filter((i) => i.workout).map((i) => (
+          <li key={i.id} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
+            <span className="min-w-0 flex-1 truncate text-[1rem] font-medium text-ink">{itemName(i, t)}</span>
+            {!startBlocked ? startPill(() => onStartItem(i)) : null}
+          </li>
+        )))}
+        {group(t('assignments:queue.allWorkouts'), (workouts.data ?? []).map((w) => workoutRow(w, `all-${w.id}`)))}
       </div>
     </Sheet>
   )

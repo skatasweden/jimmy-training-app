@@ -3,6 +3,7 @@
  * through these and answers `toWorkoutDto()` / `toWorkoutSummaryDto()` so the API shape has ONE
  * definition (in-app routes now, /api/v1 later).
  */
+import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { Prescription } from './prescription.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 
@@ -72,6 +73,8 @@ export interface WorkoutDto {
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
   rows: WorkoutRowDto[]
+  /** How the training page will run these rows: the ordered steps with their clocks, totals and warnings (server/coach/script.ts). */
+  coach: CoachScript
   created_by: string | null
   created_at: string
   updated_at: string
@@ -131,6 +134,7 @@ export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRec
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     rows,
+    coach: buildCoachScript(rows),
     created_by: row.created_by,
     created_at: row.created_at,
     updated_at: row.updated_at,

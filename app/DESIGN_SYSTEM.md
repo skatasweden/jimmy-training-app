@@ -52,6 +52,37 @@ the phone UI. Desktop (≥ `lg`) keeps the paper sidebar with text links.
 | Favourite | A star, 28px in a 48px target, outline = off, solid = on — the same star as the Favoriter tab. | `features/train/favorites/FavoriteStar.tsx` |
 | Round shapes | Circles are for people and for your own programs (avatars, the circles row). Everything else keeps the 3px radius; feed images are edge to edge and have none. | — |
 
+## Soft cards, 2026-11-23 — the training pages on the phone (Idag, the session)
+
+Erik, 2026-11-23: "the Idag page and the page where you train are extremely bad UX … there is no
+page where you easily change reps, sets, weights, and the page ends up outside the screen. Just
+because we made a design does not mean we keep it. Make it feel modern, a bit more Airbnb — nice,
+simple and clear." These rules replace every older rule in this file and in `../DESIGN.md` for
+**`/train` (Idag) and `/train/session/:id`** — hairlines instead of boxes, no shadows, 3px radius,
+mono uppercase eyebrows, the `SessionRow` accordion and `AdjustForm`. The palette, the two
+typefaces and the paper ground stay; what changes is the shape. The other phone pages (Program,
+Favoriter, Historik, Konto) still follow "The phone, 2026-11-22" until they are moved over.
+
+| Pattern | Rule (copy-paste) | Reference |
+|---|---|---|
+| Recipes | Import the class recipes — never retype them, never append a class that fights one (Tailwind decides by stylesheet order, not by the order in `className`; add a recipe instead). `CARD`, `PRIMARY`, `PRIMARY_ON_GREEN`, `QUIET`, `QUIET_TIGHT`, `QUIET_SMALL`, `QUIET_ICON`, `START_SMALL`, `FACT`. | `components/soft/soft.ts` |
+| Card | `rounded-card bg-surface shadow-card` — white on the paper, 24px corners, ONE low ink-tinted shadow. Inside a card: an inset is `rounded-control bg-paper` (16px), a chip `rounded-chip` (10px). Never a border and a shadow on the same thing. | `soft.ts` `CARD` |
+| The green action | ONE per screen: a full pill, 56px, `bg-accent text-paper font-semibold`, `active:scale-[0.98]`. On a green card it is paper with green text. | `PRIMARY`, `PRIMARY_ON_GREEN` |
+| Quiet actions | Soft pills `bg-paper-2` (48px; 44px for a card's tools; a 48px circle for one icon). Words under a big button are underlined text links with a 44px target. Never a hairline box. | `QUIET*`, `ExerciseCard.tsx` `LINK` |
+| Facts | What a thing holds ("ca 45 min", "4 övningar", "13 set") = small green-tinted chips, sentence case, never tappable. | `FACT` |
+| Labels | Sentence case in the body face (`text-[0.9rem] font-semibold text-accent` or `text-muted`). No mono, no uppercase, no letter-spacing on these pages. | `TrainHomePage.tsx` |
+| Numbers | Bricolage, `tabular-nums`, big: 2.1rem on a stepper, 5rem on the clock. | `Stepper.tsx`, `CoachClockView.tsx` |
+| Stepper | One value of a set: `−` on the left edge, `+` on the right (52px circles), between them the number as a text field (`inputMode` `decimal` for kilos, else `numeric`) with its name under it. Holds at 320px — never put the label beside the buttons. `+` / `−` land on the step grid (kg 2,5 · reps 1 · seconds 5 · metres 50). | `features/train/session/Stepper.tsx` |
+| Exercise card | Closed: a 44px circle (number, superset letter, or a green check when every set is ticked) · name in `font-display` 1.2rem · one muted line of what it asks · a dot per set. Open (the one holding the set in hand): the cue in an inset, then the sets — ticked (green check + what was done), in hand (the editor), to come (number + target, muted). | `ExerciseCard.tsx` |
+| The clock | Two phases, two grounds: **work = `bg-accent text-paper`**, **rest = `bg-rest text-rest-ink`** (warm sand). Small: `CoachDock`, an ink pill floating over the bottom (`shadow-dock`) — ring, time, what comes next, +15 s, skip. Full screen: `CoachScreen` — the phase word, a 264px `Ring` with the time, the exercise + the bout, a segment per bout, "Sedan", the controls. The last three seconds beat (`animate-beat`, `motion-safe`). Sand also marks a rest day on Idag. | `CoachClockView.tsx`, `Ring.tsx` |
+| Sheet | THE overlay, everywhere: 24px top corners, a grab line, the name in `font-display`, a round close button. | `components/ui/Sheet.tsx` |
+| Sideways row | Small cards you swipe (`w-[168px]`, `snap-x`, `scroll-px-5`, the row bleeds to the screen edge with `-mx-5 px-5`). The page itself never scrolls sideways. | `TrainHomePage.tsx` KOMMANDE |
+| Motion | What answers a tap: `animate-rise` (a panel opens), `animate-pop` (a check lands), `active:scale-*`. No entrance animation on load. | `tailwind.config.ts` |
+| Immersive | The session covers the app chrome (`fixed inset-0 z-[45]`); its own sticky header has close, the name, time + sets, a menu, and a progress bar. Layers: dock 50, full-screen clock 60, sheet 70/80. | `SessionPage.tsx` |
+
+Tokens added in `tailwind.config.ts`: `surface` #ffffff · `accent-tint` #e4ece5 · `rest` #f4e6c8 ·
+`rest-ink` #5b4310 · radius `card` 24 / `control` 16 / `chip` 10 · shadow `card` / `dock`.
+
 ## Core identity
 
 - **One world, no floor change.** A visitor on `/` and a coach in the dashboard see the same
@@ -150,8 +181,8 @@ Each of these was earned by a real complaint in an earlier product — none is n
    Content column `max-w-[520px] mx-auto px-5`.
 6. **Built for fingers:** tap targets ≥44px (`min-h-[44px]`), immediate `active:` feedback,
    nothing depends on hover, `inputMode="decimal"` for kilos, `"numeric"` for reps.
-7. **One primary action per screen** ("Starta passet", "Klar", "Nästa"). Rest timer visible
-   without leaving the set row.
+7. **One primary action per screen** ("Starta passet", "Klar", "Nästa"). The rest clock floats
+   over the session (`CoachDock`) — never a page you leave the set for.
 8. **Works offline-tolerant:** optimistic set logging with retry; a dropped connection mid-set
    never loses the tap (queue + replay in the hook).
 9. **One overlay per surface:** the bottom `Sheet` — everything else is an inline panel (the
@@ -189,16 +220,10 @@ Each of these was earned by a real complaint in an earlier product — none is n
   `features/train/programs/TrainProgramsPage.tsx` (stacked rows, ghost athlete-size "Följ program") +
   `features/train/program/TrainProgramPage.tsx` (the plan: mono "Dag N"/weekday gutter, ✓ Klar in
   accent, "Idag" badge, two ghost athlete-size actions in a 2-col grid, inline confirm on Avsluta).
-- **Athlete (slice 7):** `features/train/session/SessionPage.tsx` — the snapshot as `SessionRow` accordions
-  (≥64px tap row: mono verdict mark ✓/≈/– · display name · mono prescription summary · mono uppercase
-  verdict label; expanded: live `ExerciseDetail` + ONE athlete-size primary "Klar" over a 2-col ghost
-  grid Justera / Hoppade över; `AdjustForm` = 16px `NumberInput`s per set with `inputMode`, hairline
-  "Lägg till set"), bottom "Slutför passet" (ghost → primary once every row is answered) opening the
-  inline completion sheet (RPE as ten ≥44px cells, 1-tap, `bg-ink` when chosen; note; 2-col Stäng/Slutför),
-  "Avbryt passet" as a muted text button with inline danger confirm. `features/sessions/SessionRecord.tsx`
-  = the read-only record (hairline rows, adjusted sets as a `border-l-2` list, mono set labels) shared by
-  `/train/history/:id` (+ ghost "Rätta passet") and the coach's `CoachSessionPage`. Idag's resume card
-  is the one `border-accent/40` box on the athlete surface. Bottom bar: Idag · Program · Favoriter · Historik.
+- **Athlete — the session (2026-11-23):** `features/train/session/SessionPage.tsx` — the player; see
+  "Soft cards" above (`ExerciseCard`, `Stepper`, `CoachClockView`, `FinishSheet`). `features/sessions/SessionRecord.tsx`
+  = the read-only record (hairline rows, sets as a `border-l-2` list, mono set labels — not moved to
+  soft cards yet) shared by `/train/history/:id` (+ ghost "Rätta passet") and the coach's `CoachSessionPage`.
 - **Athlete (slice 7b):** `features/train/favorites/FavoritesPage.tsx` — "Favoritpass": stacked rows
   (display name · mono meta · `FavoriteStar` · ghost athlete-size "Starta passet"), then the eyebrow
   section "Alla pass" with the same row; no primary on this screen (every action is a ghost like

@@ -74,6 +74,8 @@ export interface Workout {
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
   cover_url: string | null
   rows: WorkoutRow[]
+  /** How the training page will run the rows: steps with clocks, totals, warnings (server/coach/script.ts). */
+  coach: { steps: unknown[]; totals: { steps: number; timed_steps: number; work_s: number; rest_s: number; estimated_s: number }; warnings: Array<{ code: string; position: number; exercise: string; message: string }> }
   created_by: string | null
   created_at: string
   updated_at: string

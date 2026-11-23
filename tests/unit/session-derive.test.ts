@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { actualsFromPrescribed, logsForVerdict } from '../../server/session/derive'
 import { buildSnapshot, readSnapshot } from '../../server/session/snapshot'
 import { summarize } from '../../server/session/shared'
+import { buildCoachScript } from '../../server/coach/script'
 import type { WorkoutDto } from '../../server/workout/shared'
 import type { ProgramDayDto } from '../../server/program/shared'
 
@@ -58,7 +59,7 @@ describe('session derive', () => {
 
   it('buildSnapshot freezes workout + rows (with template row ids) + day + program; readSnapshot sorts rows and survives junk', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u',
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]),
       rows: [
         { id: 'r2', position: 1, exercise_id: EX, superset_group: 'A', prescription: { sets: [{ reps: 8, load: { kind: 'bodyweight' } }] }, exercise: { id: EX, name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat', deleted: false } },
         { id: 'r1', position: 0, exercise_id: EX, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }, exercise: null },
@@ -78,7 +79,7 @@ describe('session derive', () => {
 
   it('buildSnapshot: a plan item overrides the day\'s label/notes/is_optional and stamps plan_item_id/plan_position; no day (rest-marker-less item) still carries the item', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', rows: [],
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]), rows: [],
     }
     const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, workout: null }
     const item = { id: 'item-1', position: 3, label: 'Extra pass', notes: 'Lagt till', is_optional: true }
@@ -88,7 +89,7 @@ describe('session derive', () => {
     expect(withoutDay.day).toEqual({ id: 'item-1', label: 'Extra pass', notes: 'Lagt till', sequence_index: null, week_number: null, weekday: null, is_optional: true, plan_item_id: 'item-1', plan_position: 3 })
   })
 
-  it('summarize counts distinct positions per outcome (all sets of a row share it)', () => {
+  it('summarize counts the rows that have logs, by what each row amounts to', () => {
     const snap = readSnapshot({ rows: [row({}), { ...row({}), position: 1 }, { ...row({}), position: 2 }] })
     expect(summarize(snap, [])).toEqual({ rows_total: 3, rows_logged: 0, done: 0, adjusted: 0, skipped: 0 })
     expect(summarize(snap, [

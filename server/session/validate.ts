@@ -31,6 +31,8 @@ export const SESSION_LIMITS = {
 export const START_FIELDS = ['assignment_id', 'plan_item_id', 'workout_id'] as const
 /** Client-writable on PUT …/rows/:position (G5). */
 export const VERDICT_FIELDS = ['outcome', 'sets', 'adjustment_note'] as const
+/** Client-writable on PUT …/rows/:position/sets/:setNumber (G5). */
+export const SET_FIELDS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir', 'skipped'] as const
 /** Client-writable on POST …/complete (G5). completed_at / status are server-owned. */
 export const COMPLETE_FIELDS = ['athlete_notes', 'rpe_session'] as const
 
@@ -154,6 +156,33 @@ export function normalizeVerdict(body: Record<string, unknown>): Validation<Verd
     }
   }
   return { ok: true, value: { outcome: body.outcome, sets, adjustment_note: note.value } }
+}
+
+// ── one set ────────────────────────────────────────────────────────────────────────────────
+
+const ACTUAL_KEYS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir'] as const
+
+/** One set as the athlete logs it: skipped, or the values that differ from the plan (a key that is absent keeps the prescribed value). */
+export interface SetInput {
+  skipped: boolean
+  patch: Partial<ActualSet>
+}
+
+/** Body already copied through SET_FIELDS. `{}` = "did it as prescribed". */
+export function normalizeSetInput(body: Record<string, unknown>): Validation<SetInput> {
+  if (body.skipped !== undefined && typeof body.skipped !== 'boolean') return { ok: false, error: 'invalid_sets' }
+  const all = normalizeActualSet(body)
+  if (!all.ok) return all
+  const patch: Partial<ActualSet> = {}
+  for (const k of ACTUAL_KEYS) if (body[k] !== undefined) patch[k] = all.value[k] as never
+  return { ok: true, value: { skipped: body.skipped === true, patch } }
+}
+
+/** `:setNumber` path param → 1..setsMax. */
+export function parseSetNumber(raw: string | undefined): number | null {
+  if (raw === undefined || !/^\d{1,2}$/.test(raw)) return null
+  const n = Number(raw)
+  return n >= 1 && n <= SESSION_LIMITS.setsMax ? n : null
 }
 
 /** `:position` path param → non-negative integer. */

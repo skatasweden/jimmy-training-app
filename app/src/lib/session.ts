@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { ActualSetInput, Outcome, SessionListItem, SetLog, SnapshotRow } from '@/hooks/useSessions'
+import type { ActualSetInput, Outcome, SessionListItem, SetLog } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
 
 /**
@@ -11,11 +11,6 @@ import type { SetTarget } from '@/hooks/useWorkouts'
 /** "Klar" / "Justerad" / "Hoppade över" / "—". */
 export function verdictLabel(outcome: Outcome | null, t: TFunction): string {
   return t(`sessions:verdict.${outcome ?? 'unanswered'}`)
-}
-
-/** The row's verdict from the logs (all sets of a row share it). */
-export function verdictOf(logs: SetLog[], position: number): Outcome | null {
-  return logs.find((l) => l.position === position)?.outcome ?? null
 }
 
 /** "5 av 6 klara" — done + adjusted count as performed. */
@@ -36,19 +31,6 @@ export function formatTime(iso: string, locale: string): string {
 /** "tors 20 aug 2026". */
 export function formatDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
-}
-
-/** Which actual columns a row uses (from the prescription's first set, else the exercise load type). */
-export type ActualField = 'reps' | 'weight_kg' | 'time_s' | 'distance_m'
-export function actualFields(row: SnapshotRow): ActualField[] {
-  const first = row.prescription.sets?.[0]
-  const fields: ActualField[] = []
-  if (first?.time_s !== undefined) fields.push('time_s')
-  else if (first?.distance_m !== undefined) fields.push('distance_m')
-  else fields.push('reps')
-  const kind = first?.load?.kind
-  if (kind === 'kg' || row.exercise.load_type === 'weight') fields.push('weight_kg')
-  return fields
 }
 
 /** Prefill of ONE actual set from its prescribed target (mirrors the server's "done" copy — the athlete then edits). */

@@ -5,6 +5,8 @@
  *   POST /:orgId                          G2 + G6 (self: athlete = caller) + G5 + G3 (assignment own+in org, item ∈ assignment, workout live)  start.ts
  *   GET  /:orgId/:sessionId               G2 + G3+G6 (requireBoundOwnedObject — coach or owner)        read.ts one
  *   PUT  /:orgId/:sessionId/rows/:position G2 + G3+G6 + SELF-ONLY write + G5 (VERDICT_FIELDS)          log.ts
+ *   PUT  /:orgId/:sessionId/rows/:position/sets/:setNumber    same gate; ONE set (SET_FIELDS)          log.ts logSet
+ *   DELETE /:orgId/:sessionId/rows/:position/sets/:setNumber  same gate; un-log ONE set                log.ts logSet(null)
  *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
  *   POST /:orgId/:sessionId/abandon       G2 + G3+G6 + SELF-ONLY                                       status.ts
  *   POST /:orgId/:sessionId/correct       G2 + G3+G6 + SELF-ONLY                                       correct.ts
@@ -23,11 +25,11 @@ import { MEMBERSHIP_DENIED_BODY, objectDenied, requireBoundOwnedObject, requireM
 import { parseDateParam } from '../assignment/validate.js'
 import { completeSession } from './complete.js'
 import { correctSession } from './correct.js'
-import { recordRowVerdict } from './log.js'
+import { logSet, recordRowVerdict } from './log.js'
 import { listMySessions, listSessions, readSession } from './read.js'
 import { startSession } from './start.js'
 import { abandonSession } from './status.js'
-import { isUuid, parseLimit, parsePosition, parseStatusFilter } from './validate.js'
+import { isUuid, parseLimit, parsePosition, parseSetNumber, parseStatusFilter } from './validate.js'
 
 /** Writes are self-only: the bound row's owner must be the caller (the local bypass has no self). */
 function isOwner(c: Context<AppEnv>): boolean {
@@ -97,6 +99,27 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     if (position === null) return c.json({ error: 'not_found' }, 404)
     const body = await c.req.json().catch(() => null)
     const r = await recordRowVerdict(supabase, c.get('orgId'), c.req.param('sessionId'), position, body)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.put('/:orgId/:sessionId/rows/:position/sets/:setNumber', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return c.json({ error: 'not_found' }, 404)
+    const body = await c.req.json().catch(() => ({}))
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('sessionId'), position, setNumber, body ?? {})
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.delete('/:orgId/:sessionId/rows/:position/sets/:setNumber', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return c.json({ error: 'not_found' }, 404)
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('sessionId'), position, setNumber, null)
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.session)
   })

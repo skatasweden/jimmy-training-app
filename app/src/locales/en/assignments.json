@@ -122,11 +122,18 @@
     "paused": "Paused"
   },
   "today": {
+    "aboutMinutes": "about {{n}} min",
     "browse": "Find programs",
     "coachNote": "From Jimmy",
     "ended": "The program is done. Well done!",
+    "moreActions": "More options",
+    "more_one": "+ {{count}} more exercise",
+    "more_other": "+ {{count}} more exercises",
     "noPlan": "The program has no workouts yet.",
     "paused": "Paused — resume when you are ready.",
+    "restDay": "Rest day",
+    "sets_one": "{{count}} set",
+    "sets_other": "{{count}} sets",
     "title": "Today",
     "upcoming": "Starts {{date}}."
   },

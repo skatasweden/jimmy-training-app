@@ -10,38 +10,30 @@ import { apiErrorText } from '@/lib/api-errors'
 import { localToday, useMyAssignments, useSelfAssign, type Assignment, type PlanItem } from '@/hooks/useAssignments'
 import { useCompletePlanItem, useSkipPlanItem } from '@/hooks/usePlan'
 import { useAbandonSession, useMySessions, useStartSession, type SessionListItem } from '@/hooks/useSessions'
-import { Badge } from '@/components/ui/Badge'
-import { Button, buttonClass } from '@/components/ui/Button'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { CoverImage } from '@/components/media/CoverImage'
-import { PlanItemRow } from '../plan/PlanItemRow'
+import { useWorkout, type Prescription } from '@/hooks/useWorkouts'
+import { fmtTarget } from '@/lib/prescription'
+import { Sheet } from '@/components/ui/Sheet'
+import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT } from '@/components/soft/soft'
 import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
 
-/** The secondary actions under a primary button: a real 48px outlined target, never a bare text link (Erik 2026-11-22: "easier to tap"). */
-const QUIET_ACTION = 'flex min-h-[48px] items-center justify-center rounded border border-line px-3 text-center text-[0.95rem] font-medium text-ink transition-colors duration-200 hover:border-ink active:bg-paper-2 [touch-action:manipulation]'
-
 /**
- * The athlete's home ("Idag"): one card per open assignment, driven by the server-computed queue
- * (spec §4.1). NÄSTA is the ONE next item (workout or rest marker) with ONE primary action —
- * "Starta passet" (POST assignment_id + plan_item_id → the session page) or, for a rest marker,
- * "Klar" (completes without a session) — plus two quiet actions: "Hoppa över" (expands an inline
- * reason panel, never an overlay) and "Gör ett annat ▸" (opens the ONE sheet: favourites, other
- * plan items, all workouts). KOMMANDE previews the next four queued items with a row panel
- * (start/skip/move up/done outside/move date/remove) and a "Visa alla" link to the program page.
- * VALFRITT lists items the athlete can do any time. Jimmy's coach note sits below. If a session is
- * already in progress, the resume card comes first and every start action is hidden (an athlete is
- * in one pass at a time — spec D3/D20); skip stays available. Completion lives at PAGE level (not
- * inside the assignment card): any mutation that returns an assignment with status 'completed'
- * (from the card's own next-item actions or from a KOMMANDE row's panel) calls `onCompleted`, and
- * the celebration card (Börja om / Hitta ett nytt program) renders independent of the /mine list —
- * so it survives the list refetch that the completing mutation itself triggers (which can drop the
- * now-completed assignment from /mine within the same round-trip). No open assignment (and no
- * pending celebration) → a calm sentence + a link to the org's programs. Never a coach page.
+ * The athlete's home ("Idag"), as soft cards. Driven by the server-computed queue: the NEXT item
+ * of each open assignment is one big card — the picture, the name, what it holds (time, exercises,
+ * sets, and a peek at the exercises themselves) and ONE green action: "Starta passet" (→ the
+ * session page) or, for a rest marker, "Klar". Under it two quiet pills ("Hoppa över" opens an
+ * inline reason panel; "Gör ett annat" opens the sheet of favourites, other plan items and all
+ * workouts) and "Mer" (the item's other moves, in a sheet). SEDAN is a row of small cards you
+ * swipe sideways — the next four items; tapping one opens its moves. VALFRITT lists what can be
+ * done any time. A session in progress comes first as the resume card and hides every start
+ * action (an athlete is in one pass at a time). Completion lives at PAGE level: any mutation that
+ * returns an assignment with status 'completed' calls `onCompleted`, and the celebration card
+ * renders independent of the /mine list — so it survives the refetch that drops the assignment.
+ * No open assignment (and no celebration) → one calm sentence + a link to the programs.
  */
 export function TrainHomePage() {
-  const { t } = useTranslation(['assignments', 'sessions', 'org', 'common'])
+  const { t, i18n } = useTranslation(['assignments', 'sessions', 'org', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
   const mine = useMyAssignments(orgId)
@@ -49,21 +41,37 @@ export function TrainHomePage() {
   const list = mine.data ?? []
   const inProgress = open.data?.[0] ?? null
   const [finished, setFinished] = useState<Assignment | null>(null)
+  const today = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
 
   return (
     <>
-      <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-4 mb-6">{t('org:train.title')}</h1>
+      <header className="mb-6 mt-5">
+        <p className="text-[0.95rem] text-muted first-letter:uppercase">{today}</p>
+        <h1 className="mt-1 text-[clamp(2.2rem,1.7rem+2vw,2.8rem)]">{t('org:train.title')}</h1>
+      </header>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
       {finished ? <CompletionCard orgId={orgId} assignment={finished} onDismiss={() => setFinished(null)} /> : null}
-      {mine.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
-      {mine.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(mine.error)}</p> : null}
+      {mine.isLoading ? <p className="text-[0.95rem] text-muted">{t('common:loading')}</p> : null}
+      {mine.isError ? <p className="text-[0.95rem] text-danger">{apiErrorText(mine.error)}</p> : null}
       {mine.data && list.length === 0 && !finished ? (
-        <EmptyState text={t('org:train.empty')} action={<Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost' })}>{t('assignments:today.browse')}</Link>} />
+        <div className={`${CARD} p-6 text-center`}>
+          <p className="mx-auto max-w-[30ch] text-[1.05rem] leading-[1.5] text-ink">{t('org:train.empty')}</p>
+          <Link to={href('/train/programs')} className={`${PRIMARY} mt-5`}>{t('assignments:today.browse')}</Link>
+        </div>
       ) : null}
-      <div className="space-y-10">
+      <div className="space-y-12">
         {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} startBlocked={!!inProgress} onCompleted={setFinished} />)}
       </div>
     </>
+  )
+}
+
+/** A thin rounded bar: how far through something you are. */
+function Bar({ done, total, className = '' }: { done: number; total: number; className?: string }) {
+  return (
+    <div className={`h-1.5 overflow-hidden rounded-full bg-paper-3 ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+      <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out" style={{ width: `${total > 0 ? Math.min(100, (done / total) * 100) : 0}%` }} />
+    </div>
   )
 }
 
@@ -73,20 +81,20 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
   const abandon = useAbandonSession(orgId)
   const [confirm, setConfirm] = useState(false)
   return (
-    <section className="mb-10 rounded border border-accent/40 p-5 animate-fade-up" data-testid="resume-card">
-      <p className="eyebrow eyebrow--faint mb-1">{t('sessions:session.resumeTitle')}</p>
-      <p className="font-display text-[1.6rem] leading-[1.1] text-ink">{sessionTitle(s, t)}</p>
-      <p className="mt-1 font-mono text-[0.8rem] tracking-[0.04em] uppercase text-faint">
-        {s.program ? `${s.program.name} · ` : ''}{t('sessions:session.startedAt', { time: formatTime(s.started_at, i18n.language) })} · {t('sessions:session.progressShort', { done: s.summary.rows_logged, total: s.summary.rows_total })}
+    <section className="mb-8 rounded-card bg-accent p-5 text-paper shadow-card" data-testid="resume-card">
+      <p className="text-[0.9rem] font-medium text-paper/75">{t('sessions:session.resumeTitle')}</p>
+      <p className="mt-1 font-display text-[1.7rem] font-semibold leading-[1.1]">{sessionTitle(s, t)}</p>
+      <p className="mt-2 text-[0.9rem] tabular-nums text-paper/75">
+        {[s.program?.name, t('sessions:session.startedAt', { time: formatTime(s.started_at, i18n.language) }), t('sessions:session.progressShort', { done: s.summary.rows_logged, total: s.summary.rows_total })].filter(Boolean).join(' · ')}
       </p>
-      <div className="mt-4 space-y-3">
-        <Link to={href(`/train/session/${s.id}`)} className={buttonClass({ size: 'athlete' })}>{t('sessions:actions.resume')}</Link>
+      <div className="mt-5 space-y-2">
+        <Link to={href(`/train/session/${s.id}`)} className={PRIMARY_ON_GREEN}>{t('sessions:actions.resume')}</Link>
         {!confirm ? (
-          <button type="button" onClick={() => setConfirm(true)} className="block min-h-[44px] w-full text-center text-[0.9rem] text-muted hover:text-danger [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>
+          <button type="button" onClick={() => setConfirm(true)} className="block min-h-[48px] w-full text-center text-[0.95rem] text-paper/75 [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Button type="button" variant="ghost" size="athlete" onClick={() => setConfirm(false)}>{t('common:actions.cancel')}</Button>
-            <Button type="button" variant="danger" size="athlete" onClick={() => void abandon.mutateAsync(s.id).catch(() => undefined)} loading={abandon.isPending}>{t('sessions:actions.abandon')}</Button>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setConfirm(false)} className="flex min-h-[48px] items-center justify-center rounded-full border border-paper/30 px-4 text-[0.95rem] font-medium text-paper [touch-action:manipulation]">{t('common:actions.cancel')}</button>
+            <button type="button" disabled={abandon.isPending} onClick={() => void abandon.mutateAsync(s.id).catch(() => undefined)} className="flex min-h-[48px] items-center justify-center rounded-full bg-paper px-4 text-[0.95rem] font-semibold text-danger [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>
           </div>
         )}
       </div>
@@ -94,7 +102,7 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
   )
 }
 
-/** Page-level completion card (spec §4.1) — deliberately independent of the /mine list, which the
+/** Page-level completion card — deliberately independent of the /mine list, which the
  * completing mutation's own invalidation can empty out within the same round-trip. */
 function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; assignment: Assignment; onDismiss: () => void }) {
   const { t } = useTranslation(['assignments', 'common'])
@@ -115,15 +123,43 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
   }
 
   return (
-    <section className="mb-10 rounded border border-accent/40 p-5 space-y-4 animate-fade-up" data-testid="completion-card">
-      <p className="font-display text-[1.4rem] leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program?.name ?? '' })}</p>
-      <div className="space-y-3">
-        <Button type="button" size="athlete" loading={selfAssign.isPending} onClick={() => void onRestart()}>{t('assignments:queue.restart')}</Button>
-        <Link to={href('/train/programs')} className={buttonClass({ variant: 'ghost', size: 'athlete' })}>{t('assignments:queue.findNew')}</Link>
+    <section className={`${CARD} mb-8 space-y-4 p-6`} data-testid="completion-card">
+      <p className="font-display text-[1.6rem] font-semibold leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program?.name ?? '' })}</p>
+      <div className="space-y-2">
+        <button type="button" disabled={selfAssign.isPending} onClick={() => void onRestart()} className={PRIMARY}>{selfAssign.isPending ? t('common:loading') : t('assignments:queue.restart')}</button>
+        <Link to={href('/train/programs')} className={`${QUIET} w-full`}>{t('assignments:queue.findNew')}</Link>
       </div>
-      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="text-[0.95rem] text-danger">{error}</p> : null}
     </section>
   )
+}
+
+/** What the next workout holds: the first exercises with what each asks for — the overview before you start. */
+function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string }) {
+  const { t } = useTranslation(['assignments', 'workouts'])
+  const q = useWorkout(orgId, workoutId)
+  const rows = q.data?.rows ?? []
+  if (rows.length === 0) return null
+  const shown = rows.slice(0, 5)
+  return (
+    <ul className="m-0 mt-4 list-none space-y-2.5 rounded-control bg-paper p-4" data-testid="workout-peek">
+      {shown.map((r) => (
+        <li key={r.id} className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{r.exercise?.name ?? '—'}</span>
+          <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{peekLine(r.prescription, t as never)}</span>
+        </li>
+      ))}
+      {rows.length > shown.length ? <li className="text-[0.88rem] text-muted">{t('assignments:today.more', { count: rows.length - shown.length })}</li> : null}
+    </ul>
+  )
+}
+
+/** "4 × 6", "3 × 45 s", "8/8/6" — the sets and the target, without the load (the card is narrow). */
+function peekLine(p: Prescription, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  const sets = p.sets ?? []
+  if (sets.length === 0) return ''
+  const targets = sets.map((s) => fmtTarget(s, t))
+  return targets.every((x) => x === targets[0]) ? `${sets.length} × ${targets[0]}` : targets.join('/')
 }
 
 function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { orgId: string; assignment: Assignment; startBlocked: boolean; onCompleted: (next: Assignment) => void }) {
@@ -136,8 +172,10 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
   const [error, setError] = useState<string | null>(null)
   const [skipOpen, setSkipOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [openRow, setOpenRow] = useState<string | null>(null)
+  const [openItem, setOpenItem] = useState<PlanItem | null>(null)
   const plan = a.plan
+  const next = plan?.next ?? null
+  const nextWorkout = useWorkout(orgId, a.status === 'active' ? next?.workout?.id : undefined)
 
   function fail(err: unknown) {
     const code = err instanceof ApiError ? err.code : 'generic'
@@ -151,13 +189,13 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
     if (queueCodes.includes(code)) { setError(t(`assignments:queue.errors.${code}`)); return }
     setError(t('assignments:queue.errors.generic'))
   }
-  function afterMutation(next: Assignment) {
-    if (next.status === 'completed') onCompleted(next)
+  function afterMutation(updated: Assignment) {
+    if (updated.status === 'completed') onCompleted(updated)
   }
   async function onStart(item: PlanItem) {
     setError(null)
     setSheetOpen(false)
-    setOpenRow(null)
+    setOpenItem(null)
     try {
       const session = await start.mutateAsync({ assignment_id: a.id, plan_item_id: item.id })
       navigate(href(`/train/session/${session.id}`))
@@ -172,9 +210,9 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
     } catch (err) { fail(err) }
   }
   async function onSkipNext(reason: string | null) {
-    if (!plan?.next) return
+    if (!next) return
     setError(null)
-    try { afterMutation(await skip.mutateAsync({ itemId: plan.next.id, reason })); setSkipOpen(false) } catch (err) { fail(err) }
+    try { afterMutation(await skip.mutateAsync({ itemId: next.id, reason })); setSkipOpen(false) } catch (err) { fail(err) }
   }
   async function onRestDone(item: PlanItem) {
     setError(null)
@@ -182,96 +220,115 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
   }
 
   const upcomingPreview = plan?.upcoming.slice(0, 4) ?? []
+  const totals = nextWorkout.data?.coach?.totals
+  const minutes = next?.workout?.est_duration_min ?? (totals && totals.estimated_s > 0 ? Math.max(1, Math.round(totals.estimated_s / 60)) : null)
 
   return (
-    <section className="animate-fade-up" data-testid="assignment-card">
-      <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
-        <Link to={href(`/train/program/${a.id}`)} className="font-display text-[1.35rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">{a.program?.name ?? '—'}</Link>
-        <span className="font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint shrink-0">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t)}</span>
+    <section data-testid="assignment-card">
+      <div className="mb-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <Link to={href(`/train/program/${a.id}`)} className="min-w-0 truncate font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program?.name ?? '—'}</Link>
+          <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t)}</span>
+        </div>
+        {a.status === 'active' && plan && plan.total_required > 0 ? <Bar done={plan.done_count} total={plan.total_required} className="mt-3" /> : null}
       </div>
 
-      {a.status === 'paused' ? <p className="mt-4 text-[0.95rem] text-muted">{t('assignments:today.paused')}</p> : null}
+      {a.status === 'paused' ? <p className={`${CARD} p-5 text-[1rem] text-muted`}>{t('assignments:today.paused')}</p> : null}
 
       {a.status === 'active' && plan ? (
-        <div className="mt-4 space-y-6">
-          {plan.total_required === 0 ? <p className="text-[0.95rem] text-muted">{t('assignments:today.noPlan')}</p> : null}
-          {plan.phase === 'upcoming' && plan.next_date ? <p className="text-[0.95rem] text-muted">{t('assignments:today.upcoming', { date: formatShortDate(plan.next_date, i18n.language) })}</p> : null}
-          {plan.phase === 'ended' && plan.total_required > 0 ? <p className="text-[0.95rem] text-muted">{t('assignments:today.ended')}</p> : null}
+        <div className="space-y-8">
+          {plan.total_required === 0 ? <p className={`${CARD} p-5 text-[1rem] text-muted`}>{t('assignments:today.noPlan')}</p> : null}
+          {plan.phase === 'upcoming' && plan.next_date ? <p className="text-[1rem] text-muted">{t('assignments:today.upcoming', { date: formatShortDate(plan.next_date, i18n.language) })}</p> : null}
+          {plan.phase === 'ended' && plan.total_required > 0 ? <p className={`${CARD} p-5 text-[1rem] text-ink`}>{t('assignments:today.ended')}</p> : null}
 
-          {plan.next ? (
-            <div className="rounded border border-line p-5" data-testid="next-card">
-              <p className="eyebrow eyebrow--faint mb-2">{t('assignments:queue.next')}</p>
-              {plan.mode === 'weekly' && plan.next.scheduled_date ? (
-                <p className="mb-1 font-mono text-[0.8rem] uppercase tracking-[0.04em] text-faint">
-                  {plan.next.scheduled_date < localToday()
-                    ? t('assignments:queue.fromDate', { date: formatShortDate(plan.next.scheduled_date, i18n.language) })
-                    : formatShortDate(plan.next.scheduled_date, i18n.language)}
-                </p>
+          {next ? (
+            <div className={`${CARD} overflow-hidden`} data-testid="next-card">
+              {next.workout?.cover_url ? (
+                <div className="aspect-[16/10] w-full bg-paper-3" data-testid="cover-card">
+                  <img src={next.workout.cover_url} alt="" className="h-full w-full object-cover" decoding="async" />
+                </div>
               ) : null}
-              <button type="button" onClick={() => setOpenRow(openRow === plan.next!.id ? null : plan.next!.id)} className="w-full text-left [touch-action:manipulation]" aria-expanded={openRow === plan.next.id}>
-                {plan.next.workout?.cover_url ? <CoverImage variant="card" url={plan.next.workout.cover_url} name={plan.next.workout.name} className="mb-4" /> : null}
-                <div className="flex items-start gap-4">
-                  {plan.next.workout && !plan.next.workout.cover_url ? <CoverImage variant="thumb" url={null} name={plan.next.workout.name} /> : null}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-display text-[1.6rem] leading-[1.1] text-ink">{itemName(plan.next, t)}</p>
-                      {!plan.next.workout ? <Badge variant="faint">{t('assignments:day.rest')}</Badge> : null}
+              <div className="p-5">
+                <p className="text-[0.9rem] font-semibold text-accent">
+                  {t('assignments:queue.next')}
+                  {plan.mode === 'weekly' && next.scheduled_date ? (
+                    <span className="font-normal text-muted"> · {next.scheduled_date < localToday()
+                      ? t('assignments:queue.fromDate', { date: formatShortDate(next.scheduled_date, i18n.language) })
+                      : formatShortDate(next.scheduled_date, i18n.language)}</span>
+                  ) : null}
+                </p>
+                <p className="mt-1 font-display text-[2rem] font-semibold leading-[1.05] tracking-[-0.02em] text-ink">{itemName(next, t)}</p>
+                {next.workout ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {minutes ? <span className={FACT}>{t('assignments:today.aboutMinutes', { n: minutes })}</span> : null}
+                    <span className={FACT}>{t('assignments:day.exercises', { count: next.workout.exercise_count })}</span>
+                    {totals && totals.steps > 0 ? <span className={FACT}>{t('assignments:today.sets', { count: totals.steps })}</span> : null}
+                  </div>
+                ) : <p className="mt-2 text-[1rem] text-muted">{t('assignments:today.restDay')}</p>}
+                {next.notes ? <p className="mt-3 text-[0.98rem] leading-[1.55] text-muted whitespace-pre-line">{next.notes}</p> : null}
+                {next.workout ? <WorkoutPeek orgId={orgId} workoutId={next.workout.id} /> : null}
+
+                {skipOpen ? (
+                  <div className="mt-5"><SkipPanel pending={skip.isPending} onCancel={() => setSkipOpen(false)} onSkip={(r) => void onSkipNext(r)} /></div>
+                ) : (
+                  <div className="mt-5 space-y-2">
+                    {next.workout && !startBlocked ? (
+                      <button type="button" disabled={start.isPending} onClick={() => void onStart(next)} className={PRIMARY}>{start.isPending ? t('common:loading') : t('sessions:actions.start')}</button>
+                    ) : null}
+                    {!next.workout ? (
+                      <button type="button" disabled={done.isPending} onClick={() => void onRestDone(next)} className={PRIMARY}>{done.isPending ? t('common:loading') : t('assignments:queue.restDone')}</button>
+                    ) : null}
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setSkipOpen(true)} className={QUIET_TIGHT}>{t('assignments:queue.skip')}</button>
+                      <button type="button" onClick={() => setSheetOpen(true)} className={QUIET_TIGHT}>{t('assignments:queue.somethingElse')}</button>
+                      <button type="button" onClick={() => setOpenItem(next)} className={QUIET_ICON} aria-label={t('assignments:today.moreActions')}>
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="19" cy="12" r="1.6" fill="currentColor" /></svg>
+                      </button>
                     </div>
-                    {itemMeta(plan.next, t) ? <p className="mt-2 font-mono text-[0.85rem] tracking-[0.02em] text-faint">{itemMeta(plan.next, t)}</p> : null}
-                    {plan.next.notes ? <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted whitespace-pre-line">{plan.next.notes}</p> : null}
                   </div>
-                </div>
-              </button>
-              {openRow === plan.next.id ? (
-                <div className="mt-4"><PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={plan.next} startBlocked={startBlocked} onStart={(i) => void onStart(i)} onClose={() => setOpenRow(null)} onChanged={afterMutation} /></div>
-              ) : skipOpen ? (
-                <div className="mt-4"><SkipPanel pending={skip.isPending} onCancel={() => setSkipOpen(false)} onSkip={(r) => void onSkipNext(r)} /></div>
-              ) : (
-                <div className="mt-5 space-y-2">
-                  {plan.next.workout && !startBlocked ? (
-                    <Button type="button" size="athlete" onClick={() => void onStart(plan.next!)} loading={start.isPending}>{t('sessions:actions.start')}</Button>
-                  ) : null}
-                  {!plan.next.workout ? (
-                    <Button type="button" size="athlete" onClick={() => void onRestDone(plan.next!)} loading={done.isPending}>{t('assignments:queue.restDone')}</Button>
-                  ) : null}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => setSkipOpen(true)} className={QUIET_ACTION}>{t('assignments:queue.skip')}</button>
-                    <button type="button" onClick={() => setSheetOpen(true)} className={QUIET_ACTION}>{t('assignments:queue.somethingElse')}</button>
-                  </div>
-                </div>
-              )}
+                )}
+                {error ? <p role="alert" className="mt-3 text-[0.95rem] text-danger">{error}</p> : null}
+              </div>
             </div>
           ) : null}
 
           {upcomingPreview.length > 0 ? (
             <div>
-              <p className="eyebrow eyebrow--faint mb-2">{t('assignments:queue.upcoming')}</p>
-              <ul className="border-t border-line list-none p-0 m-0">
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 className="font-display text-[1.25rem] font-semibold leading-none">{t('assignments:queue.upcoming')}</h2>
+                {plan.upcoming.length > upcomingPreview.length ? (
+                  <Link to={href(`/train/program/${a.id}`)} className="flex min-h-[44px] items-center text-[0.95rem] font-medium text-accent underline decoration-accent/30 underline-offset-4">{t('assignments:queue.showAll', { count: plan.upcoming.length })}</Link>
+                ) : null}
+              </div>
+              <ul className="-mx-5 my-0 flex list-none snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {upcomingPreview.map((i) => (
-                  <li key={i.id} className="border-b border-line" data-testid="upcoming-row">
-                    <button type="button" onClick={() => setOpenRow(openRow === i.id ? null : i.id)} className="flex min-h-[64px] w-full items-center py-3 text-left [touch-action:manipulation]" aria-expanded={openRow === i.id}>
-                      <PlanItemRow item={i} />
+                  <li key={i.id} className="w-[168px] shrink-0 snap-start" data-testid="upcoming-row">
+                    <button type="button" onClick={() => setOpenItem(i)} className={`${CARD} block h-full w-full overflow-hidden text-left transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]`}>
+                      <UpcomingMedia item={i} />
+                      <span className="block p-3.5">
+                        <span className="block truncate text-[1rem] font-semibold leading-[1.25] text-ink">{itemName(i, t)}</span>
+                        <span className="mt-1 block truncate text-[0.85rem] text-muted">
+                          {i.scheduled_date ? formatShortDate(i.scheduled_date, i18n.language) : itemMeta(i, t) || t('assignments:today.restDay')}
+                        </span>
+                      </span>
                     </button>
-                    {openRow === i.id ? (
-                      <div className="pb-3"><PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={i} startBlocked={startBlocked} onStart={(x) => void onStart(x)} onClose={() => setOpenRow(null)} onChanged={afterMutation} /></div>
-                    ) : null}
                   </li>
                 ))}
               </ul>
-              {plan.upcoming.length > upcomingPreview.length ? (
-                <Link to={href(`/train/program/${a.id}`)} className="link-arrow mt-2 inline-flex min-h-[44px] items-center">{t('assignments:queue.showAll', { count: plan.upcoming.length })}</Link>
-              ) : null}
             </div>
           ) : null}
 
           {plan.optional.length > 0 ? (
             <div>
-              <p className="eyebrow eyebrow--faint mb-2">{t('assignments:queue.optionalTitle')}</p>
-              <ul className="border-t border-line list-none p-0 m-0">
+              <h2 className="mb-3 font-display text-[1.25rem] font-semibold leading-none">{t('assignments:queue.optionalTitle')}</h2>
+              <ul className={`${CARD} m-0 list-none divide-y divide-line-soft p-0`}>
                 {plan.optional.map((i) => (
-                  <li key={i.id} className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line py-2">
-                    <span className="min-w-0"><PlanItemRow item={i} /></span>
-                    {i.workout && !startBlocked ? <Button type="button" variant="ghost" onClick={() => void onStart(i)}>{t('assignments:queue.startNow')}</Button> : null}
+                  <li key={i.id} className="flex min-h-[68px] items-center justify-between gap-3 px-4 py-3">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[1rem] font-semibold text-ink">{itemName(i, t)}</span>
+                      {itemMeta(i, t) ? <span className="block truncate text-[0.85rem] text-muted">{itemMeta(i, t)}</span> : null}
+                    </span>
+                    {i.workout && !startBlocked ? <button type="button" onClick={() => void onStart(i)} className={`${QUIET} shrink-0`}>{t('assignments:queue.startNow')}</button> : null}
                   </li>
                 ))}
               </ul>
@@ -279,22 +336,36 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
           ) : null}
 
           {a.notes ? (
-            <div className="border-l-2 border-line pl-4">
-              <p className="eyebrow eyebrow--faint mb-1">{t('assignments:today.coachNote')}</p>
-              <p className="text-[0.95rem] leading-[1.6] text-ink whitespace-pre-line">{a.notes}</p>
+            <div className="rounded-card bg-accent-tint p-5">
+              <p className="text-[0.9rem] font-semibold text-accent">{t('assignments:today.coachNote')}</p>
+              <p className="mt-1 text-[1rem] leading-[1.55] text-ink whitespace-pre-line">{a.notes}</p>
             </div>
           ) : null}
-          {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
         </div>
       ) : null}
 
-      <div className="mt-4">
-        <Link to={href(`/train/program/${a.id}`)} className="link-arrow inline-flex min-h-[44px] items-center">{t('assignments:actions.viewPlan')}</Link>
-      </div>
-
+      {openItem && plan ? (
+        <Sheet label={itemName(openItem, t)} closeLabel={t('common:actions.close')} onClose={() => setOpenItem(null)}>
+          <div className="pt-4">
+            <PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={openItem} startBlocked={startBlocked} onStart={(x) => void onStart(x)} onClose={() => setOpenItem(null)} onChanged={afterMutation} />
+          </div>
+        </Sheet>
+      ) : null}
       {sheetOpen && plan ? (
         <DoSomethingElseSheet orgId={orgId} assignmentId={a.id} plan={plan} startBlocked={startBlocked} onStartWorkout={(w) => void onStartWorkout(w)} onStartItem={(i) => void onStart(i)} onClose={() => setSheetOpen(false)} />
       ) : null}
     </section>
+  )
+}
+
+/** The top of a small upcoming card: the workout's picture, or — without one — a tinted tile with its place in the queue (a rest day is sand, like a rest on the clock). */
+function UpcomingMedia({ item }: { item: PlanItem }) {
+  if (item.workout?.cover_url) {
+    return <span className="block aspect-[16/10] w-full bg-paper-3"><img src={item.workout.cover_url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /></span>
+  }
+  return (
+    <span className={`flex aspect-[16/10] w-full items-end p-3 ${item.workout ? 'bg-accent-tint text-accent' : 'bg-rest text-rest-ink'}`} aria-hidden="true">
+      <span className="font-display text-[2rem] font-semibold leading-none tabular-nums">{item.position}</span>
+    </span>
   )
 }

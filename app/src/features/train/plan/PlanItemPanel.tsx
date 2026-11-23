@@ -52,7 +52,7 @@ export function PlanItemPanel({
   }
 
   return (
-    <div className="rounded border border-line p-4 space-y-3 animate-fade-up" data-testid="plan-item-panel" aria-busy={pending}>
+    <div className="space-y-3 rounded-control bg-paper-2/70 p-4" data-testid="plan-item-panel" aria-busy={pending}>
       {mode === 'skip' ? (
         <SkipPanel pending={skip.isPending} onCancel={() => setMode('menu')} onSkip={(reason) => void run(() => skip.mutateAsync({ itemId: item.id, reason }))} />
       ) : mode === 'move' ? (
