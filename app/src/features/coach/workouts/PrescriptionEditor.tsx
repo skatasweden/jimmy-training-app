@@ -20,6 +20,10 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
   const id = (suffix: string) => `row-${draft.key}-${suffix}`
   const set = <K extends keyof RowDraft>(k: K, v: RowDraft[K]) => onChange({ ...draft, [k]: v })
   const hasLoadValue = VALUE_LOAD_KINDS.includes(draft.load_kind)
+  // A zone already says how hard, so its lines stay short: RPE and RIR are shown for a zone row only when it carries one (written through the API) — never hidden while they hold a value.
+  const zone = draft.load_kind === 'zone'
+  const showRpe = draft.load_kind !== 'rpe' && (!zone || draft.sets.some((s) => s.rpe.trim() !== ''))
+  const showRir = draft.load_kind !== 'rir' && (!zone || draft.sets.some((s) => s.rir.trim() !== ''))
 
   function setCount(raw: string) {
     const n = Math.max(0, Math.min(WORKOUT_LIMITS.setsMax, Math.round(Number(raw) || 0)))
@@ -100,7 +104,7 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
                   <NumberInput id={id(`l${i}`)} mode="decimal" widthClass="w-[110px]" maxLength={7} value={s.load} onChange={(e) => patchSet(i, { load: e.target.value })} />
                 </Field>
               ) : null}
-              {draft.load_kind === 'zone' ? (
+              {zone ? (
                 <div data-testid={`zone-${i}`}>
                   <p className="eyebrow eyebrow--faint mb-2 block">{t('rows.zoneLevel')}</p>
                   <ChipGroup<ZoneLevel>
@@ -111,12 +115,12 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
                   />
                 </div>
               ) : null}
-              {draft.load_kind !== 'rpe' ? (
+              {showRpe ? (
                 <Field label={t('rows.rpe')} htmlFor={id(`rpe${i}`)}>
                   <NumberInput id={id(`rpe${i}`)} mode="decimal" widthClass="w-[80px]" maxLength={4} value={s.rpe} onChange={(e) => patchSet(i, { rpe: e.target.value })} />
                 </Field>
               ) : null}
-              {draft.load_kind !== 'rir' ? (
+              {showRir ? (
                 <Field label={t('rows.rir')} htmlFor={id(`rir${i}`)}>
                   <NumberInput id={id(`rir${i}`)} mode="numeric" widthClass="w-[80px]" maxLength={2} value={s.rir} onChange={(e) => patchSet(i, { rir: e.target.value })} />
                 </Field>

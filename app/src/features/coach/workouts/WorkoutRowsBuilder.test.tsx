@@ -116,11 +116,22 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     expect(rowFromDraft(latest.drafts[0]).prescription.sets.map((s) => s.load)).toEqual([{ kind: 'zone', value: 2 }, { kind: 'zone', value: 2 }])
     fireEvent.click(within(screen.getByTestId('zone-1')).getByRole('button', { name: 'Hårt' }))
     expect(rowFromDraft(latest.drafts[0]).prescription.sets).toEqual([{ time_s: 300, load: { kind: 'zone', value: 2 } }, { time_s: 30, load: { kind: 'zone', value: 4 } }])
+    // a zone already says how hard: no RPE / RIR boxes on its lines (they stay when a set carries one)
+    expect([screen.queryByLabelText('RPE'), screen.queryByLabelText('RIR')]).toEqual([null, null])
     // a level cannot be un-picked: a zone always has one
     fireEvent.click(within(screen.getByTestId('zone-1')).getByRole('button', { name: 'Hårt' }))
     expect(rowFromDraft(latest.drafts[0]).prescription.sets[1].load).toEqual({ kind: 'zone', value: 4 })
     fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
     expect(screen.getByTestId('row-summary-0').textContent).toBe('5 min/30 s @ Lätt/Hårt · vila 0 s')
+  })
+
+  it('a zone row that carries an RPE (written through the API) keeps its RPE box — nothing is hidden while it holds a value', () => {
+    const run: WorkoutRow = { id: 'r7', position: 0, exercise_id: 'e2', superset_group: null, prescription: { sets: [{ time_s: 300, load: { kind: 'zone', value: 4 }, rpe: 8 }] }, exercise: { id: 'e2', name: 'Rodd', load_type: 'time', movement_pattern: 'locomotion', deleted: false } }
+    render(<Harness initial={[draftFromRow(run)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Redigera' }))
+    expect((screen.getByLabelText('RPE') as HTMLInputElement).value).toBe('8')
+    expect(screen.queryByLabelText('RIR')).toBeNull()
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets[0]).toEqual({ time_s: 300, load: { kind: 'zone', value: 4 }, rpe: 8 })
   })
 
   it('watts and % of FTP are typed like kilos', () => {
