@@ -248,6 +248,24 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
     expect((await v1('DELETE', `/sessions/${sessionId}/rows/0/sets/1`, otherKey)).status).toBe(404)
   })
 
+  it('a body that is not valid JSON is refused, never read as "no body": the set is not logged and the session is not completed', async () => {
+    const raw = (method: 'PUT' | 'POST', path: string, body: string) =>
+      SELF.fetch(`http://app.local/api/v1${path}`, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body })
+    const set = await raw('PUT', `/sessions/${sessionId}/rows/0/sets/2`, '{"weight_kg": 100, "rpe": 9')
+    expect(set.status).toBe(400)
+    expect(await json<ErrorBody>(set)).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_body' } })
+    const done = await raw('POST', `/sessions/${sessionId}/complete`, '{"rpe_session": 7, "athlete_notes": "tough')
+    expect(done.status).toBe(400)
+    expect(await json<ErrorBody>(done)).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_body' } })
+    const still = (await json<One<Session>>(await v1('GET', `/sessions/${sessionId}`, key))).data
+    expect(still.status).toBe('in_progress')
+    expect(still.logs.map((l) => l.set_number)).toEqual([1])
+    // only white space is still "no body"
+    const blank = await raw('PUT', `/sessions/${sessionId}/rows/0/sets/2`, '  \n')
+    expect(blank.status).toBe(200)
+    expect((await v1('DELETE', `/sessions/${sessionId}/rows/0/sets/2`, key)).status).toBe(200)
+  })
+
   it('POST /sessions/:id/complete finishes it; after that nothing is in progress and the record cannot be logged into', async () => {
     const res = await v1('POST', `/sessions/${sessionId}/complete`, key, { rpe_session: 7, athlete_notes: 'Tungt men bra' })
     expect(res.status).toBe(200)

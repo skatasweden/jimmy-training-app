@@ -66,6 +66,7 @@ import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
 import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
 import { listMembers } from '../organization/members.js'
+import { readOptionalJsonBody } from '../lib/body.js'
 import { apiError, engineError } from './errors.js'
 import { isMutatingMethod, resourceIdOf, sanitizeLogField, writeApiKeyAudit } from './audit.js'
 import {
@@ -213,6 +214,8 @@ function page<T>(c: Ctx, items: T[], p: { limit: number; offset: number }) {
 function isCoach(c: Ctx): boolean {
   return (COACH_ROLES as readonly string[]).includes(c.get('memberRole')) || c.get('userId') === null
 }
+
+const NOT_JSON = 'The body is not valid JSON. Send a JSON object, or no body at all.'
 
 async function jsonBody(c: Ctx): Promise<unknown> {
   return c.req.json().catch(() => null)
@@ -660,8 +663,10 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const position = parsePosition(c.req.param('position'))
     const setNumber = parseSetNumber(c.req.param('setNumber'))
     if (position === null || setNumber === null) return objectDeniedV1(c)
-    // No body (or `{}`) = the set was done as prescribed.
-    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, (await jsonBody(c)) ?? {})
+    // No body (or `{}`) = the set was done as prescribed; a body that does not parse is refused.
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, body.body)
     if (!r.ok) return engineError(c, r)
     return c.json({ data: r.session })
   })
@@ -678,7 +683,9 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
     const date = parseDateParam(c.req.query('date'))
     if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
-    const r = await completeSession(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c), date.value)
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await completeSession(supabase, c.get('orgId'), c.req.param('id'), body.body, date.value)
     if (!r.ok) return engineError(c, r)
     return c.json({ data: r.session })
   })

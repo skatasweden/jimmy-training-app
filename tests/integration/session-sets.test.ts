@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { SELF } from 'cloudflare:test'
 import { api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestUser } from '../helpers/users'
 
 const STAMP = crypto.randomUUID().slice(0, 6)
@@ -106,6 +107,19 @@ describe('coach script + logging one set at a time', () => {
     expect((await api('PUT', `${base()}/rows/0/sets/9`, user.token, { skipped: true })).status).toBe(400)
     expect((await json<Session>(await api('GET', base(), user.token))).logs.some((l) => l.set_number === 9)).toBe(false)
     expect((await api('PUT', `${base()}/rows/0/sets/1`, null, {})).status).toBe(401)
+    // a body that is not valid JSON is refused — never read as "no body" (the set as prescribed, a bare complete)
+    const raw = (method: 'PUT' | 'POST', path: string, body: string) =>
+      SELF.fetch(`http://app.local${path}`, { method, headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' }, body })
+    await api('DELETE', `${base()}/rows/0/sets/2`, user.token)
+    const brokenSet = await raw('PUT', `${base()}/rows/0/sets/2`, '{"reps": 3')
+    expect(brokenSet.status).toBe(400)
+    expect(await json<{ error: string }>(brokenSet)).toEqual({ error: 'invalid_body' })
+    const brokenComplete = await raw('POST', `${base()}/complete`, '{"rpe_session": 7, "athlete_notes": "tough')
+    expect(brokenComplete.status).toBe(400)
+    const still = await json<Session>(await api('GET', base(), user.token))
+    expect(still.status).toBe('in_progress')
+    expect(still.logs.some((l) => l.position === 0 && l.set_number === 2)).toBe(false)
+    expect((await raw('PUT', `${base()}/rows/0/sets/2`, '')).status).toBe(200) // an empty body is the set as prescribed
     expect((await api('POST', `${base()}/complete`, user.token, {})).status).toBe(200)
     expect((await api('PUT', `${base()}/rows/0/sets/1`, user.token, {})).status).toBe(409)
     expect((await api('DELETE', `${base()}/rows/0/sets/1`, user.token)).status).toBe(409)
