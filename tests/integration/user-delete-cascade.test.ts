@@ -29,7 +29,7 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
     await deleteTestUser(athlete.id).catch(() => undefined)
   })
 
-  it('athlete with membership + live api key + assignment + completed session + favourite: admin deleteUser succeeds and every row is gone', async () => {
+  it('athlete with membership + live api key + assignment + completed session + favourite + abilities: admin deleteUser succeeds and every row is gone', async () => {
     // seed the athlete's footprint through the real API (the engines, not SQL)
     const ex = (await (await api('POST', `/api/exercises/${orgId}`, owner.token, { name: `Knäböj ${EX}` })).json()) as { id: string }
     const wo = (await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'Pass', rows: [{ exercise_id: ex.id, prescription: P }] })).json()) as { id: string }
@@ -42,6 +42,8 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
     expect((await api('PUT', `/api/sessions/${orgId}/${session.id}/rows/0`, athlete.token, { outcome: 'done' })).status).toBe(200)
     expect((await api('POST', `/api/sessions/${orgId}/${session.id}/complete`, athlete.token, { rpe_session: 7 })).status).toBe(200)
     expect((await api('PUT', `/api/favorites/${orgId}/${wo.id}`, athlete.token)).status).toBe(200)
+    expect((await api('PUT', `/api/abilities/${orgId}/metrics/max_hr_bpm`, athlete.token, { value: 190 })).status).toBe(200)
+    expect((await api('PUT', `/api/abilities/${orgId}/exercises/${ex.id}`, athlete.token, { one_rm_kg: 100 })).status).toBe(200)
 
     const before = await Promise.all([
       admin.from('organization_memberships').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
@@ -49,8 +51,9 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
       admin.from('program_assignments').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_favorites').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
+      admin.from('athlete_abilities').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
     ])
-    expect(before.map((r) => r.count)).toEqual([1, 1, 1, 1, 1])
+    expect(before.map((r) => r.count)).toEqual([1, 1, 1, 1, 1, 2])
 
     // THE act: GoTrue admin delete — the same call the future delete-account route and every cleanup uses
     const { error } = await admin.auth.admin.deleteUser(athlete.id)
@@ -62,9 +65,10 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
       admin.from('program_assignments').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_favorites').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
+      admin.from('athlete_abilities').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
       admin.from('user_profiles').select('id', { count: 'exact', head: true }).eq('id', athlete.id),
     ])
-    expect(after.map((r) => r.count)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(after.map((r) => r.count)).toEqual([0, 0, 0, 0, 0, 0, 0])
     const { data: gone } = await admin.auth.admin.getUserById(athlete.id)
     expect(gone?.user ?? null).toBeNull()
   })
