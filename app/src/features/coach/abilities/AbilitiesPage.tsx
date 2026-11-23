@@ -74,21 +74,28 @@ const shown = (metric: PersonMetric, value: number | undefined, locale: string) 
 
 /**
  * The five person-level metrics. No save button: a field is written when you leave it (or press
- * Enter) — a number sets it, an empty field clears it — and the chip says where it stands.
+ * Enter) — a number sets it, an empty field clears it — and the chip says where it stands. A field
+ * nobody is typing in always shows what is stored, so a number an AI wrote through the API while
+ * the page was open appears here and is never written back over.
  */
 function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities }) {
   const { t, i18n } = useTranslation(['abilities', 'common'])
   const save = useSetMetric(orgId)
   const stored = (m: PersonMetric) => shown(m, abilities.metrics[m]?.value, i18n.language)
-  const [drafts, setDrafts] = useState<Record<PersonMetric, string>>(() => Object.fromEntries(PERSON_METRICS.map((m) => [m, stored(m)])) as Record<PersonMetric, string>)
+  /** What is being typed, per field — only while it differs from what is stored. */
+  const [edits, setEdits] = useState<Partial<Record<PersonMetric, string>>>({})
   const [errors, setErrors] = useState<Partial<Record<PersonMetric, string>>>({})
   const [failed, setFailed] = useState<PersonMetric | null>(null)
+  const drop = <T,>(from: Partial<Record<PersonMetric, T>>, metric: PersonMetric) => { const { [metric]: _gone, ...rest } = from; return rest as Partial<Record<PersonMetric, T>> }
 
   async function commit(metric: PersonMetric) {
-    const raw = drafts[metric].trim()
+    const typed = edits[metric]
+    if (typed === undefined) return
+    const raw = typed.trim()
     if (raw === stored(metric) && failed !== metric) {
       // back on what is stored: nothing to write, and nothing wrong any more
-      setErrors((e) => ({ ...e, [metric]: undefined }))
+      setEdits((e) => drop(e, metric))
+      setErrors((e) => drop(e, metric))
       return
     }
     const range = METRIC_RANGE[metric]
@@ -98,12 +105,12 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
       setErrors((e) => ({ ...e, [metric]: text }))
       return
     }
-    setErrors((e) => ({ ...e, [metric]: undefined }))
+    setErrors((e) => drop(e, metric))
     setFailed(null)
     try {
-      const next = await save.mutateAsync({ metric, value })
-      // the server rounds to the metric's own precision — show what was stored
-      setDrafts((d) => ({ ...d, [metric]: shown(metric, next.metrics[metric]?.value, i18n.language) }))
+      await save.mutateAsync({ metric, value })
+      // the field goes back to showing what is stored — the server rounds to the metric's own precision
+      setEdits((e) => (e[metric] === typed ? drop(e, metric) : e))
     } catch {
       setFailed(metric)
     }
@@ -126,8 +133,8 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
       >
         {PERSON_METRICS.map((m) => {
           const props = {
-            id: `ability-${m}`, value: drafts[m], invalid: !!errors[m], maxLength: 6,
-            onChange: (e: { target: { value: string } }) => setDrafts((d) => ({ ...d, [m]: e.target.value })),
+            id: `ability-${m}`, value: edits[m] ?? stored(m), invalid: !!errors[m], maxLength: 6,
+            onChange: (e: { target: { value: string } }) => setEdits((d) => ({ ...d, [m]: e.target.value })),
             onBlur: () => void commit(m),
           }
           return (
@@ -156,8 +163,28 @@ function ZoneTable({ zones }: { zones: ZoneRow[] }) {
   return (
     <section aria-labelledby="abilities-zones">
       <h2 id="abilities-zones" className={`mb-5 ${H2}`}>{t('abilities:zones.title')}</h2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] table-fixed border-collapse tabular-nums" data-testid="zone-table">
+      {/* below md the columns stack: one zone per row, its numbers under its name (dashboard rule: tables collapse) */}
+      <ul className="m-0 list-none border-t border-line p-0 tabular-nums md:hidden" data-testid="zone-list">
+        {zones.map((z) => (
+          <li key={z.zone} className="border-b border-line py-4">
+            <p className="flex items-center gap-3">
+              <ZoneBars zone={z.zone} className="text-accent" />
+              <span className="font-display text-[1.1rem] leading-[1.15] text-ink">{t(`workouts:zone.${z.level}`)}</span>
+              <span className={META}>{t('abilities:zones.zoneN', { n: z.zone })}</span>
+            </p>
+            <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-[0.95rem]">
+              {([['bpm', range(z.bpm)], ['watts', range(z.watts)], ['pace', range(z.pace_s_per_km, formatClock)], ['rpe', range(z.rpe)]] as const).map(([k, text]) => (
+                <div key={k}>
+                  <dt className="eyebrow eyebrow--faint mb-1 block">{t(`abilities:zones.${k}`)}</dt>
+                  <dd className="m-0">{cell(text)}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden md:block">
+        <table className="w-full table-fixed border-collapse tabular-nums" data-testid="zone-table">
           <thead>
             <tr className="border-b border-line">
               {th(t('abilities:zones.zone'), true)}

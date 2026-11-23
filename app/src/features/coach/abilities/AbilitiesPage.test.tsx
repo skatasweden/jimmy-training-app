@@ -85,6 +85,8 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(hard.getByTestId('zone-bars').getAttribute('data-zone')).toBe('4')
     expect(hard.getAllByRole('cell').map((c) => c.textContent)).toEqual(['152–171', '228–263', '4:05–4:23', '7–8'])
     expect(screen.getAllByRole('row')).toHaveLength(6)
+    // the same five zones as a stacked list for a narrow screen
+    expect(within(screen.getByTestId('zone-list')).getAllByRole('listitem')).toHaveLength(5)
     const ai = screen.getByTestId('ai-line')
     expect(ai.textContent).toContain('En AI kan fylla i allt det här åt dig genom API:t.')
     expect(within(ai).getByRole('link', { name: 'Till API-sidan' }).getAttribute('href')).toBe('/o/o1/coach/api')
@@ -108,6 +110,17 @@ describe('AbilitiesPage — "Förmåga"', () => {
     fireEvent.change(field('Kroppsvikt (kg)'), { target: { value: '' } })
     fireEvent.blur(field('Kroppsvikt (kg)'))
     await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'body_weight_kg', value: null }))
+  })
+
+  it('a number written elsewhere (an AI through the API) appears in a field nobody is typing in, and is never written back over', () => {
+    const { rerender } = renderPage()
+    fireEvent.change(field('VO2max'), { target: { value: '5' } }) // being typed: left alone
+    state.data = { ...full(), metrics: { ...full().metrics, ftp_w: value(265) } }
+    rerender(<MemoryRouter><AbilitiesPage /></MemoryRouter>)
+    expect([field('FTP (watt)').value, field('VO2max').value]).toEqual(['265', '5'])
+    expect(screen.getByText('Ger zonerna i watt. 3,4 W/kg.')).toBeTruthy()
+    fireEvent.blur(field('FTP (watt)'))
+    expect(setMetric).not.toHaveBeenCalled()
   })
 
   it('a number outside the range is not sent: the field says what it takes and the chip waits; a failed save can be tried again', async () => {
