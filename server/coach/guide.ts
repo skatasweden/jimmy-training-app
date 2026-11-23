@@ -10,9 +10,11 @@
  *   percent_rm       kilos = % × the exercise's effective 1RM (entered, else estimated from the
  *                    logs), rounded to 2.5 kg. `rm_reps` above 1 ("% of 3RM") goes through Epley
  *                    turned around; above 12 reps there is no number.
- *   percent_top_set  kilos = % × the row's top set: the heaviest set LOGGED in the row so far (a
- *                    session in progress), else the heaviest set the plan resolves to (a `kg` load
- *                    or a resolved `percent_rm`). Rounded to 2.5 kg.
+ *   percent_top_set  kilos = % × the row's top set: the heaviest of the row's other sets, each
+ *                    counted as what was LOGGED for it (a session in progress) or, while it is not
+ *                    lifted, what the plan resolves it to (a `kg` load or a resolved `percent_rm`).
+ *                    So a logged warm-up never stands in for a top set still to come, and a top
+ *                    set lifted lighter than planned pulls the back-off down. Rounded to 2.5 kg.
  *
  * Every other load (kg, rpe, rir, bodyweight, free) already says what to do → no guide. A relative
  * ask whose ability is missing has no guide either: the page then shows the relative ask alone.
@@ -82,12 +84,19 @@ function kgOfPercentRm(row: GuideRow, set: SetTarget, abilities: EffectiveAbilit
   return kg > 0 ? { kg, oneRm } : null
 }
 
+/** One logged set of a row, as far as the guide needs it. */
+export interface LoggedSet {
+  set_number: number
+  outcome: string
+  weight_kg: number | null
+}
+
 /**
- * The guides of ONE row, one per set (same order). `loggedTopKg` = the heaviest weight already
- * logged in this row of a session in progress (see topSetsFromLogs) — it wins over the plan for
- * percent_top_set, because a back-off set is a share of what was actually lifted.
+ * The guides of ONE row, one per set (same order). `logged` = the sets already logged in this row
+ * of a session in progress: for percent_top_set a lifted set counts as what was lifted, a set not
+ * lifted yet (or skipped) as what the plan asks for.
  */
-export function guidesOfRow(row: GuideRow, abilities: EffectiveAbilities | null | undefined, loggedTopKg?: number | null): Array<StepGuide | null> {
+export function guidesOfRow(row: GuideRow, abilities: EffectiveAbilities | null | undefined, logged: readonly LoggedSet[] = []): Array<StepGuide | null> {
   const a = abilities ?? {}
   const sets = setsOf(row.prescription)
   const guides: Array<StepGuide | null> = sets.map((set) => {
@@ -124,16 +133,25 @@ export function guidesOfRow(row: GuideRow, abilities: EffectiveAbilities | null 
     }
   })
 
-  // The top set of the row: what was logged wins; else the heaviest set the plan resolves to.
-  let top: TopSet | null = null
-  if (typeof loggedTopKg === 'number' && loggedTopKg > 0) top = { value: loggedTopKg, source: 'logged' }
-  else {
-    for (let i = 0; i < sets.length; i++) {
-      const load = sets[i].load
-      const kg = load?.kind === 'kg' && typeof load.value === 'number' ? load.value : load?.kind === 'percent_rm' ? guides[i]?.kg ?? null : null
-      if (kg !== null && kg > 0 && (!top || kg > top.value)) top = { value: kg, source: 'prescribed', oneRm: guides[i]?.from.one_rm_kg }
-    }
+  // The top set of the row: the heaviest of its sets that are not themselves a share of the top set
+  // — each one as lifted when it is logged with kilos, else as the plan resolves it.
+  const lifted = new Map<number, number>()
+  for (const l of logged) {
+    if (l.outcome !== 'skipped' && typeof l.weight_kg === 'number' && l.weight_kg > 0) lifted.set(l.set_number, l.weight_kg)
   }
+  const candidates: TopSet[] = []
+  for (let i = 0; i < sets.length; i++) {
+    const load = sets[i].load
+    if (load?.kind === 'percent_top_set') continue
+    const kg = lifted.get(i + 1)
+    const planned = guides[i]?.kg
+    if (kg !== undefined) candidates.push({ value: kg, source: 'logged' })
+    else if (load?.kind === 'kg' && typeof load.value === 'number') candidates.push({ value: load.value, source: 'prescribed' })
+    else if (load?.kind === 'percent_rm' && typeof planned === 'number') candidates.push({ value: planned, source: 'prescribed', oneRm: guides[i]?.from.one_rm_kg })
+  }
+  // an extra set beyond the plan can be the top set too
+  for (const [setNumber, kg] of lifted) if (setNumber > sets.length) candidates.push({ value: kg, source: 'logged' })
+  const top = candidates.reduce<TopSet | null>((best, c) => (c.value > 0 && (!best || c.value > best.value) ? c : best), null)
   if (!top) return guides
   for (let i = 0; i < sets.length; i++) {
     const load = sets[i].load
@@ -176,22 +194,13 @@ export function needsNothing(n: AbilityNeeds): boolean {
   return n.one_rm_exercise_ids.length === 0 && !n.max_hr_bpm && !n.ftp_w && !n.threshold_pace_s_per_km
 }
 
-/**
- * Per row position: the heaviest weight logged so far in a session, over the sets that are not
- * themselves a share of the top set (so a back-off set never becomes the top set) — skipped sets
- * and sets without kilos do not count.
- */
-export function topSetsFromLogs(
-  rows: GuideRow[],
-  logs: Array<{ position: number; set_number: number; outcome: string; weight_kg: number | null }>,
-): Map<number, number> {
-  const out = new Map<number, number>()
-  const byPosition = new Map(rows.map((r) => [r.position, r]))
+/** The logged sets of a session per row position — what buildCoachScript hands each row's guides. */
+export function loggedSetsByRow(logs: ReadonlyArray<LoggedSet & { position: number }>): Map<number, LoggedSet[]> {
+  const out = new Map<number, LoggedSet[]>()
   for (const l of logs) {
-    if (l.outcome === 'skipped' || typeof l.weight_kg !== 'number' || l.weight_kg <= 0) continue
-    const row = byPosition.get(l.position)
-    if (!row || setsOf(row.prescription)[l.set_number - 1]?.load?.kind === 'percent_top_set') continue
-    if (l.weight_kg > (out.get(l.position) ?? 0)) out.set(l.position, l.weight_kg)
+    const list = out.get(l.position)
+    if (list) list.push(l)
+    else out.set(l.position, [l])
   }
   return out
 }

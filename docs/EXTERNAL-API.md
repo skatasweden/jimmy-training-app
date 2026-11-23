@@ -242,7 +242,7 @@ New in the payloads (additive):
 |---|---|---|
 | `load.kind` `zone` / `watts` / `percent_ftp` | every prescription | `zone` takes `value` 1–5 or, on write, `level` (`very_easy`, `easy`, `moderate`, `hard`, `max`); read back as `value` |
 | `coach.steps[].guide` | `Workout`, `Session` | the set in the key owner's own numbers: `zone`, `level`, `kg` (rounded to 2.5), `watts`, `bpm`, `pace_s_per_km`, `rpe`, `from` (which ability was used). null when the load is absolute or the person has not got the ability |
-| `coach.warnings[]` code `intensity_missing` | same | a timed set of a `locomotion` exercise that does not say how hard |
+| `coach.warnings[]` code `intensity_missing` | same | a timed set of a `locomotion` exercise that does not say how hard (no zone / percentage / watts / RPE load and no set-level `rpe` or `rir`) |
 | `snapshot.abilities`, `previous` | `Session` | the abilities frozen when the session started; per exercise what the person did last time (a session in progress) |
 | `GET /prompt?via=mcp` | prompt | the same text worded for a reader that uses the MCP tools |
 

@@ -3,7 +3,7 @@
  * folder answers `toSessionDto()`; the read side decorates it with the athlete's display name and
  * the per-row summary computed from the logs (never stored — DOMAIN §4).
  */
-import { topSetsFromLogs } from '../coach/guide.js'
+import { loggedSetsByRow } from '../coach/guide.js'
 import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
@@ -231,10 +231,10 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
 
 /**
  * The coach script of a session: the snapshot rows resolved with the abilities frozen at start;
- * a percent_top_set follows the heaviest set logged so far in its row.
+ * a percent_top_set follows its row's top set as lifted (as planned until it is).
  */
 export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>): CoachScript {
-  return buildCoachScript(snapshot.rows, snapshot.abilities, topSetsFromLogs(snapshot.rows, logs))
+  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs))
 }
 
 export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets> }): SessionDto {

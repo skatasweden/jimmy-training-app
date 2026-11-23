@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { EffectiveAbilities } from '../../server/ability/metrics'
-import { abilityNeeds, guidesOfRow, needsNothing, roundToPlate, topSetsFromLogs } from '../../server/coach/guide'
+import { abilityNeeds, guidesOfRow, loggedSetsByRow, needsNothing, roundToPlate } from '../../server/coach/guide'
 import { buildCoachScript, COACH_WARNINGS, type CoachRow } from '../../server/coach/script'
 
 const SQUAT = 'ex-squat'
@@ -13,6 +13,7 @@ const pct = (reps: number, value: number, rm_reps?: number) => ({ reps, load: { 
 const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone', value } })
 const ALL: EffectiveAbilities = { max_hr_bpm: 190, ftp_w: 250, threshold_pace_s_per_km: 250, one_rm_kg: { [SQUAT]: { value: 120, source: 'entered' } } }
 const NONE = { zone: null, level: null, kg: null, watts: null, bpm: null, pace_s_per_km: null, rpe: null }
+const done = (set_number: number, weight_kg: number) => ({ set_number, outcome: 'done', weight_kg })
 
 /** server/coach/guide.ts — a relative ask in the person's own numbers. */
 describe('coach guide', () => {
@@ -48,14 +49,39 @@ describe('coach guide', () => {
     const rpeTop = row(0, SQUAT, [{ reps: 3, load: { kind: 'rpe', value: 8 } }, backoff(90)])
     expect(guidesOfRow(rpeTop, ALL)).toEqual([null, null])
     // … then the back-off is a share of what was logged
-    expect(guidesOfRow(rpeTop, ALL, 102.5)[1]).toEqual({ ...NONE, kg: 92.5, from: { top_set_kg: { value: 102.5, source: 'logged' } } }) // 92.25 → 92.5
+    expect(guidesOfRow(rpeTop, ALL, [done(1, 102.5)])[1]).toEqual({ ...NONE, kg: 92.5, from: { top_set_kg: { value: 102.5, source: 'logged' } } }) // 92.25 → 92.5
   })
 
-  it('topSetsFromLogs: the heaviest logged set per row — never a skipped set, a set without kilos or a back-off set', () => {
-    const rows = [row(0, SQUAT, [{ reps: 3, load: { kind: 'rpe', value: 8 } }, { reps: 8, load: { kind: 'percent_top_set', value: 90 } }]), row(1, RUN, [zone(60, 2)])]
-    const log = (position: number, set_number: number, outcome: string, weight_kg: number | null) => ({ position, set_number, outcome, weight_kg })
-    expect([...topSetsFromLogs(rows, [log(0, 1, 'adjusted', 100), log(0, 2, 'done', 120), log(0, 3, 'adjusted', 95), log(1, 1, 'done', null), log(0, 4, 'skipped', 200)])]).toEqual([[0, 100]])
-    expect(topSetsFromLogs(rows, []).size).toBe(0)
+  it('percent_top_set in a session: each set counts as lifted when it is logged, as planned until then', () => {
+    const backoff = (value: number) => ({ reps: 8, load: { kind: 'percent_top_set', value } })
+    const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg', value } })
+    const r = row(0, SQUAT, [kg(5, 60), kg(3, 100), backoff(80), backoff(80)]) // warm-up, top set, two back-off sets
+    const kgs = (logged: Parameters<typeof guidesOfRow>[2]) => guidesOfRow(r, {}, logged).map((g) => g?.kg ?? null)
+    expect(kgs([])).toEqual([null, null, 80, 80])
+    // the warm-up is lifted, the top set is still to come → the plan's top set stands
+    expect(kgs([done(1, 60)])).toEqual([null, null, 80, 80])
+    expect(guidesOfRow(r, {}, [done(1, 60)])[2]?.from).toEqual({ top_set_kg: { value: 100, source: 'prescribed' } })
+    // the top set skipped, or logged without kilos → still the plan
+    expect(kgs([done(1, 60), { set_number: 2, outcome: 'skipped', weight_kg: null }])).toEqual([null, null, 80, 80])
+    expect(kgs([done(1, 60), { set_number: 2, outcome: 'adjusted', weight_kg: null }])).toEqual([null, null, 80, 80])
+    // the top set lifted lighter or heavier than planned → the back-off follows what was lifted
+    expect(kgs([done(1, 60), done(2, 90)])).toEqual([null, null, 72.5, 72.5]) // 72 → 72.5
+    expect(guidesOfRow(r, {}, [done(1, 60), done(2, 90)])[3]?.from).toEqual({ top_set_kg: { value: 90, source: 'logged' } })
+    expect(kgs([done(2, 110)])).toEqual([null, null, 87.5, 87.5]) // 88 → 87.5
+    // a logged back-off set never becomes the top set; an extra set beyond the plan can
+    expect(kgs([done(3, 150)])).toEqual([null, null, 80, 80])
+    expect(kgs([done(5, 120)])).toEqual([null, null, 95, 95]) // 96 → 95
+    // a planned top set resolved from the 1RM stands until it is lifted
+    const viaRm = row(0, SQUAT, [kg(5, 60), pct(3, 90), backoff(85)])
+    expect(guidesOfRow(viaRm, ALL, [done(1, 60)])[2]).toEqual({ ...NONE, kg: 92.5, from: { top_set_kg: { value: 107.5, source: 'prescribed' }, one_rm_kg: { value: 120, source: 'entered' } } })
+  })
+
+  it('loggedSetsByRow: the logs of a session grouped per row position', () => {
+    const log = (position: number, set_number: number, weight_kg: number | null) => ({ position, set_number, outcome: 'done', weight_kg })
+    const by = loggedSetsByRow([log(0, 1, 100), log(1, 1, null), log(0, 2, 90)])
+    expect(by.get(0)?.map((l) => l.set_number)).toEqual([1, 2])
+    expect(by.get(1)?.length).toBe(1)
+    expect(loggedSetsByRow([]).size).toBe(0)
   })
 
   it('zone → the level word and an RPE range always; watts, beats/min and pace for the abilities the person has', () => {
@@ -117,7 +143,7 @@ describe('coach script with abilities', () => {
     expect(s.steps.map((x) => [x.position, x.set_number, x.guide?.kg ?? x.guide?.zone])).toEqual([[0, 1, 95], [1, 1, 3], [0, 2, 107.5], [1, 2, 5]])
   })
 
-  it('intensity_missing: timed locomotion whose load is bodyweight or free without text — and not when the load says how hard', () => {
+  it('intensity_missing: timed locomotion whose load is bodyweight or free without text and has no rpe / rir — and not when the set says how hard', () => {
     expect(COACH_WARNINGS).toContain('intensity_missing')
     const loco = (sets: unknown[]) => row(0, RUN, sets, { exercise: { name: 'Löpning', load_type: 'time', movement_pattern: 'locomotion' } })
     const codes = (r: CoachRow) => buildCoachScript([r]).warnings.map((w) => w.code)
@@ -132,6 +158,11 @@ describe('coach script with abilities', () => {
     expect(codes(loco([{ time_s: 300, load: { kind: 'free', text: 'lugnt' } }]))).toEqual([])
     expect(codes(loco([{ time_s: 300, load: { kind: 'percent_max_hr', value: 70 } }]))).toEqual([])
     expect(codes(loco([{ time_s: 300, load: { kind: 'rpe', value: 4 } }]))).toEqual([])
+    // … also with the set's own rpe / rir beside a free (or absent) load
+    expect(codes(loco([{ time_s: 1800, rpe: 6, load: { kind: 'free' } }]))).toEqual([])
+    expect(codes(loco([{ time_s: 1800, rpe: 6 }]))).toEqual([])
+    expect(codes(loco([{ time_s: 1800, rir: 3, load: { kind: 'bodyweight' } }]))).toEqual([])
+    expect(codes(loco([{ time_s: 1800 }]))).toEqual(['intensity_missing'])
     // not timed, or not locomotion → not this warning
     expect(codes(loco([{ distance_m: 5000, load: { kind: 'free' } }]))).not.toContain('intensity_missing')
     expect(codes(row(0, 'ex-plank', [{ time_s: 45, load: { kind: 'bodyweight' } }], { exercise: { name: 'Planka', load_type: 'time', movement_pattern: 'core' } }))).toEqual([])

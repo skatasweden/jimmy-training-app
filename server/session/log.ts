@@ -10,7 +10,7 @@
  * (derive.ts mergeSetLog) and the row is replaced through the same RPC.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { guidesOfRow, topSetsFromLogs } from '../coach/guide.js'
+import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { logForSet, logsForVerdict, mergeSetLog, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
@@ -25,11 +25,10 @@ export type VerdictResult =
 /**
  * The kilos the coach script resolves for the sets of one row — the SAME guide the training page
  * shows (server/coach/guide.ts), from the abilities frozen in the snapshot. `rowLogs` = the sets
- * already logged in the row: a percent_top_set is a share of the heaviest of them.
+ * already logged in the row: a percent_top_set is a share of the row's top set as lifted.
  */
 function guideKgOf(snapshot: Snapshot, row: SnapshotRow, rowLogs: SetLogWrite[] = []): GuideKg {
-  const top = topSetsFromLogs([row], rowLogs.map((l) => ({ position: row.position, set_number: l.set_number, outcome: l.outcome, weight_kg: l.weight_kg }))).get(row.position)
-  const guides = guidesOfRow(row, snapshot.abilities, top)
+  const guides = guidesOfRow(row, snapshot.abilities, rowLogs)
   return (setNumber) => guides[setNumber - 1]?.kg ?? null
 }
 

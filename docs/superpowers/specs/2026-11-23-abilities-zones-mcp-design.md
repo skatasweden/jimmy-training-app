@@ -161,7 +161,8 @@ level:'hard'} }, …]` and `rest_s: 0` — the clock already chains timed sets w
 
 New coach warning **`intensity_missing`**: a timed set (`time_s`) of an exercise whose
 `movement_pattern` is `locomotion` and whose load is `free` without text or `bodyweight` — "say how
-hard: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' }".
+hard: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' }". A set that carries its own `rpe`
+or `rir` already says how hard and is not warned about (added after review, 2026-11-23).
 
 ### 4.3 Zones — one scale, converted per person (`server/ability/zones.ts`)
 

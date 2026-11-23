@@ -299,5 +299,27 @@ describe('abilities', () => {
       const after = await json<Abilities>(await api('GET', base(), alva.token))
       expect(after.exercises.find((e) => e.exercise.id === squat)?.estimated?.one_rm_kg).toBe(122.5)
     })
+
+    it('a logged warm-up never stands in for the top set: the back-off stays a share of the planned top set until it is lifted', async () => {
+      const backoff = { reps: 8, load: { kind: 'percent_top_set', value: 80 } }
+      const w = await json<Workout>(await api('POST', `/api/workouts/${orgId}`, alva.token, {
+        name: `Toppset ${STAMP}`,
+        rows: [{ exercise_id: squat, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 60 } }, { reps: 3, load: { kind: 'kg', value: 100 } }, backoff, backoff], rest_s: 120 } }],
+      }))
+      expect(guideOf(w.coach, 0, 3)?.kg).toBe(80)
+      const path = `/api/sessions/${orgId}`
+      const started = await json<Session>(await api('POST', path, alva.token, { workout_id: w.id }))
+      // the warm-up ticked: the sets to come still show 80 kg
+      let s = await json<Session>(await api('PUT', `${path}/${started.id}/rows/0/sets/1`, alva.token, {}))
+      expect(guideOf(s.coach, 0, 3)).toMatchObject({ kg: 80, from: { top_set_kg: { value: 100, source: 'prescribed' } } })
+      // the top set skipped and a back-off ticked as prescribed: 80 kg is what is stored
+      await api('PUT', `${path}/${started.id}/rows/0/sets/2`, alva.token, { skipped: true })
+      s = await json<Session>(await api('PUT', `${path}/${started.id}/rows/0/sets/3`, alva.token, {}))
+      expect(s.logs.map((l) => [l.set_number, l.outcome, l.weight_kg])).toEqual([[1, 'done', 60], [2, 'skipped', null], [3, 'done', 80]])
+      // the top set lifted lighter than planned pulls the last back-off down
+      s = await json<Session>(await api('PUT', `${path}/${started.id}/rows/0/sets/2`, alva.token, { weight_kg: 90 }))
+      expect(guideOf(s.coach, 0, 4)).toMatchObject({ kg: 72.5, from: { top_set_kg: { value: 90, source: 'logged' } } })
+      await api('POST', `${path}/${started.id}/abandon`, alva.token)
+    })
   })
 })

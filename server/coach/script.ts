@@ -24,7 +24,7 @@
  */
 import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { Prescription, SetTarget } from '../workout/prescription.js'
-import { guidesOfRow, type StepGuide } from './guide.js'
+import { guidesOfRow, type LoggedSet, type StepGuide } from './guide.js'
 
 export type { StepGuide } from './guide.js'
 
@@ -130,12 +130,12 @@ function blocksOf(rows: CoachRow[]): CoachRow[][] {
 /**
  * @param abilities   the person's effective abilities (server/ability/read.ts) — a session passes
  *                    the ones frozen in its snapshot. Omitted → no personal numbers.
- * @param loggedTopKg per row position, the heaviest weight logged so far in a session in progress
- *                    (guide.ts topSetsFromLogs) — what a percent_top_set is a share of.
+ * @param logged      per row position, the sets logged so far in a session in progress (guide.ts
+ *                    loggedSetsByRow) — a percent_top_set is a share of the row's top set as lifted.
  */
-export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, loggedTopKg?: ReadonlyMap<number, number>): CoachScript {
+export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, logged?: ReadonlyMap<number, readonly LoggedSet[]>): CoachScript {
   const steps: CoachStep[] = []
-  const guides = new Map(rows.map((r) => [r.position, guidesOfRow(r, abilities, loggedTopKg?.get(r.position))]))
+  const guides = new Map(rows.map((r) => [r.position, guidesOfRow(r, abilities, logged?.get(r.position))]))
   for (const block of blocksOf(rows)) {
     const superset = block.length > 1
     const rounds = Math.max(0, ...block.map((r) => setsOf(r.prescription).length))
@@ -199,9 +199,10 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[]): CoachWarning[] {
     if (DURATION_IN_TEXT.test(notes) && !timedSets && !anyRest) {
       add('timing_in_notes', 'The notes mention a duration but the row has no time_s and no rest_s. Text is never timed: put work time in sets[].time_s and rest in rest_s, and keep notes for cues.')
     }
-    const noIntensity = (s: SetTarget) => s.load?.kind === 'bodyweight' || (s.load?.kind === 'free' && !s.load.text)
+    // "How hard" can be said by the load, or by the set's own rpe / rir beside a free load.
+    const noIntensity = (s: SetTarget) => typeof s.rpe !== 'number' && typeof s.rir !== 'number' && (!s.load || s.load.kind === 'bodyweight' || (s.load.kind === 'free' && !s.load.text))
     if (row.exercise?.movement_pattern === 'locomotion' && sets.some((s) => typeof s.time_s === 'number' && noIntensity(s))) {
-      add('intensity_missing', "This is timed running / cycling / rowing with no intensity, so the person does not know how hard to go. Say how hard on each set: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' } (or 'very_easy' / 'max', or percent_ftp, percent_max_hr, watts) — the app then shows it in the person's own heart rate, watts and pace.")
+      add('intensity_missing', "This is timed running / cycling / rowing with no intensity, so the person does not know how hard to go. Say how hard on each set: load { kind: 'zone', level: 'easy' | 'moderate' | 'hard' } (or 'very_easy' / 'max', or percent_ftp, percent_max_hr, watts) — the app then shows it in the person's own heart rate, watts and pace. A set-level rpe also counts as saying how hard.")
     }
   }
   return out
