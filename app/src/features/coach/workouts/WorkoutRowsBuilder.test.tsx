@@ -78,7 +78,7 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     fireEvent.change(screen.getByLabelText('Tid (s)'), { target: { value: '120' } })
     fireEvent.change(screen.getByLabelText('Superset'), { target: { value: 'a' } })
     fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
-    expect(screen.getByTestId('row-summary-0').textContent).toBe('3 × 120 s')
+    expect(screen.getByTestId('row-summary-0').textContent).toBe('3 × 2 min')
     expect(screen.getByText('A1')).toBeTruthy()
     const payload = rowFromDraft(latest.drafts[0])
     expect(payload).toEqual({ exercise_id: 'e2', superset_group: 'A', prescription: { sets: [{ time_s: 120, load: { kind: 'free' } }, { time_s: 120, load: { kind: 'free' } }, { time_s: 120, load: { kind: 'free' } }] } })
@@ -101,6 +101,39 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     expect(link.getAttribute('href')).toBe('/o/o1/coach/exercises/e1')
     fireEvent.click(within(screen.getByTestId('workout-row-0')).getByRole('button', { name: 'Ta bort raden' }))
     expect(onChange).toHaveBeenCalledWith([], { structural: true })
+  })
+
+  it('a zone is five named chips: choosing "Zon" starts on Lätt, each set picks its level, and the payload carries the zone number', () => {
+    const run: WorkoutRow = { id: 'r9', position: 0, exercise_id: 'e2', superset_group: null, prescription: { sets: [{ time_s: 300, load: { kind: 'free' } }, { time_s: 30, load: { kind: 'free' } }], rest_s: 0 }, exercise: { id: 'e2', name: 'Rodd', load_type: 'time', movement_pattern: 'locomotion', deleted: false } }
+    render(<Harness initial={[draftFromRow(run)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Redigera' }))
+    expect(screen.getAllByRole('button', { name: /^(Zon|Watt|% av FTP)$/ }).map((b) => b.textContent)).toEqual(['Zon', 'Watt', '% av FTP'])
+    fireEvent.click(screen.getByRole('button', { name: 'Zon' }))
+    // one line per set (the two sets differ), each with the five levels; nothing typed
+    const first = within(screen.getByTestId('zone-0'))
+    expect(first.getAllByRole('button').map((b) => b.textContent)).toEqual(['Mycket lätt', 'Lätt', 'Måttligt', 'Hårt', 'Max'])
+    expect(first.getByRole('button', { name: 'Lätt' }).getAttribute('aria-pressed')).toBe('true')
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets.map((s) => s.load)).toEqual([{ kind: 'zone', value: 2 }, { kind: 'zone', value: 2 }])
+    fireEvent.click(within(screen.getByTestId('zone-1')).getByRole('button', { name: 'Hårt' }))
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets).toEqual([{ time_s: 300, load: { kind: 'zone', value: 2 } }, { time_s: 30, load: { kind: 'zone', value: 4 } }])
+    // a level cannot be un-picked: a zone always has one
+    fireEvent.click(within(screen.getByTestId('zone-1')).getByRole('button', { name: 'Hårt' }))
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets[1].load).toEqual({ kind: 'zone', value: 4 })
+    fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
+    expect(screen.getByTestId('row-summary-0').textContent).toBe('5 min/30 s @ Lätt/Hårt · vila 0 s')
+  })
+
+  it('watts and % of FTP are typed like kilos', () => {
+    const bike: WorkoutRow = { id: 'r8', position: 0, exercise_id: 'e2', superset_group: null, prescription: { sets: [{ time_s: 1200, load: { kind: 'percent_ftp', value: 90 } }] }, exercise: { id: 'e2', name: 'Rodd', load_type: 'time', movement_pattern: 'locomotion', deleted: false } }
+    render(<Harness initial={[draftFromRow(bike)]} />)
+    expect(screen.getByTestId('row-summary-0').textContent).toBe('1 × 20 min @ 90 % av FTP')
+    fireEvent.click(screen.getByRole('button', { name: 'Redigera' }))
+    fireEvent.change(screen.getByLabelText('% av FTP'), { target: { value: '95' } })
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets[0].load).toEqual({ kind: 'percent_ftp', value: 95 })
+    fireEvent.click(screen.getByRole('button', { name: 'Watt' }))
+    fireEvent.change(screen.getByLabelText('Watt'), { target: { value: '210' } })
+    expect(rowFromDraft(latest.drafts[0]).prescription.sets[0].load).toEqual({ kind: 'watts', value: 210 })
+    expect(screen.queryByTestId('zone-0')).toBeNull()
   })
 
   it('"Variera per set" exposes one line per set and the payload carries per-set values', () => {

@@ -7,13 +7,22 @@
  * varied with the first set's kinds and re-saved from the values the coach sees.
  */
 import type { LoadType } from '@/hooks/useExercises'
-import type { LoadKind, Prescription, SetTarget, WorkoutRow, WorkoutRowInput } from '@/hooks/useWorkouts'
+import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
 export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m'
 export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m']
 
-/** Load kinds that carry a numeric value in the editor. */
-export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr']
+/** Load kinds that carry a typed number in the editor (a `zone` carries one too, but it is picked as a level chip). */
+export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr', 'watts', 'percent_ftp']
+
+/** The zone a freshly chosen `zone` load starts on: 2 = easy. The server refuses a zone without a number. */
+export const DEFAULT_ZONE = 2
+
+/** The zone (1–5) a set's load string stands for; anything else (empty, kilos left over from another kind) is the default. */
+export function zoneOfDraft(load: string): number {
+  const n = Number(load.trim())
+  return levelOfZone(n) ? n : DEFAULT_ZONE
+}
 
 /** One set as edited: strings so inputs can be empty while typing. */
 export interface SetDraft {
@@ -156,7 +165,8 @@ export function validateDraft(d: RowDraft): string | null {
 
 function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
   const load: SetTarget['load'] = { kind: d.load_kind }
-  if (VALUE_LOAD_KINDS.includes(d.load_kind)) {
+  if (d.load_kind === 'zone') load.value = zoneOfDraft(s.load)
+  else if (VALUE_LOAD_KINDS.includes(d.load_kind)) {
     const v = num(s.load)
     if (v !== undefined) load.value = v
   }
@@ -212,7 +222,8 @@ type T = (key: string, opts?: Record<string, unknown>) => string
 export function fmtTarget(s: SetTarget, t: T): string {
   if (s.reps !== undefined) return String(s.reps)
   if (s.reps_range) return `${s.reps_range.min}–${s.reps_range.max}`
-  if (s.time_s !== undefined) return t('workouts:summary.seconds', { n: s.time_s })
+  // whole minutes read as minutes ("5 min"); anything else stays in seconds ("90 s")
+  if (s.time_s !== undefined) return s.time_s >= 120 && s.time_s % 60 === 0 ? t('workouts:summary.minutes', { n: s.time_s / 60 }) : t('workouts:summary.seconds', { n: s.time_s })
   if (s.distance_m !== undefined) return t('workouts:summary.meters', { n: s.distance_m })
   return '?'
 }
@@ -226,11 +237,39 @@ export function fmtLoad(l: SetTarget['load'], t: T): string | null {
     case 'rpe': return l.value !== undefined ? `RPE ${l.value}` : 'RPE'
     case 'rir': return l.value !== undefined ? `RIR ${l.value}` : 'RIR'
     case 'bodyweight': return t('workouts:load.bodyweight')
+    // a zone reads as its level word: "Lätt", "Hårt" — the person's own numbers come from the coach script's guide
+    case 'zone': { const level = levelOfZone(l.value); return level ? t(`workouts:zone.${level}`) : null }
+    case 'watts': return l.value !== undefined ? t('workouts:summary.watts', { n: l.value }) : null
+    case 'percent_ftp': return l.value !== undefined ? t('workouts:summary.percentFtp', { n: l.value }) : null
     case 'free': return l.text ?? null
   }
 }
 
-/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg". */
+/**
+ * Sets that repeat as a block — "5 min easy, 30 s hard" six times over — as the block and how many
+ * times it runs: `{ times: 6, block: ['5 min @ Lätt', '30 s @ Hårt'] }`. null when the sets are all
+ * the same or do not repeat.
+ */
+function repeatingBlock(lines: string[]): { times: number; block: string[] } | null {
+  const n = lines.length
+  for (let size = 2; size <= n / 2; size++) {
+    if (n % size !== 0) continue
+    if (lines.every((line, i) => line === lines[i % size])) return { times: n / size, block: lines.slice(0, size) }
+  }
+  return null
+}
+
+/** The sets and their targets without the load: "4 × 6", "3 × 45 s", "8/8/6", "6 × (5 min + 30 s)" — for a narrow card. */
+export function summarizeTargets(p: Prescription, t: T): string {
+  const sets = p.sets ?? []
+  if (sets.length === 0) return ''
+  const targets = sets.map((s) => fmtTarget(s, t))
+  if (targets.every((x) => x === targets[0])) return `${sets.length} × ${targets[0]}`
+  const repeat = repeatingBlock(targets)
+  return repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : targets.join('/')
+}
+
+/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt)". */
 export function summarizePrescription(p: Prescription, t: T): string {
   if (!p.sets || p.sets.length === 0) return ''
   const targets = p.sets.map((s) => fmtTarget(s, t))
@@ -238,8 +277,11 @@ export function summarizePrescription(p: Prescription, t: T): string {
   const uniformTargets = targets.every((x) => x === targets[0])
   const uniformLoads = loads.every((x) => x === loads[0])
   const parts: string[] = []
-  parts.push(uniformTargets ? `${p.sets.length} × ${targets[0]}` : targets.join('/'))
-  if (uniformLoads) {
+  const repeat = uniformTargets && uniformLoads ? null : repeatingBlock(targets.map((target, i) => (loads[i] ? `${target} @ ${loads[i]}` : target)))
+  parts.push(repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : uniformTargets ? `${p.sets.length} × ${targets[0]}` : targets.join('/'))
+  if (repeat) {
+    // the block already carries each set's load
+  } else if (uniformLoads) {
     if (loads[0]) parts[0] += ` @ ${loads[0]}`
   } else {
     // same kind, different values → print the kind once ("80/80/85 kg", "RIR 2/2/1", "70/75 % av 3RM")

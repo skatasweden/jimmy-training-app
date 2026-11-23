@@ -3,7 +3,7 @@ import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
-import type { Prescription, SetTarget } from './useWorkouts'
+import type { Prescription, SetTarget, ZoneLevel } from './useWorkouts'
 
 /** Mirrors server/session/validate.ts. */
 export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned'] as const
@@ -57,9 +57,7 @@ export interface SetLog {
   logged_at: string
 }
 
-/** Mirrors server/ability/zones.ts. */
-export const ZONE_LEVELS = ['very_easy', 'easy', 'moderate', 'hard', 'max'] as const
-export type ZoneLevel = (typeof ZONE_LEVELS)[number]
+/** Mirrors server/ability/zones.ts (the level words live in useWorkouts — a load names them too). */
 export interface Range { min: number; max: number }
 
 /** Mirrors server/coach/guide.ts — a set's relative ask (zone, % of FTP / max HR / 1RM / top set) in the person's own numbers. */

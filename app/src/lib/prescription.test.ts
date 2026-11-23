@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import i18n from '../locales'
 import type { WorkoutRow } from '@/hooks/useWorkouts'
-import { draftFromRow, newDraft, prescriptionFromDraft, rowFromDraft, summarizePrescription, supersetLabels, validateDraft } from './prescription'
+import { DEFAULT_ZONE, draftFromRow, newDraft, prescriptionFromDraft, rowFromDraft, summarizePrescription, summarizeTargets, supersetLabels, validateDraft, zoneOfDraft } from './prescription'
 
 const t = (k: string, o?: Record<string, unknown>) => String(i18n.t(k, o as never))
 
@@ -78,6 +78,51 @@ describe('prescription helpers (slice 4)', () => {
     expect(validateDraft(d)).toBeNull()
     d.set_count = 0
     expect(validateDraft(d)).toBe('setsRequired')
+  })
+
+  it('a zone reads as its level word; watts and % of FTP as numbers; whole minutes as minutes', () => {
+    const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
+    expect(summarizePrescription({ sets: [zone(600, 1)], rest_s: 0 }, t)).toBe('1 × 10 min @ Mycket lätt · vila 0 s')
+    expect(summarizePrescription({ sets: [zone(240, 4), zone(240, 4), zone(240, 4)], rest_s: 180 }, t)).toBe('3 × 4 min @ Hårt · vila 180 s')
+    expect(summarizePrescription({ sets: [{ time_s: 1200, load: { kind: 'watts', value: 200 } }, { time_s: 1200, load: { kind: 'watts', value: 220 } }] }, t)).toBe('2 × 20 min @ 200/220 W')
+    expect(summarizePrescription({ sets: [{ time_s: 1200, load: { kind: 'percent_ftp', value: 90 } }, { time_s: 1200, load: { kind: 'percent_ftp', value: 90 } }] }, t)).toBe('2 × 20 min @ 90 % av FTP')
+    expect(summarizePrescription({ sets: [{ time_s: 480, load: { kind: 'percent_ftp', value: 95 } }, { time_s: 480, load: { kind: 'percent_ftp', value: 100 } }] }, t)).toBe('2 × 8 min @ 95/100 % av FTP')
+    // only whole minutes from two up are minutes
+    expect([60, 90, 120, 150].map((time_s) => summarizePrescription({ sets: [{ time_s, load: { kind: 'free' } }] }, t))).toEqual(['1 × 60 s', '1 × 90 s', '1 × 2 min', '1 × 150 s'])
+    // a zone outside 1–5 has no word (the server never stores one)
+    expect(summarizePrescription({ sets: [zone(300, 9)] }, t)).toBe('1 × 5 min')
+  })
+
+  it('sets that repeat as a block are the block and how many times it runs — "5 min lätt, 30 s hårt"', () => {
+    const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
+    const fartlek = { sets: Array.from({ length: 6 }, () => [zone(300, 2), zone(30, 4)]).flat(), rest_s: 0 }
+    expect(summarizePrescription(fartlek, t)).toBe('6 × (5 min @ Lätt + 30 s @ Hårt) · vila 0 s')
+    expect(summarizeTargets(fartlek, t)).toBe('6 × (5 min + 30 s)')
+    // the same time in two zones is a block too; without a repeat the sets are listed
+    expect(summarizePrescription({ sets: [zone(60, 2), zone(60, 5), zone(60, 2), zone(60, 5)] }, t)).toBe('2 × (60 s @ Lätt + 60 s @ Max)')
+    expect(summarizePrescription({ sets: [zone(300, 2), zone(30, 4), zone(300, 3)] }, t)).toBe('5 min/30 s/5 min @ Lätt/Hårt/Måttligt')
+    expect(summarizePrescription({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 3, load: { kind: 'kg', value: 85 } }, { reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 3, load: { kind: 'kg', value: 85 } }] }, t)).toBe('2 × (5 @ 80 kg + 3 @ 85 kg)')
+    expect([summarizeTargets({ sets: [{ reps: 6, load: { kind: 'kg', value: 80 } }, { reps: 6, load: { kind: 'kg', value: 85 } }] }, t), summarizeTargets({ sets: [{ reps: 8, load: { kind: 'free' } }, { reps: 8, load: { kind: 'free' } }, { reps: 6, load: { kind: 'free' } }] }, t), summarizeTargets({ sets: [] }, t)]).toEqual(['2 × 6', '8/8/6', ''])
+  })
+
+  it('a zone row round-trips per set, and a zone that was never picked is "Lätt" — the server refuses a zone without a number', () => {
+    const d = draftFromRow(row({ prescription: { sets: [{ time_s: 300, load: { kind: 'zone', value: 2 } }, { time_s: 30, load: { kind: 'zone', value: 4 } }], rest_s: 0 } }))
+    expect([d.load_kind, d.target_kind, d.uniform]).toEqual(['zone', 'time_s', false])
+    expect(d.sets.map((s) => s.load)).toEqual(['2', '4'])
+    expect(rowFromDraft(d).prescription).toEqual({ sets: [{ time_s: 300, load: { kind: 'zone', value: 2 } }, { time_s: 30, load: { kind: 'zone', value: 4 } }], rest_s: 0 })
+    // switching a kilo row to zone: the kilos are not a zone → the default
+    const fresh = newDraft({ id: 'e2', name: 'Löpning', load_type: 'time' })
+    fresh.load_kind = 'zone'
+    fresh.sets[0] = { value: '600', max: '', load: '80', rpe: '', rir: '' }
+    expect(prescriptionFromDraft(fresh).sets[0]).toEqual({ time_s: 600, load: { kind: 'zone', value: DEFAULT_ZONE } })
+    expect([zoneOfDraft(''), zoneOfDraft('5'), zoneOfDraft('0'), zoneOfDraft('2,5'), zoneOfDraft(' 3 ')]).toEqual([2, 5, 2, 2, 3])
+    // watts and % of FTP are typed numbers like kilos
+    fresh.load_kind = 'percent_ftp'
+    fresh.sets[0].load = '92,5'
+    expect(prescriptionFromDraft(fresh).sets[0].load).toEqual({ kind: 'percent_ftp', value: 92.5 })
+    fresh.load_kind = 'watts'
+    fresh.sets[0].load = ''
+    expect(prescriptionFromDraft(fresh).sets[0].load).toEqual({ kind: 'watts' })
   })
 
   it('supersetLabels numbers rows within a group in list order', () => {

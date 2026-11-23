@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { LOAD_KINDS, WORKOUT_LIMITS, type LoadKind } from '@/hooks/useWorkouts'
-import { TARGET_KINDS, VALUE_LOAD_KINDS, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
+import { LOAD_KINDS, WORKOUT_LIMITS, ZONE_LEVELS, levelOfZone, type LoadKind, type ZoneLevel } from '@/hooks/useWorkouts'
+import { TARGET_KINDS, VALUE_LOAD_KINDS, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
 import { ChipGroup } from '@/components/ui/ChipGroup'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
@@ -12,7 +12,8 @@ import { Textarea } from '@/components/ui/Textarea'
  * Inline prescription editor for ONE builder row (DESIGN_SYSTEM: builders are rows with inline
  * editors, no modals). One target kind + one load kind per row; N sets, either uniform (one
  * template line) or varied per set (one line per set — values only). Everything is a string
- * while typing; `lib/prescription.ts` parses on save.
+ * while typing; `lib/prescription.ts` parses on save. A `zone` load is not typed: each set picks
+ * one of the five level chips (a zone always has a level — the first one chosen is "Lätt").
  */
 export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft; onChange: (d: RowDraft) => void; error?: string | null }) {
   const { t } = useTranslation('workouts')
@@ -98,6 +99,17 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
                 <Field label={t(`load.${draft.load_kind}`)} htmlFor={id(`l${i}`)}>
                   <NumberInput id={id(`l${i}`)} mode="decimal" widthClass="w-[110px]" maxLength={7} value={s.load} onChange={(e) => patchSet(i, { load: e.target.value })} />
                 </Field>
+              ) : null}
+              {draft.load_kind === 'zone' ? (
+                <div data-testid={`zone-${i}`}>
+                  <p className="eyebrow eyebrow--faint mb-2 block">{t('rows.zoneLevel')}</p>
+                  <ChipGroup<ZoneLevel>
+                    options={ZONE_LEVELS} value={levelOfZone(zoneOfDraft(s.load))} allowEmpty={false}
+                    onChange={(level) => patchSet(i, { load: String(ZONE_LEVELS.indexOf(level ?? 'easy') + 1) })}
+                    label={draft.uniform ? t('rows.zoneLevel') : `${t('rows.zoneLevel')} · ${t('rows.setN', { n: i + 1 })}`}
+                    render={(level) => t(`zone.${level}`)}
+                  />
+                </div>
               ) : null}
               {draft.load_kind !== 'rpe' ? (
                 <Field label={t('rows.rpe')} htmlFor={id(`rpe${i}`)}>

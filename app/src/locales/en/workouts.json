@@ -45,11 +45,14 @@
     "bodyweight": "Bodyweight",
     "free": "Free",
     "kg": "kg",
+    "percent_ftp": "% of FTP",
     "percent_max_hr": "% of max HR",
     "percent_rm": "% of RM",
     "percent_top_set": "% of top set",
     "rir": "RIR",
-    "rpe": "RPE"
+    "rpe": "RPE",
+    "watts": "Watts",
+    "zone": "Zone"
   },
   "rows": {
     "add": "Add exercise",
@@ -84,16 +87,20 @@
     "tempo": "Tempo",
     "tempoHint": "E.g. 3-1-1-0",
     "uniform": "Same for all sets",
-    "varied": "Vary per set"
+    "varied": "Vary per set",
+    "zoneLevel": "Level"
   },
   "summary": {
     "meters": "{{n}} m",
+    "minutes": "{{n}} min",
+    "percentFtp": "{{n}} % of FTP",
     "percentMaxHr": "{{n}} % of max HR",
     "percentRm": "{{n}} % of {{rm}}RM",
     "percentTopSet": "{{n}} % of top set",
     "rest": "rest {{n}} s",
     "seconds": "{{n}} s",
-    "tempo": "tempo {{tempo}}"
+    "tempo": "tempo {{tempo}}",
+    "watts": "{{n}} W"
   },
   "target": {
     "distance_m": "Distance (m)",
@@ -102,5 +109,12 @@
     "reps": "Reps",
     "reps_range": "Rep range",
     "time_s": "Time (s)"
+  },
+  "zone": {
+    "easy": "Easy",
+    "hard": "Hard",
+    "max": "Max",
+    "moderate": "Moderate",
+    "very_easy": "Very easy"
   }
 }
