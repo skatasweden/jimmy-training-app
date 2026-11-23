@@ -2,7 +2,7 @@
  * The typed prescription schema — THE definition of what a workout row prescribes (docs/DOMAIN-
  * MODEL.md §3.2 + the freerider evidence in §6). Stored as jsonb on workout_exercises.prescription;
  * the DB only checks "is an object", every rule lives here. Designed for the freerider program,
- * shipped with the generic UI: per-set targets, eight load kinds, RPE/RIR per set, rep ranges,
+ * shipped with the generic UI: per-set targets, eleven load kinds, RPE/RIR per set, rep ranges,
  * time and distance sets. Free text lives ONLY in `notes`.
  *
  *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes? }
@@ -10,15 +10,22 @@
  *                    load: { kind, value?, rm_reps? (percent_rm), text? (free) }
  *                    rpe?, rir?, rest_s? }
  *
+ * How hard, in the person's own numbers (spec 2026-11-23 §4.2): `zone` (1–5 — or, on input, the
+ * plain word `level: very_easy | easy | moderate | hard | max`, stored as the number),
+ * `percent_ftp`, `percent_max_hr` and `percent_rm` are RELATIVE asks the coach script resolves per
+ * person (server/coach/guide.ts); `watts` and `kg` are absolute.
+ *
  * normalizePrescription() is the ONE validator (create, replace-rows, duplicate, later /api/v1).
  * Unknown keys are dropped; numbers are coerced from finite JSON numbers only (never strings).
  */
 
-export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'free'] as const
+import { isZone, zoneOfLevel } from '../ability/zones.js'
+
+export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'zone', 'watts', 'percent_ftp', 'free'] as const
 export type LoadKind = (typeof LOAD_KINDS)[number]
 
 /** Load kinds that carry a numeric value. bodyweight has none; free carries text. */
-export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr']
+export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr', 'zone', 'watts', 'percent_ftp']
 
 export const PRESCRIPTION_LIMITS = {
   setsMax: 50,
@@ -28,6 +35,8 @@ export const PRESCRIPTION_LIMITS = {
   restSMax: 1_800,
   kgMax: 1_000,
   percentMax: 200,
+  wattsMax: 2_000,
+  percentFtpMax: 300,
   rmRepsMax: 20,
   rpeMin: 1,
   rpeMax: 10,
@@ -39,7 +48,7 @@ export const PRESCRIPTION_LIMITS = {
 
 export interface Load {
   kind: LoadKind
-  /** kg / % / rpe / rir value — absent for bodyweight and free. */
+  /** kg / % / rpe / rir / zone (1–5) / watts value — absent for bodyweight and free. A zone always has one. */
   value?: number
   /** percent_rm only: which RM the percentage refers to (1 = 1RM, 3 = 3RM). Default 1. */
   rm_reps?: number
@@ -132,6 +141,24 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
     case 'rir': {
       if (v.value !== undefined && v.value !== null) {
         const n = intIn(v.value, 0, PRESCRIPTION_LIMITS.rirMax)
+        if (n === null) return { ok: false, error: 'invalid_load' }
+        out.value = n
+      }
+      break
+    }
+    case 'zone': {
+      // Input alias: { kind: 'zone', level: 'easy' } is stored as value 2. A zone without either says nothing → refused.
+      const hasValue = v.value !== undefined && v.value !== null
+      const hasLevel = v.level !== undefined && v.level !== null
+      const zone = hasValue ? (isZone(v.value) ? v.value : null) : zoneOfLevel(v.level)
+      if (zone === null || (hasValue && hasLevel && zoneOfLevel(v.level) !== zone)) return { ok: false, error: 'invalid_load' }
+      out.value = zone
+      break
+    }
+    case 'watts':
+    case 'percent_ftp': {
+      if (v.value !== undefined && v.value !== null) {
+        const n = dec(v.value, 1, k === 'watts' ? PRESCRIPTION_LIMITS.wattsMax : PRESCRIPTION_LIMITS.percentFtpMax)
         if (n === null) return { ok: false, error: 'invalid_load' }
         out.value = n
       }

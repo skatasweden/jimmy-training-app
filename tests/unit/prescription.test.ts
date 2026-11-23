@@ -3,8 +3,41 @@ import { LOAD_KINDS, normalizePrescription, PRESCRIPTION_LIMITS } from '../../se
 
 /** server/workout/prescription.ts — the ONE prescription validator (slice 4). */
 describe('prescription schema', () => {
-  it('load kinds are the freerider set from DOMAIN-MODEL §6', () => {
-    expect(LOAD_KINDS).toEqual(['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'free'])
+  it('load kinds are the freerider set from DOMAIN-MODEL §6 plus the three "how hard" kinds (zone, watts, percent_ftp)', () => {
+    expect(LOAD_KINDS).toEqual(['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'zone', 'watts', 'percent_ftp', 'free'])
+  })
+
+  it('zone: 1–5 as value, or the plain word as level — stored as value; a zone that says nothing, a wrong word or a contradiction is refused', () => {
+    const r = normalizePrescription({ sets: [
+      { time_s: 300, load: { kind: 'zone', level: 'easy' } },
+      { time_s: 30, load: { kind: 'zone', level: 'hard' } },
+      { time_s: 60, load: { kind: 'zone', value: 5 } },
+      { time_s: 60, load: { kind: 'zone', value: 3, level: 'moderate' } },
+      { time_s: 60, load: { kind: 'zone', level: 'very_easy' } },
+      { time_s: 60, load: { kind: 'zone', level: 'max' } },
+    ], rest_s: 0 })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value.sets.map((s) => s.load)).toEqual([
+      { kind: 'zone', value: 2 }, { kind: 'zone', value: 4 }, { kind: 'zone', value: 5 }, { kind: 'zone', value: 3 }, { kind: 'zone', value: 1 }, { kind: 'zone', value: 5 },
+    ])
+    for (const load of [{ kind: 'zone' }, { kind: 'zone', value: 0 }, { kind: 'zone', value: 6 }, { kind: 'zone', value: 2.5 }, { kind: 'zone', level: 'eazy' }, { kind: 'zone', level: 2 }, { kind: 'zone', value: 2, level: 'hard' }]) {
+      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toEqual({ ok: false, error: 'invalid_load' })
+    }
+  })
+
+  it('watts 1–2000 and percent_ftp 1–300; the value may be left out like every other value kind', () => {
+    const r = normalizePrescription({ sets: [
+      { time_s: 1200, load: { kind: 'watts', value: 210 } },
+      { time_s: 240, load: { kind: 'percent_ftp', value: 105 } },
+      { time_s: 240, load: { kind: 'watts', value: PRESCRIPTION_LIMITS.wattsMax } },
+      { time_s: 240, load: { kind: 'percent_ftp', value: PRESCRIPTION_LIMITS.percentFtpMax } },
+      { time_s: 240, load: { kind: 'watts' } },
+    ] })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value.sets.map((s) => s.load)).toEqual([{ kind: 'watts', value: 210 }, { kind: 'percent_ftp', value: 105 }, { kind: 'watts', value: 2000 }, { kind: 'percent_ftp', value: 300 }, { kind: 'watts' }])
+    for (const load of [{ kind: 'watts', value: 0 }, { kind: 'watts', value: 2001 }, { kind: 'percent_ftp', value: 0 }, { kind: 'percent_ftp', value: 301 }, { kind: 'watts', value: '200' }]) {
+      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toEqual({ ok: false, error: 'invalid_load' })
+    }
   })
 
   it('normalises a classic strength prescription and drops unknown keys', () => {
