@@ -46,15 +46,17 @@ export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachCloc
               <span className="font-display text-[1.9rem] font-medium leading-none tabular-nums" role="timer">{formatClock(clock.seconds)}</span>
               <span className="text-[0.9rem] text-paper/70">{clock.paused ? t('sessions:coach.paused') : work ? levelWord(scene.focus?.guide, t) ?? t('sessions:coach.work') : t('sessions:coach.rest')}</span>
             </span>
-            <span className="mt-1 block truncate text-[0.85rem] text-paper/70">
+            {/* two lines before anything is cut: "5 × 80 …" for "5 × 80 % av 1RM" reads as kilos */}
+            <span className="mt-1 line-clamp-2 text-[0.85rem] leading-[1.3] text-paper/70">
               {work
                 ? scene.focus?.exercise.name
                 : scene.focus ? `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : scene.focus.exercise.name} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
             </span>
           </span>
         </button>
+        {/* below 360px there is no room for it beside the time and "Vila" — +15 s is one tap away on the full clock */}
         {!work && !countUp ? (
-          <button type="button" onClick={() => clock.add(15)} className="flex h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
+          <button type="button" onClick={() => clock.add(15)} className="hidden h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 min-[360px]:flex [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
         ) : null}
         {work ? (
           <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>

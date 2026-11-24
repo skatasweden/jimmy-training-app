@@ -71,7 +71,8 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-display text-[1.2rem] font-semibold leading-[1.2] text-ink">{row.exercise.name}</span>
-          {summary ? <span className="mt-1 block text-[0.9rem] leading-[1.35] text-muted">{summary}</span> : null}
+          {/* a summary that needs two lines breaks where it reads well — never a lone "s" on the second line */}
+          {summary ? <span className="mt-1 block text-[0.9rem] leading-[1.35] text-muted [text-wrap:pretty]">{summary}</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1" aria-label={t('sessions:coach.setsProgress', { done: loggedCount, total: slots.length })}>
           {slots.length <= 8
