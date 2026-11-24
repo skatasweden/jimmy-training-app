@@ -48,8 +48,10 @@ cat supabase/.temp/project-ref
 # If wrong/missing: npx supabase link --project-ref vttihgjpwlotrjwrxrfo --yes
 
 # 3. Are there pending migrations? (see the ORDER warning in Step 1 — --dry-run hits the same wall)
-npx supabase migration list 2>&1
-npx supabase db push --dry-run 2>&1
+# ⛔ The Supabase CLI (measured 2026-11-24) targets the LOCAL stack (127.0.0.1:54622) by default —
+# without --remote these read the local ledger and say nothing about prod. See "Supabase CLI flags".
+npx supabase migration list --remote 2>&1
+npx supabase db push --remote --dry-run 2>&1
 
 # 4. CI gate — latest CI run on main must be green before deploying
 gh run list --workflow CI --branch main --limit 1
@@ -133,7 +135,7 @@ npx supabase branches list 2>&1                       # branch "staging" must ex
 # network → "LegacyDbConnectError … getaddrinfo ENOTFOUND".
 STAGING_DB_URL=$(npx supabase branches get staging -o json 2>/dev/null \
   | python3 -c "import json,sys; print(json.load(sys.stdin)['POSTGRES_URL'])")
-echo "y" | npx supabase db push --db-url "$STAGING_DB_URL" 2>&1
+npx supabase db push --db-url "$STAGING_DB_URL" --yes 2>&1   # --db-url is deprecated; --remote=<db-url> is its successor
 ```
 (A preview branch also picks up migrations automatically if the Supabase GitHub integration is
 enabled; until it is, push by `--db-url`. If the branch drifted beyond repair, delete and recreate
@@ -144,8 +146,22 @@ inside it first (2026-08-19: this is how slices 3–4 shipped without pulling th
 ### 1b. Production
 
 ```bash
-echo "y" | npx supabase db push 2>&1
+npx supabase db push --remote --yes 2>&1
 ```
+
+The output must name the target: `Apply N migrations on project Jimmy-Training-app
+(vttihgjpwlotrjwrxrfo) · production`. If it says `Target: local stack` or `Local database is up to
+date`, `--remote` is missing and NOTHING reached prod.
+
+#### Supabase CLI flags (measured 2026-11-24, PR #88 deploy)
+
+- **`--remote` is mandatory** for the linked project: `db push`, `migration list` and `--dry-run`
+  default to the local Docker stack. A bare `db push` "succeeds" against local and is a silent
+  no-op for prod.
+- **`--yes` is mandatory** for any hosted write from an agent: without it the CLI stops with
+  `HostedMutationConsentRequiredError` ("This run can't ask because it is running in agent mode.
+  Nothing was changed."). Piping `echo "y" |` no longer answers the prompt. Pass `--yes` only
+  after Erik has approved the deploy — it is the consent the CLI would otherwise ask for.
 
 #### ⛔ Check the ORDER, not just the count — a bare `db push` can be a total no-op
 
@@ -159,7 +175,7 @@ Rerun the command with --include-all flag to apply these migrations:
 
 `--dry-run` hits the same wall, and the message reads like a broken project link. Diagnose with
 `npx supabase migration list` (Local | Remote columns; gaps are visible). If a gap sorts before
-the newest remote version: `echo "y" | npx supabase db push --include-all` — but **read what it
+the newest remote version: `npx supabase db push --remote --include-all --yes` — but **read what it
 will apply first**; it ships *every* pending local migration.
 
 If a migration fails partway through:
@@ -499,8 +515,8 @@ a token that has `Zone.Cache Purge` (wrangler's OAuth token does not).
 
 | Target | Command | Verify |
 |---|---|---|
-| DB migrations (staging) | `echo "y" \| npx supabase db push --db-url "$STAGING_DB_URL"` | ledger tail on the branch |
-| DB migrations (prod) | `echo "y" \| npx supabase db push` (working dir; `git status supabase/migrations/` first) | ledger tail + health query |
+| DB migrations (staging) | `npx supabase db push --db-url "$STAGING_DB_URL" --yes` | ledger tail on the branch |
+| DB migrations (prod) | `npx supabase db push --remote --yes` (working dir; `git status supabase/migrations/` first; output must say `· production`) | ledger tail + health query |
 | Env files → worktree | `cp app/.env.production app/.env.staging /tmp/finsksisu-deploy/app/` + grep each for its project ref | both greps hit — NEVER build without this |
 | Worker staging | `CLOUDFLARE_ENV=staging npx vite build --mode staging && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ (staging)"` | bundle grep (branch ref) before deploy; `$STG/`, served-bundle grep, `/api/health`, 401/403 |
 | Worker prod | `npx vite build && npx wrangler deploy --config dist/finsksisu_app/wrangler.json --tag "$SHA" --message "$SHA — $SUBJ"` (same worktree HEAD) | bundle grep (prod ref) before deploy; Step 4 (incl. 1b served-bundle grep) + `Tag:` = `$SHA` |
