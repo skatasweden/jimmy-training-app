@@ -40,7 +40,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="fixed inset-x-0 bottom-0 z-[80] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-card bg-paper shadow-dock px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3"
+        className="fixed inset-x-0 bottom-0 z-[80] max-h-[88dvh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-card bg-paper shadow-dock px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3"
       >
         <div className="mx-auto w-full max-w-[560px]">
           <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-paper-3" aria-hidden="true" />

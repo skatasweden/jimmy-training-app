@@ -5,6 +5,7 @@ import type { SetTarget } from '@/hooks/useWorkouts'
 import { FIELD_STEP, formatClock, formatNumber, guideChips, kgBasis, levelWord, loggedText, previousText, setFields, startingValues, targetOnly, targetText, type SetField } from '@/lib/coach'
 import { summarizePrescription } from '@/lib/prescription'
 import { parseNum } from '@/lib/session'
+import { breakAfterSlash } from '@/lib/text'
 import { SESSION_LIMITS } from '@/hooks/useSessions'
 import { CheckIcon, ClockIcon, PlayIcon, PlusIcon, VideoIcon } from './icons'
 import { FACT, PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
@@ -70,7 +71,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
           {complete ? <CheckIcon size={22} className="animate-pop" /> : label ?? number}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-[1.2rem] font-semibold leading-[1.2] text-ink">{row.exercise.name}</span>
+          <span className="block font-display text-[1.2rem] font-semibold leading-[1.2] text-ink">{breakAfterSlash(row.exercise.name)}</span>
           {/* a summary that needs two lines breaks where it reads well — never a lone "s" on the second line */}
           {summary ? <span className="mt-1 block text-[0.9rem] leading-[1.35] text-muted [text-wrap:pretty]">{summary}</span> : null}
         </span>

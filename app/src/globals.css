@@ -13,11 +13,19 @@
   /* No page ever moves sideways on a phone: anything wider than the screen is clipped instead of
      making the whole page draggable. `clip` (not `hidden`) keeps the sticky top row working, and
      the overscroll rule stops the horizontal rubber-band. Rows that are meant to scroll sideways
-     (e.g. "Mina program") keep their own `overflow-x-auto`. */
+     (e.g. "Mina program") keep their own `overflow-x-auto`.
+     This lock covers the DOCUMENT only. A layer that scrolls by itself (`overflow-y-auto`: the
+     session player, a Sheet, a picker list) is its own scroller and must say `overflow-x-hidden`
+     — `styles.test.ts` fails the build otherwise (app/DESIGN_SYSTEM.md "The phone frame"). */
   html,
   body {
     overflow-x: clip;
     overscroll-behavior-x: none;
+  }
+  /* What people write can be one long word — "Valfri kondition (cykel/löpning/rodd/airbike/
+     simning/längdskidor)": it breaks at the edge of its box instead of pushing the box wider. */
+  html {
+    overflow-wrap: break-word;
   }
   h1, h2, h3 {
     @apply font-display font-semibold tracking-[-0.025em] text-ink leading-none;

@@ -52,7 +52,7 @@ Deep references (read on demand, not every session):
 - **Runtime parity — one Worker, local = production, why keyholder's split failed** → [`docs/RUNTIME-PARITY.md`](docs/RUNTIME-PARITY.md)
 - Directory tree → [`docs/DIRECTORY_STRUCTURE.md`](docs/DIRECTORY_STRUCTURE.md)
 - Frontend internals (providers, hooks, data flow) → [`app/FRONTEND.md`](app/FRONTEND.md)
-- Design system (builders vs training pages, mobile rules) → [`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md)
+- Design system (builders vs training pages, mobile rules) → [`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md) — **read it before building or redesigning any page**; see "Redesigning a page" below
 - Design world (**the public start page is the reference design for the whole product** — paper/ink/one green, Bricolage Grotesque + Inter, hairlines, 3px radius; palette, type, motion, law book, bootstrapping files) → [`DESIGN.md`](DESIGN.md); visual specimens → [`design-library/brandbook.html`](design-library/brandbook.html); the living reference → `app/src/features/start/`
 - Migrations workflow (dev vs post-deploy) → [`supabase/MIGRATIONS.md`](supabase/MIGRATIONS.md)
 - Git / PR / CI / worktree workflow → [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
@@ -467,6 +467,17 @@ preview branch `staging` (`oharxgwazczhxfaidbia`).
 the live provisioning checklist and its "Credentials" table says which keys live where). Every
 deploy, every secret change and every prod auth-config change goes through the skill. Never write
 "deployed" into a doc from memory — verify against prod first.
+
+## Redesigning a page — MANDATORY
+
+"Make a new design for X" means new shapes inside the rules that exist, never a page from a blank
+sheet (Erik, 2026-11-24, after the rebuilt session player could be dragged sideways on the phone
+while Idag and Program could not). Before writing UI: read `app/DESIGN_SYSTEM.md` (the contract,
+"The phone frame", the section for the surface you are on) and the reference page it names.
+Before saying a phone page is done: run "The phone frame" check at 320 and 375 px with the
+longest real content, every sheet and full-screen layer of the page included, and keep
+`app/src/styles.test.ts` green. A rule you had to discover goes into `app/DESIGN_SYSTEM.md` in the
+same PR.
 
 ## Product direction
 

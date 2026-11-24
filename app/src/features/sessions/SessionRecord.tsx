@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { breakAfterSlash } from '@/lib/text'
 import type { Session } from '@/hooks/useSessions'
 import { summarizePrescription, supersetLabels } from '@/lib/prescription'
 import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdictLabel } from '@/lib/session'
@@ -38,7 +39,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-display text-[1.1rem] leading-[1.2] text-ink">{row.exercise.name}</span>
+                    <span className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(row.exercise.name)}</span>
                     {labels[i] ? <Badge variant="faint">{labels[i]}</Badge> : null}
                   </div>
                   <p className="mt-1 font-mono text-[0.8rem] tracking-[0.02em] text-faint">{summarizePrescription(row.prescription, t as never)}</p>

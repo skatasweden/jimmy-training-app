@@ -266,7 +266,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const skipRest = () => { if (cs.mode === 'rest') handOver(cs.step) }
 
   return (
-    <div className="fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-paper" data-testid="player">
+    <div className="fixed inset-0 z-[45] overflow-y-auto overflow-x-hidden overscroll-contain bg-paper" data-testid="player">
       <header className="sticky top-0 z-10 bg-paper/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[560px] items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
           <Link to={href('/train')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-paper-2 [touch-action:manipulation]" aria-label={t('sessions:coach.leave')}><CloseIcon /></Link>

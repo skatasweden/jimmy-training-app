@@ -33,7 +33,7 @@ export function ExercisePicker({ orgId, onPick, onClose }: { orgId: string; onPi
       {lib.data && lib.data.length === 0 ? <p className="text-[0.85rem] text-muted">{t('workouts:rows.libraryEmpty')}</p> : null}
       {lib.data && lib.data.length > 0 && items.length === 0 ? <p className="text-[0.85rem] text-muted">{t('workouts:rows.noMatch')}</p> : null}
       {items.length > 0 ? (
-        <ul className="border-t border-line list-none p-0 m-0 max-h-[320px] overflow-y-auto">
+        <ul className="border-t border-line list-none p-0 m-0 max-h-[320px] overflow-y-auto overflow-x-hidden">
           {items.map((ex) => (
             <li key={ex.id} className="border-b border-line">
               <button

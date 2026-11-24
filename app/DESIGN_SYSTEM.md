@@ -27,8 +27,35 @@ given only this file, produces UI the designer would approve without corrections
    page probably has it (eyebrow, section head, log rows, cards, footer). Port it, then write it
    down here.
 
+5. **A redesign starts from what is built.** "Make a new design for X" means: new shapes inside
+   the rules of this file — never a page from a blank sheet. Before writing a phone page, read
+   "The phone frame" below and the reference pages it names; after, run its check. Erik,
+   2026-11-24, after the rebuilt session player could be dragged sideways on the phone while
+   Idag and Program could not: "when I tell an AI to make a whole new design of something, it
+   has to work from what we have built before".
+
 When adding a rule include: the rule, exact classes/tokens, one reference implementation, and
 delete any rule it replaces.
+
+## The phone frame — locked, 2026-11-24 — every page below `lg`, every redesign
+
+**Summary:** on a phone the page is exactly as wide as the screen — it can only move up and down,
+nothing sticks out at the sides, and no text leaves its card. Three mechanisms give that; a page
+that is built outside them (a full-screen layer, a sheet, a list that scrolls by itself) has to
+opt in, and a test fails the build when it does not.
+
+| Rule | How (copy-paste) | Where |
+|---|---|---|
+| The document never moves sideways | `html, body { overflow-x: clip; overscroll-behavior-x: none }` — already global; never override it, never "fix" a wide page with `overflow-x-hidden` on a wrapper. | `src/globals.css` |
+| **An own scroller locks itself** | The lock above covers the document only. An element with `overflow-y-auto` / `overflow-y-scroll` is a scroller of its own, and CSS turns its unset `overflow-x` into `auto` — so the whole layer drags sideways the moment anything inside is one pixel too wide. Every such element also says **`overflow-x-hidden`** (or `overflow-x-auto` when it really is a sideways row). This is how the session player broke on 2026-11-24. Guarded by `src/styles.test.ts` (`npm run test:app`). | `SessionPage.tsx` (player), `components/ui/Sheet.tsx` |
+| Long words break | What people write can be one long word — the real exercise "Valfri kondition (cykel/löpning/rodd/airbike/simning/längdskidor)". `html { overflow-wrap: break-word }` is global, so text breaks at the edge of its box; it only works when the box can shrink, so the text column of a flex row is **`min-w-0 flex-1`**. A name that can be long gets `breakAfterSlash(name)` (`lib/text.ts`) so it breaks after a slash, not mid-word. | `globals.css`, `ExerciseCard.tsx` |
+| Never nowrap what people wrote | `whitespace-nowrap` only on our own short words (a label, "≈ 95 kg"). Names, notes and descriptions wrap; one-line places (a header title, a dock line) use `truncate` on a `min-w-0` box. | `ExerciseCard.tsx`, `SessionPage.tsx` header |
+| Full-screen layers | A layer over the app is `fixed inset-0` + (if it scrolls) `overflow-y-auto overflow-x-hidden overscroll-contain`, its content column `mx-auto max-w-[560px] px-4` (session) or `max-w-[520px] px-5` (other train pages). | `SessionPage.tsx`, `CoachClockView.tsx` `CoachScreen` |
+| The check — before you say done | At **320 × 640** and **375 × 812**, with the longest real content (the exercise name above; a long program name; a long note), open the page and every sheet / layer on it and measure, in the browser: `document.documentElement.scrollWidth === innerWidth`, and for the layer `el.scrollWidth === el.clientWidth`. A screenshot alone is not the check — clipped text hides it. | — |
+
+Reference pages that already hold the frame: `features/train/today/TrainHomePage.tsx` (Idag,
+including its sideways KOMMANDE row), `features/train/programs/TrainProgramsPage.tsx` (Program),
+`features/train/session/SessionPage.tsx` (the player, a full-screen layer).
 
 ## The phone, 2026-11-22 — read this first for anything below `lg`
 
@@ -85,7 +112,7 @@ Favoriter, Historik, Konto) still follow "The phone, 2026-11-22" until they are 
 | Sheet | THE overlay, everywhere: 24px top corners, a grab line, the name in `font-display`, a round close button. | `components/ui/Sheet.tsx` |
 | Sideways row | Small cards you swipe (`w-[168px]`, `snap-x`, `scroll-px-5`, the row bleeds to the screen edge with `-mx-5 px-5`). The page itself never scrolls sideways. | `TrainHomePage.tsx` KOMMANDE |
 | Motion | What answers a tap: `animate-rise` (a panel opens), `animate-pop` (a check lands), `active:scale-*`. No entrance animation on load. | `tailwind.config.ts` |
-| Immersive | The session covers the app chrome (`fixed inset-0 z-[45]`); its own sticky header has close, the name, time + sets, a menu, and a progress bar. Layers: dock 50, full-screen clock 60, sheet 70/80. | `SessionPage.tsx` |
+| Immersive | The session covers the app chrome (`fixed inset-0 z-[45] overflow-y-auto overflow-x-hidden overscroll-contain` — see "The phone frame"); its own sticky header has close, the name, time + sets, a menu, and a progress bar. Layers: dock 50, full-screen clock 60, sheet 70/80. | `SessionPage.tsx` |
 
 Tokens added in `tailwind.config.ts`: `surface` #ffffff · `accent-tint` #e4ece5 · `rest` #f4e6c8 ·
 `rest-ink` #5b4310 · radius `card` 24 / `control` 16 / `chip` 10 · shadow `card` / `dock`.
@@ -189,7 +216,8 @@ Each of these was earned by a real complaint in an earlier product — none is n
 4. **The keyboard must never cover the focused field.** `min-h-[100dvh]` (never `100vh`); sticky
    footers accounted for; test by focusing the last input.
 5. **No data tables, no columns, no horizontal page scroll — not by one pixel.** Stacked rows.
-   Content column `max-w-[520px] mx-auto px-5`.
+   Content column `max-w-[520px] mx-auto px-5`. How it is enforced, and the check to run:
+   "The phone frame" above — it holds for full-screen layers and sheets too.
 6. **Built for fingers:** tap targets ≥44px (`min-h-[44px]`), immediate `active:` feedback,
    nothing depends on hover, `inputMode="decimal"` for kilos, `"numeric"` for reps.
 7. **One primary action per screen** ("Starta passet", "Klar", "Nästa"). The rest clock floats
