@@ -122,7 +122,7 @@ describe('WorkoutRowsBuilder (slice 4)', () => {
     fireEvent.click(within(screen.getByTestId('zone-1')).getByRole('button', { name: 'Hårt' }))
     expect(rowFromDraft(latest.drafts[0]).prescription.sets[1].load).toEqual({ kind: 'zone', value: 4 })
     fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
-    expect(screen.getByTestId('row-summary-0').textContent).toBe('5 min/30 s @ Lätt/Hårt · vila 0 s')
+    expect(screen.getByTestId('row-summary-0').textContent).toBe('5 min/30 s @ Lätt/Hårt · utan vila')
   })
 
   it('a zone row that carries an RPE (written through the API) keeps its RPE box — nothing is hidden while it holds a value', () => {

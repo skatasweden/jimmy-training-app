@@ -95,6 +95,7 @@
   "summary": {
     "meters": "{{n}} m",
     "minutes": "{{n}} min",
+    "noRest": "no rest",
     "percentFtp": "{{n}} % of FTP",
     "percentMaxHr": "{{n}} % of max HR",
     "percentRm": "{{n}} % of {{rm}}RM",

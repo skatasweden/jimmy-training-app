@@ -314,7 +314,7 @@ export function summarizeTargets(p: Prescription, t: T): string {
   return repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : targets.join('/')
 }
 
-/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt)". */
+/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt) · utan vila". */
 export function summarizePrescription(p: Prescription, t: T): string {
   if (!p.sets || p.sets.length === 0) return ''
   const targets = p.sets.map((s) => fmtTarget(s, t))
@@ -345,6 +345,7 @@ export function summarizePrescription(p: Prescription, t: T): string {
   if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${fmtValue(rpes[0])}` : `RPE ${rpes.map(fmtValue).join('/')}`)
   if (rirs.length > 0 && p.sets[0].load.kind !== 'rir') parts.push(rirs.every((x) => x === rirs[0]) ? `RIR ${rirs[0]}` : `RIR ${rirs.join('/')}`)
   if (p.tempo) parts.push(t('workouts:summary.tempo', { tempo: p.tempo }))
-  if (p.rest_s !== undefined) parts.push(t('workouts:summary.rest', { n: p.rest_s }))
+  // rest 0 is "go straight on" (one bout runs into the next) — say that, not "vila 0 s"
+  if (p.rest_s !== undefined) parts.push(p.rest_s === 0 ? t('workouts:summary.noRest') : t('workouts:summary.rest', { n: p.rest_s }))
   return parts.join(' · ')
 }

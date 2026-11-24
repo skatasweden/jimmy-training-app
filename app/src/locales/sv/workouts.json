@@ -95,6 +95,7 @@
   "summary": {
     "meters": "{{n}} m",
     "minutes": "{{n}} min",
+    "noRest": "utan vila",
     "percentFtp": "{{n}} % av FTP",
     "percentMaxHr": "{{n}} % av maxpuls",
     "percentRm": "{{n}} % av {{rm}}RM",

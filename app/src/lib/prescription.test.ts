@@ -82,7 +82,7 @@ describe('prescription helpers (slice 4)', () => {
 
   it('a zone reads as its level word; watts and % of FTP as numbers; whole minutes as minutes', () => {
     const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
-    expect(summarizePrescription({ sets: [zone(600, 1)], rest_s: 0 }, t)).toBe('1 × 10 min @ Mycket lätt · vila 0 s')
+    expect(summarizePrescription({ sets: [zone(600, 1)], rest_s: 0 }, t)).toBe('1 × 10 min @ Mycket lätt · utan vila')
     expect(summarizePrescription({ sets: [zone(240, 4), zone(240, 4), zone(240, 4)], rest_s: 180 }, t)).toBe('3 × 4 min @ Hårt · vila 180 s')
     expect(summarizePrescription({ sets: [{ time_s: 1200, load: { kind: 'watts', value: 200 } }, { time_s: 1200, load: { kind: 'watts', value: 220 } }] }, t)).toBe('2 × 20 min @ 200/220 W')
     expect(summarizePrescription({ sets: [{ time_s: 1200, load: { kind: 'percent_ftp', value: 90 } }, { time_s: 1200, load: { kind: 'percent_ftp', value: 90 } }] }, t)).toBe('2 × 20 min @ 90 % av FTP')
@@ -112,7 +112,7 @@ describe('prescription helpers (slice 4)', () => {
   it('sets that repeat as a block are the block and how many times it runs — "5 min lätt, 30 s hårt"', () => {
     const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone' as const, value } })
     const fartlek = { sets: Array.from({ length: 6 }, () => [zone(300, 2), zone(30, 4)]).flat(), rest_s: 0 }
-    expect(summarizePrescription(fartlek, t)).toBe('6 × (5 min @ Lätt + 30 s @ Hårt) · vila 0 s')
+    expect(summarizePrescription(fartlek, t)).toBe('6 × (5 min @ Lätt + 30 s @ Hårt) · utan vila')
     expect(summarizeTargets(fartlek, t)).toBe('6 × (5 min + 30 s)')
     // the same time in two zones is a block too; without a repeat the sets are listed
     expect(summarizePrescription({ sets: [zone(60, 2), zone(60, 5), zone(60, 2), zone(60, 5)] }, t)).toBe('2 × (60 s @ Lätt + 60 s @ Max)')
