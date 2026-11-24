@@ -40,6 +40,12 @@ export function TrainProgramsPage() {
   // are in the row on top.
   const copied = new Set(own.map((p) => p.source_program_id).filter((id): id is string => !!id))
   const found = (explore.data ?? []).filter((p) => p.creator.org_id !== orgId && !copied.has(p.id))
+  // When the feed is empty, say why: a search with no hits, only your own programs are public
+  // (they are in the row on top and others see them here), or nothing is public yet.
+  const ownPublic = (explore.data ?? []).filter((p) => p.creator.org_id === orgId).length
+  const emptyText = q.trim()
+    ? t('explore:list.noMatch')
+    : ownPublic > 0 ? t('explore:list.emptyOnlyOwn', { count: ownPublic }) : t('explore:list.empty')
   const open = own.find((p) => p.id === openId) ?? null
   const close = useCallback(() => setOpenId(null), [])
 
@@ -70,7 +76,7 @@ export function TrainProgramsPage() {
         </label>
         {explore.isLoading ? <p className="px-5 text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
         {explore.isError ? <p className="px-5 text-[0.9rem] text-danger">{apiErrorText(explore.error)}</p> : null}
-        {explore.data && found.length === 0 ? <div className="px-5"><EmptyState text={t('explore:list.empty')} /></div> : null}
+        {explore.data && found.length === 0 ? <div className="px-5"><EmptyState text={emptyText} /></div> : null}
         {found.length > 0 ? (
           <ul className="m-0 list-none p-0">
             {found.map((p) => <ProgramPost key={p.id} program={p} />)}

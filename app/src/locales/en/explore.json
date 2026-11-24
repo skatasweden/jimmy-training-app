@@ -16,8 +16,11 @@
   },
   "list": {
     "empty": "No public programs yet.",
+    "emptyOnlyOwn_one": "Nobody else has published a program yet. Your public program shows up here for everybody else.",
+    "emptyOnlyOwn_other": "Nobody else has published a program yet. Your {{count}} public programs show up here for everybody else.",
     "search": "Search",
-    "searchPlaceholder": "Search programs …"
+    "searchPlaceholder": "Search programs …",
+    "noMatch": "No programs match the search."
   },
   "post": {
     "follow": "Follow",
