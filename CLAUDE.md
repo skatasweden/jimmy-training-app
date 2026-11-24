@@ -56,7 +56,8 @@ Deep references (read on demand, not every session):
 - Design world (**the public start page is the reference design for the whole product** — paper/ink/one green, Bricolage Grotesque + Inter, hairlines, 3px radius; palette, type, motion, law book, bootstrapping files) → [`DESIGN.md`](DESIGN.md); visual specimens → [`design-library/brandbook.html`](design-library/brandbook.html); the living reference → `app/src/features/start/`
 - Migrations workflow (dev vs post-deploy) → [`supabase/MIGRATIONS.md`](supabase/MIGRATIONS.md)
 - Git / PR / CI / worktree workflow → [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
-- External API (coach/integrator keys, `/api/v1`, the "one key + one prompt" kit) → [`docs/EXTERNAL-API.md`](docs/EXTERNAL-API.md)
+- External API (`/api/v1`, the "one key + one prompt" kit, onboarding, and the MCP endpoint `/api/v1/mcp` that connects Claude to an account) → [`docs/EXTERNAL-API.md`](docs/EXTERNAL-API.md)
+- The digital coach (coach script, the session player) and abilities (zones, % of max in the person's own numbers, learning from the logs, MCP) → [`docs/superpowers/specs/2026-11-23-digital-coach-design.md`](docs/superpowers/specs/2026-11-23-digital-coach-design.md), [`docs/superpowers/specs/2026-11-23-abilities-zones-mcp-design.md`](docs/superpowers/specs/2026-11-23-abilities-zones-mcp-design.md)
 - Local setup from zero → [`SETUP.md`](SETUP.md)
 - **The loop framework** (idea → verifiable Loop-Spec → autonomous build loop → security queue →
   deploy; `/loopbyggaren` is the entry point) → [`Loop-Ramverk/README.md`](Loop-Ramverk/README.md)
@@ -205,7 +206,9 @@ The frontend must not access business data directly from Supabase.
   `SUPABASE_URL` pointing to localhost); in production it returns 403.
 - **API keys (slice 8, `docs/EXTERNAL-API.md`):** `Authorization: Bearer fs_live_…` authenticates
   as the key's human owner inside the key's org, ONLY on `/api/v1/*` (`403 endpoint_not_allowed`
-  elsewhere). Unknown/revoked/expired → ONE `401 invalid_api_key`; membership is re-checked per
+  elsewhere). One more way to present the same key, on the MCP endpoint only: as the last part of
+  the URL (`/api/v1/mcp/<key>`), because Claude's connector dialog takes a URL and no header — a
+  secret URL by Erik's "no security work" call, not OAuth (`docs/EXTERNAL-API.md` §3.6). Unknown/revoked/expired → ONE `401 invalid_api_key`; membership is re-checked per
   request and a DB trigger revokes keys on membership loss; scopes are enforced centrally by
   `checkV1Scope()` (`server/api-v1/scopes.ts`) — never in a handler. Keys are minted/listed/revoked
   through the ONE engine `server/api-keys/mint.ts` (`/api/api-keys`); only the sha256 hash is
@@ -359,6 +362,18 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   self-assign). Exercises are not copied — the copy's rows point at the same shared exercises.
   Never membership in the creator's space, never a second copy path; the creator never sees the
   follower or their logs.
+- **The coach script is the ONE definition of how a workout runs** (`server/coach/script.ts`): the
+  order of the sets, the clock of each one, the rest after it, and the person's own numbers for it
+  (`guide`: kilos from a percentage, watts / heart rate / pace from a zone). The training page
+  plays it and `/api/v1` returns it; never work out an order, a rest or a target in the client or
+  in a second engine. Time and intensity live in the structured fields (`time_s`, `rest_s`, a
+  `zone` / `percent_*` load) — never in `notes`; `coach.warnings` tells the writer what is missing.
+- **Abilities are one current value per account, metric and exercise** (`athlete_abilities`,
+  `server/ability/`). What the logs teach (the estimated 1RM) is calculated on read, never stored,
+  is used when nothing is entered, and only *suggests* when something is — the system never
+  changes an entered value by itself. A session freezes the abilities it was started with
+  (`snapshot.abilities`). Abilities are edited in the web dashboard and through the API; the
+  phone shows them and never asks for them.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
   never change what the athlete saw and logged. Corrections append; deletion is soft.
@@ -392,8 +407,9 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 - DB uses UUID primary keys with natural-key UNIQUE constraints (e.g. `(org_id, slug)`).
 - Always filter `deleted_at IS NULL` (or use the `active_*` views) when querying soft-deleted
   tables.
-- No Vite proxy: `/api/*` and `/public/*` are served by the Worker on the same origin
-  (`run_worker_first` in `wrangler.toml`), in dev and in prod alike.
+- No Vite proxy: `/api/*`, `/public/*` and `/.well-known/*` are served by the Worker on the same
+  origin (`run_worker_first` in `wrangler.toml`), in dev and in prod alike. (`/.well-known/*` so
+  an MCP client probing for OAuth metadata gets the Worker's JSON 404, never `index.html`.)
 
 ## Testing Rules
 

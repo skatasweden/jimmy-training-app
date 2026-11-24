@@ -1,0 +1,81 @@
+{
+  "ai": "An AI can fill all of this in for you through the API.",
+  "aiLink": "To the API page",
+  "form": {
+    "errors": {
+      "max": "Enter a max between {{min}} and {{max}} kg.",
+      "set": "Enter the load in kilos and 1–{{reps}} reps."
+    },
+    "formula": "Formula",
+    "mode": {
+      "label": "How",
+      "max": "Enter a max",
+      "set": "Work it out from a set"
+    },
+    "oneRm": "1RM (kg)",
+    "remove": "Remove",
+    "reps": "Reps (1–{{max}})",
+    "weight": "Load (kg)"
+  },
+  "formula": {
+    "brzycki": "Brzycki",
+    "epley": "Epley",
+    "lombardi": "Lombardi",
+    "oconner": "O'Conner"
+  },
+  "lead": "What you can do today. Workouts turn easy, hard and percent of max into your own numbers — in watts, heart rate, pace and kilos.",
+  "metrics": {
+    "body_weight_kg": {
+      "hint": "Gives watts per kilo.",
+      "label": "Body weight (kg)"
+    },
+    "errors": {
+      "pace": "Write it as 4:10, between {{min}} and {{max}}.",
+      "range": "Between {{min}} and {{max}}."
+    },
+    "ftp_w": {
+      "hint": "Gives the zones in watts.",
+      "label": "FTP (watts)"
+    },
+    "max_hr_bpm": {
+      "hint": "Gives the zones in heart rate.",
+      "label": "Max heart rate (bpm)"
+    },
+    "threshold_pace_s_per_km": {
+      "hint": "Per km — what you hold for an hour.",
+      "label": "Threshold pace"
+    },
+    "title": "Fitness and body",
+    "vo2max": {
+      "hint": "If your watch shows it.",
+      "label": "VO2max"
+    },
+    "wPerKg": "{{n}} W/kg."
+  },
+  "strength": {
+    "add": "Add a max",
+    "edit": "Change",
+    "empty": "No maxes yet. Add one — or log a few workouts, and the app works them out from what you lift.",
+    "entered": "Entered",
+    "exercise": "Exercise",
+    "fromSet": "from {{weight}} kg × {{reps}} · {{formula}}",
+    "logged": "From the log",
+    "loggedFrom": "{{weight}} kg × {{reps}} · {{date}}",
+    "set": "Enter a max",
+    "suggestion": "You lifted {{weight}} kg × {{reps}} on {{date}} — that points to {{kg}} kg.",
+    "title": "Strength",
+    "use": "Use it",
+    "used": "In use"
+  },
+  "title": "Abilities",
+  "zones": {
+    "bpm": "Heart rate (bpm)",
+    "empty": "Fill in max heart rate, FTP or threshold pace above, and the zones turn into your own numbers.",
+    "pace": "Pace (/km)",
+    "rpe": "Effort",
+    "title": "Your zones",
+    "watts": "Watts",
+    "zone": "Zone",
+    "zoneN": "Zone {{n}}"
+  }
+}

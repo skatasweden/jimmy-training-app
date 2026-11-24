@@ -3,6 +3,7 @@
  * folder answers `toSessionDto()`; the read side decorates it with the athlete's display name and
  * the per-row summary computed from the logs (never stored — DOMAIN §4).
  */
+import { loggedSetsByRow } from '../coach/guide.js'
 import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
@@ -110,14 +111,32 @@ export interface SessionSummaryDto {
   updated_at: string
 }
 
+/** What the person did last time with one exercise: the sets of the latest completed session that logged it. */
+export interface PreviousSets {
+  session_id: string
+  /** That session's completed_at (ISO 8601). */
+  date: string
+  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null }>
+}
+
 /** The full record: summary + the snapshot rows + every log. */
 export interface SessionDto extends SessionSummaryDto {
   snapshot: Snapshot
   logs: SetLogDto[]
   /** Per snapshot row: sets planned / logged and the row's outcome so far. */
   progress: RowProgress[]
-  /** The coach script of the snapshot (server/coach/script.ts): the ordered steps with their clocks — what the training page plays. */
+  /**
+   * The coach script of the snapshot (server/coach/script.ts): the ordered steps with their clocks
+   * — what the training page plays — with each step's `guide` in the person's own numbers, from
+   * the abilities frozen at start (`snapshot.abilities`).
+   */
   coach: CoachScript
+  /**
+   * A session in progress: per exercise id of the snapshot, what the person did the last time they
+   * logged it (read.ts readPrevious). Empty for an exercise never logged before, and `{}` for a
+   * session that is not in progress.
+   */
+  previous: Record<string, PreviousSets>
   /** Signed URL (1 h) of the LIVE workout's cover (catalog truth, like exercise media — not snapshotted); null without one. */
   workout_cover_url: string | null
 }
@@ -210,7 +229,15 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
   }
 }
 
-export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null }): SessionDto {
+/**
+ * The coach script of a session: the snapshot rows resolved with the abilities frozen at start;
+ * a percent_top_set follows its row's top set as lifted (as planned until it is).
+ */
+export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>): CoachScript {
+  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs))
+}
+
+export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets> }): SessionDto {
   const logs = [...extras.logs].sort((a, b) => a.position - b.position || a.set_number - b.set_number).map(toLogDto)
   const snapshot = readSnapshot(row.prescription_snapshot)
   return {
@@ -218,7 +245,8 @@ export function toSessionDto(row: SessionRowRecord, extras: { displayName: strin
     snapshot,
     logs,
     progress: progressOf(snapshot, logs),
-    coach: buildCoachScript(snapshot.rows),
+    coach: sessionCoachScript(snapshot, logs),
+    previous: extras.previous ?? {},
     workout_cover_url: extras.workoutCoverUrl ?? null,
   }
 }

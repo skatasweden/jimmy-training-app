@@ -16,6 +16,7 @@ import { ApiError } from './lib/api-client'
 import { AccountPage } from './features/account/AccountPage'
 import { CoachLayout } from './features/coach/CoachLayout'
 import { ApiKeysPage } from './features/coach/api/ApiKeysPage'
+import { AbilitiesPage } from './features/coach/abilities/AbilitiesPage'
 import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
 import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
 import { WorkoutsPage } from './features/coach/workouts/WorkoutsPage'
@@ -83,6 +84,7 @@ function SpaceRoutes() {
         <Route path="programs" element={<ProgramsPage />} />
         <Route path="programs/new" element={<ProgramEditorPage />} />
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
+        <Route path="abilities" element={<AbilitiesPage />} />
         <Route path="api" element={<ApiKeysPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

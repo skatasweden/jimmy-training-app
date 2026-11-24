@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { CoachStep } from '@/hooks/useSessions'
-import { formatClock, targetText } from '@/lib/coach'
+import { formatClock, guideChips, levelWord, targetOnly, targetText } from '@/lib/coach'
+import { ZoneBars } from '@/components/ui/ZoneBars'
 import type { CoachClock } from './coach/useCoachClock'
 import { ChevronDownIcon, CloseIcon, ForwardIcon, PauseIcon, PlayIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { Ring } from './Ring'
@@ -18,9 +19,10 @@ export interface ClockScene {
   sameExercise: boolean
 }
 
-function stepLine(step: CoachStep, t: ReturnType<typeof useTranslation>['t']): string {
+/** "Set 3 av 12 · 30 s · Hårt" — `bare` leaves the load out (the clock already says the level word above the ring). */
+function stepLine(step: CoachStep, t: ReturnType<typeof useTranslation>['t'], bare = false): string {
   const where = step.round !== null ? t('sessions:coach.roundOf', { n: step.round, total: step.set_count }) : t('sessions:coach.setOf', { n: step.set_number, total: step.set_count })
-  return `${where} · ${targetText(step.set, t)}`
+  return `${where} · ${bare ? targetOnly(step.set, t) : targetText(step.set, t)}`
 }
 
 /**
@@ -42,17 +44,19 @@ export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachCloc
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
               <span className="font-display text-[1.9rem] font-medium leading-none tabular-nums" role="timer">{formatClock(clock.seconds)}</span>
-              <span className="text-[0.9rem] text-paper/70">{clock.paused ? t('sessions:coach.paused') : work ? t('sessions:coach.work') : t('sessions:coach.rest')}</span>
+              <span className="text-[0.9rem] text-paper/70">{clock.paused ? t('sessions:coach.paused') : work ? levelWord(scene.focus?.guide, t) ?? t('sessions:coach.work') : t('sessions:coach.rest')}</span>
             </span>
-            <span className="mt-1 block truncate text-[0.85rem] text-paper/70">
+            {/* two lines before anything is cut: "5 × 80 …" for "5 × 80 % av 1RM" reads as kilos */}
+            <span className="mt-1 line-clamp-2 text-[0.85rem] leading-[1.3] text-paper/70">
               {work
                 ? scene.focus?.exercise.name
                 : scene.focus ? `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : scene.focus.exercise.name} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
             </span>
           </span>
         </button>
+        {/* below 360px there is no room for it beside the time and "Vila" — +15 s is one tap away on the full clock */}
         {!work && !countUp ? (
-          <button type="button" onClick={() => clock.add(15)} className="flex h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
+          <button type="button" onClick={() => clock.add(15)} className="hidden h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 min-[360px]:flex [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
         ) : null}
         {work ? (
           <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
@@ -68,11 +72,19 @@ export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachCloc
   )
 }
 
+/** The space between the parts of the full-screen clock: 24px on a tall phone, less on a short one — the ring, the gaps and the time all give way before anything leaves the screen. */
+const GAP = 'mt-[min(1.5rem,2.8dvh)]'
+
 /**
  * The clock, full screen — what you look at across the room. The whole screen is the phase:
  * green while you work, warm sand while you rest. One big ring with the time, the exercise and
  * what this bout asks for, a segment per bout of the block, and "Sedan" — what the clock hands
- * over to. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
+ * over to: the next bout's ask when it is the same exercise (also across rows: warm-up →
+ * intervals → cool-down of one run), the exercise's name when it is another one. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
+ *
+ * A zone set says how hard instead of "Kör": the phase word is its level word ("Lätt", "Hårt")
+ * with the zone bars, and the person's own targets sit under it as chips. During a rest the chips
+ * of the set that comes next sit under its line.
  */
 export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, onSkip }: {
   clock: CoachClock
@@ -82,11 +94,20 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
   onCollapse: () => void
   onSkip: () => void
 }) {
-  const { t } = useTranslation(['sessions', 'workouts'])
+  const { t, i18n } = useTranslation(['sessions', 'workouts'])
   const s = clock.state
   if (s.mode === 'idle') return null
   const work = s.mode === 'work'
   const countUp = s.endsAt === null
+  const level = work ? levelWord(scene.focus?.guide, t) : null
+  const zone = work ? scene.focus?.guide?.zone ?? null : null
+  const chips = guideChips(scene.focus, t, i18n.language)
+  const chip = `rounded-chip px-2.5 py-1.5 text-[0.9rem] font-medium leading-none ${work ? 'bg-paper/15' : 'bg-rest-ink/10'}`
+  const chipRow = chips.length > 0 ? (
+    <div className="mt-3 flex max-w-full flex-wrap justify-center gap-1.5 tabular-nums" data-testid="clock-targets">
+      {chips.map((c) => <span key={c} className={chip}>{c}</span>)}
+    </div>
+  ) : null
   const last3 = !countUp && !clock.paused && clock.seconds <= 3 && clock.seconds > 0
   const soft = work ? 'bg-paper/15 active:bg-paper/25' : 'bg-rest-ink/10 active:bg-rest-ink/20'
   const round = `flex h-12 w-12 items-center justify-center rounded-full ${soft} [touch-action:manipulation]`
@@ -104,20 +125,26 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
       </div>
 
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col items-center justify-center text-center">
-        <p className="font-display text-[1.6rem] font-semibold leading-none">{clock.paused ? t('sessions:coach.paused') : work ? t('sessions:coach.work') : t('sessions:coach.rest')}</p>
-        <Ring size={264} stroke={14} progress={countUp ? 0 : clock.progress} className={`mt-6 ${last3 ? 'motion-safe:animate-beat' : ''}`}>
-          <span className="font-display text-[5rem] font-medium leading-none tabular-nums" role="timer" aria-live="off">{formatClock(clock.seconds)}</span>
+        <p className="flex items-center justify-center gap-2.5 font-display text-[1.6rem] font-semibold leading-none" data-testid="clock-phase">
+          {zone && !clock.paused ? <ZoneBars zone={zone} size={22} /> : null}
+          {clock.paused ? t('sessions:coach.paused') : work ? level ?? t('sessions:coach.work') : t('sessions:coach.rest')}
+        </p>
+        {work ? chipRow : null}
+        <Ring size={264} stroke={14} fit="min(264px, 32dvh)" progress={countUp ? 0 : clock.progress} className={`${work && chipRow ? 'mt-4' : GAP} ${last3 ? 'motion-safe:animate-beat' : ''}`}>
+          <span className="font-display text-[clamp(3rem,10dvh,5rem)] font-medium leading-none tabular-nums" role="timer" aria-live="off">{formatClock(clock.seconds)}</span>
         </Ring>
         {scene.focus ? (
-          <div className="mt-6 min-w-0 max-w-full">
+          <div className={`${GAP} min-w-0 max-w-full`}>
             {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
             <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focus.exercise.name}</p>
-            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t)}</p>
+            {/* the load is left out only while the level word is on screen above the ring — paused, the line says it */}
+            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level && !clock.paused)}</p>
+            {!work ? chipRow : null}
           </div>
-        ) : <p className="mt-6 text-[1.05rem] opacity-80">{t('sessions:coach.last')}</p>}
+        ) : <p className={`${GAP} text-[1.05rem] opacity-80`}>{t('sessions:coach.last')}</p>}
 
         {scene.block.length > 1 ? (
-          <div className="mt-6 flex w-full max-w-[320px] gap-1.5" aria-hidden="true">
+          <div className={`${GAP} flex w-full max-w-[320px] gap-1.5 [@media(max-height:600px)]:hidden`} aria-hidden="true">
             {scene.block.map((b) => (
               <span key={b.step.index} className={`h-2 flex-1 rounded-full ${b.done ? 'bg-current' : b.current ? 'bg-current opacity-60' : 'bg-current opacity-20'}`} />
             ))}
@@ -125,9 +152,9 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
         ) : null}
 
         {work ? (
-          <p className="mt-5 text-[1rem] opacity-80">
+          <p className="mt-[min(1.25rem,2.4dvh)] text-[1rem] opacity-80">
             {scene.after
-              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.after.exercise.name}`
+              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.focus && scene.after.exercise.id === scene.focus.exercise.id ? targetText(scene.after.set, t) : scene.after.exercise.name}`
               : t('sessions:coach.last')}
           </p>
         ) : null}
@@ -143,11 +170,12 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
           </>
         ) : (
           <>
-            {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 items-center rounded-full px-5 text-[1rem] font-medium tabular-nums ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
-            <button type="button" onClick={onSkip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-4 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] [touch-action:manipulation]">
-              <ForwardIcon size={20} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
+            {/* three in a row at 320px: the side pills are tighter and the icon steps aside, so "Hoppa över" is never cut */}
+            {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
+            <button type="button" onClick={onSkip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-2 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] min-[360px]:px-4 [touch-action:manipulation]">
+              <ForwardIcon size={20} className={countUp ? '' : 'hidden min-[360px]:block'} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
             </button>
-            {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 items-center rounded-full px-5 text-[1rem] font-medium tabular-nums ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
+            {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
           </>
         )}
       </div>

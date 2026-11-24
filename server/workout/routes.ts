@@ -9,10 +9,12 @@
  *   POST   /:orgId/:workoutId/duplicate     G2 + G4 + G3 → create.ts                        duplicate.ts
  *   PUT    /:orgId/:workoutId/cover         G2 + G4 + G3 + G8 (raw image body → sniff)       media/cover.ts
  *   DELETE /:orgId/:workoutId/cover         G2 + G4 + G3                                    media/cover.ts
+ * Every workout answer carries `coach` resolved for the caller (the guides in their own numbers).
  * Athletes read (slice 2 rule); every mutation is owner/coach. Denials are uniform: 403
  * non-member/role, 404 foreign or missing object, 400 for a foreign exercise/row id in a body.
  */
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { requireBoundObject, requireMembership, requireRole } from '../middleware/org-access.js'
@@ -20,8 +22,9 @@ import { MEDIA_LIMITS } from '../media/engine.js'
 import { removeCover, uploadCover } from '../media/cover.js'
 import { createWorkout } from './create.js'
 import { duplicateWorkout } from './duplicate.js'
-import { listWorkouts, readWorkout } from './read.js'
+import { listWorkouts, personalizeWorkout, readWorkout } from './read.js'
 import { replaceWorkoutRows } from './rows.js'
+import type { WorkoutDto } from './shared.js'
 import { softDeleteWorkout, updateWorkout } from './update.js'
 
 export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
@@ -30,6 +33,8 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
   const m = requireMembership(supabase)
   const coach = requireRole('owner', 'coach')
   const bound = requireBoundObject(supabase, 'workout', 'workoutId')
+  /** Every workout answer carries the coach script in the CALLER's own numbers (read.ts personalizeWorkout). */
+  const mine = (c: Context<AppEnv>, w: WorkoutDto) => personalizeWorkout(supabase, c.get('orgId'), c.get('userId'), w)
 
   app.get('/:orgId', m, async (c) => {
     const list = await listWorkouts(supabase, c.get('orgId'), { q: c.req.query('q'), tag: c.req.query('tag') })
@@ -41,20 +46,20 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
     const body = await c.req.json().catch(() => null)
     const r = await createWorkout(supabase, c.get('orgId'), c.get('userId'), body)
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json(r.workout, 201)
+    return c.json(await mine(c, r.workout), 201)
   })
 
   app.get('/:orgId/:workoutId', m, bound, async (c) => {
     const w = await readWorkout(supabase, c.get('orgId'), c.req.param('workoutId'))
     if (!w) return c.json({ error: 'not_found' }, 404)
-    return c.json(w)
+    return c.json(await mine(c, w))
   })
 
   app.patch('/:orgId/:workoutId', m, coach, bound, async (c) => {
     const body = await c.req.json().catch(() => null)
     const r = await updateWorkout(supabase, c.get('orgId'), c.req.param('workoutId'), body)
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json(r.workout)
+    return c.json(await mine(c, r.workout))
   })
 
   app.put('/:orgId/:workoutId/rows', m, coach, bound, async (c) => {
@@ -62,7 +67,7 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!body || typeof body !== 'object') return c.json({ error: 'invalid_body' }, 400)
     const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('workoutId'), body.rows)
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json(r.workout)
+    return c.json(await mine(c, r.workout))
   })
 
   app.delete('/:orgId/:workoutId', m, coach, bound, async (c) => {
@@ -74,7 +79,7 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/:orgId/:workoutId/duplicate', m, coach, bound, async (c) => {
     const r = await duplicateWorkout(supabase, c.get('orgId'), c.get('userId'), c.req.param('workoutId'))
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json(r.workout, 201)
+    return c.json(await mine(c, r.workout), 201)
   })
 
   // The cover is ONE image through the shared engine (G8): declared length pre-check, then the
@@ -87,7 +92,7 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!r.ok) return c.json({ error: r.error }, r.status)
     const w = await readWorkout(supabase, c.get('orgId'), c.req.param('workoutId'))
     if (!w) return c.json({ error: 'not_found' }, 404)
-    return c.json(w)
+    return c.json(await mine(c, w))
   })
 
   app.delete('/:orgId/:workoutId/cover', m, coach, bound, async (c) => {
@@ -95,7 +100,7 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!r.ok) return c.json({ error: r.error }, r.status)
     const w = await readWorkout(supabase, c.get('orgId'), c.req.param('workoutId'))
     if (!w) return c.json({ error: 'not_found' }, 404)
-    return c.json(w)
+    return c.json(await mine(c, w))
   })
 
   return app

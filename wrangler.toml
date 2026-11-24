@@ -33,9 +33,11 @@ workers_dev = false
 # points this binding at it, so no `directory` is set here.
 #   not_found_handling: unknown paths serve index.html (react-router owns the URL)
 #   run_worker_first:   API + public paths ALWAYS reach the Worker, even if a static file would match
+#                       /.well-known/* too: MCP clients probe it for OAuth metadata and must get the
+#                       Worker's JSON 404, not index.html (server/mountRoutes.ts, docs/EXTERNAL-API.md §3.6)
 [assets]
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/public/*"]
+run_worker_first = ["/api/*", "/public/*", "/.well-known/*"]
 
 # Scheduled / background work: none in Phase 1. When one is added: [triggers] crons here (AND in
 # [env.staging]) + a scheduled() export in worker/src/index.ts. Locally cron does not auto-fire —
@@ -78,7 +80,7 @@ routes = []
 
 [env.staging.assets]
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/public/*"]
+run_worker_first = ["/api/*", "/public/*", "/.well-known/*"]
 
 [env.staging.observability]
 enabled = true

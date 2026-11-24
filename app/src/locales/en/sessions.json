@@ -28,6 +28,15 @@
       "weight_kg": "Weight (kg)"
     },
     "finishEarly": "Done",
+    "guide": {
+      "bpm": "{{range}} bpm",
+      "effort": "Effort {{range}} of 10",
+      "estimatedMax": "Estimated max {{kg}} kg",
+      "pace": "{{range}} /km",
+      "topSet": "Top set {{kg}} kg",
+      "watts": "{{range}} W",
+      "yourMax": "Your max {{kg}} kg"
+    },
     "last": "Last one",
     "leave": "Back to Today",
     "less": "Decrease {{what}}",
@@ -41,6 +50,8 @@
     "pause": "Pause",
     "paused": "Paused",
     "plus15": "+15 s",
+    "previous": "Last time, {{date}}: {{sets}}",
+    "previousSame": "{{set}} · {{count}} sets",
     "ready": "I'm ready",
     "rest": "Rest",
     "restAfter": "Then rest {{time}}",

@@ -31,7 +31,8 @@ import { listExercises, readExercise } from '../exercise/read.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { createWorkout } from '../workout/create.js'
 import { duplicateWorkout } from '../workout/duplicate.js'
-import { listWorkouts, readWorkout } from '../workout/read.js'
+import { listWorkouts, personalizeWorkout, readWorkout } from '../workout/read.js'
+import type { WorkoutDto } from '../workout/shared.js'
 import { replaceWorkoutRows } from '../workout/rows.js'
 import { softDeleteWorkout, updateWorkout } from '../workout/update.js'
 import { createProgram } from '../program/create.js'
@@ -44,8 +45,8 @@ import { listAssignments, readAssignment, readAssignmentRow } from '../assignmen
 import { transitionAssignment } from '../assignment/status.js'
 import { updateAssignment } from '../assignment/update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
-import { listSessions, readSession } from '../session/read.js'
-import { startSession } from '../session/start.js'
+import { findOpenSessionId, listSessions, readSession } from '../session/read.js'
+import { startSession, type StartSessionResult } from '../session/start.js'
 import { findPlannedItemForDay, readPlan } from '../assignment-plan/read.js'
 import { completePlanItem, skipPlanItem } from '../assignment-plan/finish.js'
 import { reorderPlanItems } from '../assignment-plan/reorder.js'
@@ -57,11 +58,16 @@ import { listExplorePrograms, readExploreProgram } from '../explore/read.js'
 import { followProgram } from '../explore/follow.js'
 import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
-import { recordRowVerdict } from '../session/log.js'
+import { logSet, recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
+import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession } from '../session/status.js'
-import { parseStatusFilter as parseSessionStatus } from '../session/validate.js'
+import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
+import { buildOnboarding } from '../ability/onboarding.js'
+import { readAbilities } from '../ability/read.js'
+import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
 import { listMembers } from '../organization/members.js'
+import { readOptionalJsonBody } from '../lib/body.js'
 import { apiError, engineError } from './errors.js'
 import { isMutatingMethod, resourceIdOf, sanitizeLogField, writeApiKeyAudit } from './audit.js'
 import {
@@ -210,6 +216,9 @@ function isCoach(c: Ctx): boolean {
   return (COACH_ROLES as readonly string[]).includes(c.get('memberRole')) || c.get('userId') === null
 }
 
+const BAD_VIEW = 'view must be full or compact'
+const NOT_JSON = 'The body is not valid JSON. Send a JSON object, or no body at all.'
+
 async function jsonBody(c: Ctx): Promise<unknown> {
   return c.req.json().catch(() => null)
 }
@@ -247,6 +256,8 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   const coach = withEnvelope(requireRole('owner', 'coach'), 'role_denied', 'This action requires the owner or coach role')
   const boundExercise = withEnvelope(requireBoundObject(supabase, 'exercise', 'id'), 'not_found', NOT_FOUND)
   const boundWorkout = withEnvelope(requireBoundObject(supabase, 'workout', 'id'), 'not_found', NOT_FOUND)
+  /** Every workout answer carries the coach script in the key owner's own numbers (workout/read.ts personalizeWorkout). */
+  const mine = (c: Ctx, w: WorkoutDto) => personalizeWorkout(supabase, c.get('orgId'), c.get('userId'), w)
   const boundProgram = withEnvelope(requireBoundObject(supabase, 'program', 'id'), 'not_found', NOT_FOUND)
   const boundAssignment = withEnvelope(requireBoundOwnedObject(supabase, 'assignment', 'id'), 'not_found', NOT_FOUND)
   const boundSession = withEnvelope(requireBoundOwnedObject(supabase, 'session', 'id'), 'not_found', NOT_FOUND)
@@ -275,7 +286,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.get('/openapi.json', (c) => c.json(buildOpenApiDocument(baseUrlOf(c))))
   app.get('/prompt', async (c) => {
     const { data: org } = await supabase.from('organizations').select('name').eq('id', c.get('orgId')).maybeSingle()
-    return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null }))
+    return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null, via: c.req.query('via') === 'mcp' ? 'mcp' : 'http' }))
   })
 
   // ── exercises ──
@@ -316,24 +327,24 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.post('/workouts', coach, async (c) => {
     const r = await createWorkout(supabase, c.get('orgId'), c.get('userId'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout }, 201)
+    return c.json({ data: await mine(c, r.workout) }, 201)
   })
   app.get('/workouts/:id', boundWorkout, async (c) => {
     const w = await readWorkout(supabase, c.get('orgId'), c.req.param('id'))
     if (!w) return objectDeniedV1(c)
-    return c.json({ data: w })
+    return c.json({ data: await mine(c, w) })
   })
   app.patch('/workouts/:id', coach, boundWorkout, async (c) => {
     const r = await updateWorkout(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout })
+    return c.json({ data: await mine(c, r.workout) })
   })
   app.put('/workouts/:id/rows', coach, boundWorkout, async (c) => {
     const body = (await jsonBody(c)) as { rows?: unknown } | null
     if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { rows: [...] }', { reason: 'invalid_body' })
     const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('id'), body.rows)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout })
+    return c.json({ data: await mine(c, r.workout) })
   })
   app.delete('/workouts/:id', coach, boundWorkout, async (c) => {
     const r = await softDeleteWorkout(supabase, c.get('orgId'), c.req.param('id'))
@@ -343,7 +354,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   app.post('/workouts/:id/duplicate', coach, boundWorkout, async (c) => {
     const r = await duplicateWorkout(supabase, c.get('orgId'), c.get('userId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: r.workout }, 201)
+    return c.json({ data: await mine(c, r.workout) }, 201)
   })
 
   // ── programs ──
@@ -555,7 +566,58 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     return c.json({ data: { workout_id: c.req.param('id'), favorite: false } })
   })
 
+  // ── abilities: what the key owner can do (1.4.0) — self-only, the same engine as the abilities page ──
+  const PERSON_ONLY = 'This belongs to a person (no service caller)'
+  const abilityAnswer = (c: Ctx, r: AbilityResult) => (r.ok ? c.json({ data: r.abilities }) : engineError(c, r))
+  app.get('/abilities', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const abilities = await readAbilities(supabase, c.get('orgId'), userId)
+    if (!abilities) return apiError(c, 'internal_error', '')
+    return c.json({ data: abilities })
+  })
+  app.put('/abilities/metrics/:metric', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await setMetric(supabase, c.get('orgId'), userId, c.req.param('metric'), await jsonBody(c)))
+  })
+  app.delete('/abilities/metrics/:metric', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await deleteMetric(supabase, c.get('orgId'), userId, c.req.param('metric')))
+  })
+  app.put('/abilities/exercises/:id', boundExercise, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await setExerciseMax(supabase, c.get('orgId'), userId, c.req.param('id'), await jsonBody(c)))
+  })
+  app.delete('/abilities/exercises/:id', boundExercise, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await deleteExerciseMax(supabase, c.get('orgId'), userId, c.req.param('id')))
+  })
+
+  // ── onboarding: the questions to ask a new person, from what is already set (1.4.0) ──
+  app.get('/onboarding', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const abilities = await readAbilities(supabase, c.get('orgId'), userId)
+    if (!abilities) return apiError(c, 'internal_error', '')
+    return c.json({ data: buildOnboarding(abilities) })
+  })
+
   // ── sessions ──
+  /** A refused start: the one-in-progress rule also says WHICH session is open (details.session_id). */
+  const startRefused = (c: Ctx, r: Extract<StartSessionResult, { ok: false }>) =>
+    r.session_id ? apiError(c, 'resource_conflict', `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
+  /** Session writes are self-only: the bound row's athlete must be the caller (same rule as the app). */
+  const ownSession = (c: Ctx): boolean => {
+    const userId = c.get('userId')
+    const owner = c.get('objectOwnerId')
+    return !!userId && !!owner && owner.toLowerCase() === userId.toLowerCase()
+  }
+  const NOT_YOUR_SESSION = 'Only the person training can log their own session'
+
   app.get('/sessions', async (c) => {
     const status = parseSessionStatus(c.req.query('status'))
     if (!status.ok) return apiError(c, 'validation_error', 'Unknown status filter', { reason: status.error })
@@ -578,10 +640,70 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!list) return apiError(c, 'internal_error', '')
     return c.json({ data: list.slice(0, p.limit), pagination: { limit: p.limit, offset: p.offset, has_more: list.length > p.limit } })
   })
+  // The live session (1.4.0) — what the training page does: start, tick sets off, finish. Registered
+  // BEFORE /sessions/:id so `current` and `start` are never read as a session id.
+  app.get('/sessions/current', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const openId = await findOpenSessionId(supabase, c.get('orgId'), userId)
+    return c.json({ data: openId ? await readSession(supabase, c.get('orgId'), openId) : null })
+  })
+  app.post('/sessions/start', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await startSession(supabase, c.get('orgId'), userId, await jsonBody(c))
+    if (!r.ok) return startRefused(c, r)
+    return c.json({ data: r.session }, 201)
+  })
   app.get('/sessions/:id', boundSession, async (c) => {
     const s = await readSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!s) return objectDeniedV1(c)
     return c.json({ data: s })
+  })
+  app.put('/sessions/:id/rows/:position/sets/:setNumber', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return objectDeniedV1(c)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    // No body (or `{}`) = the set was done as prescribed; a body that does not parse is refused.
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, body.body)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session, { position, setNumber }) : r.session })
+  })
+  app.delete('/sessions/:id/rows/:position/sets/:setNumber', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    const setNumber = parseSetNumber(c.req.param('setNumber'))
+    if (position === null || setNumber === null) return objectDeniedV1(c)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('id'), position, setNumber, null)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  app.post('/sessions/:id/complete', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const date = parseDateParam(c.req.query('date'))
+    if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await completeSession(supabase, c.get('orgId'), c.req.param('id'), body.body, date.value)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  app.post('/sessions/:id/abandon', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const r = await abandonSession(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
   })
   app.post('/sessions', async (c) => {
     // Import a COMPLETED session for the key owner: start → verdict per row → complete, through
@@ -611,7 +733,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       planItemId = resolved
     }
     const started = await startSession(supabase, orgId, userId, { assignment_id: body.assignment_id, plan_item_id: planItemId, workout_id: body.workout_id })
-    if (!started.ok) return engineError(c, started)
+    if (!started.ok) return startRefused(c, started)
     const sessionId = started.session.id
     const fail = async (failure: { status: number; error: string }) => {
       await abandonSession(supabase, orgId, sessionId)

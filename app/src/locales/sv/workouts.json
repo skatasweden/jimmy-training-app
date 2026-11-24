@@ -45,11 +45,14 @@
     "bodyweight": "Kroppsvikt",
     "free": "Fritt",
     "kg": "kg",
+    "percent_ftp": "% av FTP",
     "percent_max_hr": "% av maxpuls",
     "percent_rm": "% av RM",
     "percent_top_set": "% av toppset",
     "rir": "RIR",
-    "rpe": "RPE"
+    "rpe": "RPE",
+    "watts": "Watt",
+    "zone": "Zon"
   },
   "rows": {
     "add": "Lägg till övning",
@@ -62,6 +65,8 @@
     "load": "Belastning",
     "loadText": "Text",
     "loadValue": "Värde",
+    "mixedNote": "Raden har set av olika slag (olika mål eller belastning per set), så den kan inte ändras här. Den sparas precis som den är.",
+    "mixedRewrite": "Gör om raden från första setet",
     "moveDown": "Flytta ner",
     "moveUp": "Flytta upp",
     "noMatch": "Ingen övning matchar.",
@@ -84,16 +89,21 @@
     "tempo": "Tempo",
     "tempoHint": "T.ex. 3-1-1-0",
     "uniform": "Samma alla set",
-    "varied": "Variera per set"
+    "varied": "Variera per set",
+    "zoneLevel": "Nivå"
   },
   "summary": {
     "meters": "{{n}} m",
+    "minutes": "{{n}} min",
+    "noRest": "utan vila",
+    "percentFtp": "{{n}} % av FTP",
     "percentMaxHr": "{{n}} % av maxpuls",
     "percentRm": "{{n}} % av {{rm}}RM",
     "percentTopSet": "{{n}} % av toppset",
     "rest": "vila {{n}} s",
     "seconds": "{{n}} s",
-    "tempo": "tempo {{tempo}}"
+    "tempo": "tempo {{tempo}}",
+    "watts": "{{n}} W"
   },
   "target": {
     "distance_m": "Distans (m)",
@@ -102,5 +112,12 @@
     "reps": "Reps",
     "reps_range": "Repsintervall",
     "time_s": "Tid (s)"
+  },
+  "zone": {
+    "easy": "Lätt",
+    "hard": "Hårt",
+    "max": "Max",
+    "moderate": "Måttligt",
+    "very_easy": "Mycket lätt"
   }
 }

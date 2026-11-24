@@ -18,8 +18,13 @@ import { COACH_WARNINGS } from '../coach/script.js'
 import { EQUIPMENT, EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX, LOAD_TYPES, MOVEMENT_PATTERNS } from '../exercise/validate.js'
 import { EST_DURATION_MAX, EST_DURATION_MIN, ROWS_MAX, WORKOUT_DESCRIPTION_MAX, WORKOUT_NAME_MAX } from '../workout/validate.js'
 import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
+import { ZONE_LEVELS } from '../ability/zones.js'
+import { ONE_RM_FORMULAS, ONE_RM_REPS_MAX, SYSTEM_FORMULA } from '../ability/formulas.js'
+import { LEARN_WINDOW_DAYS } from '../ability/learn.js'
+import { ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
 import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
 import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
+import { SESSION_VIEWS } from '../session/compact.js'
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
 import { MEMBER_ROLES } from '../middleware/org-access.js'
 import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_STATUS } from './errors.js'
@@ -27,7 +32,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.3.0'
+export const V1_VERSION = '1.4.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -74,9 +79,16 @@ export interface V1RouteEntry {
   description?: string
   /** Component schema name of the request body (writes). */
   request?: string
-  /** Component schema name of `data` in the response; `list` wraps it in the pagination envelope. */
-  response: { schema: string; list?: boolean; status?: 200 | 201 }
+  /** The route also accepts no body at all (the document then says `requestBody.required: false`). */
+  bodyOptional?: boolean
+  /**
+   * Component schema name of `data` in the response; `list` wraps it in the pagination envelope.
+   * `compact` = the schema `data` has instead when the request says `?view=compact`.
+   */
+  response: { schema: string; list?: boolean; status?: 200 | 201; compact?: string }
   query?: V1QueryParam[]
+  /** Path params that are NOT a uuid (the default): name → schema + what it is. */
+  params?: Record<string, { schema: Record<string, unknown>; description: string }>
   /** Coach/owner only (an athlete key gets role_denied). */
   coachOnly?: boolean
   lifecycle?: RouteLifecycle
@@ -87,12 +99,18 @@ const PAGINATION: V1QueryParam[] = [
   { name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, description: 'Page size (max 200).' },
   { name: 'offset', schema: { type: 'integer', minimum: 0, default: 0 }, description: 'Rows to skip.' },
 ]
+const POSITION_PARAM = { schema: { type: 'integer', minimum: 0 }, description: 'Row position in the session\'s snapshot (0-based) — `position` of a coach step.' }
+const SET_NUMBER_PARAM = { schema: { type: 'integer', minimum: 1, maximum: SESSION_LIMITS.setsMax }, description: 'Set number inside the row (1-based) — `set_number` of a coach step. A number above the plan logs an extra set, which must carry what was done (reps, weight_kg, time_s or distance_m) — an empty one is refused (`invalid_sets`), so a coach step\'s `index` sent by mistake is an error, not a silent empty set.' }
+const METRIC_PARAM = { schema: { type: 'string', enum: [...PERSON_METRICS] }, description: `Which ability: ${PERSON_METRICS.map((m) => `${m} (${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit})`).join(', ')}.` }
+const VIEW_PARAM: V1QueryParam = { name: 'view', schema: { type: 'string', enum: [...SESSION_VIEWS], default: 'full' }, description: 'compact = a short answer (`SessionCompact`): the set just written, the progress and `next`, the next set to do with the person\'s own numbers — instead of the whole session (20–30 000 characters). For logging set by set from a chat; the MCP tools use it. Read the whole record with GET /sessions/{id}.' }
 const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', format: 'date' }, description: "The caller's local day (YYYY-MM-DD) for schedule maths. Defaults to today (UTC)." }
 
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
   { method: 'get', path: '/openapi.json', summary: 'This document.', response: { schema: 'OpenApiDocument' } },
-  { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' } },
+  { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' }, query: [
+    { name: 'via', schema: { type: 'string', enum: ['http', 'mcp'], default: 'http' }, description: 'mcp = the same rules worded for a reader that uses the MCP tools (1.4.0).' },
+  ] },
 
   // ── exercises ──
   { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true }, query: [
@@ -104,7 +122,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   ] },
   { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
-  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExerciseInput', response: { schema: 'Exercise' }, coachOnly: true },
+  { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExercisePatch', response: { schema: 'Exercise' }, coachOnly: true },
   { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
 
   // ── workouts ──
@@ -187,6 +205,23 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   ] },
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
   { method: 'post', path: '/sessions', summary: 'Import a COMPLETED session for the key owner (start → verdict per row → complete, through the same engines as the app).', request: 'SessionImport', response: { schema: 'Session', status: 201 }, query: [DATE_PARAM] },
+  // the live session (1.4.0) — what the training page does while the person trains
+  { method: 'get', path: '/sessions/current', summary: 'The key owner\'s session in progress, or null when nothing is started.', response: { schema: 'CurrentSession' } },
+  { method: 'post', path: '/sessions/start', summary: 'Start a session for the key owner: an ad hoc workout, or a planned item of an assignment. One session at a time — 409 session_in_progress carries details.session_id.', request: 'SessionStart', response: { schema: 'Session', status: 201 } },
+  { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
+  { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
+  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
+  { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
+
+  // ── abilities: what the key owner can do (1.4.0) ──
+  { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },
+  { method: 'put', path: '/abilities/metrics/:metric', summary: 'Set one person-level ability (max heart rate, FTP, threshold pace, VO2max, body weight). Replaces the current value.', request: 'AbilityMetricInput', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
+  { method: 'delete', path: '/abilities/metrics/:metric', summary: 'Remove one person-level ability. Idempotent.', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
+  { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
+  { method: 'delete', path: '/abilities/exercises/:id', summary: 'Remove your entered max in one exercise (id = exercise id) — the estimate from the logs, if any, takes over. Idempotent.', response: { schema: 'Abilities' } },
+
+  // ── onboarding (1.4.0) ──
+  { method: 'get', path: '/onboarding', summary: 'The questions to ask a new person about what they can do, with how to save each answer — generated from what is already set.', response: { schema: 'Onboarding' } },
 
   // ── members ──
   { method: 'get', path: '/members', summary: 'List the organization\'s members (coach/owner only).', response: { schema: 'Member', list: true }, query: [...PAGINATION], coachOnly: true },
@@ -324,8 +359,11 @@ type Schema = Record<string, unknown>
 const uuid: Schema = { type: 'string', format: 'uuid' }
 const ts: Schema = { type: 'string', format: 'date-time' }
 /** OpenAPI 3.1 nullability: `type: [T, 'null']` for simple schemas, anyOf for refs/objects without a type. */
+/** "… or null". An `enum` gets null too: `type: ['string','null']` with an enum that has no null still refuses null. */
 const nullable = (s: Schema): Schema =>
-  typeof s.type === 'string' ? { ...s, type: [s.type, 'null'] } : { anyOf: [s, { type: 'null' }] }
+  typeof s.type === 'string'
+    ? { ...s, type: [s.type, 'null'], ...(Array.isArray(s.enum) ? { enum: [...(s.enum as unknown[]), null] } : {}) }
+    : { anyOf: [s, { type: 'null' }] }
 const str = (max?: number): Schema => (max ? { type: 'string', maxLength: max } : { type: 'string' })
 const strArr: Schema = { type: 'array', items: { type: 'string' } }
 const obj = (properties: Record<string, Schema>, required?: string[]): Schema => ({ type: 'object', properties, ...(required ? { required } : {}) })
@@ -334,7 +372,8 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const P = PRESCRIPTION_LIMITS
   const load = obj({
     kind: { type: 'string', enum: [...LOAD_KINDS] },
-    value: { type: 'number', minimum: 0, description: 'kg / % / RPE / RIR value — absent for bodyweight and free.' },
+    value: { type: 'number', minimum: 0, description: `kg / % / RPE / RIR / zone (1–5) / watts (≤ ${P.wattsMax}) value — absent for bodyweight and free. percent_ftp goes to ${P.percentFtpMax}. A zone always has one.` },
+    level: { type: 'string', enum: [...ZONE_LEVELS], description: 'zone only, WRITE-ONLY alias for value: very_easy = 1 … max = 5. Stored and read back as value.' },
     rm_reps: { type: 'integer', minimum: 1, maximum: P.rmRepsMax, description: 'percent_rm only: which RM the percentage refers to (1 = 1RM). Default 1.' },
     text: str(P.freeTextMax),
   }, ['kind'])
@@ -371,7 +410,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable({ type: 'string', format: 'uri', description: 'https link (YouTube/Vimeo/…). Uploads are app-only.' }),
   }, ['name'])
-  ;(exerciseInput as { description?: string }).description = 'POST requires name; PATCH is partial (send only what changes).'
+  // PATCH is partial: the same fields, none required (the prompt's endpoint list and the MCP tools read `required` from here)
+  const exercisePatch = obj(exerciseInput.properties as Record<string, Schema>)
+  ;(exercisePatch as { description?: string }).description = 'Partial update: send only what changes.'
 
   const workoutRowInput = obj({
     id: { ...uuid, description: 'Existing row id to keep (PUT …/rows); omit for new rows.' },
@@ -388,6 +429,18 @@ export function buildComponentSchemas(): Record<string, Schema> {
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
   }
   const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
+  // The guide of a step: a relative load (zone, % of FTP / max heart rate / 1RM / the top set) in the reader's own numbers (server/coach/guide.ts)
+  const range = obj({ min: { type: 'number' }, max: { type: 'number' } }, ['min', 'max'])
+  const stepGuide = obj({
+    zone: nullable({ type: 'integer', minimum: 1, maximum: 5 }),
+    level: nullable({ type: 'string', enum: [...ZONE_LEVELS] }),
+    kg: nullable({ type: 'number', description: 'Kilos for a percent_rm / percent_top_set load, rounded to 2.5.' }),
+    watts: nullable(range), bpm: nullable(range),
+    pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }),
+    rpe: nullable(range),
+    from: { type: 'object', additionalProperties: true, description: 'Which of the person\'s numbers were used: one_rm_kg { value, source: entered|estimated }, ftp_w, max_hr_bpm, threshold_pace_s_per_km, top_set_kg { value, source: logged|prescribed }.' },
+  })
+  ;(stepGuide as { description?: string }).description = 'Read-only. The set\'s relative load in the numbers of the person the key belongs to. null when the load is already absolute, or when the person has not got the ability it needs.'
   // 1.3.0 — the coach script: how the training page runs a workout, computed from its rows (server/coach/script.ts)
   const coachStep = obj({
     index: { type: 'integer', description: '0-based place in the script.' },
@@ -399,6 +452,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     set: setTarget,
     work_s: nullable({ type: 'integer', description: 'Seconds of timed work — the set\'s time_s. The app runs a countdown. null = the set is not timed (reps / distance).' }),
     rest_after_s: nullable({ type: 'integer', description: 'Seconds of rest the app counts down after this step (0 = go straight on). null = nothing prescribed: the app can only count up.' }),
+    guide: nullable(stepGuide),
   })
   const coachWarning = obj({
     code: { type: 'string', enum: [...COACH_WARNINGS] },
@@ -492,9 +546,25 @@ export function buildComponentSchemas(): Record<string, Schema> {
     athlete: obj({ user_id: uuid, display_name: str() }), created_at: ts, updated_at: ts,
   }
   const sessionSummary = obj(sessionBase)
-  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program).' }, logs: { type: 'array', items: setLog },
-    progress: { type: 'array', items: obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) }), description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
+  const previousSets = obj({
+    session_id: uuid, date: { ...ts, description: 'When that session was completed.' },
+    sets: { type: 'array', items: obj({ reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }), time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }) }) },
+  })
+  const rowProgress = obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) })
+  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program) and `abilities` — the person\'s abilities frozen when the session started, which the guides of `coach` are computed from.' }, logs: { type: 'array', items: setLog },
+    previous: { type: 'object', additionalProperties: previousSets, description: 'A session in progress: per exercise id of the snapshot, the sets the person logged the last time they did that exercise. `{}` for a session that is not in progress; no key for an exercise never logged before.' },
+    progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
     coach: coachScript, workout_cover_url: coverUrl })
+  const sessionCompact = obj({
+    id: uuid, status: sessionBase.status, started_at: ts, completed_at: nullable(ts), rpe_session: nullable({ type: 'number' }), athlete_notes: nullable(str()),
+    set: { anyOf: [{ $ref: '#/components/schemas/SetLog' }, { type: 'null' }], description: 'The set this call wrote, as stored. null when the call removed a log or wrote no set (complete, abandon).' },
+    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). null = nothing prescribed, or no set was written.' }),
+    summary: sessionBase.summary,
+    progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
+    sets_left: { type: 'integer', description: 'Planned sets not logged yet (0 for a session that is not in progress).' },
+    next: { anyOf: [{ $ref: '#/components/schemas/CoachStep' }, { type: 'null' }], description: 'The next set to do: the first step of the coach script after the set just written that is not logged yet (else the first one not logged at all), with its `guide`. null when every planned set is logged, or the session is not in progress.' },
+  })
+  ;(sessionCompact as { description?: string }).description = 'The short answer of a live-session write with `?view=compact` (1.4.0). The whole record is GET /sessions/{id}.'
   const sessionImportRow = obj({
     position: { type: 'integer', minimum: 0, description: 'Row position in the workout snapshot (0-based).' },
     outcome: { type: 'string', enum: [...OUTCOMES] },
@@ -544,6 +614,71 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const favorite = obj({ workout_id: uuid, created_at: ts, workout: workoutSummary })
   const favoriteMark = obj({ workout_id: uuid, favorite: { type: 'boolean' } }, ['workout_id', 'favorite'])
 
+  // 1.4.0 — the live session, abilities, onboarding
+  const sessionStart = obj({
+    workout_id: { ...uuid, description: 'An ad hoc session on a workout of your space.' },
+    assignment_id: { ...uuid, description: 'Together with plan_item_id: a planned item of your own active assignment.' },
+    plan_item_id: { ...uuid, description: 'The planned item to train — `plan.next.id` of the assignment, or any other planned item.' },
+  })
+  ;(sessionStart as { description?: string }).description = 'Exactly one of { workout_id } OR { assignment_id, plan_item_id }.'
+  const loggedSet = obj({ ...(actualSet.properties as Record<string, Schema>), skipped: { type: 'boolean', description: 'true = the set was not done.' } })
+  ;(loggedSet as { description?: string }).description = 'What differed from the plan. `{}` (or no body) = done as prescribed. A value you send replaces the prescribed one; the rest are copied from the plan.'
+  const sessionComplete = obj({ athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }) })
+  const currentSession: Schema = { anyOf: [{ $ref: '#/components/schemas/Session' }, { type: 'null' }], description: 'The session in progress; null when nothing is started.' }
+
+  const day0 = { type: 'string', format: 'date' }
+  const metricValue = (metric: (typeof PERSON_METRICS)[number]): Schema => obj({
+    value: { type: 'number', minimum: METRIC_SPECS[metric].min, maximum: METRIC_SPECS[metric].max, description: `${METRIC_SPECS[metric].unit} — ${METRIC_SPECS[metric].used_for}.` },
+    source: { type: 'string', enum: [...ABILITY_SOURCES] }, measured_on: nullable(day0), note: nullable(str(ABILITY_NOTE_MAX)), updated_at: ts,
+  })
+  const oneRm = { type: 'number', minimum: METRIC_SPECS.one_rm_kg.min, maximum: METRIC_SPECS.one_rm_kg.max }
+  const heavySet = obj({
+    weight_kg: oneRm, reps: { type: 'integer', minimum: 1, maximum: ONE_RM_REPS_MAX },
+    formula: { type: 'string', enum: [...ONE_RM_FORMULAS], default: SYSTEM_FORMULA },
+  }, ['weight_kg', 'reps'])
+  const abilityExercise = obj({
+    exercise: obj({ id: uuid, name: str() }),
+    entered: nullable(obj({ one_rm_kg: oneRm, source: { type: 'string', enum: [...ABILITY_SOURCES] }, basis: nullable({ ...heavySet, description: 'from_set only: the set the max was worked out from.' }), measured_on: nullable(day0), note: nullable(str()), updated_at: ts })),
+    estimated: nullable(obj({
+      one_rm_kg: { type: 'number' }, formula: { type: 'string', enum: [SYSTEM_FORMULA] },
+      from: obj({ weight_kg: { type: 'number' }, reps: { type: 'integer' }, session_id: uuid, date: ts }),
+      alternatives: obj(Object.fromEntries(ONE_RM_FORMULAS.filter((f) => f !== SYSTEM_FORMULA).map((f) => [f, { type: 'number' }]))),
+    })),
+    effective_one_rm_kg: { type: 'number', description: 'entered ?? estimated — the max percent_rm loads are turned into kilos with.' },
+    suggestion: nullable(obj({ one_rm_kg: { type: 'number' }, reason: { type: 'string', enum: ['logged_more'] } })),
+  })
+  ;(abilityExercise.properties as Record<string, Schema>).estimated.description = `What the logs say: the best set of the last ${LEARN_WINDOW_DAYS} days through the system formula, with the other formulas for the same set. null without a usable logged set.`
+  ;(abilityExercise.properties as Record<string, Schema>).suggestion.description = 'Set when the logs point to a higher max than the entered one. The system never changes an entered value itself: tell the person, then PUT the value.'
+  const zoneRow = obj({
+    zone: { type: 'integer', minimum: 1, maximum: 5 }, level: { type: 'string', enum: [...ZONE_LEVELS] },
+    bpm: nullable(range), watts: nullable(range), pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }), rpe: range,
+  })
+  const abilities = obj({
+    metrics: { ...obj(Object.fromEntries(PERSON_METRICS.map((m) => [m, nullable(metricValue(m))]))), description: 'Every person-level ability; null when not set.' },
+    exercises: { type: 'array', items: abilityExercise, description: 'Every exercise with an entered max or an estimate from the logs, by name.' },
+    zones: { type: 'array', items: zoneRow, description: 'The person\'s own zone table (5 rows). bpm / watts / pace are null without the ability they need; rpe is always there.' },
+  })
+  const abilityMetricInput = obj({
+    value: { type: 'number', description: `In the metric's own unit and range: ${PERSON_METRICS.map((m) => `${m} ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit}`).join('; ')}.` },
+    measured_on: nullable({ ...day0, description: 'When it was measured.' }), note: nullable(str(ABILITY_NOTE_MAX)),
+  }, ['value'])
+  const abilityExerciseMaxInput = obj({
+    one_rm_kg: { ...oneRm, description: 'The max itself.' },
+    from_set: { ...heavySet, description: `A heavy set of 1–${ONE_RM_REPS_MAX} reps — the server works the max out (${SYSTEM_FORMULA} unless formula says otherwise) and keeps the set as basis.` },
+    measured_on: nullable(day0), note: nullable(str(ABILITY_NOTE_MAX)),
+  })
+  ;(abilityExerciseMaxInput as { description?: string }).description = 'Exactly ONE of one_rm_kg | from_set.'
+  const onboardingQuestion = obj({
+    id: str(), ask: obj({ sv: str(), en: str() }), why: str(), applies_if: nullable(str()), answered: { type: 'boolean' },
+    current: { description: 'What the system already has for this question; null when nothing.' },
+    save: nullable(obj({ method: { type: 'string', enum: ['PUT'] }, path: { type: 'string', description: 'Relative to the API base.' }, body_example: { type: 'object', additionalProperties: true } })),
+    tips: strArr,
+  })
+  const onboarding = obj({
+    complete: { type: 'boolean', description: 'At least one ability is entered.' }, intro: { type: 'string', description: 'How to run the conversation.' },
+    questions: { type: 'array', items: onboardingQuestion }, then: { ...strArr, description: 'What to do after the questions.' },
+  })
+
   const member = obj({ user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] }, display_name: str(), email: nullable(str()), created_at: ts })
   const me = obj({
     organization: obj({ id: uuid, name: str(), slug: str() }), user_id: uuid, role: { type: 'string', enum: [...MEMBER_ROLES] },
@@ -561,7 +696,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
 
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
-    Exercise: exercise, ExerciseInput: exerciseInput,
+    Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
     CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
@@ -569,6 +704,8 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
+    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
+    Abilities: abilities, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     Favorite: favorite, FavoriteMark: favoriteMark,
@@ -591,7 +728,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
   for (const r of V1_ROUTES) {
     const oaPath = honoPathToOpenApi(r.path)
     const parameters: unknown[] = []
-    for (const m of r.path.matchAll(/:([A-Za-z0-9_]+)/g)) parameters.push({ ...ID, name: m[1] })
+    for (const m of r.path.matchAll(/:([A-Za-z0-9_]+)/g)) parameters.push({ ...ID, name: m[1], ...(r.params?.[m[1]] ?? {}) })
     for (const q of r.query ?? []) parameters.push({ name: q.name, in: 'query', required: false, schema: q.schema, description: q.description })
     const isWrite = r.method !== 'get'
     if (isWrite) {
@@ -602,7 +739,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       ? { type: 'object', properties: { data: { type: 'array', items: ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
       : r.response.schema === 'PromptText' || r.response.schema === 'OpenApiDocument'
         ? ref(r.response.schema)
-        : { type: 'object', properties: { data: ref(r.response.schema) }, required: ['data'] }
+        : { type: 'object', properties: { data: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, required: ['data'] }
     const content = r.response.schema === 'PromptText' ? { 'text/plain': { schema: dataSchema } } : { 'application/json': { schema: dataSchema } }
     const op: Record<string, unknown> = {
       operationId: `${r.method}${r.path.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}`,
@@ -610,7 +747,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       ...(r.description ? { description: r.description } : {}),
       tags: [r.path.split('/').filter(Boolean)[0] ?? 'root'],
       ...(parameters.length ? { parameters } : {}),
-      ...(r.request ? { requestBody: { required: true, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
+      ...(r.request ? { requestBody: { required: !r.bodyOptional, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
       responses: { [String(okStatus)]: { description: 'OK', content }, ...errorResponses },
       [VENDOR_EXT]: { scope: scopeOf(r), ...(r.coachOnly ? { roles: ['owner', 'coach'] } : {}) },
     }
@@ -622,11 +759,11 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
     info: {
       title: 'Finsk Sisu — training API',
       version: V1_VERSION,
-      description: 'The open API over the same engines the app uses — everything the app can do, a key can do: exercises → workouts (structured prescriptions) → programs (sequence | weekly, private | public) → follow (assignments + plan queue) → logged sessions, plus everybody\'s public programs under /explore. A key belongs to ONE account and acts as that person in their own space.',
+      description: 'The open API over the same engines the app uses — everything the app can do, a key can do: exercises → workouts (structured prescriptions) → programs (sequence | weekly, private | public) → follow (assignments + plan queue) → sessions (logged set by set, or imported), plus everybody\'s public programs under /explore and the person\'s own abilities (1RM, FTP, max heart rate, pace) under /abilities — which turn relative loads into their own numbers. A key belongs to ONE account and acts as that person in their own space. The same surface is an MCP server at /mcp (docs/EXTERNAL-API.md §3.6).',
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ bearerAuth: [] }],
-    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES, 'explore', 'favorites'].map((t) => ({ name: t })),
+    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES, 'explore', 'favorites', 'abilities', 'onboarding'].map((t) => ({ name: t })),
     paths,
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Authorization: Bearer fs_live_… (or a signed-in session JWT with ?org_id=).' } },
@@ -642,6 +779,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
         'A program has exactly one schedule mode (sequence | weekly), locked once it has days or assignments.',
         'Exactly one open (active|paused) assignment per athlete and program; "next workout" is computed by the server.',
         'A completed session is immutable; corrections are new sessions, deletes are soft.',
+        'A workout says the relative thing (zone, % of 1RM, % of FTP); the account holds the personal thing (abilities). The server resolves one into the other per person (coach.steps[].guide) and freezes it into a session when it starts.',
       ],
     },
   }

@@ -50,4 +50,61 @@ describe('api-v1 OpenAPI ↔ V1_ROUTES ↔ mounted routes parity', () => {
     for (const status of new Set(Object.values(ERROR_CODE_STATUS))) expect(op.responses[String(status)]).toBeDefined()
     expect(op.responses['201']).toBeDefined()
   })
+
+  it('1.4.0: path params that are not ids carry their own schema; the live session and abilities are on the sessions scope', () => {
+    type Param = { name: string; in: string; schema: { type: string; format?: string; enum?: string[] } }
+    type Op = { parameters: Param[]; 'x-finsksisu': { scope: string } }
+    const logSet = doc.paths['/sessions/{id}/rows/{position}/sets/{setNumber}'].put as Op
+    const path = Object.fromEntries(logSet.parameters.filter((p) => p.in === 'path').map((p) => [p.name, p.schema]))
+    expect(path.id).toMatchObject({ type: 'string', format: 'uuid' })
+    expect(path.position).toMatchObject({ type: 'integer' })
+    expect(path.setNumber).toMatchObject({ type: 'integer' })
+    const metric = doc.paths['/abilities/metrics/{metric}'].put as Op
+    expect(metric.parameters.find((p) => p.name === 'metric')!.schema.enum).toEqual(['max_hr_bpm', 'ftp_w', 'threshold_pace_s_per_km', 'vo2max', 'body_weight_kg'])
+    expect(metric['x-finsksisu'].scope).toBe('sessions:write')
+    expect((doc.paths['/abilities'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
+    expect((doc.paths['/onboarding'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
+    expect(V1_VERSION).toBe('1.4.0')
+  })
+
+  it('a nullable enum allows null: an answer with `guide.level: null` or `progress[].outcome: null` passes its own schema', () => {
+    // every "type: [x, 'null']" with an enum, anywhere in the components, lists null
+    const offenders: string[] = []
+    const walk = (node: unknown, at: string) => {
+      if (Array.isArray(node)) { node.forEach((n, i) => walk(n, `${at}[${i}]`)); return }
+      if (!node || typeof node !== 'object') return
+      const s = node as { type?: unknown; enum?: unknown[] }
+      if (Array.isArray(s.type) && s.type.includes('null') && Array.isArray(s.enum) && !s.enum.includes(null)) offenders.push(at)
+      for (const [k, v] of Object.entries(node)) walk(v, `${at}.${k}`)
+    }
+    walk(doc.components.schemas, 'schemas')
+    expect(offenders).toEqual([])
+    type Props = { properties: Record<string, { type: unknown; enum: unknown[] }> }
+    const guide = (doc.components.schemas.CoachStep as { properties: { guide: Props } }).properties.guide
+    expect(guide.properties.level).toMatchObject({ type: ['string', 'null'], enum: ['very_easy', 'easy', 'moderate', 'hard', 'max', null] })
+    const progress = (doc.components.schemas.Session as { properties: { progress: { items: Props } } }).properties.progress.items
+    expect(progress.properties.outcome!.enum).toContain(null)
+  })
+
+  it('a route that accepts no body says so; a partial update requires nothing; the compact view is declared', () => {
+    type Op = { requestBody?: { required: boolean; content: Record<string, { schema: { $ref: string } }> }; parameters: Array<{ name: string; in: string; schema: { enum?: string[] } }>; responses: Record<string, { content: Record<string, { schema: { properties: { data: unknown } } }> }> }
+    const logSet = doc.paths['/sessions/{id}/rows/{position}/sets/{setNumber}'].put as Op
+    const complete = doc.paths['/sessions/{id}/complete'].post as Op
+    expect([logSet.requestBody?.required, complete.requestBody?.required]).toEqual([false, false])
+    expect((doc.paths['/workouts'].post as Op).requestBody?.required).toBe(true)
+    expect((doc.paths['/sessions/start'].post as Op).requestBody?.required).toBe(true)
+
+    const patch = doc.paths['/exercises/{id}'].patch as Op
+    expect(patch.requestBody?.content['application/json']!.schema.$ref).toBe('#/components/schemas/ExercisePatch')
+    const schemas = doc.components.schemas as Record<string, { properties: Record<string, unknown>; required?: string[] }>
+    expect(schemas.ExercisePatch!.required).toBeUndefined()
+    expect(Object.keys(schemas.ExercisePatch!.properties)).toEqual(Object.keys(schemas.ExerciseInput!.properties))
+    expect(schemas.ExerciseInput!.required).toEqual(['name'])
+
+    for (const op of [logSet, doc.paths['/sessions/{id}/rows/{position}/sets/{setNumber}'].delete as Op, complete, doc.paths['/sessions/{id}/abandon'].post as Op]) {
+      expect(op.parameters.find((p) => p.name === 'view')?.schema.enum).toEqual(['full', 'compact'])
+      expect(op.responses['200']!.content['application/json']!.schema.properties.data).toEqual({ anyOf: [{ $ref: '#/components/schemas/Session' }, { $ref: '#/components/schemas/SessionCompact' }] })
+    }
+    expect(schemas.SessionCompact).toBeDefined()
+  })
 })

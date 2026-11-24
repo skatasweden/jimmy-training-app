@@ -3,7 +3,7 @@ import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
-import type { Prescription, SetTarget } from './useWorkouts'
+import type { Prescription, SetTarget, ZoneLevel } from './useWorkouts'
 
 /** Mirrors server/session/validate.ts. */
 export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned'] as const
@@ -11,6 +11,15 @@ export type SessionStatus = (typeof SESSION_STATUSES)[number]
 export const OUTCOMES = ['done', 'adjusted', 'skipped'] as const
 export type Outcome = (typeof OUTCOMES)[number]
 export const SESSION_LIMITS = { athleteNotesMax: 1000, adjustmentNoteMax: 280, setsMax: 50, rpeMin: 1, rpeMax: 10 } as const
+
+/** Mirrors server/ability/metrics.ts EffectiveAbilities — the person's numbers a session froze at start. */
+export interface EffectiveAbilities {
+  max_hr_bpm?: number
+  ftp_w?: number
+  threshold_pace_s_per_km?: number
+  /** exercise id → the 1RM in use and where it came from. */
+  one_rm_kg?: Record<string, { value: number; source: 'entered' | 'estimated' }>
+}
 
 /** Mirrors server/session/snapshot.ts. */
 export interface SnapshotRow {
@@ -26,6 +35,8 @@ export interface Snapshot {
   rows: SnapshotRow[]
   day: { id: string; label: string | null; notes: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; is_optional: boolean; plan_item_id: string | null; plan_position: number | null } | null
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null
+  /** The abilities frozen at start (only what the rows need); null for a session started before abilities existed. */
+  abilities: EffectiveAbilities | null
 }
 
 export interface SetLog {
@@ -46,6 +57,37 @@ export interface SetLog {
   logged_at: string
 }
 
+/** Mirrors server/ability/zones.ts (the level words live in useWorkouts — a load names them too). */
+export interface Range { min: number; max: number }
+
+/** Mirrors server/coach/guide.ts — a set's relative ask (zone, % of FTP / max HR / 1RM / top set) in the person's own numbers. */
+export interface StepGuide {
+  zone: number | null
+  level: ZoneLevel | null
+  /** Kilos for a percent_rm / percent_top_set load, rounded to 2.5. */
+  kg: number | null
+  watts: Range | null
+  bpm: Range | null
+  /** Seconds per km; `min` is the fastest end. */
+  pace_s_per_km: Range | null
+  rpe: Range | null
+  from: {
+    one_rm_kg?: { value: number; source: 'entered' | 'estimated' }
+    ftp_w?: number
+    max_hr_bpm?: number
+    threshold_pace_s_per_km?: number
+    top_set_kg?: { value: number; source: 'logged' | 'prescribed' }
+  }
+}
+
+/** Mirrors server/session/shared.ts PreviousSets — what the person did the last time they logged an exercise. */
+export interface PreviousSets {
+  session_id: string
+  /** That session's completed_at (ISO 8601). */
+  date: string
+  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null }>
+}
+
 /** Mirrors server/coach/script.ts — one set of the workout, in the order it is performed, with its clocks. */
 export interface CoachStep {
   index: number
@@ -60,6 +102,8 @@ export interface CoachStep {
   work_s: number | null
   /** Seconds of rest after the step (0 = go straight on); null = nothing prescribed. */
   rest_after_s: number | null
+  /** The set's relative ask in the person's own numbers; null when there is nothing to add. */
+  guide: StepGuide | null
 }
 export interface CoachScript {
   steps: CoachStep[]
@@ -106,6 +150,8 @@ export interface Session extends SessionListItem {
   progress: RowProgress[]
   /** The coach script of the snapshot — what the training page plays (server-computed). */
   coach: CoachScript
+  /** A session in progress: per exercise id, the sets of the latest completed session that logged it. `{}` otherwise. */
+  previous: Record<string, PreviousSets>
 }
 
 export interface SessionFilters {

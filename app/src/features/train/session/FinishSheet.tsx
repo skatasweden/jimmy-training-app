@@ -36,8 +36,9 @@ export function FinishSheet({ session: s, allDone, pending, onClose, onComplete 
         {!allDone ? <p className="text-[0.95rem] text-muted">{t('sessions:complete.hint')}</p> : null}
         <dl className="m-0 grid gap-2" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map(([label, value]) => (
-            <div key={label} className="rounded-control bg-surface px-2 py-3.5 text-center shadow-card">
-              <dd className="m-0 whitespace-nowrap font-display text-[1.3rem] font-medium leading-none tabular-nums text-ink">{value}</dd>
+            <div key={label} className="rounded-control bg-surface px-1 py-3.5 text-center shadow-card min-[360px]:px-2">
+              {/* three cards across 320px are 88px each: a five-digit "10800 kg" needs the smaller size to stay inside */}
+              <dd className="m-0 whitespace-nowrap font-display text-[1.05rem] font-medium leading-none tabular-nums text-ink min-[360px]:text-[1.3rem]">{value}</dd>
               <dt className="mt-1.5 text-[0.8rem] text-muted">{label}</dt>
             </div>
           ))}

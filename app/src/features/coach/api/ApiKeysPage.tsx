@@ -21,7 +21,8 @@ function fmtDate(iso: string | null, locale: string): string {
 /**
  * `/o/:orgId/coach/api` — one key + one prompt (spec 2026-11-22 §4.3). Name a key → see it ONCE →
  * paste it into Claude together with the prompt. A key always has full access to your own space:
- * everything the app can do, the key can do. Below: your keys (revoke) and the prompt.
+ * everything the app can do, the key can do. Below: your keys (revoke), how to add the app to
+ * Claude as a connector (MCP — spec 2026-11-23 §4.7), and the prompt.
  */
 export function ApiKeysPage() {
   const { t, i18n } = useTranslation(['api', 'common'])
@@ -55,8 +56,64 @@ export function ApiKeysPage() {
         ) : null}
       </section>
 
+      <ConnectorCard apiKey={minted?.key ?? null} />
       <PromptCard orgId={orgId} />
     </>
+  )
+}
+
+/** The MCP endpoint of this origin; with a key, the secret URL Claude's connector dialog takes (it has no field for a header). */
+export function connectorUrl(key?: string | null): string {
+  return `${window.location.origin}/api/v1/mcp${key ? `/${key}` : ''}`
+}
+
+/**
+ * Claude as a connector (MCP): the URL to paste and the three steps. A key can only be read right
+ * after it is made, so the whole URL is copyable then; otherwise the card shows where the key goes.
+ * The URL holds the key — said plainly, with what to do about it (revoke the key).
+ */
+function ConnectorCard({ apiKey }: { apiKey: string | null }) {
+  const { t } = useTranslation(['api', 'common'])
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const url = apiKey ? connectorUrl(apiKey) : `${connectorUrl()}/${t('api:connector.keyPlaceholder')}`
+  const bearer = apiKey ?? t('api:connector.keyPlaceholder')
+  const pre = 'overflow-x-auto rounded border border-line bg-paper-2 p-3 font-mono text-[0.8rem] leading-[1.5] text-ink'
+  return (
+    <section className="mt-10" aria-labelledby="connector-title">
+      <Card className="max-w-[760px]">
+        <div className="space-y-4">
+          <h2 id="connector-title" className="font-display text-[1.35rem] leading-[1.15] text-ink">{t('api:connector.title')}</h2>
+          <p className="text-[0.9rem] leading-[1.6] text-muted">{t('api:connector.intro')}</p>
+          <pre data-testid="connector-url" className={pre}>{url}</pre>
+          {apiKey ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" onClick={() => void copyToClipboard(url).then(setCopied)}>{t('api:connector.copy')}</Button>
+              {copied === true ? <span className="text-[0.85rem] text-accent">{t('api:actions.copied')}</span> : null}
+              {copied === false ? <span className="text-[0.85rem] text-danger">{t('api:actions.copyFailed')}</span> : null}
+            </div>
+          ) : <p className="text-[0.85rem] text-muted">{t('api:connector.needsKey')}</p>}
+          <ol className="m-0 list-none space-y-2 border-t border-line p-0 pt-4" data-testid="connector-steps">
+            {(['step1', 'step2', 'step3'] as const).map((k, i) => (
+              <li key={k} className="flex gap-3 text-[0.92rem] leading-[1.55] text-ink">
+                <span className="w-[1.4em] shrink-0 font-mono text-[0.8rem] leading-[1.75] text-faint tabular-nums">{i + 1}</span>
+                <span>{t(`api:connector.${k}`)}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-[0.85rem] leading-[1.6] text-muted">{t('api:connector.warning')}</p>
+          <details className="border-t border-line pt-4">
+            <summary className="cursor-pointer text-[0.9rem] font-medium text-ink">{t('api:connector.otherTitle')}</summary>
+            <div className="mt-3 space-y-3">
+              <p className="text-[0.85rem] leading-[1.6] text-muted">{t('api:connector.otherIntro')}</p>
+              <p className="eyebrow eyebrow--faint">Claude Code</p>
+              <pre data-testid="connector-claude-code" className={pre}>{`claude mcp add --transport http finsksisu ${connectorUrl()} --header "Authorization: Bearer ${bearer}"`}</pre>
+              <p className="eyebrow eyebrow--faint">{t('api:connector.messagesApi')}</p>
+              <pre className={pre}>{`"mcp_servers": [{ "type": "url", "url": "${connectorUrl()}", "name": "finsksisu", "authorization_token": "${bearer}" }]`}</pre>
+            </div>
+          </details>
+        </div>
+      </Card>
+    </section>
   )
 }
 

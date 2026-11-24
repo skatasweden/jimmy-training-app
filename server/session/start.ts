@@ -7,10 +7,12 @@
  * assignment (uniform 404), the workout must be live. Starting a NON-NEXT item is allowed by
  * design — the queue is not a cursor, any planned item may be started out of order; completing the
  * session finishes THAT item (server/session/complete.ts). The snapshot is built from the SAME
- * readWorkout() the coach builder uses. The one-in-progress rule (D3) is the partial UNIQUE → 409
- * session_in_progress + the open session's id.
+ * readWorkout() the coach builder uses, and freezes the caller's effective abilities (the ones the
+ * rows' relative loads need — server/ability/read.ts) beside it. The one-in-progress rule (D3) is
+ * the partial UNIQUE → 409 session_in_progress + the open session's id.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { effectiveAbilities } from '../ability/read.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { readAssignmentRow } from '../assignment/read.js'
 import { readProgramsWithDays } from '../program/read.js'
@@ -81,7 +83,9 @@ export async function startSession(supabase: SupabaseClient, orgId: string, acto
   const workout = await readWorkout(supabase, orgId, workoutId)
   if (!workout) return { ok: false, status: input.kind === 'plan_item' ? 409 : 400, error: input.kind === 'plan_item' ? 'workout_unavailable' : 'invalid_workout' }
 
-  const snapshot = buildSnapshot(workout, day, program, planItem)
+  const abilities = await effectiveAbilities(supabase, orgId, actorUserId, workout.rows)
+  if (!abilities) return { ok: false, status: 500, error: 'create_failed' }
+  const snapshot = buildSnapshot(workout, day, program, planItem, abilities)
   const { data, error } = await supabase
     .from('workout_sessions')
     .insert({

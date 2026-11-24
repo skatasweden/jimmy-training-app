@@ -1,0 +1,81 @@
+{
+  "ai": "En AI kan fylla i allt det här åt dig genom API:t.",
+  "aiLink": "Till API-sidan",
+  "form": {
+    "errors": {
+      "max": "Skriv ett max mellan {{min}} och {{max}} kg.",
+      "set": "Skriv vikten i kilo och 1–{{reps}} reps."
+    },
+    "formula": "Formel",
+    "mode": {
+      "label": "Sätt",
+      "max": "Ange max",
+      "set": "Räkna ut från ett set"
+    },
+    "oneRm": "1RM (kg)",
+    "remove": "Ta bort",
+    "reps": "Reps (1–{{max}})",
+    "weight": "Vikt (kg)"
+  },
+  "formula": {
+    "brzycki": "Brzycki",
+    "epley": "Epley",
+    "lombardi": "Lombardi",
+    "oconner": "O'Conner"
+  },
+  "lead": "Det du klarar i dag. Passen räknar om lätt, hårt och procent av max till dina egna tal — i watt, puls, tempo och kilo.",
+  "metrics": {
+    "body_weight_kg": {
+      "hint": "Ger watt per kilo.",
+      "label": "Kroppsvikt (kg)"
+    },
+    "errors": {
+      "pace": "Skriv som 4:10, mellan {{min}} och {{max}}.",
+      "range": "Mellan {{min}} och {{max}}."
+    },
+    "ftp_w": {
+      "hint": "Ger zonerna i watt.",
+      "label": "FTP (watt)"
+    },
+    "max_hr_bpm": {
+      "hint": "Ger zonerna i puls.",
+      "label": "Maxpuls (slag/min)"
+    },
+    "threshold_pace_s_per_km": {
+      "hint": "Per km — det du håller i en timme.",
+      "label": "Tröskeltempo"
+    },
+    "title": "Kondition och kropp",
+    "vo2max": {
+      "hint": "Om din klocka visar det.",
+      "label": "VO2max"
+    },
+    "wPerKg": "{{n}} W/kg."
+  },
+  "strength": {
+    "add": "Lägg till max",
+    "edit": "Ändra",
+    "empty": "Inga max ännu. Lägg till ett — eller logga några pass, så räknar appen ut dem av det du lyfter.",
+    "entered": "Angivet",
+    "exercise": "Övning",
+    "fromSet": "ur {{weight}} kg × {{reps}} · {{formula}}",
+    "logged": "Ur loggen",
+    "loggedFrom": "{{weight}} kg × {{reps}} · {{date}}",
+    "set": "Ange max",
+    "suggestion": "Du lyfte {{weight}} kg × {{reps}} den {{date}} — det pekar på {{kg}} kg.",
+    "title": "Styrka",
+    "use": "Använd",
+    "used": "Används"
+  },
+  "title": "Förmåga",
+  "zones": {
+    "bpm": "Puls (slag/min)",
+    "empty": "Fyll i maxpuls, FTP eller tröskeltempo här ovanför, så räknas zonerna om till dina egna tal.",
+    "pace": "Tempo (/km)",
+    "rpe": "Ansträngning",
+    "title": "Dina zoner",
+    "watts": "Watt",
+    "zone": "Zon",
+    "zoneN": "Zon {{n}}"
+  }
+}

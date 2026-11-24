@@ -2,18 +2,32 @@
  * Prescription helpers for the builder (frontend only — the server's `normalizePrescription` is
  * the authority). The builder edits a `RowDraft`: ONE target kind and ONE load kind per row, N
  * sets that are either uniform (one template set) or varied per set (values only). `rowFromDraft`
- * expands that into the API's per-set schema; `draftFromRow` folds an API row back — a
- * prescription the UI cannot express (mixed kinds per set) still round-trips: it is shown as
- * varied with the first set's kinds and re-saved from the values the coach sees.
+ * expands that into the API's per-set schema; `draftFromRow` folds an API row back. A
+ * prescription the builder cannot express — sets that do not share one target kind and one load
+ * kind, e.g. written by an AI through the API as "20 min @ 75 % of max HR, 45 s @ max" — is kept
+ * as it is stored (`RowDraft.raw`): shown with its real summary, sent back untouched by every
+ * save, and only rewritten when the coach explicitly starts the row over (`rewriteDraft`). A zone
+ * read as a percentage, or metres as seconds, would otherwise be saved without anybody touching it.
  */
+import i18n from '@/locales'
 import type { LoadType } from '@/hooks/useExercises'
-import type { LoadKind, Prescription, SetTarget, WorkoutRow, WorkoutRowInput } from '@/hooks/useWorkouts'
+import { formatNumber } from '@/lib/number'
+import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
 export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m'
 export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m']
 
-/** Load kinds that carry a numeric value in the editor. */
-export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr']
+/** Load kinds that carry a typed number in the editor (a `zone` carries one too, but it is picked as a level chip). */
+export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr', 'watts', 'percent_ftp']
+
+/** The zone a freshly chosen `zone` load starts on: 2 = easy. The server refuses a zone without a number. */
+export const DEFAULT_ZONE = 2
+
+/** The zone (1–5) a set's load string stands for; anything else (empty, kilos left over from another kind) is the default. */
+export function zoneOfDraft(load: string): number {
+  const n = Number(load.trim())
+  return levelOfZone(n) ? n : DEFAULT_ZONE
+}
 
 /** One set as edited: strings so inputs can be empty while typing. */
 export interface SetDraft {
@@ -43,6 +57,12 @@ export interface RowDraft {
   rest_s: string
   tempo: string
   notes: string
+  /**
+   * Set when the stored prescription cannot be expressed as ONE target kind and ONE load kind
+   * (isExpressible): the prescription as the server gave it. While set, the row is read-only in
+   * the builder and `prescriptionFromDraft` answers it untouched.
+   */
+  raw?: Prescription
 }
 
 const emptySet = (): SetDraft => ({ value: '', max: '', load: '', rpe: '', rir: '' })
@@ -97,6 +117,22 @@ function setDraftOf(s: SetTarget): SetDraft {
 
 const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b.max && a.load === b.load && a.rpe === b.rpe && a.rir === b.rir
 
+/**
+ * Can the builder's row model hold this prescription without changing it? Every set must share the
+ * first set's target kind and load kind — and, where the row has ONE field for it, the same
+ * `rm_reps` (percent_rm) and the same text (free).
+ */
+export function isExpressible(p: Prescription): boolean {
+  const first = p.sets[0]
+  if (!first) return true
+  const kind = targetOf(first).kind
+  const load = first.load ?? { kind: 'free' as const }
+  return p.sets.every((s) => {
+    const l = s.load ?? { kind: 'free' as const }
+    return targetOf(s).kind === kind && l.kind === load.kind && (l.rm_reps ?? 1) === (load.rm_reps ?? 1) && (l.text ?? '') === (load.text ?? '')
+  })
+}
+
 export function draftFromRow(row: WorkoutRow): RowDraft {
   const p = row.prescription
   const first = p.sets[0]
@@ -119,7 +155,19 @@ export function draftFromRow(row: WorkoutRow): RowDraft {
     rest_s: str(p.rest_s),
     tempo: p.tempo ?? '',
     notes: p.notes ?? '',
+    ...(isExpressible(p) ? {} : { raw: p }),
   }
+}
+
+/**
+ * Start a row the builder cannot express over, from its first set: every set becomes the first
+ * one (same target, same load), so what the editor then shows is what will be saved. The row's
+ * rest, tempo and notes stay.
+ */
+export function rewriteDraft(d: RowDraft): RowDraft {
+  const { raw: _raw, ...rest } = d
+  const first = d.sets[0] ?? emptySet()
+  return { ...rest, uniform: true, sets: Array.from({ length: Math.max(d.set_count, 1) }, () => ({ ...first })) }
 }
 
 /** Parses a decimal typed with comma or dot; NaN → undefined. */
@@ -142,6 +190,7 @@ export function effectiveSets(d: RowDraft): SetDraft[] {
 
 /** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min. */
 export function validateDraft(d: RowDraft): string | null {
+  if (d.raw) return null // stored as it is — the server already accepted it
   if (d.set_count < 1) return 'setsRequired'
   for (const s of effectiveSets(d)) {
     const v = int(s.value)
@@ -156,7 +205,8 @@ export function validateDraft(d: RowDraft): string | null {
 
 function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
   const load: SetTarget['load'] = { kind: d.load_kind }
-  if (VALUE_LOAD_KINDS.includes(d.load_kind)) {
+  if (d.load_kind === 'zone') load.value = zoneOfDraft(s.load)
+  else if (VALUE_LOAD_KINDS.includes(d.load_kind)) {
     const v = num(s.load)
     if (v !== undefined) load.value = v
   }
@@ -166,6 +216,7 @@ function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
 }
 
 export function prescriptionFromDraft(d: RowDraft): Prescription {
+  if (d.raw) return d.raw
   const sets: SetTarget[] = effectiveSets(d).map((s) => {
     const set: SetTarget = { load: loadOf(d, s) }
     const v = int(s.value) ?? 1
@@ -212,25 +263,58 @@ type T = (key: string, opts?: Record<string, unknown>) => string
 export function fmtTarget(s: SetTarget, t: T): string {
   if (s.reps !== undefined) return String(s.reps)
   if (s.reps_range) return `${s.reps_range.min}–${s.reps_range.max}`
-  if (s.time_s !== undefined) return t('workouts:summary.seconds', { n: s.time_s })
+  // whole minutes read as minutes ("5 min"); anything else stays in seconds ("90 s")
+  if (s.time_s !== undefined) return s.time_s >= 120 && s.time_s % 60 === 0 ? t('workouts:summary.minutes', { n: s.time_s / 60 }) : t('workouts:summary.seconds', { n: s.time_s })
   if (s.distance_m !== undefined) return t('workouts:summary.meters', { n: s.distance_m })
   return '?'
 }
 
+/** A load value the way the reader writes numbers: "82,5" in Swedish, "82.5" in English — like the guide chips beside it. */
+const fmtValue = (n: number) => formatNumber(n, i18n.language)
+
 export function fmtLoad(l: SetTarget['load'], t: T): string | null {
+  const n = l.value !== undefined ? fmtValue(l.value) : undefined
   switch (l.kind) {
-    case 'kg': return l.value !== undefined ? `${l.value} kg` : null
-    case 'percent_rm': return l.value !== undefined ? t('workouts:summary.percentRm', { n: l.value, rm: l.rm_reps ?? 1 }) : null
-    case 'percent_top_set': return l.value !== undefined ? t('workouts:summary.percentTopSet', { n: l.value }) : null
-    case 'percent_max_hr': return l.value !== undefined ? t('workouts:summary.percentMaxHr', { n: l.value }) : null
-    case 'rpe': return l.value !== undefined ? `RPE ${l.value}` : 'RPE'
-    case 'rir': return l.value !== undefined ? `RIR ${l.value}` : 'RIR'
+    case 'kg': return n !== undefined ? `${n} kg` : null
+    case 'percent_rm': return n !== undefined ? t('workouts:summary.percentRm', { n, rm: l.rm_reps ?? 1 }) : null
+    case 'percent_top_set': return n !== undefined ? t('workouts:summary.percentTopSet', { n }) : null
+    case 'percent_max_hr': return n !== undefined ? t('workouts:summary.percentMaxHr', { n }) : null
+    case 'rpe': return n !== undefined ? `RPE ${n}` : 'RPE'
+    case 'rir': return n !== undefined ? `RIR ${n}` : 'RIR'
     case 'bodyweight': return t('workouts:load.bodyweight')
+    // a zone reads as its level word: "Lätt", "Hårt" — the person's own numbers come from the coach script's guide
+    case 'zone': { const level = levelOfZone(l.value); return level ? t(`workouts:zone.${level}`) : null }
+    case 'watts': return n !== undefined ? t('workouts:summary.watts', { n }) : null
+    case 'percent_ftp': return n !== undefined ? t('workouts:summary.percentFtp', { n }) : null
     case 'free': return l.text ?? null
   }
 }
 
-/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg". */
+/**
+ * Sets that repeat as a block — "5 min easy, 30 s hard" six times over — as the block and how many
+ * times it runs: `{ times: 6, block: ['5 min @ Lätt', '30 s @ Hårt'] }`. null when the sets are all
+ * the same or do not repeat.
+ */
+function repeatingBlock(lines: string[]): { times: number; block: string[] } | null {
+  const n = lines.length
+  for (let size = 2; size <= n / 2; size++) {
+    if (n % size !== 0) continue
+    if (lines.every((line, i) => line === lines[i % size])) return { times: n / size, block: lines.slice(0, size) }
+  }
+  return null
+}
+
+/** The sets and their targets without the load: "4 × 6", "3 × 45 s", "8/8/6", "6 × (5 min + 30 s)" — for a narrow card. */
+export function summarizeTargets(p: Prescription, t: T): string {
+  const sets = p.sets ?? []
+  if (sets.length === 0) return ''
+  const targets = sets.map((s) => fmtTarget(s, t))
+  if (targets.every((x) => x === targets[0])) return `${sets.length} × ${targets[0]}`
+  const repeat = repeatingBlock(targets)
+  return repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : targets.join('/')
+}
+
+/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt) · utan vila". */
 export function summarizePrescription(p: Prescription, t: T): string {
   if (!p.sets || p.sets.length === 0) return ''
   const targets = p.sets.map((s) => fmtTarget(s, t))
@@ -238,14 +322,17 @@ export function summarizePrescription(p: Prescription, t: T): string {
   const uniformTargets = targets.every((x) => x === targets[0])
   const uniformLoads = loads.every((x) => x === loads[0])
   const parts: string[] = []
-  parts.push(uniformTargets ? `${p.sets.length} × ${targets[0]}` : targets.join('/'))
-  if (uniformLoads) {
+  const repeat = uniformTargets && uniformLoads ? null : repeatingBlock(targets.map((target, i) => (loads[i] ? `${target} @ ${loads[i]}` : target)))
+  parts.push(repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : uniformTargets ? `${p.sets.length} × ${targets[0]}` : targets.join('/'))
+  if (repeat) {
+    // the block already carries each set's load
+  } else if (uniformLoads) {
     if (loads[0]) parts[0] += ` @ ${loads[0]}`
   } else {
     // same kind, different values → print the kind once ("80/80/85 kg", "RIR 2/2/1", "70/75 % av 3RM")
     const first = p.sets[0].load
     const sameKind = p.sets.every((s) => s.load.kind === first.kind && s.load.rm_reps === first.rm_reps)
-    const values = p.sets.map((s) => (s.load.value !== undefined ? String(s.load.value) : '–'))
+    const values = p.sets.map((s) => (s.load.value !== undefined ? fmtValue(s.load.value) : '–'))
     if (sameKind && VALUE_LOAD_KINDS.includes(first.kind)) {
       const joined = values.join('/')
       const asOne = fmtLoad({ ...first, value: 0 }, t) ?? ''
@@ -255,9 +342,10 @@ export function summarizePrescription(p: Prescription, t: T): string {
   }
   const rpes = p.sets.map((s) => s.rpe).filter((x): x is number => x !== undefined)
   const rirs = p.sets.map((s) => s.rir).filter((x): x is number => x !== undefined)
-  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${rpes[0]}` : `RPE ${rpes.join('/')}`)
+  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${fmtValue(rpes[0])}` : `RPE ${rpes.map(fmtValue).join('/')}`)
   if (rirs.length > 0 && p.sets[0].load.kind !== 'rir') parts.push(rirs.every((x) => x === rirs[0]) ? `RIR ${rirs[0]}` : `RIR ${rirs.join('/')}`)
   if (p.tempo) parts.push(t('workouts:summary.tempo', { tempo: p.tempo }))
-  if (p.rest_s !== undefined) parts.push(t('workouts:summary.rest', { n: p.rest_s }))
+  // rest 0 is "go straight on" (one bout runs into the next) — say that, not "vila 0 s"
+  if (p.rest_s !== undefined) parts.push(p.rest_s === 0 ? t('workouts:summary.noRest') : t('workouts:summary.rest', { n: p.rest_s }))
   return parts.join(' · ')
 }

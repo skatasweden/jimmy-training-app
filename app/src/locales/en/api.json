@@ -8,6 +8,20 @@
     "done": "Done",
     "revoke": "Revoke"
   },
+  "connector": {
+    "copy": "Copy the address",
+    "intro": "Add the app as a connector in Claude (MCP). Then Claude can read and change everything in your account in the middle of a conversation — build workouts, fill in your abilities and log training — from the Claude app on your phone too.",
+    "keyPlaceholder": "<your-key>",
+    "messagesApi": "Claude API (Messages)",
+    "needsKey": "The address ends with your key. Create a key above and you get the whole address to copy.",
+    "otherIntro": "Programs that can send the key in a header need no key in the address.",
+    "otherTitle": "Other ways to connect",
+    "step1": "In Claude on the web or the desktop: Customize → Connectors → Add custom connector.",
+    "step2": "Name it Finsk Sisu and paste the address above. If Claude asks how to sign in, choose “No sign-in”.",
+    "step3": "Add it and allow its tools. After that it is in the Claude app on your phone too.",
+    "title": "Connect Claude to the app",
+    "warning": "The address contains the key: anybody who has the address can reach your account. Revoke the key and the connection stops working."
+  },
   "errors": {
     "generic": "Something went wrong. Try again."
   },

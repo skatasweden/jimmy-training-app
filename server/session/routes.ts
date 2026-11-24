@@ -23,6 +23,7 @@ import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { MEMBERSHIP_DENIED_BODY, objectDenied, requireBoundOwnedObject, requireMembership } from '../middleware/org-access.js'
 import { parseDateParam } from '../assignment/validate.js'
+import { readOptionalJsonBody } from '../lib/body.js'
 import { completeSession } from './complete.js'
 import { correctSession } from './correct.js'
 import { logSet, recordRowVerdict } from './log.js'
@@ -108,8 +109,9 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     const position = parsePosition(c.req.param('position'))
     const setNumber = parseSetNumber(c.req.param('setNumber'))
     if (position === null || setNumber === null) return c.json({ error: 'not_found' }, 404)
-    const body = await c.req.json().catch(() => ({}))
-    const r = await logSet(supabase, c.get('orgId'), c.req.param('sessionId'), position, setNumber, body ?? {})
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return c.json({ error: 'invalid_body' }, 400)
+    const r = await logSet(supabase, c.get('orgId'), c.req.param('sessionId'), position, setNumber, body.body)
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.session)
   })
@@ -128,8 +130,9 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
     const date = parseDateParam(c.req.query('date'))
     if (!date.ok) return c.json({ error: date.error }, 400)
-    const body = await c.req.json().catch(() => null)
-    const r = await completeSession(supabase, c.get('orgId'), c.req.param('sessionId'), body, date.value)
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return c.json({ error: 'invalid_body' }, 400)
+    const r = await completeSession(supabase, c.get('orgId'), c.req.param('sessionId'), body.body, date.value)
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.session)
   })

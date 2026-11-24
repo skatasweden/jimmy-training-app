@@ -11,7 +11,7 @@ import { localToday, useMyAssignments, useSelfAssign, type Assignment, type Plan
 import { useCompletePlanItem, useSkipPlanItem } from '@/hooks/usePlan'
 import { useAbandonSession, useMySessions, useStartSession, type SessionListItem } from '@/hooks/useSessions'
 import { useWorkout, type Prescription } from '@/hooks/useWorkouts'
-import { fmtTarget } from '@/lib/prescription'
+import { summarizeTargets } from '@/lib/prescription'
 import { Sheet } from '@/components/ui/Sheet'
 import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT } from '@/components/soft/soft'
 import { PlanItemPanel } from '../plan/PlanItemPanel'
@@ -146,20 +146,12 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
       {shown.map((r) => (
         <li key={r.id} className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{r.exercise?.name ?? '—'}</span>
-          <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{peekLine(r.prescription, t as never)}</span>
+          <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{summarizeTargets(r.prescription, t as never)}</span>
         </li>
       ))}
       {rows.length > shown.length ? <li className="text-[0.88rem] text-muted">{t('assignments:today.more', { count: rows.length - shown.length })}</li> : null}
     </ul>
   )
-}
-
-/** "4 × 6", "3 × 45 s", "8/8/6" — the sets and the target, without the load (the card is narrow). */
-function peekLine(p: Prescription, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  const sets = p.sets ?? []
-  if (sets.length === 0) return ''
-  const targets = sets.map((s) => fmtTarget(s, t))
-  return targets.every((x) => x === targets[0]) ? `${sets.length} × ${targets[0]}` : targets.join('/')
 }
 
 function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { orgId: string; assignment: Assignment; startBlocked: boolean; onCompleted: (next: Assignment) => void }) {

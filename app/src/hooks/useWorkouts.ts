@@ -3,13 +3,23 @@ import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import type { MediaSummary } from '@/lib/media'
 import type { LoadType, MovementPattern } from './useExercises'
+import type { CoachScript } from './useSessions'
 
 /** Mirrors server/workout/prescription.ts — the load kinds and the typed prescription. */
-export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'free'] as const
+export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'zone', 'watts', 'percent_ftp', 'free'] as const
 export type LoadKind = (typeof LOAD_KINDS)[number]
+
+/** Mirrors server/ability/zones.ts — the five effort zones by their level word; zone N is `ZONE_LEVELS[N - 1]`. */
+export const ZONE_LEVELS = ['very_easy', 'easy', 'moderate', 'hard', 'max'] as const
+export type ZoneLevel = (typeof ZONE_LEVELS)[number]
+/** 2 → `easy`; null outside 1–5. */
+export function levelOfZone(zone: number | null | undefined): ZoneLevel | null {
+  return typeof zone === 'number' && Number.isInteger(zone) && zone >= 1 && zone <= ZONE_LEVELS.length ? ZONE_LEVELS[zone - 1] : null
+}
 
 export interface Load {
   kind: LoadKind
+  /** kg, percent, RPE, RIR, watts — or the zone (1–5) of a `zone` load, which always has one. */
   value?: number
   rm_reps?: number
   text?: string
@@ -43,6 +53,8 @@ export const WORKOUT_LIMITS = {
   restSMax: 1_800,
   kgMax: 1_000,
   percentMax: 200,
+  wattsMax: 2_000,
+  percentFtpMax: 300,
   rmRepsMax: 20,
   rirMax: 10,
   notesMax: 1_000,
@@ -74,8 +86,8 @@ export interface Workout {
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
   cover_url: string | null
   rows: WorkoutRow[]
-  /** How the training page will run the rows: steps with clocks, totals, warnings (server/coach/script.ts). */
-  coach: { steps: unknown[]; totals: { steps: number; timed_steps: number; work_s: number; rest_s: number; estimated_s: number }; warnings: Array<{ code: string; position: number; exercise: string; message: string }> }
+  /** How the training page will run the rows: steps with clocks (each with the reader's own numbers in `guide`), totals, warnings (server/coach/script.ts). */
+  coach: CoachScript
   created_by: string | null
   created_at: string
   updated_at: string

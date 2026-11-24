@@ -28,6 +28,15 @@
       "weight_kg": "Vikt (kg)"
     },
     "finishEarly": "Klar",
+    "guide": {
+      "bpm": "{{range}} slag/min",
+      "effort": "Ansträngning {{range}} av 10",
+      "estimatedMax": "Beräknat max {{kg}} kg",
+      "pace": "{{range}} /km",
+      "topSet": "Toppset {{kg}} kg",
+      "watts": "{{range}} W",
+      "yourMax": "Ditt max {{kg}} kg"
+    },
     "last": "Sista momentet",
     "leave": "Tillbaka till Idag",
     "less": "Minska {{what}}",
@@ -41,6 +50,8 @@
     "pause": "Pausa",
     "paused": "Pausad",
     "plus15": "+15 s",
+    "previous": "Förra gången, {{date}}: {{sets}}",
+    "previousSame": "{{set}} · {{count}} set",
     "ready": "Jag är redo",
     "rest": "Vila",
     "restAfter": "Sedan vila {{time}}",

@@ -40,3 +40,21 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | utforska | explore | the public-programs surface `/utforska` |
 | publicera / dela offentligt | publish / share publicly | `programs.visibility = 'public'` |
 | följa (ett publikt program) | follow (a public program) | deep copy into the personal space + self-assign |
+| förmåga | ability | what an account can do — the page "Förmåga" / "Abilities" (`/coach/abilities`), `athlete_abilities` |
+| zon | zone | an effort zone, 1–5; a workout names it by its level word |
+| mycket lätt | very easy | zone 1 (`very_easy`) |
+| lätt | easy | zone 2 (`easy`) |
+| måttligt | moderate | zone 3 (`moderate`) |
+| hårt | hard | zone 4 (`hard`) |
+| max | max | zone 5 (`max`) — also "ditt max" / "your max" = the 1RM of an exercise |
+| nivå | level | the word of a zone, as the builder's chips name it |
+| ansträngning | effort | how hard it feels, 1–10 — the plain word for a zone's RPE range |
+| maxpuls | max heart rate | slag/min ↔ bpm |
+| tröskeltempo | threshold pace | min:s per km — the pace held for about an hour |
+| FTP | FTP | watts; "% av FTP" ↔ "% of FTP" |
+| toppset | top set | the heaviest set of a row; "% av toppset" ↔ "% of top set" |
+| angivet / ur loggen / används | entered / from the log / in use | the three columns of a max on the abilities page |
+| räkna ut från ett set | work it out from a set | kilos × reps → an estimated max |
+| utan vila | no rest | a row with rest 0 — one bout runs straight into the next; never "vila 0 s" |
+| förra gången | last time | the quiet line in the player with what was done the previous session |
+| koppla (Claude till appen) | connect (Claude to the app) | the MCP connector on the API page; "connector" stays English — it is the word in Claude's own menus |

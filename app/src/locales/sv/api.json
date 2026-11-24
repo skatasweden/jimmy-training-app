@@ -8,6 +8,20 @@
     "done": "Klar",
     "revoke": "Återkalla"
   },
+  "connector": {
+    "copy": "Kopiera adressen",
+    "intro": "Lägg till appen som en connector i Claude (MCP). Då kan Claude läsa och ändra allt i ditt konto mitt i ett samtal — bygga pass, fylla i din förmåga och logga träning — även från Claude-appen i telefonen.",
+    "keyPlaceholder": "<din-nyckel>",
+    "messagesApi": "Claude API (Messages)",
+    "needsKey": "Adressen slutar med din nyckel. Skapa en nyckel här ovanför, så får du hela adressen att kopiera.",
+    "otherIntro": "Program som kan skicka nyckeln i en header behöver ingen nyckel i adressen.",
+    "otherTitle": "Andra sätt att koppla",
+    "step1": "I Claude på webben eller datorn: Customize → Connectors → Add custom connector.",
+    "step2": "Döp den till Finsk Sisu och klistra in adressen här ovanför. Frågar Claude hur du ska logga in, välj ”No sign-in”.",
+    "step3": "Lägg till den och tillåt verktygen. Sedan finns den också i Claude-appen i telefonen.",
+    "title": "Koppla Claude till appen",
+    "warning": "Adressen innehåller nyckeln: den som har adressen kommer åt ditt konto. Återkallar du nyckeln slutar kopplingen att fungera."
+  },
   "errors": {
     "generic": "Något gick fel. Försök igen."
   },

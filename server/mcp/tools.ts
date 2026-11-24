@@ -1,0 +1,277 @@
+/**
+ * The MCP tools — a FACADE over /api/v1, never a second implementation (spec 2026-11-23 §4.7).
+ *
+ * Every tool is ONE /api/v1 request. A curated tool names a route of the inventory `V1_ROUTES`
+ * (server/api-v1/openapi.ts) and its input schema is assembled from that route: the path params,
+ * the query params and the request body's component schema — the same JSON Schemas the OpenAPI
+ * document publishes. So a tool can never accept something the API does not, and nothing here
+ * validates, decides or computes: the request goes through the whole Worker (auth, scopes,
+ * idempotency, audit, the engines) exactly as if the caller had made it over HTTP.
+ *
+ * `api_request` is the one generic tool: any method and path under /api/v1, so nothing the API can
+ * do is out of reach of a connected AI.
+ */
+import { buildComponentSchemas, V1_ROUTES, type V1Method, type V1RouteEntry } from '../api-v1/openapi.js'
+import type { McpToolDescriptor } from './protocol.js'
+
+type Schema = Record<string, unknown>
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+
+/** The /api/v1 request a tool call turns into. `path` is relative to /api/v1. */
+export interface V1Call {
+  method: HttpMethod
+  path: string
+  query: Record<string, string>
+  body?: unknown
+  idempotencyKey?: string
+}
+
+/** The arguments cannot be turned into a request — told to the model as a tool error. */
+export class ToolInputError extends Error {}
+
+export interface McpTool extends McpToolDescriptor {
+  toCall(args: Record<string, unknown>): V1Call
+}
+
+/** One curated tool: a route of V1_ROUTES and the words the model reads. */
+interface RouteTool {
+  name: string
+  title: string
+  description: string
+  route: `${V1Method} /${string}`
+  /** Path params of the route → the tool argument that fills each (default: the param's own name). */
+  path?: Record<string, { arg: string; description: string }>
+  /** Query params of the route that mean nothing for one account's key. */
+  omitQuery?: readonly string[]
+  /** Query params the tool always sends (not arguments). */
+  fixedQuery?: Record<string, string>
+  /** Use this body schema instead of the route's request schema (a narrower write). */
+  body?: Schema
+}
+
+const UUID: Schema = { type: 'string', format: 'uuid' }
+const IDEMPOTENCY: Schema = { type: 'string', maxLength: 200, description: 'Optional. Your own stable id for this write: repeating the call with the same key and the same arguments replays the first answer instead of writing twice.' }
+
+const id = (arg: string, description: string) => ({ id: { arg, description } })
+
+/**
+ * The live-session writes answer the short form (`?view=compact`, server/session/compact.ts): a
+ * person logging from a chat ticks sets off one call at a time, and the whole session on every
+ * call (20–30 000 characters) filled a conversation before an ordinary workout was done.
+ */
+const COMPACT = { view: 'compact' } as const
+
+/**
+ * The same schema, written the way every tool-calling client reads: the OpenAPI components say
+ * "string or null" as `type: ["string", "null"]`, which is legal JSON Schema but which clients
+ * that map onto a single-`type` dialect drop. Here it becomes `anyOf` with one type per branch.
+ * Nothing is added or removed — it is the same contract.
+ */
+export function portableSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(portableSchema)
+  if (!schema || typeof schema !== 'object') return schema
+  const out: Schema = {}
+  for (const [k, v] of Object.entries(schema as Schema)) {
+    out[k] = k === 'properties' && v && typeof v === 'object'
+      ? Object.fromEntries(Object.entries(v as Schema).map(([name, sub]) => [name, portableSchema(sub)]))
+      : k === 'items' || k === 'additionalProperties' || k === 'anyOf' ? portableSchema(v) : v
+  }
+  if (!Array.isArray(out.type)) return out
+  const { type, description, ...rest } = out
+  // a nullable enum carries null in its list (openapi.ts nullable): the null branch says it here
+  const branch = Array.isArray(rest.enum) ? { ...rest, enum: (rest.enum as unknown[]).filter((v) => v !== null) } : rest
+  return { anyOf: (type as string[]).map((t) => (t === 'null' ? { type: 'null' } : { ...branch, type: t })), ...(description === undefined ? {} : { description }) }
+}
+
+const ROUTE_TOOLS: readonly RouteTool[] = [
+  { name: 'whoami', title: 'Who am I', route: 'get /me', description: 'Check the connection: whose account and space this is (user_id, space name) and what the key may do. Call it first.' },
+  { name: 'get_guide', title: 'The full guide', route: 'get /prompt', fixedQuery: { via: 'mcp' }, description: 'The complete rulebook of the app, as text: how workouts, programs, abilities, zones and sessions work, how to write a workout so the app\'s clocks run it, worked examples, the error codes, and a list of every endpoint (for api_request). Read it once before you build or change a workout or a program.' },
+
+  // ── abilities ──
+  { name: 'get_onboarding', title: 'Onboarding questions', route: 'get /onboarding', description: 'The questions to ask a new person about what they can do (body weight, main lifts, max heart rate, FTP, running pace, VO2max) — one at a time, with which are already answered and exactly how to save each answer. Use it before building the first program for somebody whose `complete` is false.' },
+  { name: 'get_abilities', title: 'Read abilities', route: 'get /abilities', description: 'What the person can do: the entered values, what their logged training says (estimated max per lift, and a `suggestion` when the logs point higher than the entered max — tell the person), and their own zone table in heart rate, watts and pace.' },
+  { name: 'set_ability', title: 'Set an ability', route: 'put /abilities/metrics/:metric', path: { metric: { arg: 'metric', description: 'Which ability to set.' } }, description: 'Set one of the person\'s abilities: max_hr_bpm, ftp_w, threshold_pace_s_per_km (seconds per km: 4:30 /km = 270), vo2max or body_weight_kg. Replaces the current value; answers the fresh abilities with the zones recalculated.' },
+  { name: 'set_exercise_max', title: 'Set the max in a lift', route: 'put /abilities/exercises/:id', path: id('exercise_id', 'The exercise (from search_exercises).'), description: 'Set the person\'s max (1RM) in one exercise. Give EITHER `one_rm_kg` (the max itself) OR `from_set` { weight_kg, reps } — a recent heavy set of 1–12 reps; the server works the max out. Percent-of-1RM loads then show as the person\'s own kilos.' },
+  { name: 'remove_ability', title: 'Remove an ability', route: 'delete /abilities/metrics/:metric', path: { metric: { arg: 'metric', description: 'Which ability to remove.' } }, description: 'Remove one entered ability (max_hr_bpm, ftp_w, threshold_pace_s_per_km, vo2max, body_weight_kg).' },
+  { name: 'remove_exercise_max', title: 'Remove the max in a lift', route: 'delete /abilities/exercises/:id', path: id('exercise_id', 'The exercise whose entered max to remove.'), description: 'Remove the entered max of one exercise. The estimate from the logs, if there is one, is used instead.' },
+
+  // ── exercises ──
+  { name: 'search_exercises', title: 'Search exercises', route: 'get /exercises', description: 'Search the ONE exercise list every account shares. Always search before adding: a workout row needs an exercise id, and reusing the same exercise is what makes training comparable.' },
+  { name: 'add_exercise', title: 'Add an exercise', route: 'post /exercises', description: 'Add an exercise to the shared list — get-or-create by name: a name that already exists answers the existing exercise and changes nothing. Use movement_pattern "locomotion" for running, cycling, rowing and skiing.' },
+
+  // ── workouts ──
+  { name: 'list_workouts', title: 'List workouts', route: 'get /workouts', description: 'The workouts in the person\'s space (summaries). Read one with get_workout.' },
+  { name: 'get_workout', title: 'Read a workout', route: 'get /workouts/:id', path: id('workout_id', 'The workout.'), description: 'One workout with its rows and `coach`: every set in the order the app plays it, with the clocks and — in `guide` — the person\'s own kilos, watts, heart rate and pace.' },
+  { name: 'create_workout', title: 'Create a workout', route: 'post /workouts', description: 'Create a workout, with its rows inline. Each row is an exercise_id and a structured prescription: one set per bout, exactly one of reps | reps_range | time_s | distance_m per set, a load (prefer the relative kinds: percent_rm, zone with level easy|moderate|hard, percent_ftp), and rest_s. After the call read `coach.warnings` in the answer: [] means the app has every clock it needs; otherwise fix the rows with replace_workout_rows.' },
+  { name: 'replace_workout_rows', title: 'Replace the rows of a workout', route: 'put /workouts/:id/rows', path: id('workout_id', 'The workout to rewrite.'), description: 'Replace the whole ordered row list of a workout (keep a row\'s id to keep its history). Read `coach.warnings` in the answer and write again until it is [].' },
+
+  // ── programs ──
+  { name: 'list_programs', title: 'List programs', route: 'get /programs', description: 'The programs in the person\'s space: the ones they built and their own copies of programs they follow.' },
+  { name: 'get_program', title: 'Read a program', route: 'get /programs/:id', path: id('program_id', 'The program.'), description: 'One program of the person\'s space with its days (each day a workout, or a rest day).' },
+  { name: 'create_program', title: 'Create a program', route: 'post /programs', description: 'Create a program from workouts. schedule_mode "sequence" = an ordered list of days walked at the person\'s own pace; "weekly" = every day has week_number and weekday (1 = Monday). A rest day is workout_id null. To train it: api_request POST /assignments { program_id, athlete_user_id: <user_id from whoami> }.' },
+  { name: 'replace_program_days', title: 'Replace the days of a program', route: 'put /programs/:id/days', path: id('program_id', 'The program to rewrite.'), description: 'Replace the whole day list of a program (keep a day\'s id to keep its history). Everybody following it gets the change in their plan.' },
+  {
+    name: 'set_program_visibility', title: 'Publish or unpublish a program', route: 'patch /programs/:id', path: id('program_id', 'The program.'),
+    body: { type: 'object', properties: { visibility: { type: 'string', enum: ['public', 'private'], description: 'public = listed for every account to follow.' } }, required: ['visibility'] },
+    description: 'Publish a program so every account can find and follow it, or make it private again. Ask the person before publishing. A program needs at least one day.',
+  },
+
+  // ── explore + follow ──
+  { name: 'explore_programs', title: 'Find public programs', route: 'get /explore/programs', description: 'Search the public programs of every account.' },
+  { name: 'get_public_program', title: 'Read a public program', route: 'get /explore/programs/:id', path: id('program_id', 'A public program (from explore_programs).'), description: 'One public program in full — days, workouts, prescriptions, exercises — to judge it before following.' },
+  { name: 'follow_program', title: 'Follow a public program', route: 'post /explore/programs/:id/follow', path: id('program_id', 'The public program to follow.'), description: 'Follow a public program: it is copied into the person\'s own space (theirs to change) and started for them. Answers the copy\'s program_id and the assignment_id whose plan drives their training.' },
+
+  // ── assignments + the plan ──
+  { name: 'list_assignments', title: 'What the person is following', route: 'get /assignments', omitQuery: ['athlete_user_id'], description: 'The programs the person is training, each with its `plan`: `next` (the workout to do now), `today`, `upcoming`, `finished`. Use status "active" for what is going on now, and pass `date` as the person\'s local day.' },
+  { name: 'get_plan', title: 'Read the plan of an assignment', route: 'get /assignments/:id/plan', path: id('assignment_id', 'The assignment (from list_assignments or follow_program).'), description: 'The plan queue of one assignment: next, today, upcoming, optional, finished. `next.id` is the plan_item_id to start a session from.' },
+
+  // ── sessions ──
+  { name: 'list_sessions', title: 'Training history', route: 'get /sessions', omitQuery: ['athlete_user_id'], description: 'What the person has trained, newest first (summaries). Read one with get_session.' },
+  { name: 'get_session', title: 'Read a session', route: 'get /sessions/:id', path: id('session_id', 'The session.'), description: 'One session: what was prescribed when it started and every logged set.' },
+  { name: 'get_current_session', title: 'The session in progress', route: 'get /sessions/current', description: 'The session the person has in progress right now, or null. Use it to pick up logging where they are.' },
+  { name: 'start_session', title: 'Start a session', route: 'post /sessions/start', description: 'Start training: { workout_id } for a workout on its own, or { assignment_id, plan_item_id } for the next item of a plan. The answer\'s `coach.steps` is the workout set by set (position, set_number, and `guide` — the person\'s own numbers) and `previous` what they did last time. One session at a time: a conflict names the open session in details.session_id.' },
+  {
+    name: 'log_set', title: 'Log a set', route: 'put /sessions/:id/rows/:position/sets/:setNumber',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row: `set_number` of the coach step.' } },
+    fixedQuery: COMPACT,
+    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
+  },
+  {
+    name: 'remove_set_log', title: 'Un-log a set', route: 'delete /sessions/:id/rows/:position/sets/:setNumber',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row.' } },
+    fixedQuery: COMPACT,
+    description: 'Remove the log of one set of the session in progress (it was logged by mistake). Answers the same short form as log_set.',
+  },
+  { name: 'complete_session', title: 'Finish the session', route: 'post /sessions/:id/complete', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Finish the session in progress. It becomes a permanent record and the plan item it was started from is done. Optional: rpe_session (how hard the whole session felt, 1–10) and athlete_notes. Answers the short form (status, summary, progress); read the record with get_session.' },
+  { name: 'abandon_session', title: 'Abandon the session', route: 'post /sessions/:id/abandon', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Stop the session in progress without finishing it. What was logged is kept; the plan item stays planned. Ask the person first.' },
+  { name: 'import_session', title: 'Log a finished session in one call', route: 'post /sessions', description: 'Record a whole session that is already done (the person tells you afterwards): the workout (or assignment + plan item) and a verdict per row — done, adjusted with the sets actually performed, or skipped. For logging while they train use start_session and log_set instead.' },
+]
+
+function routeOf(spec: RouteTool): V1RouteEntry {
+  const [method, path] = spec.route.split(' ') as [V1Method, string]
+  const entry = V1_ROUTES.find((r) => r.method === method && r.path === path)
+  if (!entry) throw new Error(`MCP tool ${spec.name}: ${spec.route} is not a route of V1_ROUTES`)
+  return entry
+}
+
+function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTool {
+  const route = routeOf(spec)
+  const method = route.method.toUpperCase() as HttpMethod
+  const write = method !== 'GET'
+  const properties: Record<string, Schema> = {}
+  const required: string[] = []
+
+  // path params → required arguments
+  const pathArgs: Array<{ param: string; arg: string }> = []
+  for (const m of route.path.matchAll(/:([A-Za-z0-9_]+)/g)) {
+    const param = m[1]!
+    const named = spec.path?.[param]
+    const arg = named?.arg ?? param
+    properties[arg] = { ...(route.params?.[param]?.schema ?? UUID), description: named?.description ?? route.params?.[param]?.description ?? param }
+    required.push(arg)
+    pathArgs.push({ param, arg })
+  }
+
+  // query params → optional arguments
+  const queryArgs: string[] = []
+  for (const q of route.query ?? []) {
+    if (spec.omitQuery?.includes(q.name) || spec.fixedQuery?.[q.name] !== undefined) continue
+    properties[q.name] = { ...q.schema, description: q.description }
+    queryArgs.push(q.name)
+  }
+
+  // the request body's own properties → arguments
+  const body = spec.body ?? (route.request ? schemas[route.request] : undefined)
+  const bodyArgs = Object.keys((body?.properties as Record<string, Schema> | undefined) ?? {})
+  for (const key of bodyArgs) properties[key] = (body!.properties as Record<string, Schema>)[key]!
+  for (const key of (body?.required as string[] | undefined) ?? []) required.push(key)
+  if (write) properties.idempotency_key = IDEMPOTENCY
+
+  const inputSchema = portableSchema({ type: 'object', properties, ...(required.length > 0 ? { required } : {}) }) as Schema
+  if (Object.keys(properties).length === 0) inputSchema.additionalProperties = false
+
+  return {
+    name: spec.name,
+    title: spec.title,
+    description: spec.description,
+    inputSchema,
+    annotations: {
+      title: spec.title,
+      readOnlyHint: !write,
+      destructiveHint: method === 'DELETE' || spec.name === 'abandon_session',
+      idempotentHint: method === 'GET' || method === 'PUT' || method === 'DELETE',
+      openWorldHint: false,
+    },
+    toCall(args) {
+      let path = route.path
+      for (const { param, arg } of pathArgs) {
+        const value = args[arg]
+        if ((typeof value !== 'string' || value.length === 0) && !(typeof value === 'number' && Number.isInteger(value))) throw new ToolInputError(`Missing argument: ${arg}`)
+        path = path.replace(`:${param}`, encodeURIComponent(String(value)))
+      }
+      const query: Record<string, string> = { ...spec.fixedQuery }
+      for (const name of queryArgs) {
+        const value = args[name]
+        if (value !== undefined && value !== null && value !== '') query[name] = String(value)
+      }
+      const call: V1Call = { method, path, query }
+      if (body) {
+        const payload: Record<string, unknown> = {}
+        for (const key of bodyArgs) if (args[key] !== undefined) payload[key] = args[key]
+        call.body = payload
+      }
+      if (write && typeof args.idempotency_key === 'string' && args.idempotency_key.length > 0) call.idempotencyKey = args.idempotency_key
+      return call
+    },
+  }
+}
+
+const API_REQUEST: McpTool = {
+  name: 'api_request',
+  title: 'Any API request',
+  description: 'Make any request of the HTTP API (everything under /api/v1) for which there is no tool of its own: edit or delete a workout, a program or an exercise, duplicate, start or stop following a program you built, change a plan (skip, move, reorder, add), favourites. Every endpoint, with the fields of its body, is listed at the end of get_guide. `path` is relative to /api/v1 and written as in that list, e.g. "/assignments/{id}/cancel" with the id filled in.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      method: { type: 'string', enum: [...HTTP_METHODS] },
+      path: { type: 'string', description: 'Path under /api/v1, starting with "/". Example: "/workouts/3f6c…/duplicate".' },
+      query: { type: 'object', additionalProperties: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] }, description: 'Query parameters, e.g. { "limit": 20 }.' },
+      body: { type: 'object', additionalProperties: true, description: 'The JSON body of a POST, PATCH or PUT.' },
+      idempotency_key: IDEMPOTENCY,
+    },
+    required: ['method', 'path'],
+  },
+  annotations: { title: 'Any API request', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  toCall(args) {
+    const method = typeof args.method === 'string' ? (args.method.toUpperCase() as HttpMethod) : null
+    if (!method || !HTTP_METHODS.includes(method)) throw new ToolInputError(`method must be one of ${HTTP_METHODS.join(', ')}`)
+    if (typeof args.path !== 'string' || !args.path.startsWith('/')) throw new ToolInputError('path must start with "/" and is relative to /api/v1, e.g. "/workouts"')
+    const query: Record<string, string> = {}
+    if (args.query !== undefined && args.query !== null) {
+      if (typeof args.query !== 'object' || Array.isArray(args.query)) throw new ToolInputError('query must be an object of name → value')
+      for (const [k, v] of Object.entries(args.query as Record<string, unknown>)) if (v !== undefined && v !== null) query[k] = String(v)
+    }
+    const call: V1Call = { method, path: args.path, query }
+    if (method !== 'GET' && args.body !== undefined && args.body !== null) call.body = args.body
+    if (method !== 'GET' && typeof args.idempotency_key === 'string' && args.idempotency_key.length > 0) call.idempotencyKey = args.idempotency_key
+    return call
+  },
+}
+
+let cached: McpTool[] | null = null
+
+/** The tool list, in a fixed order (built once per isolate — the inventory is static). */
+export function mcpTools(): McpTool[] {
+  if (!cached) {
+    const schemas = buildComponentSchemas()
+    cached = [...ROUTE_TOOLS.map((spec) => buildRouteTool(spec, schemas)), API_REQUEST]
+  }
+  return cached
+}
+
+/** What `tools/list` answers: the tools without their request builder. */
+export function describeTools(): McpToolDescriptor[] {
+  return mcpTools().map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations }))
+}

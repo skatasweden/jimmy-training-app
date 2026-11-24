@@ -58,4 +58,12 @@ describe('api-v1 scopes', () => {
     expect(checkV1Scope(['exercises:read'], 'GET', '/api/v1/reports').ok).toBe(false)
     expect(checkV1Scope(['read'], 'POST', '/api/v1/reports').ok).toBe(false)
   })
+
+  it('1.4.0: abilities and onboarding ride on the sessions scope (the scope list is frozen)', () => {
+    expect(checkV1Scope(['sessions:read'], 'GET', '/api/v1/abilities').ok).toBe(true)
+    expect(checkV1Scope(['sessions:read'], 'GET', '/api/v1/onboarding').ok).toBe(true)
+    expect(checkV1Scope(['sessions:read'], 'PUT', '/api/v1/abilities/metrics/ftp_w').ok).toBe(false)
+    expect(checkV1Scope(['sessions:write'], 'PUT', '/api/v1/abilities/metrics/ftp_w').ok).toBe(true)
+    expect(checkV1Scope(['workouts:read', 'workouts:write'], 'GET', '/api/v1/abilities').ok).toBe(false)
+  })
 })

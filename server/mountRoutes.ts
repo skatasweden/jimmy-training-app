@@ -5,9 +5,10 @@
  *
  * Order matters:
  *   1. onError — uniform 500, never `String(err)` to the client (G8)
- *   2. /api/health and /public/* — BEFORE auth (liveness + public invite/token surfaces)
+ *   2. /api/health, /public/* and /.well-known/* — BEFORE auth (liveness, public surfaces, and
+ *      the plain "there is no OAuth here" answer MCP clients probe for)
  *   3. authMiddleware on /api/* — everything below is authenticated
- *   4. domain routers, /api/v1 mounted explicitly
+ *   4. domain routers, then the MCP endpoint, then /api/v1 mounted explicitly
  */
 import type { Hono } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -24,7 +25,10 @@ import { createSessionRoutes } from './session/routes.js'
 import { createFavoriteRoutes } from './favorites/routes.js'
 import { createExploreRoutes } from './explore/routes.js'
 import { createApiKeyRoutes } from './api-keys/routes.js'
+import { createAbilityRoutes } from './ability/routes.js'
 import { createApiV1Routes } from './api-v1/routes.js'
+import { createMcpRoutes } from './mcp/routes.js'
+import { MCP_PATH } from './middleware/auth.js'
 import type { AppEnv } from './app-env.js'
 export type { AppEnv } from './app-env.js'
 
@@ -55,6 +59,12 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   )
   // /public/* routers (invitation by token, …) mount here in slice 2.
 
+  // OAuth discovery probes (`/.well-known/oauth-protected-resource[/…]`, `oauth-authorization-server`,
+  // `openid-configuration`): an MCP client asks for them before or after it connects. This server
+  // has no OAuth — the answer must be a plain JSON 404, never the SPA's index.html (wrangler.toml
+  // `run_worker_first` sends /.well-known/* here instead of to the static assets).
+  app.all('/.well-known/*', (c) => c.json({ error: 'not_found' }, 404))
+
   // 3. The auth wall. Everything under /api/* from here on requires a verified caller.
   app.use('/api/*', authMiddleware(config, deps.supabase))
 
@@ -70,7 +80,11 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.route('/api/favorites', createFavoriteRoutes(deps))
   app.route('/api/explore', createExploreRoutes(deps)) // published content, G1-only (spec 2026-08-28)
   app.route('/api/api-keys', createApiKeyRoutes(deps))
+  app.route('/api/abilities', createAbilityRoutes(deps)) // what the person can do: 1RM, FTP, max heart rate … (spec 2026-11-23)
   // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2b (deferred)
-  // 5. The frozen external contract — explicit, last (slice 8, docs/EXTERNAL-API.md).
+  // 5. The MCP endpoint — a facade over /api/v1 that sends each tool call back through THIS app
+  //    (server/mcp/routes.ts). Mounted before /api/v1 so the v1 catch-all never sees it.
+  app.route(MCP_PATH, createMcpRoutes(deps, app))
+  // 6. The frozen external contract — explicit, last (slice 8, docs/EXTERNAL-API.md).
   app.route('/api/v1', createApiV1Routes(deps))
 }

@@ -5,21 +5,33 @@
  * session must be in progress (409 not_in_progress) and the caller its athlete (the route
  * enforces self-only writes; the RPC's `status = 'in_progress'` guard is the second lock).
  *
- * The same engine logs ONE set at a time (logSet / removeSet) — what the training page does as the
- * athlete ticks sets off: the row's current logs are read, the one set is written into them
- * (derive.ts mergeSetLog) and the row is replaced through the same RPC.
+ * The same engine logs ONE set at a time (logSet) — what the training page and an AI do as sets
+ * are ticked off: the set's row to write is computed (derive.ts logForSet) and written through the
+ * RPC session_write_set_log, which touches exactly that (position, set_number) under the session's
+ * row lock — so sets of the same row logged at the same time never overwrite each other.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
-import { logForSet, logsForVerdict, mergeSetLog, type SetLogWrite } from './derive.js'
+import { isEmptyExtraSet, logForSet, logsForVerdict, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
-import { readSnapshot } from './snapshot.js'
+import { readSnapshot, type Snapshot, type SnapshotRow } from './snapshot.js'
 import { LOG_COLUMNS, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
 import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from './validate.js'
 
 export type VerdictResult =
   | { ok: true; session: SessionDto }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string }
+
+/**
+ * The kilos the coach script resolves for the sets of one row — the SAME guide the training page
+ * shows (server/coach/guide.ts), from the abilities frozen in the snapshot. `rowLogs` = the sets
+ * already logged in the row: a percent_top_set is a share of the row's top set as lifted.
+ */
+function guideKgOf(snapshot: Snapshot, row: SnapshotRow, rowLogs: SetLogWrite[] = []): GuideKg {
+  const guides = guidesOfRow(row, snapshot.abilities, rowLogs)
+  return (setNumber) => guides[setNumber - 1]?.kg ?? null
+}
 
 export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, body: unknown): Promise<VerdictResult> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, status: 400, error: 'invalid_body' }
@@ -29,10 +41,12 @@ export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, 
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshotRow = readSnapshot(row.prescription_snapshot).rows.find((r) => r.position === position)
+  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
-  const logs = logsForVerdict(snapshotRow, v.value)
+  // The verdict replaces every set of the row, so nothing logged in it can be the top set.
+  const logs = logsForVerdict(snapshotRow, v.value, guideKgOf(snapshot, snapshotRow))
   const { data, error } = await supabase.rpc('session_replace_row_logs', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_logs: logs })
   if (error) {
     console.error('[session] verdict failed', error.message)
@@ -64,7 +78,8 @@ async function readRowLogs(supabase: SupabaseClient, sessionId: string, position
 /**
  * Log ONE set of a snapshot row (`body` null = remove that set's log). `{}` = done as prescribed;
  * any of reps / weight_kg / time_s / distance_m / rpe / rir replaces the prescribed value;
- * `{ skipped: true }` skips the set. Sets beyond the plan are allowed (an extra set).
+ * `{ skipped: true }` skips the set. A set number beyond the plan is an extra set: it has no
+ * prescription to copy, so it must carry what was done (400 `invalid_sets` otherwise).
  */
 export async function logSet(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, setNumber: number, body: unknown): Promise<VerdictResult> {
   let input = null
@@ -78,13 +93,19 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshotRow = readSnapshot(row.prescription_snapshot).rows.find((r) => r.position === position)
+  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
-  const existing = await readRowLogs(supabase, sessionId, position)
-  if (!existing) return { ok: false, status: 500, error: 'update_failed' }
-  const logs = mergeSetLog(existing, setNumber, input ? logForSet(snapshotRow, setNumber, input) : null)
-  const { data, error } = await supabase.rpc('session_replace_row_logs', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_logs: logs })
+  let log: SetLogWrite | null = null
+  if (input) {
+    // The row's other logs are read only for the guide (a percent_top_set follows the top set as lifted).
+    const existing = await readRowLogs(supabase, sessionId, position)
+    if (!existing) return { ok: false, status: 500, error: 'update_failed' }
+    log = logForSet(snapshotRow, setNumber, input, guideKgOf(snapshot, snapshotRow, existing))
+    if (isEmptyExtraSet(log)) return { ok: false, status: 400, error: 'invalid_sets' }
+  }
+  const { data, error } = await supabase.rpc('session_write_set_log', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_set_number: setNumber, p_log: log })
   if (error) {
     console.error('[session] set log failed', error.message)
     return { ok: false, status: 500, error: 'update_failed' }

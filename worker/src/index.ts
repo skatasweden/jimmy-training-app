@@ -5,7 +5,7 @@
  *
  * `fetch` builds the app from the typed `Env` (worker-configuration.d.ts, generated from
  * wrangler.toml) and delegates to server/mountRoutes.ts. Static assets (the SPA) are served by the
- * `[assets]` binding in wrangler.toml with `run_worker_first = ["/api/*", "/public/*"]`, so this
+ * `[assets]` binding in wrangler.toml with `run_worker_first = ["/api/*", "/public/*", "/.well-known/*"]`, so this
  * Worker only ever sees API/public traffic (plus, in dev, whatever the plugin routes here).
  *
  * When a cron or queue is added: export `scheduled()` / `queue()` here, building the SAME
