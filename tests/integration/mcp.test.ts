@@ -152,7 +152,8 @@ describe('/api/v1/mcp — Claude as a connector', () => {
   })
 
   it('api_request cannot leave /api/v1 and cannot call the MCP endpoint itself', async () => {
-    for (const path of ['/../user/profile', '/mcp', `/mcp/${key}`, '/../../api/health']) {
+    // percent-escapes are read the way the router reads them: "/%6Dcp" is "/mcp"; a path that does not decode is refused
+    for (const path of ['/../user/profile', '/mcp', `/mcp/${key}`, '/../../api/health', '/%6Dcp', '/%6dc%70/x', '/%2e%2e/user/profile', '/%zz']) {
       const res = await call<string>(key, 'api_request', { method: 'GET', path })
       expect(res.isError, path).toBe(true)
       expect(res.raw).toContain('must stay under /api/v1')

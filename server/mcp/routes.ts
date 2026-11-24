@@ -45,6 +45,18 @@ function isMcpPath(path: string): boolean {
   return path === MCP_PATH || path.startsWith(`${MCP_PATH}/`)
 }
 
+/** A pathname as the router matches it: percent-escapes decoded, case as written. null = it cannot be decoded. */
+function routedPath(pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname)
+  } catch {
+    return null
+  }
+}
+
+/** Set on every request a tool call makes to this Worker; a request carrying it is never handled as MCP again (a tool can never call a tool). */
+const SUBREQUEST_HEADER = 'X-Fs-Mcp-Subrequest'
+
 export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv> {
   const { supabase } = deps
   const app = new Hono<AppEnv>()
@@ -52,10 +64,13 @@ export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv>
   /** The tool call as a request to this same Worker, with the caller's key. */
   async function runCall(c: Context<AppEnv>, token: string, call: V1Call): Promise<ToolOutcome> {
     const url = new URL(`/api/v1${call.path}`, c.req.url)
-    // Still a /api/v1 request after the URL is normalised ("/../user" is not), and never this endpoint again.
-    if (!isV1Path(url.pathname) || isMcpPath(url.pathname)) throw new ToolInputError('path must stay under /api/v1 (and cannot be the MCP endpoint itself)')
+    // Still a /api/v1 request after the URL is normalised ("/../user" is not), and never this endpoint
+    // again. The router decodes percent-escapes before it matches ("/%6Dcp" is "/mcp" to it), so the
+    // check reads the path the way the router will; a path that does not decode is refused.
+    const routed = routedPath(url.pathname)
+    if (routed === null || !isV1Path(routed) || isMcpPath(routed)) throw new ToolInputError('path must stay under /api/v1 (and cannot be the MCP endpoint itself)')
     for (const [k, v] of Object.entries(call.query)) url.searchParams.set(k, v)
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}`, [SUBREQUEST_HEADER]: '1' }
     if (call.body !== undefined) headers['Content-Type'] = 'application/json'
     if (call.idempotencyKey) headers[IDEMPOTENCY_HEADER] = call.idempotencyKey
     const res = await root.fetch(
@@ -71,6 +86,7 @@ export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv>
   }
 
   const handle = async (c: Context<AppEnv>) => {
+    if (c.req.header(SUBREQUEST_HEADER)) return apiError(c, 'forbidden', 'A tool call cannot reach the MCP endpoint')
     const key = c.get('apiKey')
     const credential = requestCredential(c.req.path, c.req.header('Authorization'))
     if (!key || !credential) return apiError(c, 'forbidden', 'The MCP endpoint is authenticated with an API key: Authorization: Bearer fs_live_…, or the key as the last part of the URL')
