@@ -104,4 +104,24 @@ describe('TrainProgramsPage — a feed: my programs as circles, public programs 
     expect(screen.getByText('Du har inga program än. Följ ett här nedanför.')).toBeTruthy()
     expect(screen.queryByTestId('my-programs-row')).toBeNull()
   })
+
+  it('an empty feed says why: nothing public, only my own programs public, or no search hits', () => {
+    renderPage()
+    expect(screen.getByText('Inga publika program ännu.')).toBeTruthy()
+  })
+
+  it('only my own programs are public: the empty feed says others see them here', () => {
+    programs.push(pr({ visibility: 'public' }), pr({ id: 'p2', name: 'Veckor', visibility: 'public' }))
+    publicPrograms.push(pub({ id: 'p1', creator: { org_id: 'o1', name: 'Fia' } }), pub({ id: 'p2', creator: { org_id: 'o1', name: 'Fia' } }))
+    renderPage()
+    expect(screen.queryByText('Inga publika program ännu.')).toBeNull()
+    expect(screen.getByText('Inga andra har publicerat program ännu. Dina 2 publika program syns här för alla andra.')).toBeTruthy()
+  })
+
+  it('a search with no hits says so, not that nothing is public', () => {
+    publicPrograms.push(pub({ id: 'p1', creator: { org_id: 'o1', name: 'Fia' } }))
+    renderPage()
+    fireEvent.change(screen.getByPlaceholderText('Sök program …'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Inga program matchar sökningen.')).toBeTruthy()
+  })
 })
