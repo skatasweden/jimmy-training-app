@@ -1,4 +1,4 @@
-/** Segmented control for ≤4 options instead of a native `<select>`: hairline frame, ink fill on the active segment. */
+/** Segmented control for ≤4 options instead of a native `<select>`: hairline frame, ink fill on the active segment. Four long options wrap onto a second line on a narrow screen instead of leaving it. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -15,7 +15,7 @@ export function Segmented<T extends string>({
   render: (v: T) => string
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded border border-line p-[2px]">
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap rounded border border-line p-[2px]">
       {options.map((o) => (
         <button
           key={o}
