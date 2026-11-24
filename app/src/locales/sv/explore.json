@@ -18,9 +18,9 @@
     "empty": "Inga publika program ännu.",
     "emptyOnlyOwn_one": "Inga andra har publicerat program ännu. Ditt publika program syns här för alla andra.",
     "emptyOnlyOwn_other": "Inga andra har publicerat program ännu. Dina {{count}} publika program syns här för alla andra.",
+    "noMatch": "Inga program matchar sökningen.",
     "search": "Sök",
-    "searchPlaceholder": "Sök program …",
-    "noMatch": "Inga program matchar sökningen."
+    "searchPlaceholder": "Sök program …"
   },
   "post": {
     "follow": "Följ",
