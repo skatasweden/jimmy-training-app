@@ -382,7 +382,9 @@ valid key may open the endpoint (`mcp` is a contract segment in `checkV1Scope`) 
 happens on each request a tool makes.
 
 Verified 2026-11-23 against the local Worker with curl and with the official MCP inspector CLI
-(handshake, tool list, a read tool, a write tool, both credential forms). **Not verified:** a real
+(handshake, tool list, a read tool, a write tool, both credential forms), and again on 2026-11-24 as
+part of the whole story (onboarding → abilities → a workout → the session on the phone → what the
+logs taught, read back with `get_abilities`). **Not verified:** a real
 Claude connector against a public URL — the endpoint is not deployed. Known unknowns from
 Anthropic's public tracker: a secret in the *query string* stopped working for tool calls in 2026
 (so the key is a path segment, not `?key=`); whether a path secret is tolerated long-term is not

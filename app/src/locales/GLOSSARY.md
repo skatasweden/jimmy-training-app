@@ -55,5 +55,6 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | toppset | top set | the heaviest set of a row; "% av toppset" ↔ "% of top set" |
 | angivet / ur loggen / används | entered / from the log / in use | the three columns of a max on the abilities page |
 | räkna ut från ett set | work it out from a set | kilos × reps → an estimated max |
+| utan vila | no rest | a row with rest 0 — one bout runs straight into the next; never "vila 0 s" |
 | förra gången | last time | the quiet line in the player with what was done the previous session |
 | koppla (Claude till appen) | connect (Claude to the app) | the MCP connector on the API page; "connector" stays English — it is the word in Claude's own menus |

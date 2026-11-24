@@ -1,6 +1,8 @@
 # Abilities, zones, learning, onboarding and MCP — design
 
-**Date:** 2026-11-23 · **Status:** being built on `work/abilities` — decided by delegation (Erik:
+**Date:** 2026-11-23 · **Status:** built on the branch `work/abilities` and proved end to end
+against the local Worker (§9, 2026-11-24); **not merged to `main`, not deployed** — Erik has not
+seen it yet. Decided by delegation (Erik:
 "you can do this yourself … take your own initiative … I am going away, you have to manage on your
 own"), so every choice below that is not marked **ERIK** is Claude's call and can be overruled.
 Builds on `2026-11-23-digital-coach-design.md` (the coach script and the player) — read that first.
@@ -381,7 +383,8 @@ Where the build differs from §4.8, or adds to it. `ARCHITECTURE_PRD.md` §4.2�
 - **The sets to come carry their kilos too** (` · ≈ 95 kg`), not only the set in hand.
 - **One-line summaries**: whole minutes from two up read as minutes (`3 × 2 min`, was `3 × 120 s`),
   and sets that repeat as a block read as the block: `6 × (5 min @ Lätt + 30 s @ Hårt)`. Both apply
-  to every load kind, not only the new ones.
+  to every load kind, not only the new ones. A rest of 0 reads `utan vila` ("go straight on"), not
+  `vila 0 s`.
 - **A `percent_rm` / `percent_top_set` set always has a kilo field**, also on an exercise whose
   load type is not `weight`.
 - **A zone line in the builder has no RPE and RIR boxes** (a zone already says how hard) unless a
@@ -404,3 +407,61 @@ Where the build differs from §4.8, or adds to it. `ARCHITECTURE_PRD.md` §4.2�
 - **Not built:** the builder does not show the person's own numbers beside a row (the workout
   answer carries them in `coach.steps[].guide`), and still does not show `coach.warnings`.
 
+## 9. Proved end to end (2026-11-24)
+
+The whole story was driven against the local Worker (workerd, port 5195) on fresh accounts, with
+the four checks green (`typecheck`; `vitest` 61 files / 484 tests; `test:app` 37 files / 189 tests;
+`vite build`).
+
+**As an outside AI, with only an API key and curl.** `GET /onboarding` (seven questions, nothing
+answered) → body weight, a squat max from a set (100 kg × 5 → 116.5 kg), max heart rate, FTP and
+threshold pace saved → `GET /onboarding` says `complete: true`. A workout written with a bare timed
+run answers `rest_missing` and `intensity_missing`; the same rows with `{ kind: 'zone', level }` and
+`rest_s: 0` answer `warnings: []`. Read back, every step carries the guide in that person's numbers
+(80 % → 92.5 kg; easy → 140–188 W, 114–133 beats/min, 4:44–5:21 /km). A program with the workout,
+assigned to the key's owner, puts it on Idag.
+
+**Through the MCP endpoint.** `initialize` (2025-11-25 and 2025-06-18), `tools/list` (34 tools),
+`get_onboarding`, `get_workout`, `get_abilities`, `set_ability` (and its refusal of a value out of
+range as `isError: true`), `whoami` and `api_request` with the key in the URL, `server/discover` and
+a tool call in the 2026-07-28 form, and the misses (401 for a wrong key in the header, a JSON 404
+for one in the URL and for `/.well-known/*`).
+
+**On a phone-sized screen** (headless Chromium with touch, 390 × 844 and 320 × 568). Idag → "Starta
+passet" → the set in hand says `5 × 80 % av 1RM` with `≈ 92,5 kg · Ditt max 116,5 kg`, the stepper
+starts on 92,5 and "Klar" stores 5 × 92.5 kg as `done`; 105 kg on the third set is still `done`. The
+run shows "Lätt" with the three targets; "Starta 5:00" opens the full-screen clock, which hands over
+easy → hard → easy → hard and opens the finish sheet **without a tap** (the 30 s hard bout was
+watched in real time; the five-minute bouts were fast-forwarded to their last seconds with the
+browser's clock and the hand-over then watched). Nine sets stored, the session completed, Idag says
+"1 av 3 klara".
+
+**What the system learned from it.** The abilities page shows the squat estimate 122.5 kg "ur
+loggen" from 105 kg × 5 beside the entered 116.5 kg, with the suggestion line; "Använd" writes it.
+The RDL, never entered, is used at its estimate (60 kg × 8 → 76 kg). The same is in
+`get_abilities` over MCP. The next session of the program then asks for `≈ 97,5 kg · Ditt max
+122,5 kg` and shows "Förra gången, 24 nov: 5 × 92,5 kg, 5 × 92,5 kg, 5 × 105 kg".
+
+**The same for an account with no abilities.** `5 × 80 % av 1RM` stands alone with an empty kilo
+field, a zone shows "Ansträngning 3–4 av 10" and nothing else, the clock chain runs the same. After
+one session with 70 kg × 5 typed in, the next one asks for `≈ 65 kg · Beräknat max 81,5 kg`.
+
+**Fixed on the way:** a row with rest 0 read "vila 0 s" (now "utan vila"); the rest dock cut the
+next set's ask to "5 × 80 …" (two lines now, and below 360px the +15 s pill is on the full clock
+only); the card summary could leave a lone "s" on its second line; the four formula options on the
+abilities page were cut at 320px.
+
+**Not verified, and why**
+
+- **A real Claude connector.** Claude needs a public HTTPS address and nothing is deployed. Whether
+  Claude accepts the key as a path segment of the URL, and whether a connector can be added from
+  the phone app itself, is unknown until the first deploy.
+- **Sound and vibration.** The page asks for them at every turn (23 beeps and 8 buzzes were counted
+  in one session), but a headless browser has no speaker. iOS Safari does not vibrate at all.
+- **A real phone.** `dvh` in the full-screen clock, the safe areas of the installed app and a
+  locked screen during a five-minute bout have only been seen in desktop Chromium's phone mode.
+- **The workout builder below about 360px**: its page header (Tillbaka · Duplicera · Ta bort) is
+  wider than the screen — older than this feature, and the builder is a computer page. The row
+  editor with the zone chips fits.
+- A set logged with no kilos reads as the bare number of reps ("5") in the player and in "Förra
+  gången" — as bodyweight sets have since the digital coach.
