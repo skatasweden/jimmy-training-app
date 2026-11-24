@@ -449,7 +449,8 @@ one session with 70 kg × 5 typed in, the next one asks for `≈ 65 kg · Beräk
 **Fixed on the way:** a row with rest 0 read "vila 0 s" (now "utan vila"); the rest dock cut the
 next set's ask to "5 × 80 …" (two lines now, and below 360px the +15 s pill is on the full clock
 only); the card summary could leave a lone "s" on its second line; the four formula options on the
-abilities page were cut at 320px.
+abilities page were cut at 320px; a five-digit total ("10800 kg") left its card on the finish sheet
+at 320px.
 
 **Not verified, and why**
 
