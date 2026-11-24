@@ -1,7 +1,8 @@
 # Abilities, zones, learning, onboarding and MCP — design
 
-**Date:** 2026-11-23 · **Status:** built on the branch `work/abilities` and proved end to end
-against the local Worker (§9, 2026-11-24); **not merged to `main`, not deployed** — Erik has not
+**Date:** 2026-11-23 · **Status:** built and proved end to end against the local Worker (§9), merged as PR #88 and
+**live on finsksisu.app since 2026-11-24** (tag `79fb5ca`, version `a6b10713…`; staging smoke with a
+throwaway account: shared-exercise rules, abilities and MCP over both credential forms, 34 tools) — Erik has not
 seen it yet. Decided by delegation (Erik:
 "you can do this yourself … take your own initiative … I am going away, you have to manage on your
 own"), so every choice below that is not marked **ERIK** is Claude's call and can be overruled.
@@ -454,9 +455,10 @@ at 320px.
 
 **Not verified, and why**
 
-- **A real Claude connector.** Claude needs a public HTTPS address and nothing is deployed. Whether
-  Claude accepts the key as a path segment of the URL, and whether a connector can be added from
-  the phone app itself, is unknown until the first deploy.
+- **A real Claude connector.** The endpoint is public since 2026-11-24 and answers MCP `initialize`,
+  `tools/list` and `tools/call` over both credential forms (proved on staging with curl). Whether
+  Claude.ai's own connector dialog accepts the key as a path segment of the URL, and whether a
+  connector can be added from the phone app itself, is still untried.
 - **Sound and vibration.** The page asks for them at every turn (23 beeps and 8 buzzes were counted
   in one session), but a headless browser has no speaker. iOS Safari does not vibrate at all.
 - **A real phone.** `dvh` in the full-screen clock, the safe areas of the installed app and a
