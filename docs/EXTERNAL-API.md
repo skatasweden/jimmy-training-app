@@ -16,8 +16,9 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.4.0** (2026-11-23, not deployed): abilities, onboarding, the live session
-> (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3e.
+> **Current version: 1.5.0** (2026-11-26): correcting a finished session (§3.3f). 1.4.0: abilities,
+> onboarding, the live session (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version
+> history: §3.3b–§3.3f.
 
 ---
 
@@ -272,6 +273,24 @@ OpenAPI document (191 000 characters) still knows what exists.
 Not in v1 (app only): the whole-row verdict `PUT /api/sessions/:orgId/:sessionId/rows/:position`
 (logging set by set does the same) and `POST …/correct` (a correction of a completed session).
 
+### 3.3f Version 1.5.0 — correcting a finished session (2026-11-26, additive)
+
+Erik, 2026-11-26, after training with Claude: he asked it to change the comment on a finished
+session and it could not. The app has had "Rätta" (D11, `server/session/correct.ts`) since slice 7;
+v1 and MCP did not — a gap against "everything the app can do, `/api/v1` can do".
+
+| Route | Engine | What it does |
+|---|---|---|
+| `POST /sessions/:id/correct` | `server/session/correct.ts` `correctSession` | 201 with a NEW session in progress that replaces the completed `:id` (`corrects_session_id`): the same snapshot and plan refs, the logs, `athlete_notes` and `rpe_session` copied. Change what was wrong with the set `PUT` / `DELETE`, then `complete` — the original is soft-deleted in the same transaction and the plan item points at the correction. Abandoning it leaves the original untouched. Self-only; a session that is not completed → `resource_conflict` (`invalid_transition`); one at a time → `resource_conflict` with `details.reason: session_in_progress` and `details.session_id`. MCP tool: `correct_session` |
+
+Changed meaning (additive, no shape change): `POST /sessions/:id/complete` — a field the body
+leaves out keeps what the session holds; `null` clears it. A fresh session holds nothing, so
+nothing changes for it; a correction keeps the original's note and rating unless told otherwise.
+The app's finish sheet opens a correction with them filled in.
+
+Records are still immutable: a correction is a new session that replaces the old one, never an
+edit of a completed row.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -403,6 +422,9 @@ documented anywhere.
 - Idempotency replay test.
 - 1.4.0 (`tests/integration/api-v1-abilities.test.ts`): a happy path and the rule per new route —
   abilities, onboarding (every `save` in it is accepted as written), the live session.
+- 1.5.0 (`tests/integration/api-v1-abilities.test.ts`): correct → logs, note and rating copied;
+  one at a time; an open session cannot be corrected; complete with only a new note keeps the
+  rating and replaces the original; `null` clears.
 - MCP (`tests/unit/mcp.test.ts`, `tests/integration/mcp.test.ts`): real JSON-RPC messages through
   the Worker entry — initialize → tools/list → a read tool, a write tool, the generic tool; both
   eras; a wrong key (401 on the header, 404 in the URL); an unknown method; a notification; scopes

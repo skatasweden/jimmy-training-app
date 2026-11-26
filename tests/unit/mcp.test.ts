@@ -198,6 +198,7 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
     expect(props.view).toBeUndefined()
     for (const name of ['remove_set_log', 'complete_session', 'abandon_session']) expect(byName(name).toCall({ session_id: 'S', position: 0, set_number: 1 }).query, name).toEqual({ view: 'compact' })
     expect(byName('start_session').toCall({ workout_id: 'W' }).query).toEqual({})
+    expect(byName('correct_session').toCall({ session_id: 'S' })).toMatchObject({ method: 'POST', path: '/sessions/S/correct', query: {} })
     expect(logSet.toCall({ session_id: 'S', position: 0, set_number: 1 }).body).toEqual({}) // done as prescribed
 
     const search = byName('search_exercises')

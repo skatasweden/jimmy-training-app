@@ -32,7 +32,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.4.0'
+export const V1_VERSION = '1.5.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -210,8 +210,9 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'post', path: '/sessions/start', summary: 'Start a session for the key owner: an ad hoc workout, or a planned item of an assignment. One session at a time — 409 session_in_progress carries details.session_id.', request: 'SessionStart', response: { schema: 'Session', status: 201 } },
   { method: 'put', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Log ONE set of a session in progress. An empty body = done as prescribed (a percent_rm set logs the person\'s resolved kilos); send only what differed; { "skipped": true } skips it. Idempotent — logging the same set again replaces it.', request: 'LoggedSet', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
   { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
-  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done).', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
+  { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done). A field the body leaves out keeps what the session holds (a correction starts with the original\'s); null clears it.', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
   { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
+  { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. Abandoning the correction leaves the original untouched. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
 
   // ── abilities: what the key owner can do (1.4.0) ──
   { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },

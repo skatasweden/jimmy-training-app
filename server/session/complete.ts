@@ -9,6 +9,9 @@
  * linking to a 404. Weekly / sequence / ad hoc all go through the same rule — there is no cursor
  * any more. The RPC is TOLERANT: a race (the item was skipped/resynced away meanwhile) is silently
  * skipped, never rolled back — a logged workout must never be lost.
+ *
+ * `athlete_notes` / `rpe_session`: a key the body leaves out keeps what the session already holds
+ * (a correction starts with the original's — server/session/correct.ts); `null` clears it.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
@@ -23,7 +26,8 @@ export type CompleteResult =
 export async function completeSession(supabase: SupabaseClient, orgId: string, sessionId: string, body: unknown, date: string | null): Promise<CompleteResult> {
   const raw = body === null || body === undefined ? {} : body
   if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, status: 400, error: 'invalid_body' }
-  const v = normalizeComplete(pickAllowed(raw as Record<string, unknown>, COMPLETE_FIELDS))
+  const picked = pickAllowed(raw as Record<string, unknown>, COMPLETE_FIELDS)
+  const v = normalizeComplete(picked)
   if (!v.ok) return { ok: false, status: 400, error: v.error }
 
   const row = await readSessionRow(supabase, orgId, sessionId)
@@ -46,8 +50,8 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
   const { error } = await supabase.rpc('session_complete', {
     p_session_id: sessionId,
     p_org_id: orgId,
-    p_athlete_notes: v.value.athlete_notes,
-    p_rpe: v.value.rpe_session,
+    p_athlete_notes: 'athlete_notes' in picked ? v.value.athlete_notes : row.athlete_notes,
+    p_rpe: 'rpe_session' in picked ? v.value.rpe_session : row.rpe_session === null ? null : Number(row.rpe_session),
     p_advance: advance,
     p_supersedes: row.corrects_session_id,
   })

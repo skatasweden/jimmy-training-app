@@ -28,6 +28,8 @@
 >   duplicate — `docs/EXTERNAL-API.md` §3.3c. Rule: every app feature ships with its v1 route.
 >   **1.4.0 (2026-11-23, not deployed):** abilities, onboarding and the live session (§3.3e), and
 >   the same surface as an MCP server at `/api/v1/mcp` (§3.6).
+>   **1.5.0 (2026-11-26):** `POST /sessions/:id/correct` (MCP `correct_session`) — the app's
+>   "Rätta" for a finished session (§3.3f).
 > - **Exercises** are one shared list (`org_id NULL`), migration `20261122000020`: get-or-create
 >   by name, changed only by the account that added them; follow no longer copies exercises.
 > - **Install:** `manifest.webmanifest` + icons + iOS meta, no service worker.

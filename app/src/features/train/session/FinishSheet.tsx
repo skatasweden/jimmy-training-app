@@ -9,7 +9,8 @@ import { PRIMARY } from '@/components/soft/soft'
 /**
  * "Slutför passet": what the session came to (time, sets, kilos lifted), how heavy it felt
  * (1–10, one tap) and a note — then the ONE green button. Opens by itself when the last set is
- * ticked, and from the button at the bottom of the session at any time.
+ * ticked, and from the button at the bottom of the session at any time. A correction ("Rätta")
+ * opens with the original's rating and note filled in.
  */
 export function FinishSheet({ session: s, allDone, pending, onClose, onComplete }: {
   session: Session
@@ -19,8 +20,8 @@ export function FinishSheet({ session: s, allDone, pending, onClose, onComplete 
   onComplete: (input: { rpe_session: number | null; athlete_notes: string | null }) => void
 }) {
   const { t, i18n } = useTranslation(['sessions', 'common'])
-  const [rpe, setRpe] = useState<number | null>(null)
-  const [notes, setNotes] = useState('')
+  const [rpe, setRpe] = useState<number | null>(s.rpe_session ?? null)
+  const [notes, setNotes] = useState(s.athlete_notes ?? '')
   const performed = s.logs.filter((l) => l.outcome !== 'skipped')
   const lifted = performed.reduce((sum, l) => sum + (l.reps ?? 0) * (l.weight_kg ?? 0), 0)
   const seconds = Math.max(0, Math.round((Date.now() - new Date(s.started_at).getTime()) / 1000))
