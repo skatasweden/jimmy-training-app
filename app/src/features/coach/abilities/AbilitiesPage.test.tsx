@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import i18n from '../../../locales'
 import type { Abilities, ExerciseAbility } from '@/hooks/useAbilities'
+import { localDay } from '@/lib/day'
 
 const active = { orgId: 'o1', org: { id: 'o1', name: 'Fia', slug: 'u-x', is_personal: true }, role: 'owner' as const }
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => active }))
@@ -100,13 +101,13 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(setMetric).not.toHaveBeenCalled()
     fireEvent.change(field('Maxpuls (slag/min)'), { target: { value: '188' } })
     fireEvent.blur(field('Maxpuls (slag/min)'))
-    await waitFor(() => expect(setMetric).toHaveBeenCalledWith({ metric: 'max_hr_bpm', value: 188 }))
+    await waitFor(() => expect(setMetric).toHaveBeenCalledWith({ metric: 'max_hr_bpm', value: 188, measuredOn: localDay() }))
     fireEvent.change(field('VO2max'), { target: { value: '52,5' } })
     fireEvent.blur(field('VO2max'))
-    await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'vo2max', value: 52.5 }))
+    await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'vo2max', value: 52.5, measuredOn: localDay() }))
     fireEvent.change(field('Tröskeltempo'), { target: { value: '4:05' } })
     fireEvent.blur(field('Tröskeltempo'))
-    await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'threshold_pace_s_per_km', value: 245 }))
+    await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'threshold_pace_s_per_km', value: 245, measuredOn: localDay() }))
     fireEvent.change(field('Kroppsvikt (kg)'), { target: { value: '' } })
     fireEvent.blur(field('Kroppsvikt (kg)'))
     await waitFor(() => expect(setMetric).toHaveBeenLastCalledWith({ metric: 'body_weight_kg', value: null }))
@@ -144,7 +145,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Kunde inte spara.'))
     fireEvent.click(screen.getByRole('button', { name: 'Försök igen' }))
     await waitFor(() => expect(setMetric).toHaveBeenCalledTimes(2))
-    expect(setMetric).toHaveBeenLastCalledWith({ metric: 'ftp_w', value: 260 })
+    expect(setMetric).toHaveBeenLastCalledWith({ metric: 'ftp_w', value: 260, measuredOn: localDay() })
     await waitFor(() => expect(screen.getByText('Sparad ✓')).toBeTruthy())
   })
 
@@ -166,13 +167,13 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(within(screen.getByTestId('strength-e2')).getByText('ur 80 kg × 3 · Epley')).toBeTruthy()
   })
 
-  it('"Använd" on a suggestion writes the number the logs point at — the page never changes a max by itself', async () => {
+  it('"Använd" on a suggestion writes the number the logs point at, dated the day of that set — the page never changes a max by itself', async () => {
     renderPage()
     const suggestion = within(screen.getByTestId('strength-e2')).getByTestId('suggestion')
     expect(suggestion.textContent).toMatch(/^Du lyfte 75 kg × 8 den 12 nov\.? — det pekar på 95 kg\.Använd$/)
     expect(setMax).not.toHaveBeenCalled()
     fireEvent.click(within(suggestion).getByRole('button', { name: 'Använd' }))
-    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e2', input: { one_rm_kg: 95 } }))
+    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e2', input: { one_rm_kg: 95 }, measuredOn: localDay(new Date('2026-11-12T10:00:00Z')) }))
   })
 
   it('"Räkna ut från ett set": kilos, reps and a formula go to the server, which does the sum; a max can be typed, changed and removed', async () => {
@@ -193,7 +194,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(form().queryByRole('alert')).toBeNull()
     fireEvent.click(form().getByRole('button', { name: 'Brzycki' }))
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
-    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { from_set: { weight_kg: 102.5, reps: 5, formula: 'brzycki' } } }))
+    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { from_set: { weight_kg: 102.5, reps: 5, formula: 'brzycki' } }, measuredOn: localDay() }))
     await waitFor(() => expect(screen.queryByTestId('max-form')).toBeNull())
     // the max itself
     fireEvent.click(within(screen.getByTestId('strength-e1')).getByRole('button', { name: 'Ändra' }))
@@ -203,7 +204,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     fireEvent.change(form().getByLabelText('1RM (kg)'), { target: { value: '125' } })
     expect(form().queryByRole('alert')).toBeNull()
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
-    await waitFor(() => expect(setMax).toHaveBeenLastCalledWith({ exerciseId: 'e1', input: { one_rm_kg: 125 } }))
+    await waitFor(() => expect(setMax).toHaveBeenLastCalledWith({ exerciseId: 'e1', input: { one_rm_kg: 125 }, measuredOn: localDay() }))
     // remove the entered max (the estimate from the logs takes over on the server)
     await waitFor(() => expect(screen.queryByTestId('max-form')).toBeNull())
     fireEvent.click(within(screen.getByTestId('strength-e1')).getByRole('button', { name: 'Ändra' }))
@@ -219,7 +220,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(fresh.getByText('Bänkpress')).toBeTruthy()
     fireEvent.change(fresh.getByLabelText('1RM (kg)'), { target: { value: '90' } })
     fireEvent.click(fresh.getByRole('button', { name: 'Spara' }))
-    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e3', input: { one_rm_kg: 90 } }))
+    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e3', input: { one_rm_kg: 90 }, measuredOn: localDay() }))
     await waitFor(() => expect(screen.queryByTestId('new-max')).toBeNull())
     // an exercise that already has a row opens that row's form instead of a second one
     fireEvent.click(screen.getByRole('button', { name: 'Lägg till max' }))

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
+import { localDay } from '@/lib/day'
 import { formatClock, formatNumber } from '@/lib/coach'
 import { parseNum } from '@/lib/session'
 import {
@@ -32,8 +33,10 @@ const day = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { d
  * Three parts on hairlines: the metrics as a short form that saves a field when you leave it, the
  * person's own zone table, and a max per exercise — what was entered, what the logs say, and the
  * value the workouts use. Nothing is calculated here: the zones, the estimates and the suggestions
- * come from the server (`server/ability/*`); the page shows them and collects numbers. The phone
- * never edits abilities — it only shows them inside a workout — so the page is desktop-only in the nav.
+ * come from the server (`server/ability/*`); the page shows them and collects numbers. Every save
+ * is dated today's local day (`measured_on`), "Använd" the day of the logged set. This is the
+ * desktop editor (desktop-only in the nav); the phone edits the same values in its own sheets
+ * (`features/train/abilities/`).
  */
 export function AbilitiesPage() {
   const { t } = useTranslation(['abilities', 'common'])
@@ -109,7 +112,7 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
     setErrors((e) => drop(e, metric))
     setFailed(null)
     try {
-      await save.mutateAsync({ metric, value })
+      await save.mutateAsync(value === null ? { metric, value } : { metric, value, measuredOn: localDay() })
       // the field goes back to showing what is stored — the server rounds to the metric's own precision
       setEdits((e) => (e[metric] === typed ? drop(e, metric) : e))
     } catch {
@@ -301,9 +304,10 @@ function StrengthRow({ orgId, item, editing, onEdit }: { orgId: string; item: Ex
   const value = 'block text-[1rem] tabular-nums text-ink'
 
   async function acceptSuggestion() {
-    if (!suggestion) return
+    if (!suggestion || !estimated) return
     setError(null)
-    try { await accept.mutateAsync({ exerciseId: item.exercise.id, input: { one_rm_kg: suggestion.one_rm_kg } }) } catch (err) { setError(apiErrorText(err)) }
+    // dated the day of the logged set the suggestion comes from — that is when it was lifted
+    try { await accept.mutateAsync({ exerciseId: item.exercise.id, input: { one_rm_kg: suggestion.one_rm_kg }, measuredOn: localDay(new Date(estimated.from.date)) }) } catch (err) { setError(apiErrorText(err)) }
   }
 
   return (
@@ -395,7 +399,7 @@ function MaxForm({ orgId, exerciseId, entered, onDone }: { orgId: string; exerci
     if (!body) return setError(t(mode === 'max' ? 'abilities:form.errors.max' : 'abilities:form.errors.set', { ...limit, reps: ONE_RM_REPS_MAX }))
     setError(null)
     try {
-      await save.mutateAsync({ exerciseId, input: body })
+      await save.mutateAsync({ exerciseId, input: body, measuredOn: localDay() })
       onDone()
     } catch (err) { setError(apiErrorText(err)) }
   }
