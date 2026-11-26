@@ -41,6 +41,7 @@
       "hint": "Ger zonerna i puls.",
       "label": "Maxpuls (slag/min)"
     },
+    "perKm": "/km",
     "threshold_pace_s_per_km": {
       "hint": "Per km — det du håller i en timme.",
       "label": "Tröskeltempo"
@@ -51,6 +52,15 @@
       "label": "VO2max"
     },
     "wPerKg": "{{n}} W/kg."
+  },
+  "phone": {
+    "editLink": "Ändra värdena",
+    "editOnComputer": "Du ändrar dina värden på datorn, under Bygg → Förmåga. En AI kan också fylla i dem åt dig.",
+    "empty": "Inga max ännu. Ange dem på datorn — eller logga några pass, så räknar appen ut dem av det du lyfter.",
+    "entered": "Angivet",
+    "fromLogs": "Ur loggen · {{weight}} kg × {{reps}} · {{date}}",
+    "logSays": "Loggen: {{kg}} kg · {{weight}} kg × {{reps}}",
+    "zonesEmpty": "Fyll i maxpuls, FTP eller tröskeltempo på datorn, så räknas zonerna om till dina egna tal."
   },
   "strength": {
     "add": "Lägg till max",
@@ -70,6 +80,8 @@
   "title": "Förmåga",
   "zones": {
     "bpm": "Puls (slag/min)",
+    "bpmShort": "Puls",
+    "bpmUnit": "slag/min",
     "empty": "Fyll i maxpuls, FTP eller tröskeltempo här ovanför, så räknas zonerna om till dina egna tal.",
     "pace": "Tempo (/km)",
     "rpe": "Ansträngning",

@@ -10,6 +10,12 @@
  *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
  *   POST /:orgId/:sessionId/abandon       G2 + G3+G6 + SELF-ONLY                                       status.ts
  *   POST /:orgId/:sessionId/correct       G2 + G3+G6 + SELF-ONLY                                       correct.ts
+ *   POST /:orgId/:sessionId/media         raw body (?kind=image|video&exercise_id=) SELF-ONLY          social/media.ts
+ *   PUT  /:orgId/:sessionId/media/:mediaId/poster  raw image (a video's poster frame) SELF-ONLY         social/media.ts
+ *   DELETE /:orgId/:sessionId/media/:mediaId       SELF-ONLY                                             social/media.ts
+ *   PUT  /:orgId/:sessionId/post          { description } of a completed session's post, SELF-ONLY     social/post.ts
+ * (the session's post has the session's id — its media hang on that post id, also while the
+ * session is in progress; free posts live under /api/social/posts)
  * Denials are uniform: 403 non-member, 404 foreign / missing / another athlete's row, 403 for a
  * coach on a write verb (a coach reads every session in the org, writes none — DOMAIN §2),
  * 400 for a foreign/bad id in a body, 409 for the one-in-progress rule (with the open session's
@@ -27,9 +33,11 @@ import { readOptionalJsonBody } from '../lib/body.js'
 import { completeSession } from './complete.js'
 import { correctSession } from './correct.js'
 import { logSet, recordRowVerdict } from './log.js'
-import { listMySessions, listSessions, readSession } from './read.js'
+import { listMySessions, listSessions, readSession, readSessionRow } from './read.js'
 import { startSession } from './start.js'
 import { abandonSession } from './status.js'
+import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
+import { updateSessionPostDescription } from '../social/post.js'
 import { isUuid, parseLimit, parsePosition, parseSetNumber, parseStatusFilter } from './validate.js'
 
 /** Writes are self-only: the bound row's owner must be the caller (the local bypass has no self). */
@@ -149,6 +157,48 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     const r = await correctSession(supabase, c.get('orgId'), c.req.param('sessionId'), c.get('userId') as string)
     if (!r.ok) return c.json(r.session_id ? { error: r.error, session_id: r.session_id } : { error: r.error }, r.status)
     return c.json(r.session, 201)
+  })
+
+  // ── the post and its media (social 2026-11-26 §5.4) ──
+  app.post('/:orgId/:sessionId/media', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const q = parseMediaUpload(c.req.query('kind'), c.req.query('exercise_id'), c.req.header('content-length'))
+    if (!q.ok) return c.json({ error: q.error }, q.status)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!session) return c.json({ error: 'not_found' }, 404)
+    const r = await addSessionMedia(supabase, { session, authorId: c.get('userId') as string, kind: q.kind, exerciseId: q.exerciseId, bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.media, 201)
+  })
+
+  app.put('/:orgId/:sessionId/media/:mediaId/poster', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    if (!isMediaId(c.req.param('mediaId'))) return c.json({ error: 'not_found' }, 404)
+    const q = parseMediaUpload('image', undefined, c.req.header('content-length'))
+    if (!q.ok) return c.json({ error: q.error }, q.status)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!session) return c.json({ error: 'not_found' }, 404)
+    const r = await setMediaPoster(supabase, { postId: session.id, mediaId: c.req.param('mediaId'), bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.media)
+  })
+
+  app.delete('/:orgId/:sessionId/media/:mediaId', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    if (!isMediaId(c.req.param('mediaId'))) return c.json({ error: 'not_found' }, 404)
+    const r = await removeMedia(supabase, { postId: c.req.param('sessionId'), mediaId: c.req.param('mediaId') })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.body(null, 204)
+  })
+
+  app.put('/:orgId/:sessionId/post', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const body = await c.req.json().catch(() => null)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!session) return c.json({ error: 'not_found' }, 404)
+    const r = await updateSessionPostDescription(supabase, { sessionId: session.id, status: session.status, body })
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.post)
   })
 
   return app

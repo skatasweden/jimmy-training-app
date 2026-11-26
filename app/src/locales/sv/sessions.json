@@ -2,6 +2,7 @@
   "actions": {
     "abandon": "Avbryt passet",
     "abandonConfirm": "Avbryta passet? Det du loggat sparas som ej klart.",
+    "abandonMedia": "Bilderna och filmerna du lagt till tas bort.",
     "back": "Tillbaka",
     "close": "Stäng",
     "complete": "Slutför passet",
@@ -77,11 +78,16 @@
     "work": "Kör"
   },
   "complete": {
+    "description": "Beskrivning",
+    "descriptionHint": "Syns i flödet för dem som följer dig.",
+    "descriptionPlaceholder": "Berätta om passet",
     "hint": "Du har inte svarat på alla övningar än. Du kan slutföra ändå.",
-    "notes": "Anteckning",
+    "notes": "Hemlig anteckning",
+    "notesHint": "Bara du ser den – den visas aldrig i flödet.",
     "notesPlaceholder": "Hur kändes det?",
     "rpe": "Hur tungt var passet? (1–10)",
-    "title": "Slutför passet"
+    "title": "Slutför passet",
+    "waitingForUpload": "Väntar på uppladdningen …"
   },
   "detail": {
     "loading": "Hämtar övningen …",
@@ -108,12 +114,52 @@
     "notFound": "Passet hittades inte.",
     "title": "Historik"
   },
+  "media": {
+    "add": "Lägg till",
+    "addToExercise": "Lägg till bild/film",
+    "addToExerciseHint": "Hamnar på den här övningen i passet.",
+    "converting": "Förbereder filmen",
+    "convertingStart": "Förbereder filmen …",
+    "errors": {
+      "generic": "Det gick inte att ladda upp. Försök igen.",
+      "limit": "Ett inlägg kan ha högst tio bilder och filmer.",
+      "tooBig": "Filmen är för stor. Korta filmen och försök igen.",
+      "tooLong": "Filmen är längre än 3 minuter. Korta filmen och försök igen.",
+      "unsupported": "Filtypen stöds inte. Bild: JPEG, PNG eller WebP. Film: MP4, MOV eller WebM.",
+      "needsContent": "Ett inlägg utan text behöver minst en bild eller film."
+    },
+    "full": "Tio bilder och filmer – det är max.",
+    "next": "Nästa",
+    "play": "Spela filmen",
+    "preparing": "Förbereder …",
+    "prev": "Föregående",
+    "removeImage": "Ta bort bilden",
+    "removeVideo": "Ta bort filmen",
+    "removedImage": "Bilden togs bort.",
+    "removedVideo": "Filmen togs bort.",
+    "showN": "Visa {{n}} av {{total}}",
+    "takePhoto": "Ta bild",
+    "takeVideo": "Filma",
+    "title": "Bilder och filmer",
+    "undo": "Ångra",
+    "uploading": "Laddar upp",
+    "viewer": {
+      "label": "Bilder och filmer i helskärm",
+      "close": "Stäng",
+      "counter": "{{n}} av {{total}}",
+      "openImage": "Visa bilden i helskärm"
+    },
+    "percent": "{{percent}} %"
+  },
   "record": {
     "adjustedFrom": "Planerat: {{planned}}",
     "correctedFrom": "Rättat pass",
     "date": "{{date}}",
+    "editPost": "Ändra inlägget",
     "notes": "Anteckning",
+    "notesSecret": "Hemlig anteckning",
     "rpe": "RPE {{n}}",
+    "saved": "Sparat",
     "setN": "Set {{n}}",
     "skippedNote": "Anledning: {{note}}",
     "unanswered": "Ej besvarad"

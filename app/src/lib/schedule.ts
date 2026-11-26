@@ -26,11 +26,11 @@ export function itemMeta(item: PlanItem, t: TFunction): string {
   return parts.join(' · ')
 }
 
-/** "12 av 48 klara" / "Börjar {{date}}" / "Klart" — the one-line position label. */
-export function progressLabel(plan: Plan | null, t: TFunction): string {
+/** "12 av 48 klara" / "Börjar fre 27 nov." / "Klart" — the one-line position label. */
+export function progressLabel(plan: Plan | null, t: TFunction, locale: string): string {
   if (!plan || plan.total_required === 0) return ''
   if (plan.phase === 'ended') return t('assignments:progress.ended')
-  if (plan.phase === 'upcoming') return t('assignments:progress.upcoming', { date: plan.next_date ?? '' })
+  if (plan.phase === 'upcoming') return t('assignments:progress.upcoming', { date: plan.next_date ? formatShortDate(plan.next_date, locale) : '' })
   return t('assignments:queue.progress', { done: plan.done_count, total: plan.total_required })
 }
 

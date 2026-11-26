@@ -58,3 +58,9 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | utan vila | no rest | a row with rest 0 — one bout runs straight into the next; never "vila 0 s" |
 | förra gången | last time | the quiet line in the player with what was done the previous session |
 | koppla (Claude till appen) | connect (Claude to the app) | the MCP connector on the API page; "connector" stays English — it is the word in Claude's own menus |
+| flöde | feed | the training of the people you follow (`/train/feed`) — never "flow" |
+| kontoinställningar | account settings | the page `/konto`; "Konto" / "Account" is the phone tab that opens the account sheet |
+| följa (en person) / följförfrågan | follow (a person) / follow request | one-way; the other person accepts first |
+| förfrågan skickad / följer / följare | request sent / following / followers | the three states on a profile's follow button and its stats |
+| notiser | notifications | the bell and its page (`/train/notifications`); "Acceptera / Avböj" ↔ "Accept / Decline" |
+| om dig / profilbild | about you / profile picture | the bio (≤ 160) and avatar on Kontoinställningar |

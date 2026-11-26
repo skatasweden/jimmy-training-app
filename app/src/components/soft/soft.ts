@@ -17,6 +17,10 @@ export const QUIET_TIGHT = `${QUIET_BASE} min-h-[48px] min-w-0 flex-1 whitespace
 export const QUIET_SMALL = `${QUIET_BASE} min-h-[44px] px-4 text-[0.9rem]`
 /** A small pill that starts something from a list row: green-tinted, so it reads as the row's action without being the screen's green button. */
 export const START_SMALL = 'flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent-tint px-4 text-[0.9rem] font-semibold text-accent transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 [touch-action:manipulation]'
+/** The small pill that says yes (Acceptera beside Avböj): solid green, so the answer that moves things on stands out from the quiet one. */
+export const ACCEPT_SMALL = 'flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-accent px-4 text-[0.9rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 [touch-action:manipulation]'
+/** The small pill that throws something away (Släng, Ja, ta bort): solid in the one error colour, so the destructive answer never looks like the quiet one beside it. */
+export const DANGER_SMALL = 'flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-danger px-4 text-[0.9rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 [touch-action:manipulation]'
 /** A round quiet button holding one icon (48px). */
 export const QUIET_ICON = `${QUIET_BASE} h-12 w-12 shrink-0`
 /** A fact about a thing ("ca 45 min", "4 övningar"): a small tinted chip, never tappable. */

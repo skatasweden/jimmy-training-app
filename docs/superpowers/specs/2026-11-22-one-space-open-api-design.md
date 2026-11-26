@@ -18,6 +18,7 @@ different from the plan.
 | Open API (§4.3) | live (`/api/v1` 1.2.0) | As planned. Not in v1: image/video upload, logging a session set by set. |
 | Shared exercises (§4.4) | live | As planned. In production there were no duplicates, so nothing was merged. |
 | Install as an app (§4.5) | live | Built after all: manifest + icons + iOS meta, no service worker. |
+| Social feed (later, 2026-11-26) | built, **not deployed** | Not in §4 — its own spec `docs/superpowers/specs/2026-11-26-social-feed-design.md`. The post and images/videos beside a session, one-way follow requests between people (only accepted followers see your training), notifications, a profile with bio and picture, the feed with likes and comments, Flöde as a bottom-bar tab. Migrations `20261126500001`–`0004`, open API 1.7.0 (`docs/EXTERNAL-API.md` §3.3h) and the MCP tools for it. This is the first thing that connects one space to another. |
 
 **Still open**
 
@@ -25,8 +26,8 @@ different from the plan.
    twice and has not said what it was. Ask again before starting anything new.
 2. Erik has not yet confirmed that he logged in on the production site after the deploy and
    saw his programs and history (the one check Claude could not do without his password).
-3. Not started: a remote MCP endpoint so Claude.ai chat can use the API as a connector;
-   statistics on the shared exercises; image/video upload through the API.
+3. Not started: statistics on the shared exercises. (The MCP endpoint was built 2026-11-23;
+   image/video upload through the API came with the social feed, 1.7.0.)
 
 **How this was worked** (so the next session does it the same way): one worktree per change
 next to the primary folder, a PR per part, CI green before merge, `sync-local` to update the

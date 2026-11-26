@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '../../../locales'
@@ -8,11 +8,14 @@ import type { CoachStep, Session, SetLog, SetLogInput, StepGuide } from '@/hooks
 // A tiny store standing in for the query cache: the mocked hooks read it and the mocked writes
 // change it, so the player moves on exactly as it does when the cache is updated.
 let session: Session
+let original: Session | null = null
 const listeners = new Set<() => void>()
 const setSession = (next: Session) => { session = next; listeners.forEach((l) => l()) }
 const writes: Array<{ position: number; setNumber: number; input: SetLogInput | null }> = []
 const verdicts: unknown[] = []
 const completed: unknown[] = []
+const uploads: unknown[] = []
+const removals: string[] = []
 
 function applyWrite(p: { position: number; setNumber: number; input: SetLogInput | null }) {
   writes.push(p)
@@ -35,12 +38,23 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
   return {
     ...mod,
-    useSession: () => ({ data: useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => session), isLoading: false, isError: false }),
+    useSession: (_orgId: string | undefined, id: string | undefined) => {
+      const current = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => session)
+      // a correction's FinishSheet reads the original session (its published description)
+      if (id === 'orig') return { data: original ?? undefined, isLoading: false, isError: false, isSuccess: !!original }
+      return { data: current, isLoading: false, isError: false, isSuccess: true }
+    },
     useLogSet: () => ({ isPending: false, mutate: applyWrite }),
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
     useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { completed.push(p); return session } }),
     useAbandonSession: () => ({ isPending: false, mutateAsync: async () => session }),
+    useAddSessionMedia: () => ({ isPending: false, mutateAsync: async (p: { kind: string; exerciseId?: string | null }) => { uploads.push(p); return null } }),
+    useRemoveSessionMedia: () => ({ isPending: false, mutateAsync: async (id: string) => { removals.push(id) } }),
   }
+})
+vi.mock('@/lib/video-convert', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/lib/video-convert')>()
+  return { ...mod, prepareVideo: async (file: File) => ({ video: file, poster: null, converted: false }) }
 })
 vi.mock('@/hooks/useExercises', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useExercises')>()
@@ -52,6 +66,7 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 })
 
 import { SessionPage } from './SessionPage'
+import { UNDO_MS } from './media/SessionMediaPicker'
 
 const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg' as const, value } })
 const hold = { time_s: 45, load: { kind: 'bodyweight' as const } }
@@ -88,6 +103,8 @@ const base = (): Session => ({
   },
   previous: {},
   workout_cover_url: null,
+  post: null,
+  media: [],
 })
 
 function renderPage() {
@@ -106,7 +123,7 @@ describe('SessionPage — the player', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
     localStorage.clear()
-    session = base(); writes.length = 0; verdicts.length = 0; completed.length = 0
+    session = base(); original = null; writes.length = 0; verdicts.length = 0; completed.length = 0; uploads.length = 0; removals.length = 0
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -384,11 +401,112 @@ describe('SessionPage — the player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
     const sheet = screen.getByTestId('complete-sheet')
     expect(within(sheet).getByText('Du har inte svarat på alla övningar än. Du kan slutföra ändå.')).toBeTruthy()
+    // the sheet's title row names it once — no second "Slutför passet" heading under it
+    expect(within(screen.getByRole('dialog')).getAllByText('Slutför passet', { selector: 'p, span' })).toHaveLength(1)
     fireEvent.click(within(sheet).getByRole('radio', { name: '8' }))
     fireEvent.change(within(sheet).getByPlaceholderText('Hur kändes det?'), { target: { value: 'Bra!' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
-    await waitFor(() => expect(completed).toEqual([{ rpe_session: 8, athlete_notes: 'Bra!' }]))
+    await waitFor(() => expect(completed).toEqual([{ rpe_session: 8, athlete_notes: 'Bra!', description: null }]))
     await waitFor(() => expect(screen.getByText('today page')).toBeTruthy())
+  })
+
+  it('the finish sheet (social): a description for the feed, the secret note says only you see it, and photos/videos upload at once', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    const sheet = screen.getByTestId('complete-sheet')
+    expect(within(sheet).getByText('Beskrivning')).toBeTruthy()
+    expect(within(sheet).getByText('Syns i flödet för dem som följer dig.')).toBeTruthy()
+    expect(within(sheet).getByText('Hemlig anteckning')).toBeTruthy()
+    expect(within(sheet).getByText('Bara du ser den – den visas aldrig i flödet.')).toBeTruthy()
+    for (const name of ['Lägg till', 'Ta bild', 'Filma']) expect(within(sheet).getByRole('button', { name })).toBeTruthy()
+    // the camera inputs ask for the camera, the library input takes several files
+    expect(within(sheet).getByTestId('media-input-photo').getAttribute('capture')).toBe('environment')
+    expect(within(sheet).getByTestId('media-input-video').getAttribute('accept')).toBe('video/*')
+    expect(within(sheet).getByTestId('media-input-library').hasAttribute('multiple')).toBe(true)
+    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'bild.jpg', { type: 'image/jpeg' })
+    fireEvent.change(within(sheet).getByTestId('media-input-library'), { target: { files: [photo] } })
+    await waitFor(() => expect(uploads).toHaveLength(1))
+    expect(uploads[0]).toMatchObject({ kind: 'image', exerciseId: null })
+    fireEvent.change(within(sheet).getByTestId('finish-description'), { target: { value: '  Tungt men bra  ' } })
+    await waitFor(() => expect((within(sheet).getByRole('button', { name: 'Slutför passet' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: 'Tungt men bra' }]))
+  })
+
+  it('a correction shows the description already published, and sends what the field holds', async () => {
+    original = { ...base(), id: 'orig', status: 'completed', completed_at: new Date().toISOString(), post: { description: 'Tungt idag', created_at: '', updated_at: '' } }
+    setSession({ ...base(), corrects_session_id: 'orig' })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    const sheet = screen.getByTestId('complete-sheet')
+    const field = within(sheet).getByTestId('finish-description') as HTMLTextAreaElement
+    expect(field.value).toBe('Tungt idag')
+    // clearing it clears the published text
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: null }]))
+  })
+
+  it('a correction left untouched sends the published description as it stands', async () => {
+    original = { ...base(), id: 'orig', status: 'completed', completed_at: new Date().toISOString(), post: { description: 'Tungt idag', created_at: '', updated_at: '' } }
+    setSession({ ...base(), corrects_session_id: 'orig' })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    const sheet = screen.getByTestId('complete-sheet')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: 'Tungt idag' }]))
+  })
+
+  it('the exercise sheet takes a photo/video for that exercise', async () => {
+    setSession({ ...base(), media: [{ id: 'm1', post_id: 's1', exercise_id: 'ex1', kind: 'image', mime: 'image/jpeg', size_bytes: 10, position: 0, url: 'https://x/a.jpg', poster_url: null, created_at: '' }, { id: 'm2', post_id: 's1', exercise_id: null, kind: 'image', mime: 'image/jpeg', size_bytes: 10, position: 1, url: 'https://x/b.jpg', poster_url: null, created_at: '' }] })
+    renderPage()
+    fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Teknik' }))
+    const box = screen.getByTestId('exercise-media')
+    expect(within(box).getByText('Lägg till bild/film')).toBeTruthy()
+    expect(within(box).getAllByTestId('media-thumb')).toHaveLength(1) // only this exercise's
+    const clip = new File([new Uint8Array([0, 0, 0, 0x18])], 'klipp.mov', { type: 'video/quicktime' })
+    fireEvent.change(within(box).getByTestId('media-input-video'), { target: { files: [clip] } })
+    await waitFor(() => expect(uploads).toHaveLength(1))
+    expect(uploads[0]).toMatchObject({ kind: 'video', exerciseId: 'ex1' })
+  })
+
+  it('removing an image waits behind "Ångra": undo brings it back, otherwise it is deleted after a few seconds', () => {
+    setSession({ ...base(), media: [{ id: 'm1', post_id: 's1', exercise_id: 'ex1', kind: 'image', mime: 'image/jpeg', size_bytes: 10, position: 0, url: 'https://x/a.jpg', poster_url: null, created_at: '' }] })
+    renderPage()
+    fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Teknik' }))
+    const box = screen.getByTestId('exercise-media')
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(within(box).getByRole('button', { name: 'Ta bort bilden' }))
+      expect(within(box).queryAllByTestId('media-thumb')).toHaveLength(0)
+      expect(within(box).getByTestId('media-undo').textContent).toContain('Bilden togs bort.')
+      fireEvent.click(within(box).getByRole('button', { name: 'Ångra' }))
+      expect(within(box).getAllByTestId('media-thumb')).toHaveLength(1)
+      act(() => { vi.advanceTimersByTime(UNDO_MS) })
+      expect(removals).toEqual([])
+
+      fireEvent.click(within(box).getByRole('button', { name: 'Ta bort bilden' }))
+      act(() => { vi.advanceTimersByTime(UNDO_MS - 1) })
+      expect(removals).toEqual([])
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(removals).toEqual(['m1'])
+      expect(within(box).queryByTestId('media-undo')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('abandoning says the images and videos go too — only when there are any', () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Mer' }))
+    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Avbryt passet' }))
+    expect(screen.queryByTestId('abandon-media-note')).toBeNull()
+    cleanup()
+    setSession({ ...base(), media: [{ id: 'm1', post_id: 's1', exercise_id: null, kind: 'image', mime: 'image/jpeg', size_bytes: 10, position: 0, url: 'https://x/a.jpg', poster_url: null, created_at: '' }] })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Mer' }))
+    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Avbryt passet' }))
+    expect(screen.getByTestId('abandon-media-note').textContent).toBe('Bilderna och filmerna du lagt till tas bort.')
   })
 
   it('renders the picture when the workout has a cover', () => {

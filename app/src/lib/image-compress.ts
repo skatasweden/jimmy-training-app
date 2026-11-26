@@ -6,12 +6,11 @@
  */
 export const IMAGE_MAX_EDGE = 1600
 export const IMAGE_JPEG_QUALITY = 0.82
-/** Below this size we do not bother re-encoding (already small). */
+/** A JPEG below this size that already fits within `maxEdge` is kept as is (already small). */
 const SKIP_BELOW_BYTES = 300 * 1024
 
 export async function compressImage(file: File, maxEdge = IMAGE_MAX_EDGE): Promise<Blob> {
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return file
-  if (file.size <= SKIP_BELOW_BYTES && file.type === 'image/jpeg') return file
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
@@ -19,6 +18,12 @@ export async function compressImage(file: File, maxEdge = IMAGE_MAX_EDGE): Promi
     return file
   }
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
+  // The size shortcut only applies when the pixels already fit: a small but huge-pixel JPEG
+  // (a 4K photo at 277 KB) must still be downscaled.
+  if (scale === 1 && file.size <= SKIP_BELOW_BYTES && file.type === 'image/jpeg') {
+    bitmap.close()
+    return file
+  }
   const w = Math.max(1, Math.round(bitmap.width * scale))
   const h = Math.max(1, Math.round(bitmap.height * scale))
   const canvas = document.createElement('canvas')

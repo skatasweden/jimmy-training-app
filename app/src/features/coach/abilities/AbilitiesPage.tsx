@@ -69,7 +69,8 @@ export function parsePace(raw: string): number | null {
   return seconds < 60 ? Number(m[1]) * 60 + seconds : null
 }
 
-const shown = (metric: PersonMetric, value: number | undefined, locale: string) =>
+/** A stored metric as it is shown: a pace as m:ss, everything else as a localised number. Also the phone's read-only view. */
+export const shown = (metric: PersonMetric, value: number | undefined, locale: string) =>
   value === undefined ? '' : metric === 'threshold_pace_s_per_km' ? formatClock(value) : formatNumber(value, locale)
 
 /**
@@ -153,8 +154,12 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
 
 const range = (r: Range | null, one: (n: number) => string = String) => (r ? `${one(r.min)}–${one(r.max)}` : null)
 
-/** The five zones in the person's own units. A unit the person has no ability for is a dash. */
-function ZoneTable({ zones }: { zones: ZoneRow[] }) {
+/**
+ * The five zones in the person's own units. A unit the person has no ability for is a dash. Also
+ * the phone's read-only view: `stacked` keeps the one-zone-per-row list at every width (its column
+ * is 520px — too narrow for the table), `emptyText` says where to fill the numbers in.
+ */
+export function ZoneTable({ zones, emptyText, stacked = false }: { zones: ZoneRow[]; emptyText?: string; stacked?: boolean }) {
   const { t } = useTranslation(['abilities', 'workouts'])
   const none = zones.every((z) => !z.bpm && !z.watts && !z.pace_s_per_km)
   const cell = (text: string | null) => (text ? <span className="text-ink">{text}</span> : <span className="text-faint">—</span>)
@@ -165,7 +170,7 @@ function ZoneTable({ zones }: { zones: ZoneRow[] }) {
     <section aria-labelledby="abilities-zones">
       <h2 id="abilities-zones" className={`mb-5 ${H2}`}>{t('abilities:zones.title')}</h2>
       {/* below md the columns stack: one zone per row, its numbers under its name (dashboard rule: tables collapse) */}
-      <ul className="m-0 list-none border-t border-line p-0 tabular-nums md:hidden" data-testid="zone-list">
+      <ul className={`m-0 list-none border-t border-line p-0 tabular-nums ${stacked ? '' : 'md:hidden'}`} data-testid="zone-list">
         {zones.map((z) => (
           <li key={z.zone} className="border-b border-line py-4">
             <p className="flex items-center gap-3">
@@ -174,17 +179,18 @@ function ZoneTable({ zones }: { zones: ZoneRow[] }) {
               <span className={META}>{t('abilities:zones.zoneN', { n: z.zone })}</span>
             </p>
             <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-[0.95rem]">
-              {([['bpm', range(z.bpm)], ['watts', range(z.watts)], ['pace', range(z.pace_s_per_km, formatClock)], ['rpe', range(z.rpe)]] as const).map(([k, text]) => (
-                <div key={k}>
+              {/* "PULS (SLAG/MIN)" wraps at 320 px next to "WATT", so the list says "PULS" and puts the unit after the value */}
+              {([['bpmShort', range(z.bpm), t('abilities:zones.bpmUnit')], ['watts', range(z.watts), null], ['pace', range(z.pace_s_per_km, formatClock), null], ['rpe', range(z.rpe), null]] as const).map(([k, text, unit]) => (
+                <div key={k} className="flex flex-col justify-end">
                   <dt className="eyebrow eyebrow--faint mb-1 block">{t(`abilities:zones.${k}`)}</dt>
-                  <dd className="m-0">{cell(text)}</dd>
+                  <dd className="m-0">{cell(text)}{text && unit ? <span className="text-[0.8rem] text-faint"> {unit}</span> : null}</dd>
                 </div>
               ))}
             </dl>
           </li>
         ))}
       </ul>
-      <div className="hidden md:block">
+      <div className={stacked ? 'hidden' : 'hidden md:block'}>
         <table className="w-full table-fixed border-collapse tabular-nums" data-testid="zone-table">
           <thead>
             <tr className="border-b border-line">
@@ -214,7 +220,7 @@ function ZoneTable({ zones }: { zones: ZoneRow[] }) {
           </tbody>
         </table>
       </div>
-      {none ? <p className="mt-4 max-w-[60ch] text-[0.9rem] leading-[1.6] text-muted">{t('abilities:zones.empty')}</p> : null}
+      {none ? <p className="mt-4 max-w-[60ch] text-[0.9rem] leading-[1.6] text-muted">{emptyText ?? t('abilities:zones.empty')}</p> : null}
     </section>
   )
 }

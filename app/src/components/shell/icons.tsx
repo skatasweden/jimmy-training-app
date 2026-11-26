@@ -6,14 +6,27 @@
  *   dumbbell  Idag       — today's workout
  *   plan      Program    — the training plan on a clipboard
  *   star      Favoriter  — the workouts you starred (the same star as the toggle on a workout)
+ *   feed      Flöde      — the training of the people you follow: a card with a pulse trace
+ *                          (deliberately not a heart, a house or a magnifier)
+ *   user      Konto      — you; opens the Konto sheet
+ *
+ * the notification bell in the phone's top row and the desktop sidebar:
+ *
+ *   bell      Notiser    — a bell hung from a bracket, clapper below: reads as a bell at 26px
+ *                          (the earlier dome-on-a-base read as a hotel service bell) — spec
+ *                          2026-11-26 social §5.1, bell-like, training-fitting
+ *
+ * and the rows of the Konto sheet:
+ *
+ *   gauge     Förmåga    — what you can do, as a dial
+ *   user      Kontoinställningar
  *   chart     Historik   — what you have done, as rising bars
- *   user      Konto      — you
  *
  * One 24-unit grid, 1.75 stroke, `currentColor`. Each icon has two states: outline when idle,
  * solid when it is the page you are on. Details inside a solid shape are drawn in the paper
  * colour. Drawn for this app; no icon library.
  */
-export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'chart' | 'user'
+export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell'
 
 const PAPER = '#f6f5f1'
 const base = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
@@ -48,12 +61,36 @@ export function NavIcon({ name, active = false }: { name: NavIconName; active?: 
           <path {...shape} d="m12 3.4 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.2 6-.8L12 3.4Z" />
         </svg>
       )
+    case 'feed':
+      return (
+        <svg {...base} {...marker}>
+          <rect {...shape} x="3" y="4.5" width="18" height="15" rx="2.25" />
+          <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="M6 12.5h2.6l1.6-3.6 2.6 7 1.9-4.4H18" />
+        </svg>
+      )
+    case 'gauge':
+      return (
+        <svg {...base} {...marker}>
+          <path {...shape} d="M3.5 17.5a8.5 8.5 0 1 1 17 0v.5a1.25 1.25 0 0 1-1.25 1.25H4.75A1.25 1.25 0 0 1 3.5 18v-.5Z" />
+          <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="m12 15.5 3.6-4.6M7.4 12.6l.9.5M12 8.4v1M16.6 12.6l-.9.5" />
+          <circle cx="12" cy="15.5" r="1.3" fill={active ? PAPER : 'currentColor'} />
+        </svg>
+      )
     case 'chart':
       return (
         <svg {...base} {...marker}>
           <rect {...shape} x="3.75" y="13" width="4" height="7.75" rx="1.1" />
           <rect {...shape} x="10" y="8.25" width="4" height="12.5" rx="1.1" />
           <rect {...shape} x="16.25" y="3.5" width="4" height="17.25" rx="1.1" />
+        </svg>
+      )
+    case 'bell':
+      return (
+        <svg {...base} {...marker}>
+          <path {...stroke} d="M8.25 3h7.5M12 3v1.75" />
+          <path {...shape} d="M6.25 10.5a5.75 5.75 0 0 1 11.5 0v3c0 1.75.85 2.75 2 3.5v.75H4.25V17c1.15-.75 2-1.75 2-3.5v-3Z" />
+          <circle {...solid} cx="12" cy="20.1" r="1.3" />
+          <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="M9.1 11a3 3 0 0 1 1.9-2.6" />
         </svg>
       )
     case 'user':

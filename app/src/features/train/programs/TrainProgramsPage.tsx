@@ -57,7 +57,7 @@ export function TrainProgramsPage() {
         <h2 id="my-programs-title" className="sr-only">{t('assignments:trainPrograms.mine')}</h2>
         {programs.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(programs.error)}</p> : null}
         {own.length > 0 ? (
-          <ul className="-mx-5 m-0 flex list-none gap-4 overflow-x-auto px-5 pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="my-programs-row">
+          <ul className="-mx-5 m-0 flex list-none gap-4 overflow-x-auto px-5 pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="my-programs-row" data-swipe-own="">
             {own.map((p) => (
               <li key={p.id} className="shrink-0">
                 <ProgramCircle program={p} following={byProgram.has(p.id)} onOpen={() => setOpenId(p.id)} />

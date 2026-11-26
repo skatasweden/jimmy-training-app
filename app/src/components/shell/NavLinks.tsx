@@ -1,5 +1,5 @@
-import { NavLink } from 'react-router-dom'
-import type { NavGroup, NavLeaf } from './nav-tree'
+import { Link, useLocation } from 'react-router-dom'
+import { isLeafActive, type NavGroup, type NavLeaf } from './nav-tree'
 
 /** Grouped nav list shared by the sidebar and the Meny sheet — eyebrow heading + hairline-marked links. */
 export function NavGroups({ groups, dense = false, onNavigate }: { groups: NavGroup[]; dense?: boolean; onNavigate?: () => void }) {
@@ -23,16 +23,17 @@ export function NavGroups({ groups, dense = false, onNavigate }: { groups: NavGr
 
 function NavLeafLink({ leaf, dense, onNavigate }: { leaf: NavLeaf; dense: boolean; onNavigate?: () => void }) {
   const size = dense ? 'min-h-[40px] text-[0.95rem]' : 'min-h-[44px] text-[1rem]'
+  const { pathname } = useLocation()
+  // NavLink's own match, widened by `alsoActive` (NavLink cannot be told it is active elsewhere)
+  const active = isLeafActive(leaf, pathname)
   return (
-    <NavLink
+    <Link
       to={leaf.to}
-      end={leaf.end}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        `flex items-center border-l pl-3 transition-colors duration-200 ${size} ${isActive ? 'border-ink text-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`
-      }
+      aria-current={active ? 'page' : undefined}
+      className={`flex items-center border-l pl-3 transition-colors duration-200 ${size} ${active ? 'border-ink text-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`}
     >
       {leaf.label}
-    </NavLink>
+    </Link>
   )
 }
