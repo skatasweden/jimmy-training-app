@@ -60,6 +60,16 @@ export const RESOURCE_BY_SEGMENT: Readonly<Record<string, ScopeResource>> = {
   // training record: the same scope as their sessions, the one write an athlete may hold.
   abilities: 'sessions',
   onboarding: 'sessions',
+  // 1.7.0 social — who the person is and whom they share their training with: the same scope as
+  // their sessions (the one write an athlete may hold).
+  profile: 'sessions',
+  people: 'sessions',
+  followers: 'sessions',
+  following: 'sessions',
+  notifications: 'sessions',
+  // the feed of the people who accepted you, and the likes / comments on its posts
+  feed: 'sessions',
+  posts: 'sessions',
 }
 
 /**

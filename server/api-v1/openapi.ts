@@ -27,12 +27,20 @@ import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/valid
 import { SESSION_VIEWS } from '../session/compact.js'
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
 import { MEMBER_ROLES } from '../middleware/org-access.js'
+import { MEDIA_LIMITS } from '../media/engine.js'
+import { POST_MEDIA_MAX } from '../social/media.js'
+import { POST_LIMITS } from '../social/post.js'
+import { SEARCH_LIMITS } from '../social/people.js'
+import { AVATAR_LIMITS, PROFILE_LIMITS } from '../social/profile.js'
+import { NOTIFICATION_KINDS, NOTIFICATIONS_LIST_MAX } from '../social/notifications.js'
+import { FEED_PAGE_SIZE } from '../social/posts.js'
+import { COMMENT_LIMITS } from '../social/reactions.js'
 import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_STATUS } from './errors.js'
 import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.6.0'
+export const V1_VERSION = '1.7.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -81,6 +89,8 @@ export interface V1RouteEntry {
   request?: string
   /** The route also accepts no body at all (the document then says `requestBody.required: false`). */
   bodyOptional?: boolean
+  /** The body is the raw bytes of a file (1.7.0 media uploads): `media` = an image or a video, `image` = an image only. */
+  rawBody?: 'media' | 'image'
   /**
    * Component schema name of `data` in the response; `list` wraps it in the pagination envelope.
    * `compact` = the schema `data` has instead when the request says `?view=compact`.
@@ -95,6 +105,7 @@ export interface V1RouteEntry {
 }
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
+const CURSOR_PARAM: V1QueryParam = { name: 'cursor', schema: { type: 'string' }, description: 'next_cursor of the previous page; leave out for the first page.' }
 const PAGINATION: V1QueryParam[] = [
   { name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, description: 'Page size (max 200).' },
   { name: 'offset', schema: { type: 'integer', minimum: 0, default: 0 }, description: 'Rows to skip.' },
@@ -204,6 +215,14 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     ...PAGINATION,
   ] },
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
+  // 1.7.0 — the post beside a session and its images / videos (social)
+  { method: 'post', path: '/sessions/:id/media', summary: `Attach ONE image or video to your session (in progress or completed) — the raw file bytes as the body, \`?kind=image|video\`, optionally \`?exercise_id=\` (an exercise of the session) to put it on that exercise. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB, MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB (identified by its bytes); at most ${POST_MEDIA_MAX} per session (409 media_limit_reached).`, rawBody: 'media', response: { schema: 'PostMedia', status: 201 }, query: [
+    { name: 'kind', schema: { type: 'string', enum: ['image', 'video'] }, description: 'What the bytes are (required).' },
+    { name: 'exercise_id', schema: { type: 'string', format: 'uuid' }, description: 'Put it on this exercise of the session (optional; else on the whole session).' },
+  ] },
+  { method: 'put', path: '/sessions/:id/media/:mediaId/poster', summary: 'Set the poster frame (an image) of a video of your session. Replaces the previous one.', rawBody: 'image', response: { schema: 'PostMedia' } },
+  { method: 'delete', path: '/sessions/:id/media/:mediaId', summary: 'Remove one image or video of your session.', response: { schema: 'Deleted' } },
+  { method: 'put', path: '/sessions/:id/post', summary: 'Change the description of the post of your COMPLETED session — what the people who follow you see (never athlete_notes). 409 session_not_completed before it is finished.', request: 'SessionPostInput', response: { schema: 'SessionPost' } },
   { method: 'post', path: '/sessions', summary: 'Import a COMPLETED session for the key owner (start → verdict per row → complete, through the same engines as the app).', request: 'SessionImport', response: { schema: 'Session', status: 201 }, query: [DATE_PARAM] },
   // the live session (1.4.0) — what the training page does while the person trains
   { method: 'get', path: '/sessions/current', summary: 'The key owner\'s session in progress, or null when nothing is started.', response: { schema: 'CurrentSession' } },
@@ -223,6 +242,53 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
 
   // ── onboarding (1.4.0) ──
   { method: 'get', path: '/onboarding', summary: 'The questions to ask a new person about what they can do, with how to save each answer — generated from what is already set.', response: { schema: 'Onboarding' } },
+
+  // ── people, follows, notifications, your profile (1.7.0 social) ──
+  { method: 'get', path: '/profile', summary: 'Your own profile: display name, language, bio and a signed URL of your profile picture.', response: { schema: 'OwnProfile' } },
+  { method: 'patch', path: '/profile', summary: `Change your display name (≤ ${PROFILE_LIMITS.displayNameMax}), language (sv | en) and/or bio (≤ ${PROFILE_LIMITS.bioMax} characters; "" or null removes it). Partial.`, request: 'OwnProfilePatch', response: { schema: 'OwnProfile' } },
+  { method: 'put', path: '/profile/avatar', summary: `Set your profile picture — the raw image bytes as the body (JPEG/PNG/WebP ≤ ${AVATAR_LIMITS.maxBytes / 1048576} MB and ≤ ${AVATAR_LIMITS.maxSide} px on the longest side, identified by its bytes; a square ≤ 800 px JPEG is what the app sends). Larger → payload_too_large (avatar_too_large). Replaces the previous one.`, rawBody: 'image', response: { schema: 'OwnProfile' } },
+  { method: 'delete', path: '/profile/avatar', summary: 'Remove your profile picture. Idempotent.', response: { schema: 'OwnProfile' } },
+  { method: 'get', path: '/people', summary: `Find people by name (case-insensitive, ${SEARCH_LIMITS.min}–${SEARCH_LIMITS.max} characters, at most ${SEARCH_LIMITS.results} results, never yourself), each with whether you follow them. Only who they are — never their training.`, response: { schema: 'PersonResult', list: true }, query: [
+    { name: 'q', schema: { type: 'string', minLength: SEARCH_LIMITS.min, maxLength: SEARCH_LIMITS.max }, description: 'Part of the display name (required).' },
+    ...PAGINATION,
+  ] },
+  { method: 'get', path: '/people/:id', summary: 'A person\'s profile (id = their user id): who they are, where you stand with each other, and — only when they have ACCEPTED you as a follower (or it is you) — `content` with their stats. Before that `can_see` is false and `content` null.', response: { schema: 'PersonProfile' } },
+  { method: 'post', path: '/people/:id/follow', summary: 'Ask to follow a person: a pending request they accept or decline (201). Asking again answers the current state (200). You see their training once they accept. 400 cannot_follow_self.', response: { schema: 'FollowState', status: 201 } },
+  { method: 'delete', path: '/people/:id/follow', summary: 'Cancel your request to follow a person, or stop following them. Idempotent.', response: { schema: 'FollowState' } },
+  { method: 'get', path: '/followers', summary: 'The people who follow you or asked to (newest first).', response: { schema: 'Follow', list: true }, query: [
+    { name: 'status', schema: { type: 'string', enum: ['pending', 'accepted'] }, description: 'pending = the requests waiting for your answer; accepted = your followers.' },
+    ...PAGINATION,
+  ] },
+  { method: 'get', path: '/following', summary: 'The people you follow or asked to follow (newest first).', response: { schema: 'Follow', list: true }, query: [
+    { name: 'status', schema: { type: 'string', enum: ['pending', 'accepted'] }, description: 'pending = requests they have not answered; accepted = people you follow.' },
+    ...PAGINATION,
+  ] },
+  { method: 'post', path: '/followers/:id/accept', summary: 'Accept a person\'s pending follow request (id = their user id): they then see your training. 404 when there is no pending request.', response: { schema: 'FollowerState' } },
+  { method: 'post', path: '/followers/:id/decline', summary: 'Decline a person\'s pending follow request. 404 when there is no pending request.', response: { schema: 'FollowerState' } },
+  { method: 'delete', path: '/followers/:id', summary: 'Remove a follower (or a pending request): they no longer see your training. Idempotent.', response: { schema: 'FollowerState' } },
+  { method: 'get', path: '/notifications', summary: `Your notifications: the pending follow requests (answer with /followers/{id}/accept or /decline), then the rest newest first (at most ${NOTIFICATIONS_LIST_MAX}), and how many are unread.`, response: { schema: 'Notifications' } },
+  { method: 'get', path: '/notifications/unread', summary: 'How many notifications are unread.', response: { schema: 'UnreadCount' } },
+  { method: 'post', path: '/notifications/read', summary: 'Mark every notification read.', response: { schema: 'MarkedRead' } },
+  // the feed, likes, comments (1.7.0 social) — a post is the one beside a completed session (post id = session id) or a free post
+  { method: 'get', path: '/feed', summary: `Your feed: the posts of everybody who accepted you as a follower, and your own, newest first, ${FEED_PAGE_SIZE} a page. A session post: the workout, the description, the images/videos, time · sets · kilos; a free post (kind free): text and/or images/videos, no workout and no stats. Likes and comments counts on both. Never anybody's secret note.`, response: { schema: 'PostPage' }, query: [CURSOR_PARAM] },
+  { method: 'get', path: '/people/:id/posts', summary: `One person's posts (their completed sessions and free posts), newest first, ${FEED_PAGE_SIZE} a page — only when they have accepted you as a follower (or it is you); 404 otherwise.`, response: { schema: 'PostPage' }, query: [CURSOR_PARAM] },
+  { method: 'get', path: '/posts/:id', summary: 'One post (a session post\'s id is its session id). 404 unless its author has accepted you (or it is yours — your own free post also before it is shared).', response: { schema: 'Post' } },
+  // free posts (1.7.0): text and/or images/videos without a workout — not training (no stats, not in GET /sessions)
+  { method: 'post', path: '/posts', summary: `Write a free post — text and/or up to ${POST_MEDIA_MAX} images/videos, no workout; it shows in the feed of the people who follow you and on your profile, never in your sessions or stats. \`{ "description" }\` shares it at once (text required: 400 post_needs_content). With images/videos: \`{ "draft": true, "description"? }\` → upload each with POST /posts/{id}/media → POST /posts/{id}/publish.`, request: 'FreePostInput', response: { schema: 'Post', status: 201 } },
+  { method: 'patch', path: '/posts/:id', summary: `Change your free post: \`description\` and/or \`media\` — the ids of the images/videos it has after the change, in order (at most ${POST_MEDIA_MAX}; one left out is deleted for real; an id of media uploaded onto one of your unshared drafts moves it onto this post, so a file nobody sees can be added in the same step). All of it lands in one transaction or none of it. A shared post keeps text or at least one image/video (409 post_needs_content). A session\'s post is changed with PUT /sessions/{id}/post (409 not_a_free_post here).`, request: 'FreePostPatch', response: { schema: 'Post' } },
+  { method: 'post', path: '/posts/:id/publish', summary: 'Share your free post\'s draft, optionally with its final description. It needs text or at least one image/video (409 post_needs_content). Already shared: answers the post unchanged.', request: 'FreePostPublish', bodyOptional: true, response: { schema: 'Post' } },
+  { method: 'delete', path: '/posts/:id', summary: 'Delete your free post for real — its images/videos, likes and comments go with it. A session\'s post cannot be deleted (409 not_a_free_post).', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/posts/:id/media', summary: `Attach ONE image or video to your free post — the raw file bytes as the body, \`?kind=image|video\`. Same files and caps as a session's media; at most ${POST_MEDIA_MAX} per post (409 media_limit_reached).`, rawBody: 'media', response: { schema: 'PostMedia', status: 201 }, query: [
+    { name: 'kind', schema: { type: 'string', enum: ['image', 'video'] }, description: 'What the bytes are (required).' },
+  ] },
+  { method: 'put', path: '/posts/:id/media/:mediaId/poster', summary: 'Set the poster frame (an image) of a video of your free post. Replaces the previous one.', rawBody: 'image', response: { schema: 'PostMedia' } },
+  { method: 'delete', path: '/posts/:id/media/:mediaId', summary: 'Remove one image or video of your free post. A shared post without text keeps its last one (409 post_needs_content).', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/posts/:id/like', summary: 'Like a post (201; 200 when it was already liked). Its author gets a notification.', response: { schema: 'LikeState', status: 201 } },
+  { method: 'delete', path: '/posts/:id/like', summary: 'Take your like back. Idempotent.', response: { schema: 'LikeState' } },
+  { method: 'get', path: '/posts/:id/likes', summary: 'The people who liked a post, newest like first.', response: { schema: 'Person', list: true }, query: [...PAGINATION] },
+  { method: 'get', path: '/posts/:id/comments', summary: 'The comments on a post, oldest first.', response: { schema: 'Comment', list: true }, query: [...PAGINATION] },
+  { method: 'post', path: '/posts/:id/comments', summary: `Comment on a post (1–${COMMENT_LIMITS.bodyMax} characters). Its author gets a notification.`, request: 'CommentInput', response: { schema: 'Comment', status: 201 } },
+  { method: 'delete', path: '/posts/:id/comments/:commentId', summary: 'Delete a comment — yours, or any comment on your own post. 403 for somebody else\'s comment on somebody else\'s post.', response: { schema: 'Deleted' } },
 
   // ── members ──
   { method: 'get', path: '/members', summary: 'List the organization\'s members (coach/owner only).', response: { schema: 'Member', list: true }, query: [...PAGINATION], coachOnly: true },
@@ -552,10 +618,25 @@ export function buildComponentSchemas(): Record<string, Schema> {
     sets: { type: 'array', items: obj({ reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }), time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }) }) },
   })
   const rowProgress = obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) })
+  // 1.7.0 — the post beside a session and its media
+  const sessionPost = obj({ description: nullable(str(POST_LIMITS.descriptionMax)), created_at: ts, updated_at: ts })
+  ;(sessionPost as { description?: string }).description = 'The post of a completed session: the text the people who follow you see in their feed.'
+  const sessionPostInput = obj({ description: nullable(str(POST_LIMITS.descriptionMax)) }, ['description'])
+  const postMedia = obj({
+    id: uuid, post_id: { ...uuid, description: 'The post it belongs to (a session\'s post has the session\'s id).' }, exercise_id: nullable({ ...uuid, description: 'Set = attached to that exercise of the session (session posts only).' }),
+    kind: { type: 'string', enum: ['image', 'video'] }, mime: str(), size_bytes: { type: 'integer' }, position: { type: 'integer' },
+    url: nullable({ type: 'string', format: 'uri', description: 'Signed URL, valid 1 hour, minted at read time.' }),
+    poster_url: nullable({ type: 'string', format: 'uri', description: 'Video only: the poster frame (signed, 1 hour).' }),
+    width: nullable({ type: 'integer', description: 'The pixel width (an image, or a video\'s poster) read from the file header at upload; null when not known.' }),
+    height: nullable({ type: 'integer', description: 'The pixel height, as width.' }),
+    created_at: ts,
+  })
   const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program) and `abilities` — the person\'s abilities frozen when the session started, which the guides of `coach` are computed from.' }, logs: { type: 'array', items: setLog },
     previous: { type: 'object', additionalProperties: previousSets, description: 'A session in progress: per exercise id of the snapshot, the sets the person logged the last time they did that exercise. `{}` for a session that is not in progress; no key for an exercise never logged before.' },
     progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
-    coach: coachScript, workout_cover_url: coverUrl })
+    coach: coachScript, workout_cover_url: coverUrl,
+    post: { anyOf: [sessionPost, { type: 'null' }], description: 'The post (1.7.0): null until the session is completed.' },
+    media: { type: 'array', items: postMedia, description: 'The images and videos of the session (1.7.0), in order.' } })
   const sessionCompact = obj({
     id: uuid, status: sessionBase.status, started_at: ts, completed_at: nullable(ts), rpe_session: nullable({ type: 'number' }), athlete_notes: nullable(str()),
     set: { anyOf: [{ $ref: '#/components/schemas/SetLog' }, { type: 'null' }], description: 'The set this call wrote, as stored. null when the call removed a log or wrote no set (complete, abandon).' },
@@ -579,6 +660,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     plan_item_id: { ...uuid, description: 'A planned item of the assignment\'s queue (1.1.0).' },
     rows: { type: 'array', items: sessionImportRow, description: 'Verdict per exercise row; rows not listed stay unlogged.' },
     athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
+    description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The post shown to the people who follow you (1.7.0).' }),
   })
 
   // 1.2.0 — plan queue writes, explore, favourites
@@ -626,7 +708,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
   ;(sessionStart as { description?: string }).description = 'Exactly one of { workout_id } OR { assignment_id, plan_item_id }.'
   const loggedSet = obj({ ...(actualSet.properties as Record<string, Schema>), skipped: { type: 'boolean', description: 'true = the set was not done.' } })
   ;(loggedSet as { description?: string }).description = 'What differed from the plan. `{}` (or no body) = done as prescribed. A value you send replaces the prescribed one; the rest are copied from the plan.'
-  const sessionComplete = obj({ athlete_notes: nullable(str(S.athleteNotesMax)), rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }) })
+  const sessionComplete = obj({
+    athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
+    rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
+    description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The post shown to the people who follow you (1.7.0). Left out: empty (a correction keeps the original\'s).' }),
+  })
   const currentSession: Schema = { anyOf: [{ $ref: '#/components/schemas/Session' }, { type: 'null' }], description: 'The session in progress; null when nothing is started.' }
 
   const day0 = { type: 'string', format: 'date' }
@@ -697,6 +783,101 @@ export function buildComponentSchemas(): Record<string, Schema> {
     request_id: uuid,
   }, ['error', 'code', 'message', 'request_id'])
 
+  // 1.7.0 — people, follows, notifications, your profile
+  const followStatus = (description: string): Schema => ({ type: 'string', enum: ['none', 'pending', 'accepted'], description })
+  const person = obj({
+    id: uuid, display_name: str(),
+    avatar_url: nullable({ type: 'string', format: 'uri', description: 'The profile picture (signed, 1 hour); null without one.' }),
+    bio: nullable(str(PROFILE_LIMITS.bioMax)),
+  })
+  const kg = { type: 'number' }
+  const liftFrom = obj({ weight_kg: kg, reps: { type: 'integer' }, date: ts })
+  const profileContent = obj({
+    stats: obj({
+      followers: { type: 'integer' }, following: { type: 'integer' }, sessions_completed: { type: 'integer' }, sessions_last_30_days: { type: 'integer' },
+      total_time_s: { type: 'integer', description: 'Σ time of every completed session, seconds.' },
+      total_kg: { type: 'integer', description: 'Σ reps × kg of every set done.' },
+    }),
+    best_lifts: { type: 'array', description: 'Best estimated 1RM per exercise from the logged sets of the last 90 days (Epley), heaviest first.', items: obj({ exercise: obj({ id: uuid, name: str() }), one_rm_kg: kg, from: liftFrom }) },
+    abilities: {
+      anyOf: [obj({
+        metrics: { type: 'object', additionalProperties: { anyOf: [obj({ value: { type: 'number' }, measured_on: nullable({ type: 'string', format: 'date' }) }), { type: 'null' }] }, description: 'max_hr_bpm, ftp_w, threshold_pace_s_per_km, vo2max, body_weight_kg — null when not set.' },
+        exercises: { type: 'array', items: obj({
+          exercise: obj({ id: uuid, name: str() }), effective_one_rm_kg: kg,
+          entered: nullable(obj({ one_rm_kg: kg, source: { type: 'string', enum: ['entered', 'from_set'] }, basis: nullable(obj({ weight_kg: kg, reps: { type: 'integer' }, formula: str() })), measured_on: nullable({ type: 'string', format: 'date' }) })),
+          estimated: nullable(obj({ one_rm_kg: kg, from: liftFrom })),
+        }) },
+      }), { type: 'null' }],
+      description: 'Their abilities (current values, never notes); null without a space.',
+    },
+  })
+  const personResult = obj({ ...(person.properties as Record<string, Schema>), following: followStatus('Whether you follow them: none, pending (you asked) or accepted.') })
+  const personProfile = obj({
+    person, is_self: { type: 'boolean' },
+    following: followStatus('You → them.'),
+    follows_you: followStatus('Them → you: pending = a request waiting for your answer.'),
+    can_see: { type: 'boolean', description: 'true when they accepted you as a follower (or it is you).' },
+    content: { anyOf: [profileContent, { type: 'null' }], description: 'null unless can_see. Their sessions are the posts: GET /people/{id}/posts.' },
+  })
+  const ownProfile = obj({
+    id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', enum: ['sv', 'en'] }, is_active: { type: 'boolean' },
+    bio: nullable(str(PROFILE_LIMITS.bioMax)),
+    avatar_url: nullable({ type: 'string', format: 'uri', description: 'Signed, 1 hour.' }),
+    created_at: ts, updated_at: ts,
+  })
+  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', enum: ['sv', 'en'] }, bio: nullable(str(PROFILE_LIMITS.bioMax)) })
+  const follow = obj({ person, status: { type: 'string', enum: ['pending', 'accepted'] }, created_at: ts, accepted_at: nullable(ts) })
+  const followState = obj({ user_id: uuid, following: followStatus('You → them, after the call.') })
+  const followerState = obj({ user_id: uuid, follows_you: followStatus('Them → you, after the call.') })
+  const notification = obj({
+    id: uuid, kind: { type: 'string', enum: [...NOTIFICATION_KINDS] }, actor: person,
+    post_id: nullable({ ...uuid, description: 'like / comment: the post — read it with GET /posts/{id}.' }), comment_id: nullable(uuid),
+    comment_body: nullable({ ...str(COMMENT_LIMITS.bodyMax), description: 'comment: what was written.' }),
+    post: nullable({ ...obj({ kind: { type: 'string', enum: ['session', 'free'] }, workout_name: nullable(str()), completed_at: nullable(ts), excerpt: nullable(str()), images: { type: 'integer', minimum: 0 }, videos: { type: 'integer', minimum: 0 } }), description: 'like / comment: which of your posts — a session post by the workout as logged and when it was finished, a free post by the start of its text (excerpt), or by its images / videos counts when it has no text; null when the post is gone.' }),
+    created_at: ts, read_at: nullable(ts),
+  })
+  // the feed (1.7.0 social, part 4)
+  const post = obj({
+    id: { ...uuid, description: 'The post id — for a session post the id of its completed session.' },
+    kind: { type: 'string', enum: ['session', 'free'], description: 'session = beside a completed session; free = text and/or images/videos without a workout (not training).' },
+    session_id: nullable({ ...uuid, description: 'The session of a session post; null for a free post.' }),
+    author: person, is_own: { type: 'boolean', description: 'You wrote it (a session post: PUT /sessions/{id}/post; a free post: PATCH / DELETE /posts/{id}).' },
+    workout: nullable(obj({ name: str() })), program: nullable(obj({ name: str() })),
+    description: nullable(str(POST_LIMITS.descriptionMax)),
+    completed_at: nullable({ ...ts, description: 'Session posts: when the session was finished; null for a free post.' }),
+    published_at: nullable({ ...ts, description: 'When it was shared (the feed\'s order); null for your free post\'s draft.' }),
+    created_at: ts, updated_at: ts,
+    stats: nullable(obj({ duration_s: nullable({ type: 'integer' }), sets: { type: 'integer', description: 'Sets done (not skipped).' }, kg_lifted: { type: 'integer', description: 'Σ reps × kg.' } })),
+    media: { type: 'array', items: postMedia },
+    exercise_names: { type: 'object', additionalProperties: { type: 'string' }, description: 'exercise id → name, for media on an exercise.' },
+    likes: obj({ count: { type: 'integer' }, liked_by_me: { type: 'boolean' } }),
+    comments: obj({ count: { type: 'integer' } }),
+  })
+  ;(post as { description?: string }).description = 'A post as the people who follow its author see it: a completed session (with its stats) or a free post (no stats) — never the secret athlete_notes.'
+  const freePostInput = obj({
+    description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The text (required unless draft).' }),
+    draft: { type: 'boolean', description: 'true = create it unshared, add images/videos, then POST /posts/{id}/publish.' },
+  })
+  const freePostPatch: Schema = {
+    ...obj({
+      description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The new text (left out: unchanged).' }),
+      media: { type: 'array', items: uuid, maxItems: POST_MEDIA_MAX, uniqueItems: true, description: 'The images/videos after the change, in order: ids of this post\'s media and/or of media uploaded onto one of your unshared drafts (left out: unchanged).' },
+    }),
+    minProperties: 1,
+  }
+  const freePostPublish = obj({ description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The final text (left out: keeps what the draft has).' }) })
+  const postPage = obj({ posts: { type: 'array', items: post }, next_cursor: nullable({ type: 'string', description: `Pass as ?cursor= for the next ${FEED_PAGE_SIZE}; null at the end.` }) })
+  const likeState = obj({ post_id: uuid, liked: { type: 'boolean' }, likes: { type: 'integer' } })
+  const comment = obj({ id: uuid, post_id: uuid, author: person, body: str(COMMENT_LIMITS.bodyMax), created_at: ts, can_delete: { type: 'boolean', description: 'You wrote it, or you wrote the post.' } })
+  const commentInput = obj({ body: { type: 'string', minLength: 1, maxLength: COMMENT_LIMITS.bodyMax } }, ['body'])
+  const notifications = obj({
+    requests: { type: 'array', items: obj({ person, requested_at: ts }), description: 'Pending follow requests to you.' },
+    items: { type: 'array', items: notification },
+    unread: { type: 'integer' },
+  })
+  const unreadCountSchema = obj({ unread: { type: 'integer' } })
+  const markedRead = obj({ marked: { type: 'integer' }, unread: { type: 'integer' } })
+
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
@@ -708,10 +889,14 @@ export function buildComponentSchemas(): Record<string, Schema> {
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
     CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
+    SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
     Abilities: abilities, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     Favorite: favorite, FavoriteMark: favoriteMark,
+    Person: person, PersonResult: personResult, PersonProfile: personProfile, OwnProfile: ownProfile, OwnProfilePatch: ownProfilePatch,
+    Follow: follow, FollowState: followState, FollowerState: followerState, Notification: notification, Notifications: notifications, UnreadCount: unreadCountSchema, MarkedRead: markedRead,
+    Post: post, PostPage: postPage, FreePostInput: freePostInput, FreePostPatch: freePostPatch, FreePostPublish: freePostPublish, LikeState: likeState, Comment: comment, CommentInput: commentInput,
     Member: member, Me: me, Deleted: deleted, Pagination: pagination, ErrorEnvelope: errorEnvelope,
     OpenApiDocument: { type: 'object', additionalProperties: true },
     PromptText: { type: 'string', description: 'text/plain' },
@@ -751,6 +936,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
       tags: [r.path.split('/').filter(Boolean)[0] ?? 'root'],
       ...(parameters.length ? { parameters } : {}),
       ...(r.request ? { requestBody: { required: !r.bodyOptional, content: { 'application/json': { schema: ref(r.request) } } } } : {}),
+      ...(r.rawBody ? { requestBody: { required: true, content: Object.fromEntries((r.rawBody === 'image' ? ['image/jpeg', 'image/png', 'image/webp'] : ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm']).map((t) => [t, { schema: { type: 'string', format: 'binary' } }])) } } : {}),
       responses: { [String(okStatus)]: { description: 'OK', content }, ...errorResponses },
       [VENDOR_EXT]: { scope: scopeOf(r), ...(r.coachOnly ? { roles: ['owner', 'coach'] } : {}) },
     }
@@ -766,7 +952,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ bearerAuth: [] }],
-    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES, 'explore', 'favorites', 'abilities', 'onboarding'].map((t) => ({ name: t })),
+    tags: ['me', 'openapi.json', 'prompt', ...SCOPE_RESOURCES, 'explore', 'favorites', 'abilities', 'onboarding', 'profile', 'people', 'followers', 'following', 'notifications'].map((t) => ({ name: t })),
     paths,
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Authorization: Bearer fs_live_… (or a signed-in session JWT with ?org_id=).' } },

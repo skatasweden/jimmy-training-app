@@ -52,7 +52,7 @@ export function TrainProgramPage() {
           <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-3 mb-2">{a.program?.name ?? '—'}</h1>
           <p className="font-mono text-[0.85rem] tracking-[0.02em] text-faint mb-6">
             {t('assignments:plan.startDate', { date: formatShortDate(a.start_date, i18n.language) })}
-            {' · '}{a.status === 'active' ? progressLabel(a.plan, t) : t(`assignments:status.${a.status}`)}
+            {' · '}{a.status === 'active' ? progressLabel(a.plan, t, i18n.language) : t(`assignments:status.${a.status}`)}
           </p>
           <CoverImage variant="hero" url={a.program?.cover_url} name={a.program?.name ?? ''} className="mb-6" />
           <Actions orgId={orgId} assignment={a} />

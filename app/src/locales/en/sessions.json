@@ -2,6 +2,7 @@
   "actions": {
     "abandon": "Abandon session",
     "abandonConfirm": "Stop the session? What you logged is saved as not finished.",
+    "abandonMedia": "The images and videos you added are removed.",
     "back": "Back",
     "close": "Close",
     "complete": "Finish session",
@@ -77,11 +78,16 @@
     "work": "Go"
   },
   "complete": {
+    "description": "Description",
+    "descriptionHint": "Shown in the feed to the people who follow you.",
+    "descriptionPlaceholder": "Tell people about the session",
     "hint": "You have not answered every exercise yet. You can finish anyway.",
-    "notes": "Note",
+    "notes": "Secret note",
+    "notesHint": "Only you see it – it is never shown in the feed.",
     "notesPlaceholder": "How did it feel?",
     "rpe": "How hard was the session? (1–10)",
-    "title": "Finish session"
+    "title": "Finish session",
+    "waitingForUpload": "Waiting for the upload …"
   },
   "detail": {
     "loading": "Loading the exercise …",
@@ -108,12 +114,52 @@
     "notFound": "The session was not found.",
     "title": "History"
   },
+  "media": {
+    "add": "Add",
+    "addToExercise": "Add photo/video",
+    "addToExerciseHint": "It goes on this exercise of the session.",
+    "converting": "Preparing the video",
+    "convertingStart": "Preparing the video …",
+    "errors": {
+      "generic": "The upload did not work. Try again.",
+      "limit": "A post can have at most ten photos and videos.",
+      "needsContent": "A post without text needs at least one photo or video.",
+      "tooBig": "The video is too big. Shorten the video and try again.",
+      "tooLong": "The video is longer than 3 minutes. Shorten the video and try again.",
+      "unsupported": "That file type is not supported. Photo: JPEG, PNG or WebP. Video: MP4, MOV or WebM."
+    },
+    "full": "Ten photos and videos – that is the maximum.",
+    "next": "Next",
+    "percent": "{{percent}} %",
+    "play": "Play the video",
+    "preparing": "Preparing …",
+    "prev": "Previous",
+    "removeImage": "Remove the photo",
+    "removeVideo": "Remove the video",
+    "removedImage": "The photo was removed.",
+    "removedVideo": "The video was removed.",
+    "showN": "Show {{n}} of {{total}}",
+    "takePhoto": "Photo",
+    "takeVideo": "Video",
+    "title": "Photos and videos",
+    "undo": "Undo",
+    "uploading": "Uploading",
+    "viewer": {
+      "close": "Close",
+      "counter": "{{n}} of {{total}}",
+      "label": "Photos and videos full screen",
+      "openImage": "Show the photo full screen"
+    }
+  },
   "record": {
     "adjustedFrom": "Planned: {{planned}}",
     "correctedFrom": "Corrected session",
     "date": "{{date}}",
+    "editPost": "Edit the post",
     "notes": "Note",
+    "notesSecret": "Secret note",
     "rpe": "RPE {{n}}",
+    "saved": "Saved",
     "setN": "Set {{n}}",
     "skippedNote": "Reason: {{note}}",
     "unanswered": "Not answered"

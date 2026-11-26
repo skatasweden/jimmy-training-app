@@ -31,6 +31,11 @@ import { SessionPage } from './features/train/session/SessionPage'
 import { HistoryPage } from './features/train/history/HistoryPage'
 import { SessionRecordPage } from './features/train/history/SessionRecordPage'
 import { FavoritesPage } from './features/train/favorites/FavoritesPage'
+import { FeedPage } from './features/train/feed/FeedPage'
+import { TrainAbilitiesPage } from './features/train/abilities/TrainAbilitiesPage'
+import { PersonPage } from './features/train/people/PersonPage'
+import { NotificationsPage } from './features/train/notifications/NotificationsPage'
+import { PostPage } from './features/train/post/PostPage'
 import { ExploreProgramPage } from './features/explore/ExploreProgramPage'
 
 /**
@@ -96,6 +101,11 @@ function SpaceRoutes() {
         <Route path="history" element={<HistoryPage />} />
         <Route path="history/:sessionId" element={<SessionRecordPage />} />
         <Route path="favorites" element={<FavoritesPage />} />
+        <Route path="feed" element={<FeedPage />} />
+        <Route path="abilities" element={<TrainAbilitiesPage />} />
+        <Route path="people/:userId" element={<PersonPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="posts/:postId" element={<PostPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />

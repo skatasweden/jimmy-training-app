@@ -45,7 +45,7 @@ import { listAssignments, readAssignment, readAssignmentRow } from '../assignmen
 import { transitionAssignment } from '../assignment/status.js'
 import { updateAssignment } from '../assignment/update.js'
 import { isTransition, isUuid, parseDateParam, parseStatusFilter as parseAssignmentStatuses, TRANSITIONS } from '../assignment/validate.js'
-import { findOpenSessionId, listSessions, readSession } from '../session/read.js'
+import { findOpenSessionId, listSessions, readSession, readSessionRow } from '../session/read.js'
 import { startSession, type StartSessionResult } from '../session/start.js'
 import { findPlannedItemForDay, readPlan } from '../assignment-plan/read.js'
 import { completePlanItem, skipPlanItem } from '../assignment-plan/finish.js'
@@ -63,6 +63,14 @@ import { completeSession } from '../session/complete.js'
 import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession } from '../session/status.js'
 import { correctSession } from '../session/correct.js'
+import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
+import { addFreePostMedia, createFreePost, deleteFreePost, publishFreePost, removeFreePostMedia, setFreePostMediaPoster, updateFreePost, updateSessionPostDescription } from '../social/post.js'
+import { acceptFollower, declineFollower, listFollowers, listFollowing, parseFollowStatusFilter, removeFollower, requestFollow, unfollow } from '../social/follow.js'
+import { markAllRead, readNotifications, unreadCount } from '../social/notifications.js'
+import { isPersonId, searchPeople } from '../social/people.js'
+import { readOwnProfile, readPersonProfile, removeAvatar, setAvatar, updateOwnProfile } from '../social/profile.js'
+import { readAuthorPosts, readFeed, readPost } from '../social/posts.js'
+import { addComment, deleteComment, likePost, listComments, listLikes, unlikePost } from '../social/reactions.js'
 import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
 import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
@@ -152,7 +160,10 @@ function v1Idempotency(deps: AppDeps): MiddlewareHandler<V1Env> {
       return
     }
     if (key.length > IDEMPOTENCY_KEY_MAX) return apiError(c, 'validation_error', `${IDEMPOTENCY_HEADER} must be 1..${IDEMPOTENCY_KEY_MAX} characters`)
-    const body = await c.req.json().catch(() => null)
+    // A file upload (1.7.0 media) is fingerprinted by the hash of its bytes; the handler then reads
+    // the same cached bytes. Everything else is JSON.
+    const isJson = (c.req.header('content-type') ?? 'application/json').toLowerCase().includes('json')
+    const body = isJson ? await c.req.json().catch(() => null) : { bytes_sha256: await sha256Hex(await c.req.arrayBuffer()) }
     const input: IdempotencyClaimInput = {
       orgId: c.get('orgId'),
       key,
@@ -184,6 +195,11 @@ function v1Idempotency(deps: AppDeps): MiddlewareHandler<V1Env> {
       await releaseIdempotencyClaim(deps.supabase, input)
     }
   }
+}
+
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 // ── Audit (key writes) ───────────────────────────────────────────────────────────────────────
@@ -713,6 +729,43 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!r.ok) return r.session_id ? apiError(c, 'resource_conflict', `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
     return c.json({ data: r.session }, 201)
   })
+  // The post beside a session and its images / videos (1.7.0) — the app's finish sheet, same engines.
+  app.post('/sessions/:id/media', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const q = parseMediaUpload(c.req.query('kind'), c.req.query('exercise_id'), c.req.header('content-length'))
+    if (!q.ok) return engineError(c, q)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('id'))
+    if (!session) return objectDeniedV1(c)
+    const r = await addSessionMedia(supabase, { session, authorId: c.get('userId') as string, kind: q.kind, exerciseId: q.exerciseId, bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.media }, 201)
+  })
+  app.put('/sessions/:id/media/:mediaId/poster', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    if (!isMediaId(c.req.param('mediaId'))) return objectDeniedV1(c)
+    const q = parseMediaUpload('image', undefined, c.req.header('content-length'))
+    if (!q.ok) return engineError(c, q)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('id'))
+    if (!session) return objectDeniedV1(c)
+    const r = await setMediaPoster(supabase, { postId: session.id, mediaId: c.req.param('mediaId'), bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.media })
+  })
+  app.delete('/sessions/:id/media/:mediaId', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    if (!isMediaId(c.req.param('mediaId'))) return objectDeniedV1(c)
+    const r = await removeMedia(supabase, { postId: c.req.param('id'), mediaId: c.req.param('mediaId') })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: c.req.param('mediaId'), deleted: true } })
+  })
+  app.put('/sessions/:id/post', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const session = await readSessionRow(supabase, c.get('orgId'), c.req.param('id'))
+    if (!session) return objectDeniedV1(c)
+    const r = await updateSessionPostDescription(supabase, { sessionId: session.id, status: session.status, body: await jsonBody(c) })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.post })
+  })
   app.post('/sessions', async (c) => {
     // Import a COMPLETED session for the key owner: start → verdict per row → complete, through
     // the slice 7 engines (same snapshot, same immutability). Any failure after start abandons the
@@ -755,9 +808,256 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       const v = await recordRowVerdict(supabase, orgId, sessionId, position, { outcome: row.outcome, sets: row.sets, adjustment_note: row.adjustment_note })
       if (!v.ok) return fail(v)
     }
-    const done = await completeSession(supabase, orgId, sessionId, { athlete_notes: body.athlete_notes, rpe_session: body.rpe_session }, date.value)
+    const done = await completeSession(supabase, orgId, sessionId, { athlete_notes: body.athlete_notes, rpe_session: body.rpe_session, description: body.description }, date.value)
     if (!done.ok) return fail(done)
     return c.json({ data: done.session }, 201)
+  })
+
+  // ── people, follows, notifications, your profile (1.7.0 social) — the app's /api/social and
+  //    /api/user/profile, same engines. A person acts as themselves: a key's owner, or the JWT's person.
+  const NO_PERSON = 'This call acts as a person — use an API key or a signed-in session'
+  const NO_SUCH_PERSON = 'No such person'
+  const personOf = (c: Ctx): string | null => c.get('userId')
+  app.get('/profile', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await readOwnProfile(supabase, me)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.profile })
+  })
+  app.patch('/profile', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await updateOwnProfile(supabase, me, await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.profile })
+  })
+  app.put('/profile/avatar', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const q = parseMediaUpload('image', undefined, c.req.header('content-length'))
+    if (!q.ok) return engineError(c, q)
+    const r = await setAvatar(supabase, me, await c.req.arrayBuffer())
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.profile })
+  })
+  app.delete('/profile/avatar', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await removeAvatar(supabase, me)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.profile })
+  })
+  app.get('/people', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await searchPeople(supabase, me, c.req.query('q'))
+    if (!r.ok) return engineError(c, r)
+    return page(c, r.people, parsePagination(c))
+  })
+  app.get('/people/:id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await readPersonProfile(supabase, me, c.req.param('id'))
+    if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', NO_SUCH_PERSON) : engineError(c, r)
+    return c.json({ data: r.profile })
+  })
+  app.post('/people/:id/follow', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await requestFollow(supabase, me, c.req.param('id'))
+    if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', NO_SUCH_PERSON) : engineError(c, r)
+    return c.json({ data: { user_id: c.req.param('id'), following: r.following } }, r.created ? 201 : 200)
+  })
+  app.delete('/people/:id/follow', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await unfollow(supabase, me, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { user_id: c.req.param('id'), following: 'none' } })
+  })
+  for (const side of ['followers', 'following'] as const) {
+    app.get(`/${side}`, async (c) => {
+      const me = personOf(c)
+      if (!me) return apiError(c, 'forbidden', NO_PERSON)
+      const status = parseFollowStatusFilter(c.req.query('status'))
+      if (!status.ok) return apiError(c, 'validation_error', 'status must be pending or accepted', { reason: status.error })
+      const r = side === 'followers' ? await listFollowers(supabase, me, status.value) : await listFollowing(supabase, me, status.value)
+      if (!r.ok) return engineError(c, r)
+      return page(c, r.follows, parsePagination(c))
+    })
+  }
+  for (const [verb, engine, followsYou] of [['accept', acceptFollower, 'accepted'], ['decline', declineFollower, 'none']] as const) {
+    app.post(`/followers/:id/${verb}`, async (c) => {
+      const me = personOf(c)
+      if (!me) return apiError(c, 'forbidden', NO_PERSON)
+      if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+      const r = await engine(supabase, me, c.req.param('id'))
+      if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', 'No pending follow request from this person', { reason: r.error }) : engineError(c, r)
+      return c.json({ data: { user_id: c.req.param('id'), follows_you: followsYou } })
+    })
+  }
+  app.delete('/followers/:id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await removeFollower(supabase, me, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { user_id: c.req.param('id'), follows_you: 'none' } })
+  })
+  app.get('/notifications', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await readNotifications(supabase, me)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.notifications })
+  })
+  app.get('/notifications/unread', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const n = await unreadCount(supabase, me)
+    if (n === null) return apiError(c, 'internal_error', '')
+    return c.json({ data: { unread: n } })
+  })
+  app.post('/notifications/read', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await markAllRead(supabase, me)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { marked: r.marked, unread: 0 } })
+  })
+
+  // ── the feed, posts, likes, comments (1.7.0 social) — the app's /api/social, same engines.
+  //    A post is the one beside a completed session (post id = session id) or a free post.
+  const NO_SUCH_POST = 'No such post (or it is not shared with you)'
+  const postError = (c: Ctx, r: { status: number; error: string }) => (r.status === 404 ? apiError(c, 'not_found', NO_SUCH_POST) : engineError(c, r))
+  app.get('/feed', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await readFeed(supabase, me, c.req.query('cursor'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.page })
+  })
+  app.get('/people/:id/posts', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await readAuthorPosts(supabase, me, c.req.param('id'), c.req.query('cursor'))
+    if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', 'No such person, or they have not accepted you as a follower') : engineError(c, r)
+    return c.json({ data: r.page })
+  })
+  // free posts (1.7.0, §8.3): text and/or images/videos without a workout — server/social/post.ts
+  const NOT_FREE = 'This is the post of a session — change it with PUT /sessions/{id}/post'
+  const freePostError = (c: Ctx, r: { status: number; error: string }) => (r.status === 409 && r.error === 'not_a_free_post' ? apiError(c, 'resource_conflict', NOT_FREE, { reason: r.error }) : postError(c, r))
+  app.post('/posts', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await createFreePost(supabase, me, await jsonBody(c))
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: r.post }, 201)
+  })
+  app.patch('/posts/:id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await updateFreePost(supabase, me, c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: r.post })
+  })
+  app.post('/posts/:id/publish', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await publishFreePost(supabase, me, c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: r.post })
+  })
+  app.delete('/posts/:id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await deleteFreePost(supabase, me, c.req.param('id'))
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+  app.post('/posts/:id/media', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const q = parseMediaUpload(c.req.query('kind'), c.req.query('exercise_id'), c.req.header('content-length'))
+    if (!q.ok) return engineError(c, q)
+    const r = await addFreePostMedia(supabase, { authorId: me, postId: c.req.param('id'), kind: q.kind, exerciseId: q.exerciseId, bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: r.media }, 201)
+  })
+  app.put('/posts/:id/media/:mediaId/poster', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isMediaId(c.req.param('mediaId'))) return apiError(c, 'not_found', NO_SUCH_POST)
+    const q = parseMediaUpload('image', undefined, c.req.header('content-length'))
+    if (!q.ok) return engineError(c, q)
+    const r = await setFreePostMediaPoster(supabase, { authorId: me, postId: c.req.param('id'), mediaId: c.req.param('mediaId'), bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: r.media })
+  })
+  app.delete('/posts/:id/media/:mediaId', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isMediaId(c.req.param('mediaId'))) return apiError(c, 'not_found', NO_SUCH_POST)
+    const r = await removeFreePostMedia(supabase, { authorId: me, postId: c.req.param('id'), mediaId: c.req.param('mediaId') })
+    if (!r.ok) return freePostError(c, r)
+    return c.json({ data: { id: c.req.param('mediaId'), deleted: true } })
+  })
+  app.get('/posts/:id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await readPost(supabase, me, c.req.param('id'))
+    if (!r.ok) return postError(c, r)
+    return c.json({ data: r.post })
+  })
+  app.post('/posts/:id/like', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await likePost(supabase, me, c.req.param('id'))
+    if (!r.ok) return postError(c, r)
+    return c.json({ data: r.state }, r.changed ? 201 : 200)
+  })
+  app.delete('/posts/:id/like', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await unlikePost(supabase, me, c.req.param('id'))
+    if (!r.ok) return postError(c, r)
+    return c.json({ data: r.state })
+  })
+  app.get('/posts/:id/likes', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await listLikes(supabase, me, c.req.param('id'))
+    if (!r.ok) return postError(c, r)
+    return page(c, r.people, parsePagination(c))
+  })
+  app.get('/posts/:id/comments', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await listComments(supabase, me, c.req.param('id'))
+    if (!r.ok) return postError(c, r)
+    return page(c, r.comments, parsePagination(c))
+  })
+  app.post('/posts/:id/comments', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await addComment(supabase, me, c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return postError(c, r)
+    return c.json({ data: r.comment }, 201)
+  })
+  app.delete('/posts/:id/comments/:commentId', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    const r = await deleteComment(supabase, me, c.req.param('id'), c.req.param('commentId'))
+    if (!r.ok) {
+      if (r.status === 403) return apiError(c, 'forbidden', 'Only the comment\'s author or the post\'s author can delete it')
+      return r.status === 404 ? apiError(c, 'not_found', 'No such comment') : engineError(c, r)
+    }
+    return c.json({ data: { id: c.req.param('commentId'), deleted: true } })
   })
 
   // ── members ──

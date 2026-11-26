@@ -136,7 +136,7 @@
     "sets_one": "{{count}} set",
     "sets_other": "{{count}} sets",
     "title": "Today",
-    "upcoming": "Starts {{date}}."
+    "upcoming": "Starts {{date}}"
   },
   "trainPrograms": {
     "circle": "{{name}}",

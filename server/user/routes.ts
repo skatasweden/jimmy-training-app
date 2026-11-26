@@ -2,22 +2,19 @@
  * /api/user — the signed-in person's own profile, activity and GDPR export (gdpr-export.ts — every
  * personal table, JT-F007). USER-scoped (no org):
  * G1 by the auth wall; every handler additionally requires a person (the local service bypass has
- * none → 401). Writes go through the positive allow-list PROFILE_WRITABLE_FIELDS (G5); the DB
- * trigger writes the `profile_updated` diff. Errors are fixed strings, never `String(err)` (G8).
+ * none → 401). Profile reads/writes (name, language, bio, the profile picture) go through ONE engine,
+ * server/social/profile.ts (positive allow-list PROFILE_WRITABLE_FIELDS); the DB trigger writes the
+ * `profile_updated` diff. Errors are fixed strings, never `String(err)` (G8).
  */
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
-import { pickAllowed } from '../middleware/org-access.js'
 import { UNAUTHORIZED_BODY } from '../middleware/auth.js'
 import { logUserEvent } from './events.js'
 import { buildGdprExport } from './gdpr-export.js'
 import { ensurePersonalOrg } from '../organization/personal.js'
-
-export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale'] as const
-const LOCALES = new Set(['sv', 'en'])
-const PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, created_at, updated_at'
-const MAX_DISPLAY_NAME = 80
+import { parseMediaUpload } from '../social/media.js'
+import { readOwnProfile, removeAvatar, setAvatar, updateOwnProfile } from '../social/profile.js'
 
 /** The person behind the request, or null when the caller is the local service bypass. */
 function personId(c: Context<AppEnv>): string | null {
@@ -34,39 +31,33 @@ export function createUserRoutes(deps: AppDeps): Hono<AppEnv> {
     await next()
   })
 
+  // The profile engine (server/social/profile.ts) is shared with /api/v1/profile.
   app.get('/profile', async (c) => {
-    const userId = personId(c)!
-    const { data, error } = await supabase.from('user_profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
-    if (error) return c.json({ error: 'profile_read_failed' }, 500)
-    if (!data) return c.json({ error: 'not_found' }, 404)
-    return c.json(data)
+    const r = await readOwnProfile(supabase, personId(c)!)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.profile)
   })
 
   app.patch('/profile', async (c) => {
-    const userId = personId(c)!
-    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
-    if (!body || typeof body !== 'object') return c.json({ error: 'invalid_body' }, 400)
+    const body = await c.req.json().catch(() => null)
+    const r = await updateOwnProfile(supabase, personId(c)!, body)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.profile)
+  })
 
-    const updates = pickAllowed(body, PROFILE_WRITABLE_FIELDS)
-    if ('display_name' in updates) {
-      const name = typeof updates.display_name === 'string' ? updates.display_name.trim() : ''
-      if (name.length === 0 || name.length > MAX_DISPLAY_NAME) return c.json({ error: 'invalid_display_name' }, 400)
-      updates.display_name = name
-    }
-    if ('locale' in updates && !LOCALES.has(updates.locale as string)) return c.json({ error: 'invalid_locale' }, 400)
-    if (Object.keys(updates).length === 0) return c.json({ error: 'no_valid_fields' }, 400)
+  // The profile picture: the raw image bytes (the browser sends a ≤ 800 px JPEG).
+  app.put('/profile/avatar', async (c) => {
+    const q = parseMediaUpload('image', undefined, c.req.header('content-length'))
+    if (!q.ok) return c.json({ error: q.error }, q.status)
+    const r = await setAvatar(supabase, personId(c)!, await c.req.arrayBuffer())
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.profile)
+  })
 
-    const { data, error } = await supabase
-      .from('user_profiles')
-      .update(updates)
-      .eq('id', userId)
-      .select(PROFILE_COLUMNS)
-      .single()
-    if (error || !data) {
-      console.error('[user] profile update failed', error?.message)
-      return c.json({ error: 'profile_update_failed' }, 500)
-    }
-    return c.json(data)
+  app.delete('/profile/avatar', async (c) => {
+    const r = await removeAvatar(supabase, personId(c)!)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.profile)
   })
 
   for (const [path, eventType] of [

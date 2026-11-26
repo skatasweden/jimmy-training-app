@@ -167,7 +167,7 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
 
   it('every curated tool turns into a request of the inventory — same method, same path', () => {
     const sample: Record<string, unknown> = {
-      metric: 'ftp_w', exercise_id: 'E', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1,
+      metric: 'ftp_w', exercise_id: 'E', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1, user_id: 'U', post_id: 'PO', comment_id: 'C',
     }
     for (const t of tools.filter((x) => x.name !== 'api_request')) {
       const call = t.toCall(sample)
@@ -184,6 +184,38 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
       'replace_program_days', 'set_program_visibility', 'explore_programs', 'follow_program', 'list_assignments', 'get_plan',
       'list_sessions', 'get_session', 'import_session', 'start_session', 'log_set', 'complete_session', 'api_request',
     ]) expect(byName(name), name).toBeDefined()
+  })
+
+  it('the people and profile tools (1.7.0 social part 3) mirror their v1 routes', () => {
+    for (const name of ['search_people', 'get_person', 'follow_person', 'unfollow_person', 'list_notifications', 'mark_notifications_read', 'accept_follow_request', 'decline_follow_request', 'list_followers', 'list_following', 'remove_follower', 'get_profile', 'update_profile']) expect(byName(name), name).toBeDefined()
+    expect(byName('remove_follower').toCall({ user_id: 'U' })).toMatchObject({ method: 'DELETE', path: '/followers/U' })
+    expect(byName('list_followers').toCall({ status: 'pending' })).toMatchObject({ method: 'GET', path: '/followers', query: { status: 'pending' } })
+    expect(byName('update_profile').toCall({ bio: 'Skidåkare' })).toMatchObject({ method: 'PATCH', path: '/profile', body: { bio: 'Skidåkare' } })
+    expect(Object.keys(byName('update_profile').inputSchema.properties as object)).toEqual(expect.arrayContaining(['display_name', 'locale', 'bio']))
+    expect(byName('mark_notifications_read').toCall({})).toMatchObject({ method: 'POST', path: '/notifications/read' })
+  })
+
+  it('the feed tools (1.7.0 social part 4) mirror their v1 routes', () => {
+    for (const name of ['get_feed', 'get_person_posts', 'get_post', 'like_post', 'unlike_post', 'list_likes', 'list_comments', 'comment_on_post', 'delete_comment']) expect(byName(name), name).toBeDefined()
+    const comment = byName('comment_on_post')
+    expect(comment.inputSchema.required).toEqual(expect.arrayContaining(['post_id', 'body']))
+    expect(byName('delete_comment').toCall({ post_id: 'P', comment_id: 'C' })).toMatchObject({ method: 'DELETE', path: '/posts/P/comments/C' })
+    expect(byName('get_feed').toCall({ cursor: 'abc' })).toMatchObject({ method: 'GET', path: '/feed', query: { cursor: 'abc' } })
+  })
+
+  it('the free-post tools (1.7.0, a post without a workout) create, change and delete through the v1 routes', () => {
+    const create = byName('create_post')
+    expect(create.inputSchema.required).toEqual(['description'])
+    // text only — the draft / media flow is the app's (and the raw API's)
+    expect(Object.keys(create.inputSchema.properties as object).sort()).toEqual(['description', 'idempotency_key'])
+    expect(create.toCall({ description: 'Hej', idempotency_key: 'k1' })).toEqual({ method: 'POST', path: '/posts', query: {}, body: { description: 'Hej' }, idempotencyKey: 'k1' })
+    expect(byName('edit_post').toCall({ post_id: 'P', description: 'Ny' })).toMatchObject({ method: 'PATCH', path: '/posts/P', body: { description: 'Ny' } })
+    // the text and/or the media it keeps, in order (one left out is deleted)
+    expect(byName('edit_post').inputSchema.required).toEqual(['post_id'])
+    expect(Object.keys(byName('edit_post').inputSchema.properties as object)).toEqual(expect.arrayContaining(['description', 'media']))
+    expect(byName('edit_post').toCall({ post_id: 'P', media: ['M2', 'M1'] })).toMatchObject({ method: 'PATCH', path: '/posts/P', body: { media: ['M2', 'M1'] } })
+    expect(byName('delete_post').toCall({ post_id: 'P' })).toMatchObject({ method: 'DELETE', path: '/posts/P' })
+    expect(byName('delete_post').annotations?.destructiveHint).toBe(true)
   })
 
   it('path arguments are required and named for what they are; query and body arguments come from the route', () => {

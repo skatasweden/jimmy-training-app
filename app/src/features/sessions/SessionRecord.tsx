@@ -4,13 +4,15 @@ import type { Session } from '@/hooks/useSessions'
 import { summarizePrescription, supersetLabels } from '@/lib/prescription'
 import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdictLabel } from '@/lib/session'
 import { Badge } from '@/components/ui/Badge'
+import { SessionMediaGallery } from '@/features/train/session/media/SessionMediaGallery'
 
 /**
  * The read-only record of a session — the SAME component for the athlete's history detail and the
  * coach's session page (one truth, two chromes). Every snapshot row with its outcome (computed by
  * the server from its sets — `session.progress`); adjusted
  * rows list the performed sets against the plan; skipped rows show the reason; then session RPE
- * and note. Stacked, no tables (usable on the phone).
+ * and note. Stacked, no tables (usable on the phone). Since 2026-11-26 (social §5.4) the post's
+ * description and the session's images/videos come first, under the title.
  */
 export function SessionRecord({ session: s }: { session: Session }) {
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
@@ -28,6 +30,8 @@ export function SessionRecord({ session: s }: { session: Session }) {
         {s.day?.label && s.day.label !== s.workout.name ? ` · ${s.workout.name}` : ''}
       </p>
       <p className="mt-1 text-[0.9rem] text-muted">{summaryLabel(s.summary, t)}{s.rpe_session !== null ? ` · ${t('sessions:record.rpe', { n: s.rpe_session })}` : ''}</p>
+      {s.post?.description ? <p className="mt-4 text-[1rem] leading-[1.6] text-ink whitespace-pre-line" data-testid="record-description">{s.post.description}</p> : null}
+      <SessionMediaGallery media={s.media ?? []} exerciseNames={Object.fromEntries(s.snapshot.rows.map((r) => [r.exercise_id, r.exercise.name]))} />
 
       <ul className="mt-6 border-t border-line list-none p-0 m-0">
         {s.snapshot.rows.map((row, i) => {
@@ -66,7 +70,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
 
       {s.athlete_notes ? (
         <div className="mt-6 border-l-2 border-line pl-4">
-          <p className="eyebrow eyebrow--faint mb-1">{t('sessions:record.notes')}</p>
+          <p className="eyebrow eyebrow--faint mb-1">{t('sessions:record.notesSecret')}</p>
           <p className="text-[0.95rem] leading-[1.6] text-ink whitespace-pre-line">{s.athlete_notes}</p>
         </div>
       ) : null}

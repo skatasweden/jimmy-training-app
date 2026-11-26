@@ -41,6 +41,7 @@
       "hint": "Gives the zones in heart rate.",
       "label": "Max heart rate (bpm)"
     },
+    "perKm": "/km",
     "threshold_pace_s_per_km": {
       "hint": "Per km — what you hold for an hour.",
       "label": "Threshold pace"
@@ -51,6 +52,15 @@
       "label": "VO2max"
     },
     "wPerKg": "{{n}} W/kg."
+  },
+  "phone": {
+    "editLink": "Change the numbers",
+    "editOnComputer": "You change your numbers on the computer, under Build → Abilities. An AI can also fill them in for you.",
+    "empty": "No maxes yet. Enter them on the computer — or log a few workouts and the app works them out from what you lift.",
+    "entered": "Entered",
+    "fromLogs": "From the log · {{weight}} kg × {{reps}} · {{date}}",
+    "logSays": "The log: {{kg}} kg · {{weight}} kg × {{reps}}",
+    "zonesEmpty": "Fill in max heart rate, FTP or threshold pace on the computer and the zones turn into your own numbers."
   },
   "strength": {
     "add": "Add a max",
@@ -70,6 +80,8 @@
   "title": "Abilities",
   "zones": {
     "bpm": "Heart rate (bpm)",
+    "bpmShort": "Heart rate",
+    "bpmUnit": "bpm",
     "empty": "Fill in max heart rate, FTP or threshold pace above, and the zones turn into your own numbers.",
     "pace": "Pace (/km)",
     "rpe": "Effort",
