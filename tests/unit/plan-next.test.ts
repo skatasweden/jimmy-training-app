@@ -26,6 +26,7 @@ describe('computePlan — sequence', () => {
     expect(p.today.map((i) => i.id)).toEqual(['c'])
     expect(p.upcoming.map((i) => i.id)).toEqual(['d'])
     expect(p.optional.map((i) => i.id)).toEqual(['opt'])
+    expect(p.optional_now.map((i) => i.id)).toEqual(['opt'])
     expect(p.finished.map((i) => i.id)).toEqual(['b', 'a'])
     expect(p.done_count).toBe(1)
     expect(p.skipped_count).toBe(1)
@@ -74,5 +75,19 @@ describe('computePlan — weekly', () => {
     const t = computePlan('weekly', 1, [wk('a', 1, '2026-08-24')], '2026-08-24')
     expect(t.today.map((i) => i.id)).toEqual(['a'])
     expect(t.phase).toBe('active')
+  })
+
+  it('optional_now = the planned bonus items dated in the ISO week of date (Mon–Sun) plus undated ones; optional keeps them all', () => {
+    const p = computePlan('weekly', 1, [
+      wk('req', 1, '2026-11-23'),
+      wk('lastSun', 2, '2026-11-22', { is_optional: true }),
+      wk('mon', 3, '2026-11-23', { is_optional: true }),
+      wk('sun', 4, '2026-11-29', { is_optional: true }),
+      wk('nextMon', 5, '2026-11-30', { is_optional: true }),
+      wk('doneSat', 6, '2026-11-28', { is_optional: true, status: 'done', status_changed_at: '2026-11-28T10:00:00Z' }),
+      item({ id: 'added', position: 7, is_optional: true }),
+    ], '2026-11-26')
+    expect(p.optional.map((i) => i.id)).toEqual(['lastSun', 'mon', 'sun', 'nextMon', 'added'])
+    expect(p.optional_now.map((i) => i.id)).toEqual(['mon', 'sun', 'added'])
   })
 })

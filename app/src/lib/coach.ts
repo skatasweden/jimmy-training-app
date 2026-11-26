@@ -70,7 +70,7 @@ export function levelWord(guide: StepGuide | null | undefined, t: TFunction): st
 }
 
 /**
- * The person's own targets for one step, each a small chip: "≈ 95 kg", "228–263 W",
+ * The person's own targets for one step, each a small chip: "95 kg", "228–263 W",
  * "152–171 slag/min", "4:05–4:23 /km". A zone the person has no numbers for gets its effort range
  * ("Ansträngning 7–8 av 10") so the level word still has something to hold on to. [] = nothing to add.
  */
@@ -78,7 +78,7 @@ export function guideChips(step: Pick<CoachStep, 'set' | 'guide'> | null, t: TFu
   const g = step?.guide
   if (!g) return []
   const chips: string[] = []
-  if (g.kg !== null) chips.push(`≈ ${formatNumber(g.kg, locale)} kg`)
+  if (g.kg !== null) chips.push(`${formatNumber(g.kg, locale)} kg`) // exact: the plate-rounded weight to load, never an estimate
   // an absolute `watts` load already says its watts
   if (g.watts && step?.set.load?.kind !== 'watts') chips.push(t('sessions:coach.guide.watts', { range: rangeText(g.watts, String) }))
   if (g.bpm) chips.push(t('sessions:coach.guide.bpm', { range: rangeText(g.bpm, String) }))

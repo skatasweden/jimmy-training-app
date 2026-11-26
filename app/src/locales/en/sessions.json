@@ -1,7 +1,7 @@
 {
   "actions": {
     "abandon": "Abandon session",
-    "abandonConfirm": "Abandon the session? What you logged is kept as abandoned.",
+    "abandonConfirm": "Stop the session? What you logged is saved as not finished.",
     "back": "Back",
     "close": "Close",
     "complete": "Finish session",
@@ -129,9 +129,17 @@
     "startedAt": "Started {{time}}"
   },
   "status": {
-    "abandoned": "Abandoned",
+    "abandoned": "Not finished",
     "completed": "Done",
     "in_progress": "In progress"
+  },
+  "switch": {
+    "cancel": "Cancel",
+    "finish": "Finish",
+    "finishHint": "Saved as done",
+    "pause": "Pause",
+    "pauseHint": "Saved as not finished",
+    "title": "You have a session going"
   },
   "verdict": {
     "adjusted": "Adjusted",

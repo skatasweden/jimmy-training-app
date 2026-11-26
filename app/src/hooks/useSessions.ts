@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiJson } from '@/lib/api-client'
+import { ApiError, apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
@@ -316,6 +316,28 @@ export function useAbandonSession(orgId: string) {
       qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
     },
+  })
+}
+
+/**
+ * End a session in progress the way the switch dialog asks (useStartFlow): `pause` = abandon (logs
+ * kept, "Ej klart", the plan item stays planned), `finish` = complete with what is logged. A 409 =
+ * it already ended elsewhere (another tab, the phone) — fine for a switch, resolved as done.
+ */
+export function useEndSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (p: { sessionId: string; how: 'pause' | 'finish' }) => {
+      const path = p.how === 'pause'
+        ? `/api/sessions/${orgId}/${p.sessionId}/abandon`
+        : `/api/sessions/${orgId}/${p.sessionId}/complete?date=${localToday()}`
+      try {
+        await apiJson<Session>(path, { method: 'POST', body: p.how === 'finish' ? '{}' : undefined })
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 409)) throw err
+      }
+    },
+    onSettled: () => invalidateAll(qc, orgId),
   })
 }
 

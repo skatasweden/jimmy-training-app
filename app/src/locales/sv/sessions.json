@@ -1,7 +1,7 @@
 {
   "actions": {
     "abandon": "Avbryt passet",
-    "abandonConfirm": "Avbryta passet? Det du loggat sparas som avbrutet.",
+    "abandonConfirm": "Avbryta passet? Det du loggat sparas som ej klart.",
     "back": "Tillbaka",
     "close": "Stäng",
     "complete": "Slutför passet",
@@ -129,9 +129,17 @@
     "startedAt": "Startat {{time}}"
   },
   "status": {
-    "abandoned": "Avbrutet",
+    "abandoned": "Ej klart",
     "completed": "Klart",
     "in_progress": "Pågående"
+  },
+  "switch": {
+    "cancel": "Avbryt",
+    "finish": "Avsluta",
+    "finishHint": "Sparas som klart",
+    "pause": "Pausa",
+    "pauseHint": "Sparas som ej klart",
+    "title": "Du har ett pass igång"
   },
   "verdict": {
     "adjusted": "Justerad",

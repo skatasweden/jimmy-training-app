@@ -37,6 +37,8 @@ export interface Plan {
   today: PlanItem[]
   upcoming: PlanItem[]
   optional: PlanItem[]
+  /** The bonus items to offer now (weekly: this week's; sequence: all) — server-computed. */
+  optional_now: PlanItem[]
   finished: PlanItem[]
   done_count: number
   skipped_count: number

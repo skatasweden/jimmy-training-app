@@ -199,7 +199,7 @@ describe('/api/v1 — the open API, one account = one space', () => {
     const text = await (await v1('GET', '/prompt', erikKey)).text()
     for (const needle of ['One account = one space', '/explore/programs', '/follow', '/plan/items', 'visibility', erikSpace]) expect(text).toContain(needle)
     const doc = await json<{ info: { version: string }; paths: Record<string, Record<string, { parameters?: Array<{ name: string; in: string }> }>> }>(await v1('GET', '/openapi.json', erikKey))
-    expect(doc.info.version).toBe('1.5.0')
+    expect(doc.info.version).toBe('1.6.0')
     for (const p of ['/explore/programs', '/explore/programs/{id}/follow', '/assignments/{id}/plan', '/assignments/{id}/plan/items/{itemId}/skip', '/favorites/{id}', '/programs/{id}/duplicate']) expect(doc.paths[p], p).toBeDefined()
     const skip = doc.paths['/assignments/{id}/plan/items/{itemId}/skip']!.post!
     expect(skip.parameters!.filter((x) => x.in === 'path').map((x) => x.name)).toEqual(['id', 'itemId'])

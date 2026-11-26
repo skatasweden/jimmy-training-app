@@ -10,7 +10,7 @@ const item = (over: Partial<PlanItem> = {}): PlanItem => ({
   skip_note: null, session_id: null, status_changed_at: null, ...over,
 })
 const plan = (over: Partial<Plan> = {}): Plan => ({
-  mode: 'sequence', phase: 'active', plan_version: 1, next: item(), today: [item()], upcoming: [], optional: [], finished: [],
+  mode: 'sequence', phase: 'active', plan_version: 1, next: item(), today: [item()], upcoming: [], optional: [], optional_now: [], finished: [],
   done_count: 2, skipped_count: 0, total_required: 12, next_date: null, ...over,
 })
 

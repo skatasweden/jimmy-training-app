@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
@@ -10,6 +10,7 @@ import { apiErrorText } from '@/lib/api-errors'
 import { localToday, useMyAssignments, useSelfAssign, type Assignment, type PlanItem } from '@/hooks/useAssignments'
 import { useCompletePlanItem, useSkipPlanItem } from '@/hooks/usePlan'
 import { useAbandonSession, useMySessions, useStartSession, type SessionListItem } from '@/hooks/useSessions'
+import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { useWorkout, type Prescription } from '@/hooks/useWorkouts'
 import { summarizeTargets } from '@/lib/prescription'
 import { Sheet } from '@/components/ui/Sheet'
@@ -60,7 +61,7 @@ export function TrainHomePage() {
         </div>
       ) : null}
       <div className="space-y-12">
-        {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} startBlocked={!!inProgress} onCompleted={setFinished} />)}
+        {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} onCompleted={setFinished} />)}
       </div>
     </>
   )
@@ -154,11 +155,11 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
   )
 }
 
-function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { orgId: string; assignment: Assignment; startBlocked: boolean; onCompleted: (next: Assignment) => void }) {
+function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; assignment: Assignment; onCompleted: (next: Assignment) => void }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
   const href = useOrgHref()
-  const navigate = useNavigate()
   const start = useStartSession(orgId)
+  const flow = useStartFlow(orgId)
   const skip = useSkipPlanItem(orgId, a.id)
   const done = useCompletePlanItem(orgId, a.id)
   const [error, setError] = useState<string | null>(null)
@@ -171,10 +172,6 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
 
   function fail(err: unknown) {
     const code = err instanceof ApiError ? err.code : 'generic'
-    if (code === 'session_in_progress') {
-      const open = (err instanceof ApiError ? (err.body as { session_id?: string } | undefined) : undefined)?.session_id
-      if (open) { navigate(href(`/train/session/${open}`)); return }
-    }
     const sessionCodes = ['workout_unavailable', 'rest_day', 'session_in_progress', 'not_active', 'not_in_progress']
     const queueCodes = ['item_not_planned', 'plan_changed', 'item_not_removable']
     if (sessionCodes.includes(code)) { setError(t(`sessions:errors.${code}`)); return }
@@ -188,18 +185,12 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
     setError(null)
     setSheetOpen(false)
     setOpenItem(null)
-    try {
-      const session = await start.mutateAsync({ assignment_id: a.id, plan_item_id: item.id })
-      navigate(href(`/train/session/${session.id}`))
-    } catch (err) { fail(err) }
+    await flow.begin(() => start.mutateAsync({ assignment_id: a.id, plan_item_id: item.id }), fail)
   }
   async function onStartWorkout(workoutId: string) {
     setError(null)
     setSheetOpen(false)
-    try {
-      const session = await start.mutateAsync({ workout_id: workoutId })
-      navigate(href(`/train/session/${session.id}`))
-    } catch (err) { fail(err) }
+    await flow.begin(() => start.mutateAsync({ workout_id: workoutId }), fail)
   }
   async function onSkipNext(reason: string | null) {
     if (!next) return
@@ -264,8 +255,8 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
                   <div className="mt-5"><SkipPanel pending={skip.isPending} onCancel={() => setSkipOpen(false)} onSkip={(r) => void onSkipNext(r)} /></div>
                 ) : (
                   <div className="mt-5 space-y-2">
-                    {next.workout && !startBlocked ? (
-                      <button type="button" disabled={start.isPending} onClick={() => void onStart(next)} className={PRIMARY}>{start.isPending ? t('common:loading') : t('sessions:actions.start')}</button>
+                    {next.workout ? (
+                      <button type="button" disabled={flow.busy} onClick={() => void onStart(next)} className={PRIMARY}>{flow.busy ? t('common:loading') : t('sessions:actions.start')}</button>
                     ) : null}
                     {!next.workout ? (
                       <button type="button" disabled={done.isPending} onClick={() => void onRestDone(next)} className={PRIMARY}>{done.isPending ? t('common:loading') : t('assignments:queue.restDone')}</button>
@@ -310,17 +301,17 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
             </div>
           ) : null}
 
-          {plan.optional.length > 0 ? (
+          {plan.optional_now.length > 0 ? (
             <div>
               <h2 className="mb-3 font-display text-[1.25rem] font-semibold leading-none">{t('assignments:queue.optionalTitle')}</h2>
               <ul className={`${CARD} m-0 list-none divide-y divide-line-soft p-0`}>
-                {plan.optional.map((i) => (
+                {plan.optional_now.map((i) => (
                   <li key={i.id} className="flex min-h-[68px] items-center justify-between gap-3 px-4 py-3">
                     <span className="min-w-0">
                       <span className="block truncate text-[1rem] font-semibold text-ink">{itemName(i, t)}</span>
                       {itemMeta(i, t) ? <span className="block truncate text-[0.85rem] text-muted">{itemMeta(i, t)}</span> : null}
                     </span>
-                    {i.workout && !startBlocked ? <button type="button" onClick={() => void onStart(i)} className={`${QUIET} shrink-0`}>{t('assignments:queue.startNow')}</button> : null}
+                    {i.workout ? <button type="button" onClick={() => void onStart(i)} className={`${QUIET} shrink-0`}>{t('assignments:queue.startNow')}</button> : null}
                   </li>
                 ))}
               </ul>
@@ -339,13 +330,14 @@ function AssignmentCard({ orgId, assignment: a, startBlocked, onCompleted }: { o
       {openItem && plan ? (
         <Sheet label={itemName(openItem, t)} closeLabel={t('common:actions.close')} onClose={() => setOpenItem(null)}>
           <div className="pt-4">
-            <PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={openItem} startBlocked={startBlocked} onStart={(x) => void onStart(x)} onClose={() => setOpenItem(null)} onChanged={afterMutation} />
+            <PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={openItem} onStart={(x) => void onStart(x)} onClose={() => setOpenItem(null)} onChanged={afterMutation} />
           </div>
         </Sheet>
       ) : null}
       {sheetOpen && plan ? (
-        <DoSomethingElseSheet orgId={orgId} assignmentId={a.id} plan={plan} startBlocked={startBlocked} onStartWorkout={(w) => void onStartWorkout(w)} onStartItem={(i) => void onStart(i)} onClose={() => setSheetOpen(false)} />
+        <DoSomethingElseSheet orgId={orgId} assignmentId={a.id} plan={plan} onStartWorkout={(w) => void onStartWorkout(w)} onStartItem={(i) => void onStart(i)} onClose={() => setSheetOpen(false)} />
       ) : null}
+      {flow.sheet}
     </section>
   )
 }

@@ -53,7 +53,7 @@ describe('HistoryPage (slice 7)', () => {
     expect(screen.getByText('Pass A')).toBeTruthy() // the ad hoc/abandoned one falls back to the workout name
     expect(screen.getAllByText('5 av 6 klara')).toHaveLength(2)
     expect(screen.getByText('1 av 3 klara')).toBeTruthy()
-    expect(screen.getByText('Avbrutet')).toBeTruthy()
+    expect(screen.getByText('Ej klart')).toBeTruthy()
     expect(screen.getByText('Pågående')).toBeTruthy()
     const links = screen.getAllByRole('link')
     expect(links[0].getAttribute('href')).toBe('/o/o1/train/history/s1')
@@ -66,7 +66,8 @@ describe('HistoryPage (slice 7)', () => {
     render(<MemoryRouter><HistoryPage /></MemoryRouter>)
     const sessionRow = screen.getByTestId('history-row')
     const skippedRow = screen.getByTestId('skipped-row')
-    expect(screen.getByText('Hoppade över · Träning 5 · Sjuk')).toBeTruthy()
+    expect(screen.getByText('Hoppade över · Träning 5')).toBeTruthy()
+    expect(within(skippedRow).getByTestId('skip-note').textContent).toBe('Sjuk') // the reason, on its own line
     expect(within(skippedRow).queryByRole('link')).toBeNull() // never a session, never a link
     const items = screen.getAllByRole('listitem')
     expect(items.indexOf(skippedRow)).toBeLessThan(items.indexOf(sessionRow)) // chronological: newer skip above the older session

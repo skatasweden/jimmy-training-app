@@ -5,7 +5,7 @@ import { addMember, admin, api, createOrgAs, createTestUser, deleteOrg, deleteTe
 const EX = crypto.randomUUID().slice(0, 6)
 
 interface ItemDto { id: string; position: number; status: string; source: string; is_optional: boolean; skip_note: string | null; workout: { id: string; name: string } | null; scheduled_date: string | null; session_id: string | null }
-interface PlanDto { mode: string; phase: string; plan_version: number; next: ItemDto | null; today: ItemDto[]; upcoming: ItemDto[]; optional: ItemDto[]; finished: ItemDto[]; done_count: number; skipped_count: number; total_required: number; next_date: string | null }
+interface PlanDto { mode: string; phase: string; plan_version: number; next: ItemDto | null; today: ItemDto[]; upcoming: ItemDto[]; optional: ItemDto[]; optional_now: ItemDto[]; finished: ItemDto[]; done_count: number; skipped_count: number; total_required: number; next_date: string | null }
 interface Dto { id: string; status: string; plan_version: number; plan: PlanDto | null }
 
 const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
@@ -192,13 +192,21 @@ describe('assignment plan queue — routes + engines', () => {
     expect(((await late.json()) as { error: string }).error).toBe('not_active')
   })
 
-  it('weekly: move sets the date + overridden; sequence answers 400 not_weekly; item stays next when overdue', async () => {
+  it('weekly: move sets the date + overridden; sequence answers 400 not_weekly; item stays next when overdue; optional_now = this week\'s bonus items', async () => {
     const weekly = ((await (await post(`/api/programs/${orgId}`, owner.token, {
       name: 'Veckor', schedule_mode: 'weekly', length_weeks: 2,
-      days: [{ workout_id: passA, week_number: 1, weekday: 1 }, { workout_id: passB, week_number: 1, weekday: 4 }],
+      days: [
+        { workout_id: passA, week_number: 1, weekday: 1 }, { workout_id: passB, week_number: 1, weekday: 4 },
+        { workout_id: passC, week_number: 1, weekday: 6, is_optional: true }, { workout_id: passC, week_number: 2, weekday: 6, is_optional: true },
+      ],
     })).json()) as { id: string }).id
     const wa = (await (await post(`/api/assignments/${orgId}/self?date=2026-08-24`, bo.token, { program_id: weekly, start_date: '2026-08-24' })).json()) as Dto
     expect(wa.plan?.next_date).toBe('2026-08-24')
+    // both weeks' bonus items are in optional; only week 1's (Sat 2026-08-29) is offered now
+    expect(wa.plan?.optional.map((i) => i.scheduled_date)).toEqual(['2026-08-29', '2026-09-05'])
+    expect(wa.plan?.optional_now.map((i) => i.scheduled_date)).toEqual(['2026-08-29'])
+    const week2 = (await (await api('GET', `/api/assignments/${orgId}/${wa.id}/plan?date=2026-09-01`, bo.token)).json()) as PlanDto
+    expect(week2.optional_now.map((i) => i.scheduled_date)).toEqual(['2026-09-05'])
     const item = wa.plan?.upcoming[0] as ItemDto // Thursday 2026-08-27
     const moved = await post(`/api/assignments/${orgId}/${wa.id}/plan/items/${item.id}/move`, bo.token, { scheduled_date: '2026-08-26' })
     expect(moved.status).toBe(200)

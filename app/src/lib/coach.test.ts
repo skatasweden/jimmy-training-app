@@ -95,8 +95,8 @@ describe('coach presentation helpers', () => {
     expect(guideChips(step({ set: { time_s: 600, load: { kind: 'watts', value: 200 } }, guide: guide({ watts: { min: 200, max: 200 } }) }), t, 'sv')).toEqual([])
     // kilos, and what they are a share of
     const entered = guide({ kg: 95, from: { one_rm_kg: { value: 120, source: 'entered' } } })
-    expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: entered }), t, 'sv')).toEqual(['≈ 95 kg'])
-    expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: guide({ kg: 92.5 }) }), t, 'en')).toEqual(['≈ 92.5 kg'])
+    expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: entered }), t, 'sv')).toEqual(['95 kg'])
+    expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: guide({ kg: 92.5 }) }), t, 'en')).toEqual(['92.5 kg'])
     expect(kgBasis(entered, t, 'sv')).toBe('Ditt max 120 kg')
     expect(kgBasis(guide({ kg: 92.5, from: { one_rm_kg: { value: 116.5, source: 'estimated' } } }), t, 'sv')).toBe('Beräknat max 116,5 kg')
     expect(kgBasis(guide({ kg: 77.5, from: { top_set_kg: { value: 90, source: 'logged' }, one_rm_kg: { value: 120, source: 'entered' } } }), t, 'sv')).toBe('Toppset 90 kg')

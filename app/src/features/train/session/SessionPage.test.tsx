@@ -258,12 +258,12 @@ describe('SessionPage — the player', () => {
     const editor = screen.getByTestId('set-editor')
     expect(within(editor).getByText('5 × 80 % av 1RM')).toBeTruthy()
     const shown = within(editor).getByTestId('set-guide')
-    expect(within(shown).getByText('≈ 95 kg')).toBeTruthy()
+    expect(within(shown).getByText('95 kg')).toBeTruthy()
     expect(within(shown).getByText('Ditt max 120 kg')).toBeTruthy()
     expect((within(editor).getByRole('textbox', { name: 'Vikt (kg)' }) as HTMLInputElement).value).toBe('95')
     expect(screen.getByTestId('previous-line').textContent).toBe('Förra gången, 12 nov: 6 × 80 kg · 4 set')
     // the set to come carries its kilos too
-    expect(screen.getAllByTestId('set-row')[0].textContent).toBe('25 × 80 % av 1RM · ≈ 95 kg')
+    expect(screen.getAllByTestId('set-row')[0].textContent).toBe('25 × 80 % av 1RM · 95 kg')
     // Klar logs the kilos that were shown — nobody typed them
     fireEvent.click(klar())
     expect(writes).toEqual([{ position: 0, setNumber: 1, input: { reps: 5, weight_kg: 95 } }])

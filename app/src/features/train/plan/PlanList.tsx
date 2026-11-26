@@ -16,13 +16,12 @@ import { PlanItemPanel } from './PlanItemPanel'
  * CoachAthletePlanPage — canEdit gates the panel + reorder, onStart is the owner's session start.
  */
 export function PlanList({
-  orgId, assignmentId, plan, canEdit, startBlocked, onStart, sessionHref,
+  orgId, assignmentId, plan, canEdit, onStart, sessionHref,
 }: {
   orgId: string
   assignmentId: string
   plan: Plan
   canEdit: boolean
-  startBlocked: boolean
   onStart: (item: PlanItem) => void
   sessionHref: (sessionId: string) => string
 }) {
@@ -53,7 +52,7 @@ export function PlanList({
         </button>
         {openItem === item.id && canEdit ? (
           <div className="pb-4">
-            <PlanItemPanel orgId={orgId} assignmentId={assignmentId} plan={plan} item={item} startBlocked={startBlocked} onStart={onStart} onClose={() => setOpenItem(null)} />
+            <PlanItemPanel orgId={orgId} assignmentId={assignmentId} plan={plan} item={item} onStart={onStart} onClose={() => setOpenItem(null)} />
           </div>
         ) : null}
       </li>

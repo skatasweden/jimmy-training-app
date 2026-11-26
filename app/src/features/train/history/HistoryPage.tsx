@@ -67,7 +67,7 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
   )
 }
 
-/** Quiet "Hoppade över · Träning 5 · Sjuk" row merged into the timeline — never a session, never a link. */
+/** Quiet "Hoppade över · Träning 5" row with the reason on its own line ("Ont – knät") — merged into the timeline, never a session, never a link. */
 function SkippedRow({ item }: { item: SkippedItem }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions'])
   return (
@@ -75,8 +75,9 @@ function SkippedRow({ item }: { item: SkippedItem }) {
       <div className="flex min-h-[56px] items-center justify-between gap-4 py-4 opacity-70">
         <span className="min-w-0">
           <span className="text-[0.95rem] text-muted">
-            {t('assignments:queue.skippedRow')} · {itemName(item, t)}{item.skip_note ? ` · ${item.skip_note}` : ''}
+            {t('assignments:queue.skippedRow')} · {itemName(item, t)}
           </span>
+          {item.skip_note ? <span className="mt-0.5 block break-words text-[0.95rem] text-ink" data-testid="skip-note">{item.skip_note}</span> : null}
           <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">
             {item.status_changed_at ? formatDate(item.status_changed_at, i18n.language) : ''}{item.program ? ` · ${item.program.name}` : ''}
           </span>

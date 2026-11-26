@@ -57,6 +57,7 @@ const mkPlan = (over: Partial<Plan> = {}): Plan => ({
   today: [item('a', 1)],
   upcoming: [item('b', 2)],
   optional: [],
+  optional_now: [],
   finished: [],
   done_count: 0, skipped_count: 0, total_required: 2, next_date: null, ...over,
 })

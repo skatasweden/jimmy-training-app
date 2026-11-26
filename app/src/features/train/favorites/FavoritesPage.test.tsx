@@ -10,6 +10,7 @@ const workouts: WorkoutSummary[] = []
 const favorites: FavoriteItem[] = []
 const toggles: unknown[] = []
 const starts: unknown[] = []
+const ended: unknown[] = []
 const openSessions: unknown[] = []
 let startImpl: (p: unknown) => Promise<unknown> = async (p) => { starts.push(p); return { id: 's-new' } }
 
@@ -32,6 +33,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     ...mod,
     useMySessions: () => ({ data: openSessions, isLoading: false, isError: false }),
     useStartSession: () => ({ isPending: false, mutateAsync: (p: unknown) => startImpl(p) }),
+    useSession: () => ({ data: { workout: { name: 'Pass PÅGÅR' } } }),
+    useEndSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { ended.push(p) } }),
   }
 })
 
@@ -55,7 +58,7 @@ function renderPage() {
 describe('FavoritesPage (slice 7b)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
-    workouts.length = 0; favorites.length = 0; toggles.length = 0; starts.length = 0; openSessions.length = 0
+    workouts.length = 0; favorites.length = 0; toggles.length = 0; starts.length = 0; ended.length = 0; openSessions.length = 0
     startImpl = async (p) => { starts.push(p); return { id: 's-new' } }
   })
 
@@ -86,7 +89,7 @@ describe('FavoritesPage (slice 7b)', () => {
     await waitFor(() => expect(toggles).toContainEqual({ workoutId: 'w1', on: false }))
   })
 
-  it('"Starta passet" posts {workout_id} and lands on the session; a 409 session_in_progress lands on the open one', async () => {
+  it('"Starta passet" posts {workout_id} and lands on the session; a 409 session_in_progress asks, and Avsluta finishes the open one and starts this one', async () => {
     workouts.push(wo({}))
     favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
     const { unmount } = renderPage()
@@ -94,10 +97,18 @@ describe('FavoritesPage (slice 7b)', () => {
     await waitFor(() => expect(starts).toEqual([{ workout_id: 'w1' }]))
     await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
     unmount()
-    startImpl = async () => { throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' }) }
+    let calls = 0
+    startImpl = async (p) => {
+      calls += 1
+      if (calls === 1) throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' })
+      starts.push(p); return { id: 's-new' }
+    }
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
+    fireEvent.click(within(dialog).getByRole('button', { name: /Avsluta/ }))
     await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
+    expect(ended).toEqual([{ sessionId: 's-open', how: 'finish' }])
   })
 
   it('every workout already starred → the "Alla pass" section is hidden', () => {

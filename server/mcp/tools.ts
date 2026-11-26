@@ -125,7 +125,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
 
   // ── assignments + the plan ──
   { name: 'list_assignments', title: 'What the person is following', route: 'get /assignments', omitQuery: ['athlete_user_id'], description: 'The programs the person is training, each with its `plan`: `next` (the workout to do now), `today`, `upcoming`, `finished`. Use status "active" for what is going on now, and pass `date` as the person\'s local day.' },
-  { name: 'get_plan', title: 'Read the plan of an assignment', route: 'get /assignments/:id/plan', path: id('assignment_id', 'The assignment (from list_assignments or follow_program).'), description: 'The plan queue of one assignment: next, today, upcoming, optional, finished. `next.id` is the plan_item_id to start a session from.' },
+  { name: 'get_plan', title: 'Read the plan of an assignment', route: 'get /assignments/:id/plan', path: id('assignment_id', 'The assignment (from list_assignments or follow_program).'), description: 'The plan queue of one assignment: next, today, upcoming, optional (every bonus item), optional_now (the bonus items to offer now — in a weekly program the ones dated this week), finished. `next.id` is the plan_item_id to start a session from.' },
 
   // ── sessions ──
   { name: 'list_sessions', title: 'Training history', route: 'get /sessions', omitQuery: ['athlete_user_id'], description: 'What the person has trained, newest first (summaries). Read one with get_session.' },

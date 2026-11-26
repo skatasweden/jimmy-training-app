@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { useCorrectSession, useSession } from '@/hooks/useSessions'
+import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
@@ -20,23 +21,16 @@ export function SessionRecordPage() {
   const { t } = useTranslation(['sessions', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const navigate = useNavigate()
   const q = useSession(orgId, sessionId)
   const correct = useCorrectSession(orgId)
+  const flow = useStartFlow(orgId)
   const [error, setError] = useState<string | null>(null)
 
   async function onCorrect() {
     setError(null)
-    try {
-      const s = await correct.mutateAsync(sessionId)
-      navigate(href(`/train/session/${s.id}`))
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'session_in_progress') {
-        const open = (err.body as { session_id?: string } | undefined)?.session_id
-        if (open) { navigate(href(`/train/session/${open}`)); return }
-      }
+    await flow.begin(() => correct.mutateAsync(sessionId), (err) => {
       setError(t(`sessions:errors.${err instanceof ApiError && ['session_in_progress', 'invalid_transition'].includes(err.code) ? err.code : 'generic'}`))
-    }
+    })
   }
 
   if (q.isLoading) return <p className="mt-6 text-[0.9rem] text-muted">{t('common:loading')}</p>
@@ -56,9 +50,10 @@ export function SessionRecordPage() {
       ) : null}
       {s.status === 'completed' ? (
         <div className="mt-8 space-y-2">
-          <Button type="button" variant="ghost" size="athlete" onClick={() => void onCorrect()} loading={correct.isPending}>{t('sessions:actions.correct')}</Button>
+          <Button type="button" variant="ghost" size="athlete" onClick={() => void onCorrect()} loading={flow.busy}>{t('sessions:actions.correct')}</Button>
           <p className="text-[0.85rem] text-faint">{t('sessions:actions.correctHint')}</p>
           {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+          {flow.sheet}
         </div>
       ) : null}
     </div>

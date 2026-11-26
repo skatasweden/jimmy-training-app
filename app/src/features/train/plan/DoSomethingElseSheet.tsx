@@ -16,12 +16,11 @@ import { CARD, START_SMALL } from '@/components/soft/soft'
  * the quiet "Lägg in i planen" adds it to the queue instead of starting it.
  */
 export function DoSomethingElseSheet({
-  orgId, assignmentId, plan, startBlocked, onStartWorkout, onStartItem, onClose,
+  orgId, assignmentId, plan, onStartWorkout, onStartItem, onClose,
 }: {
   orgId: string
   assignmentId: string
   plan: Plan
-  startBlocked: boolean
   onStartWorkout: (workoutId: string) => void
   onStartItem: (item: PlanItem) => void
   onClose: () => void
@@ -44,7 +43,7 @@ export function DoSomethingElseSheet({
             {t('assignments:queue.addToPlan')}
           </button>
         </span>
-        {!startBlocked ? startPill(() => onStartWorkout(w.id)) : null}
+        {startPill(() => onStartWorkout(w.id))}
       </li>
     )
   }
@@ -63,7 +62,7 @@ export function DoSomethingElseSheet({
         {group(t('assignments:queue.upcomingInPlan'), plan.upcoming.filter((i) => i.workout).map((i) => (
           <li key={i.id} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
             <span className="min-w-0 flex-1 truncate text-[1rem] font-medium text-ink">{itemName(i, t)}</span>
-            {!startBlocked ? startPill(() => onStartItem(i)) : null}
+            {startPill(() => onStartItem(i))}
           </li>
         )))}
         {group(t('assignments:queue.allWorkouts'), (workouts.data ?? []).map((w) => workoutRow(w, `all-${w.id}`)))}
