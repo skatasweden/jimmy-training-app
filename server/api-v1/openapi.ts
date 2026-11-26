@@ -21,7 +21,7 @@ import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
 import { ZONE_LEVELS } from '../ability/zones.js'
 import { ONE_RM_FORMULAS, ONE_RM_REPS_MAX, SYSTEM_FORMULA } from '../ability/formulas.js'
 import { LEARN_WINDOW_DAYS } from '../ability/learn.js'
-import { ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
+import { ABILITY_METRICS, ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
 import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
 import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
 import { SESSION_VIEWS } from '../session/compact.js'
@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.7.0'
+export const V1_VERSION = '1.8.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -235,6 +235,11 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
 
   // ── abilities: what the key owner can do (1.4.0) ──
   { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },
+  { method: 'get', path: '/abilities/history', summary: 'Every value your abilities have had, newest first (1.8.0): one entry per change — set (value) or removed (value null) — with when it was recorded. Filter by metric, or by exercise_id for the max in one lift. The estimate from the logs is not stored, so it is not in here.', response: { schema: 'AbilityHistoryEntry', list: true }, query: [
+    { name: 'metric', schema: { type: 'string', enum: [...ABILITY_METRICS] }, description: 'Only this ability (one_rm_kg = the max in a lift).' },
+    { name: 'exercise_id', schema: { type: 'string', format: 'uuid' }, description: 'Only the max in this exercise.' },
+    ...PAGINATION,
+  ] },
   { method: 'put', path: '/abilities/metrics/:metric', summary: 'Set one person-level ability (max heart rate, FTP, threshold pace, VO2max, body weight). Replaces the current value.', request: 'AbilityMetricInput', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'delete', path: '/abilities/metrics/:metric', summary: 'Remove one person-level ability. Idempotent.', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
@@ -747,6 +752,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     exercises: { type: 'array', items: abilityExercise, description: 'Every exercise with an entered max or an estimate from the logs, by name.' },
     zones: { type: 'array', items: zoneRow, description: 'The person\'s own zone table (5 rows). bpm / watts / pace are null without the ability they need; rpe is always there.' },
   })
+  const abilityHistoryEntry = obj({
+    metric: { type: 'string', enum: [...ABILITY_METRICS] }, exercise_id: nullable(uuid), exercise_name: nullable(str()),
+    value: nullable({ type: 'number', description: 'The value set; null = removed at recorded_at. Unit per metric as in GET /abilities.' }),
+    source: nullable({ type: 'string', enum: [...ABILITY_SOURCES] }), basis: nullable({ ...heavySet, description: 'from_set only: the set the max was worked out from.' }),
+    measured_on: nullable(day0), note: nullable(str()), recorded_at: { ...ts, description: 'When the change was made.' },
+  })
   const abilityMetricInput = obj({
     value: { type: 'number', description: `In the metric's own unit and range: ${PERSON_METRICS.map((m) => `${m} ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit}`).join('; ')}.` },
     measured_on: nullable({ ...day0, description: 'When it was measured.' }), note: nullable(str(ABILITY_NOTE_MAX)),
@@ -890,7 +901,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
     CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
     SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
-    Abilities: abilities, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
+    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     Favorite: favorite, FavoriteMark: favoriteMark,

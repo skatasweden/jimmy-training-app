@@ -52,8 +52,9 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
       admin.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_favorites').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('athlete_abilities').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
+      admin.from('athlete_ability_history').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
     ])
-    expect(before.map((r) => r.count)).toEqual([1, 1, 1, 1, 1, 2])
+    expect(before.map((r) => r.count)).toEqual([1, 1, 1, 1, 1, 2, 2])
 
     // THE act: GoTrue admin delete — the same call the future delete-account route and every cleanup uses
     const { error } = await admin.auth.admin.deleteUser(athlete.id)
@@ -66,9 +67,11 @@ describe('deleting an auth user cascades through every athlete-owned row (JT-F01
       admin.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('workout_favorites').select('id', { count: 'exact', head: true }).eq('athlete_user_id', athlete.id),
       admin.from('athlete_abilities').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
+      // the history goes with the account — and its trigger never writes during the cascade (JT-F010)
+      admin.from('athlete_ability_history').select('id', { count: 'exact', head: true }).eq('user_id', athlete.id),
       admin.from('user_profiles').select('id', { count: 'exact', head: true }).eq('id', athlete.id),
     ])
-    expect(after.map((r) => r.count)).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect(after.map((r) => r.count)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
     const { data: gone } = await admin.auth.admin.getUserById(athlete.id)
     expect(gone?.user ?? null).toBeNull()
   })

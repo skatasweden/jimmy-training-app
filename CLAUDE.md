@@ -373,7 +373,9 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   is used when nothing is entered, and only *suggests* when something is — the system never
   changes an entered value by itself. A session freezes the abilities it was started with
   (`snapshot.abilities`). Abilities are edited in the web dashboard and through the API; the
-  phone shows them and never asks for them.
+  phone shows them and never asks for them. **Every change is kept** (2026-11-26):
+  `athlete_ability_history` is appended by a DB trigger in the same statement — never written
+  from server code, never updated or deleted — and read through `server/ability/history.ts`.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
   (`prescription_snapshot` JSONB) at the moment it is started; later edits to the workout/program
   never change what the athlete saw and logged. Corrections append; deletion is soft.

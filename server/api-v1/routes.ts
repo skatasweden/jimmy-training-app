@@ -74,6 +74,7 @@ import { addComment, deleteComment, likePost, listComments, listLikes, unlikePos
 import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
 import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
+import { readAbilityHistory } from '../ability/history.js'
 import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
 import { listMembers } from '../organization/members.js'
 import { readOptionalJsonBody } from '../lib/body.js'
@@ -592,6 +593,14 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const abilities = await readAbilities(supabase, c.get('orgId'), userId)
     if (!abilities) return apiError(c, 'internal_error', '')
     return c.json({ data: abilities })
+  })
+  // 1.8.0 — every value an ability has had (the trigger on athlete_abilities appends one per change)
+  app.get('/abilities/history', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await readAbilityHistory(supabase, c.get('orgId'), userId, { metric: c.req.query('metric'), exercise_id: c.req.query('exercise_id') })
+    if (!r.ok) return engineError(c, r)
+    return page(c, r.entries, parsePagination(c))
   })
   app.put('/abilities/metrics/:metric', async (c) => {
     const userId = c.get('userId')
