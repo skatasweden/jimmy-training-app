@@ -101,8 +101,8 @@ describe('API keys — auth branch and boundaries', () => {
     expect(body.data.role).toBe('owner')
     expect(body.data.auth).toBe('api')
     expect(body.data.key).toMatchObject({ id: m.record.id, scopes: ['read'] })
-    const { data } = await admin.from('api_keys').select('last_used_at').eq('id', m.record.id).single()
-    expect(data?.last_used_at).not.toBeNull()
+    // the touch runs after the response (waitUntil) — wait for it instead of racing it
+    await expect.poll(async () => (await admin.from('api_keys').select('last_used_at').eq('id', m.record.id).single()).data?.last_used_at ?? null, { timeout: 5000, interval: 100 }).not.toBeNull()
   })
 
   it('unknown, revoked and expired keys all answer the SAME 401 invalid_api_key', async () => {

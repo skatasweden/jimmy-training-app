@@ -62,6 +62,7 @@ import { logSet, recordRowVerdict } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession } from '../session/status.js'
+import { correctSession } from '../session/correct.js'
 import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus } from '../session/validate.js'
 import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
@@ -704,6 +705,13 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await abandonSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  // Correct a completed session (1.5.0) — the app's "Rätta", through the same engine.
+  app.post('/sessions/:id/correct', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await correctSession(supabase, c.get('orgId'), c.req.param('id'), c.get('userId') as string)
+    if (!r.ok) return r.session_id ? apiError(c, 'resource_conflict', `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
+    return c.json({ data: r.session }, 201)
   })
   app.post('/sessions', async (c) => {
     // Import a COMPLETED session for the key owner: start → verdict per row → complete, through

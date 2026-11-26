@@ -51,7 +51,7 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
   let erik: TestUser, other: TestUser
   let space: string, otherSpace: string
   let key: string, keyId: string, otherKey: string
-  let exerciseId: string, workoutId: string, sessionId: string
+  let exerciseId: string, workoutId: string, sessionId: string, correctionId: string
   const stamp = crypto.randomUUID().slice(0, 6)
 
   beforeAll(async () => {
@@ -296,6 +296,35 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
     expect(bad.status).toBe(404)
   })
 
+  it('POST /sessions/:id/correct (1.5.0): a finished session reopens as a correction with its logs, note and rating; completing it with only a new note replaces the original and keeps the rating', async () => {
+    const original = (await json<One<Session>>(await v1('GET', `/sessions/${sessionId}`, key))).data
+    expect((await v1('POST', `/sessions/${sessionId}/correct`, otherKey)).status).toBe(404)
+    const res = await v1('POST', `/sessions/${sessionId}/correct`, key)
+    expect(res.status).toBe(201)
+    const c = (await json<One<Session>>(res)).data
+    correctionId = c.id
+    expect(c).toMatchObject({ status: 'in_progress', corrects_session_id: sessionId, athlete_notes: 'Tungt men bra', rpe_session: 7 })
+    expect(c.logs.map((l) => [l.position, l.set_number, l.reps, l.weight_kg])).toEqual(original.logs.map((l) => [l.position, l.set_number, l.reps, l.weight_kg]))
+
+    // one session at a time: a second correction names the open one; a session in progress cannot be corrected
+    const twice = await v1('POST', `/sessions/${sessionId}/correct`, key)
+    expect(twice.status).toBe(409)
+    expect(await json<ErrorBody>(twice)).toMatchObject({ code: 'resource_conflict', details: { reason: 'session_in_progress', session_id: correctionId } })
+    const open = await v1('POST', `/sessions/${correctionId}/correct`, key)
+    expect(open.status).toBe(409)
+    expect((await json<ErrorBody>(open)).details?.reason).toBe('invalid_transition')
+
+    const done = await v1('POST', `/sessions/${correctionId}/complete`, key, { athlete_notes: 'Ändrad kommentar' })
+    expect(done.status).toBe(200)
+    expect((await json<One<Session>>(done)).data).toMatchObject({ id: correctionId, status: 'completed', athlete_notes: 'Ändrad kommentar', rpe_session: 7 })
+    expect((await v1('GET', `/sessions/${sessionId}`, key)).status).toBe(404) // the original is replaced
+    // null clears a field
+    const again = (await json<One<Session>>(await v1('POST', `/sessions/${correctionId}/correct`, key))).data
+    const cleared = await v1('POST', `/sessions/${again.id}/complete`, key, { rpe_session: null })
+    expect((await json<One<Session>>(cleared)).data).toMatchObject({ athlete_notes: 'Ändrad kommentar', rpe_session: null })
+    correctionId = again.id
+  })
+
   it('POST /sessions/:id/abandon stops a session and keeps what was logged; a finished session cannot be abandoned', async () => {
     const started = (await json<One<Session>>(await v1('POST', '/sessions/start', key, { workout_id: workoutId }, { 'Idempotency-Key': `start-${stamp}` }))).data
     // the same Idempotency-Key replays the same session instead of refusing a second start
@@ -315,7 +344,7 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
     const again = await v1('POST', `/sessions/${started.id}/abandon`, key)
     expect(again.status).toBe(409)
     expect((await json<ErrorBody>(again)).details?.reason).toBe('invalid_transition')
-    expect((await v1('POST', `/sessions/${sessionId}/abandon`, key)).status).toBe(409) // the completed one
+    expect((await v1('POST', `/sessions/${correctionId}/abandon`, key)).status).toBe(409) // the completed one
   })
 
   it('the completed session taught the system: with no entered max the logs give the estimate', async () => {
@@ -333,6 +362,7 @@ describe('/api/v1 1.4.0 — abilities, onboarding, the live session', () => {
       'PUT /api/v1/abilities/exercises/:id 200', 'DELETE /api/v1/abilities/exercises/:id 200',
       'POST /api/v1/sessions/start 201', 'PUT /api/v1/sessions/:id/rows/0/sets/1 200', 'DELETE /api/v1/sessions/:id/rows/0/sets/2 200',
       'POST /api/v1/sessions/:id/complete 200', 'POST /api/v1/sessions/:id/abandon 200',
+      'POST /api/v1/sessions/:id/correct 201',
     ]) expect(seen.has(expected), expected).toBe(true)
   })
 })
