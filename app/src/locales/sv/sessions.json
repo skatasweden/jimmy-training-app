@@ -123,13 +123,14 @@
     "errors": {
       "generic": "Det gick inte att ladda upp. Försök igen.",
       "limit": "Ett inlägg kan ha högst tio bilder och filmer.",
+      "needsContent": "Ett inlägg utan text behöver minst en bild eller film.",
       "tooBig": "Filmen är för stor. Korta filmen och försök igen.",
       "tooLong": "Filmen är längre än 3 minuter. Korta filmen och försök igen.",
-      "unsupported": "Filtypen stöds inte. Bild: JPEG, PNG eller WebP. Film: MP4, MOV eller WebM.",
-      "needsContent": "Ett inlägg utan text behöver minst en bild eller film."
+      "unsupported": "Filtypen stöds inte. Bild: JPEG, PNG eller WebP. Film: MP4, MOV eller WebM."
     },
     "full": "Tio bilder och filmer – det är max.",
     "next": "Nästa",
+    "percent": "{{percent}} %",
     "play": "Spela filmen",
     "preparing": "Förbereder …",
     "prev": "Föregående",
@@ -144,12 +145,11 @@
     "undo": "Ångra",
     "uploading": "Laddar upp",
     "viewer": {
-      "label": "Bilder och filmer i helskärm",
       "close": "Stäng",
       "counter": "{{n}} av {{total}}",
+      "label": "Bilder och filmer i helskärm",
       "openImage": "Visa bilden i helskärm"
-    },
-    "percent": "{{percent}} %"
+    }
   },
   "record": {
     "adjustedFrom": "Planerat: {{planned}}",

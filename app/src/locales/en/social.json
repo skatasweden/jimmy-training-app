@@ -1,9 +1,24 @@
 {
+  "composer": {
+    "discard": "Discard",
+    "discardQuestion": "Discard the post? What you wrote and added will be gone.",
+    "hint": "Shown in the feed and on your profile to the people who follow you. It does not count as a session.",
+    "keepWriting": "Keep writing",
+    "label": "What do you want to share?",
+    "media": "Photos and videos",
+    "needsContent": "Write something or add an image or a video.",
+    "placeholder": "Write something to the people who follow you …",
+    "share": "Share",
+    "sharing": "Sharing …",
+    "title": "New post",
+    "waiting": "Wait until the images and videos have uploaded."
+  },
   "feed": {
     "empty": "Here you see the sessions and posts of the people you follow. Find someone you train with and send a request — once they say yes, their training shows up here.",
     "end": "That's everything for now.",
     "loadMore": "Show more",
     "loading": "Loading the feed …",
+    "newPost": "New post",
     "noResults": "Nobody found. Try another part of the name.",
     "results": "People",
     "searchHint": "Type at least two letters.",
@@ -11,8 +26,7 @@
     "searchPlaceholder": "Search by name",
     "searching": "Searching …",
     "title": "Feed",
-    "yourProfile": "Your profile",
-    "newPost": "New post"
+    "yourProfile": "Your profile"
   },
   "follow": {
     "cancelRequest": "Withdraw request",
@@ -38,34 +52,34 @@
       "follow_request": "wants to follow you",
       "like": "liked your workout"
     },
+    "kindsFree": {
+      "comment": "commented on your post",
+      "like": "liked your post"
+    },
     "list": "Latest",
-    "new": "New",
-    "requests": "Requests",
-    "title": "Notifications",
     "media": {
       "images_one": "A photo",
       "images_other": "{{count}} photos",
-      "videos_one": "A video",
-      "videos_other": "{{count}} videos",
       "mixed_one": "A photo or video",
-      "mixed_other": "{{count}} photos and videos"
+      "mixed_other": "{{count}} photos and videos",
+      "videos_one": "A video",
+      "videos_other": "{{count}} videos"
     },
-    "kindsFree": {
-      "like": "liked your post",
-      "comment": "commented on your post"
-    }
+    "new": "New",
+    "requests": "Requests",
+    "title": "Notifications"
   },
   "person": {
     "editProfile": "Edit profile",
     "notFound": "This person does not exist.",
+    "posts": "Posts",
+    "postsEmpty": "No posts yet.",
     "private": "Only the people {{name}} has approved see their training. Send a request — once {{name}} says yes, you see it here.",
     "privatePending": "Request sent. Once {{name}} says yes, you see their training here.",
     "removeFollower": "Remove follower",
     "removeFollowerHint": "{{name}} stops seeing your training. They get no notification, but they can send a new request.",
     "requestTitle": "{{name}} wants to follow you",
     "self": "This is how others see your profile.",
-    "posts": "Posts",
-    "postsEmpty": "No posts yet.",
     "stats": {
       "followers": "Followers",
       "following": "Following",
@@ -88,9 +102,16 @@
     "deleteCommentCancel": "Cancel",
     "deleteCommentConfirm": "Yes, delete",
     "deleteCommentOf": "Delete the comment from {{name}}",
+    "deletePost": "Delete the post",
+    "deletePostCancel": "Cancel",
+    "deletePostConfirm": "Yes, delete",
+    "deletePostQuestion": "The post, its images, videos and comments will be gone for good.",
     "descriptionHint": "This is what the people who follow you see. The session itself does not change.",
     "descriptionLabel": "Description (shown in the feed)",
+    "editFreeTitle": "Your post",
     "editTitle": "Your session",
+    "freeHint": "This is what the people who follow you see.",
+    "freeLabel": "Post by {{name}}",
     "hours": "{{h}} h",
     "hoursMinutes": "{{h}} h {{m}} min",
     "kg": "{{value}} kg",
@@ -100,8 +121,10 @@
     "likes_one": "{{count}} like",
     "likes_other": "{{count}} likes",
     "menu": "Change your session",
+    "menuFree": "Edit your post",
     "minutes": "{{n}} min",
     "more": "Show more",
+    "needsContent": "A post needs text or at least one image or video.",
     "notFound": "The post no longer exists, or it is not shared with you.",
     "openSession": "Open the session in History",
     "save": "Save",
@@ -110,29 +133,6 @@
     "sets_one": "{{count}} set",
     "sets_other": "{{count}} sets",
     "statsLabel": "The session in numbers",
-    "untitled": "Session",
-    "editFreeTitle": "Your post",
-    "menuFree": "Edit your post",
-    "freeHint": "This is what the people who follow you see.",
-    "freeLabel": "Post by {{name}}",
-    "deletePost": "Delete the post",
-    "deletePostQuestion": "The post, its images, videos and comments will be gone for good.",
-    "deletePostConfirm": "Yes, delete",
-    "deletePostCancel": "Cancel",
-    "needsContent": "A post needs text or at least one image or video."
-  },
-  "composer": {
-    "title": "New post",
-    "label": "What do you want to share?",
-    "placeholder": "Write something to the people who follow you …",
-    "hint": "Shown in the feed and on your profile to the people who follow you. It does not count as a session.",
-    "media": "Photos and videos",
-    "share": "Share",
-    "sharing": "Sharing …",
-    "needsContent": "Write something or add an image or a video.",
-    "waiting": "Wait until the images and videos have uploaded.",
-    "discardQuestion": "Discard the post? What you wrote and added will be gone.",
-    "discard": "Discard",
-    "keepWriting": "Keep writing"
+    "untitled": "Session"
   }
 }

@@ -123,13 +123,14 @@
     "errors": {
       "generic": "The upload did not work. Try again.",
       "limit": "A post can have at most ten photos and videos.",
+      "needsContent": "A post without text needs at least one photo or video.",
       "tooBig": "The video is too big. Shorten the video and try again.",
       "tooLong": "The video is longer than 3 minutes. Shorten the video and try again.",
-      "unsupported": "That file type is not supported. Photo: JPEG, PNG or WebP. Video: MP4, MOV or WebM.",
-      "needsContent": "A post without text needs at least one photo or video."
+      "unsupported": "That file type is not supported. Photo: JPEG, PNG or WebP. Video: MP4, MOV or WebM."
     },
     "full": "Ten photos and videos – that is the maximum.",
     "next": "Next",
+    "percent": "{{percent}} %",
     "play": "Play the video",
     "preparing": "Preparing …",
     "prev": "Previous",
@@ -144,12 +145,11 @@
     "undo": "Undo",
     "uploading": "Uploading",
     "viewer": {
-      "label": "Photos and videos full screen",
       "close": "Close",
       "counter": "{{n}} of {{total}}",
+      "label": "Photos and videos full screen",
       "openImage": "Show the photo full screen"
-    },
-    "percent": "{{percent}} %"
+    }
   },
   "record": {
     "adjustedFrom": "Planned: {{planned}}",
