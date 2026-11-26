@@ -22,7 +22,7 @@ const item = (id: string, position: number, over: Partial<PlanItem> = {}): PlanI
 })
 const plan = (): Plan => ({
   mode: 'sequence', phase: 'active', plan_version: 3,
-  next: item('a', 1), today: [item('a', 1)], upcoming: [item('b', 2), item('c', 3)], optional: [], finished: [],
+  next: item('a', 1), today: [item('a', 1)], upcoming: [item('b', 2), item('c', 3)], optional: [], optional_now: [], finished: [],
   done_count: 0, skipped_count: 0, total_required: 3, next_date: null,
 })
 
@@ -67,7 +67,7 @@ describe('useReorderPlan — optimistic with 409 rollback (state rule: never a d
       next: item('a', 1, { scheduled_date: today }),
       today: [item('a', 1, { scheduled_date: today })],
       upcoming: [item('b', 2, { scheduled_date: '2099-01-02' })],
-      optional: [], finished: [],
+      optional: [], optional_now: [], finished: [],
       done_count: 0, skipped_count: 0, total_required: 2, next_date: today,
     }
     qc.setQueryData(qk.plan('o1', 'a1'), weeklyPlan)

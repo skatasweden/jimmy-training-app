@@ -16,9 +16,9 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.5.0** (2026-11-26): correcting a finished session (§3.3f). 1.4.0: abilities,
-> onboarding, the live session (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version
-> history: §3.3b–§3.3f.
+> **Current version: 1.6.0** (2026-11-26): `optional_now` on the plan (§3.3g). 1.5.0: correcting a
+> finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e) and the MCP
+> endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3g.
 
 ---
 
@@ -291,6 +291,18 @@ The app's finish sheet opens a correction with them filled in.
 Records are still immutable: a correction is a new session that replaces the old one, never an
 edit of a completed row.
 
+### 3.3g Version 1.6.0 — this week's bonus items (2026-11-26, additive)
+
+Erik, 2026-11-26: a three-week weekly program with two bonus sessions a week listed all six bonus
+sessions on Idag at once, with no week or date. The plan now says which of them to offer now.
+
+Added (nothing removed or reshaped): `optional_now` on every plan (`GET /assignments/:id/plan`,
+and the `plan` embedded in an assignment) — computed by `computePlan()`
+(`server/assignment-plan/next.ts`). Weekly: the planned optional items dated inside the ISO week
+(Monday–Sunday) of `?date`, plus undated ones. Sequence: the same list as `optional`. `optional`
+still holds every planned bonus item (the program page lists the whole plan); Idag shows
+`optional_now`.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -425,6 +437,8 @@ documented anywhere.
 - 1.5.0 (`tests/integration/api-v1-abilities.test.ts`): correct → logs, note and rating copied;
   one at a time; an open session cannot be corrected; complete with only a new note keeps the
   rating and replaces the original; `null` clears.
+- 1.6.0 (`tests/unit/plan-next.test.ts`, `tests/integration/plan.test.ts`): `optional_now` holds
+  only the bonus items of the week of `?date` (plus undated); `optional` keeps them all.
 - MCP (`tests/unit/mcp.test.ts`, `tests/integration/mcp.test.ts`): real JSON-RPC messages through
   the Worker entry — initialize → tools/list → a read tool, a write tool, the generic tool; both
   eras; a wrong key (401 on the header, 404 in the URL); an unknown method; a notification; scopes

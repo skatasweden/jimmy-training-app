@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
@@ -8,6 +8,7 @@ import { apiErrorText } from '@/lib/api-errors'
 import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { useMyFavorites } from '@/hooks/useFavorites'
 import { useMySessions, useStartSession } from '@/hooks/useSessions'
+import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FavoriteStar } from './FavoriteStar'
@@ -67,26 +68,18 @@ export function FavoritesPage() {
 
 function WorkoutRowItem({ orgId, workout: w, testId }: { orgId: string; workout: WorkoutSummary; testId: string }) {
   const { t } = useTranslation(['favorites', 'sessions'])
-  const href = useOrgHref()
-  const navigate = useNavigate()
   const start = useStartSession(orgId)
+  const flow = useStartFlow(orgId)
   const [error, setError] = useState<string | null>(null)
   const meta = [t('favorites:meta.exercises', { count: w.exercise_count })]
   if (w.est_duration_min) meta.push(t('favorites:meta.minutes', { count: w.est_duration_min }))
 
   async function onStart() {
     setError(null)
-    try {
-      const session = await start.mutateAsync({ workout_id: w.id })
-      navigate(href(`/train/session/${session.id}`))
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'session_in_progress') {
-        const openId = (err.body as { session_id?: string } | undefined)?.session_id
-        if (openId) { navigate(href(`/train/session/${openId}`)); return }
-      }
+    await flow.begin(() => start.mutateAsync({ workout_id: w.id }), (err) => {
       const code = err instanceof ApiError ? err.code : 'generic'
       setError(t(`sessions:errors.${['session_in_progress', 'workout_unavailable'].includes(code) ? code : 'generic'}`))
-    }
+    })
   }
 
   return (
@@ -101,8 +94,9 @@ function WorkoutRowItem({ orgId, workout: w, testId }: { orgId: string; workout:
         </div>
         <FavoriteStar orgId={orgId} workoutId={w.id} onError={() => setError(t('sessions:errors.generic'))} />
       </div>
-      <Button type="button" variant="ghost" size="athlete" onClick={() => void onStart()} loading={start.isPending}>{t('favorites:start')}</Button>
+      <Button type="button" variant="ghost" size="athlete" onClick={() => void onStart()} loading={flow.busy}>{t('favorites:start')}</Button>
       {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+      {flow.sheet}
     </li>
   )
 }

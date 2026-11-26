@@ -8,6 +8,7 @@ import type { SessionListItem } from '@/hooks/useSessions'
 
 const mine: Assignment[] = []
 const started: unknown[] = []
+const ended: unknown[] = []
 const finished: unknown[] = []
 const skippedCalls: unknown[] = []
 const openSessions: SessionListItem[] = []
@@ -43,6 +44,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     useMySessions: () => ({ data: openSessions, isLoading: false, isError: false }),
     useStartSession: () => ({ isPending: false, mutateAsync: (p: unknown) => startImpl(p) }),
     useAbandonSession: () => ({ isPending: false, mutateAsync: async () => undefined }),
+    useSession: () => ({ data: { workout: { name: 'Pass PÅGÅR' } } }),
+    useEndSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { ended.push(p) } }),
   }
 })
 vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: [{ workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } }] }) }))
@@ -73,6 +76,7 @@ const seqPlan = (over: Partial<Plan> = {}): Plan => ({
   next: item('a', 2), today: [item('a', 2)],
   upcoming: [item('b', 3), item('c', 4), item('d', 5), item('e', 6), item('f', 7)],
   optional: [item('opt', 8, { is_optional: true, notes: null })],
+  optional_now: [item('opt', 8, { is_optional: true, notes: null })],
   finished: [item('z', 1, { status: 'done', status_changed_at: '2026-08-20T10:00:00Z' })],
   done_count: 1, skipped_count: 0, total_required: 7, next_date: null, ...over,
 })
@@ -105,7 +109,7 @@ function renderPage() {
 describe('TrainHomePage (plan queue)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
-    mine.length = 0; started.length = 0; finished.length = 0; skippedCalls.length = 0; openSessions.length = 0
+    mine.length = 0; started.length = 0; ended.length = 0; finished.length = 0; skippedCalls.length = 0; openSessions.length = 0
     startImpl = async (p) => { started.push(p); return { id: 's-new' } }
     doneImpl = async (p) => { finished.push(p); return mine[0] }
     selfAssignImpl = async () => mine[0]
@@ -143,6 +147,25 @@ describe('TrainHomePage (plan queue)', () => {
     await waitFor(() => expect(skippedCalls).toEqual([{ itemId: 'a', reason: 'Sjuk' }]))
   })
 
+  it('the skip panel starts on Annat (always one reason chosen) and a written comment goes along: "Annat", then "Ont – knät"', async () => {
+    mine.push(asg())
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Hoppa över' }))
+    let panel = screen.getByTestId('skip-panel')
+    expect(within(panel).getByRole('button', { name: 'Annat' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(panel).getByRole('button', { name: 'Sjuk' }).getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Annat' })) // tapping the chosen one keeps it
+    expect(within(panel).getByRole('button', { name: 'Annat' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Hoppa över' }))
+    await waitFor(() => expect(skippedCalls).toEqual([{ itemId: 'a', reason: 'Annat' }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Hoppa över' }))
+    panel = screen.getByTestId('skip-panel')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ont' }))
+    fireEvent.change(within(panel).getByTestId('skip-comment'), { target: { value: '  knät ' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Hoppa över' }))
+    await waitFor(() => expect(skippedCalls).toEqual([{ itemId: 'a', reason: 'Annat' }, { itemId: 'a', reason: 'Ont – knät' }]))
+  })
+
   it('Gör ett annat ▸ opens the ONE sheet: Favoriter → ad hoc start; a plan row starts THAT item', async () => {
     mine.push(asg())
     renderPage()
@@ -173,26 +196,55 @@ describe('TrainHomePage (plan queue)', () => {
     expect(screen.getByText('Pass OPT')).toBeTruthy()
   })
 
-  it('in-progress session: resume card first, EVERY start hidden (card, sheet rows, panels) — skip stays available', () => {
+  it('VALFRITT lists optional_now (this week\'s bonus items), not every bonus item of the plan', () => {
+    const now = item('opt', 8, { is_optional: true, notes: null })
+    const later = item('later', 9, { is_optional: true, notes: null })
+    mine.push(asg({ plan: seqPlan({ optional: [now, later], optional_now: [now] }) }))
+    renderPage()
+    expect(screen.getByText('Pass OPT')).toBeTruthy()
+    expect(screen.queryByText('Pass LATER')).toBeNull()
+  })
+
+  it('in-progress session: resume card first, and every start stays available (the switch dialog decides)', () => {
     mine.push(asg())
     openSessions.push(openSession())
     renderPage()
     expect(screen.getByText('Pågående pass')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Starta passet' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Starta nu' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Hoppa över' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Starta passet' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Starta nu' }).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /Gör ett annat/ }))
-    const sheet = screen.getByRole('dialog')
-    expect(within(sheet).queryByRole('button', { name: 'Starta passet' })).toBeNull()
-    expect(within(sheet).getAllByRole('button', { name: 'Lägg in i planen' }).length).toBeGreaterThan(0)
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Starta passet' }).length).toBeGreaterThan(0)
   })
 
-  it('a 409 session_in_progress on start navigates to the open session', async () => {
+  it('a 409 session_in_progress asks Pausa / Avsluta / Avbryt; Pausa ends the open one as paused, starts the new one again and opens it', async () => {
+    mine.push(asg())
+    let calls = 0
+    startImpl = async (p) => {
+      calls += 1
+      if (calls === 1) throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' })
+      started.push(p); return { id: 's-new' }
+    }
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
+    expect(within(dialog).getByText('Pass PÅGÅR')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /Avsluta/ })).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Pausa/ }))
+    await waitFor(() => expect(screen.getByText('session page')).toBeTruthy())
+    expect(ended).toEqual([{ sessionId: 's-open', how: 'pause' }])
+    expect(started).toEqual([{ assignment_id: 'a1', plan_item_id: expect.any(String) }])
+  })
+
+  it('Avbryt in the switch dialog changes nothing: no session ended, none started, still on Idag', async () => {
     mine.push(asg())
     startImpl = async () => { throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' }) }
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
-    await waitFor(() => expect(screen.getByText('session page')).toBeTruthy())
+    const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Du har ett pass igång' })).toBeNull())
+    expect(ended).toEqual([])
+    expect(screen.queryByText('session page')).toBeNull()
   })
 
   it('completion celebration: when a mutation returns status completed, the card becomes "Du är igenom …" with Börja om + Hitta ett nytt program, and survives a /mine refetch that drops the assignment', async () => {

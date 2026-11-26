@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
@@ -7,7 +7,8 @@ import { ApiError } from '@/lib/api-client'
 import { formatShortDate, isOpen, progressLabel } from '@/lib/schedule'
 import { useAssignment, useAssignmentTransition, type Assignment, type PlanItem, type Transition } from '@/hooks/useAssignments'
 import { usePlan } from '@/hooks/usePlan'
-import { useMySessions, useStartSession } from '@/hooks/useSessions'
+import { useStartSession } from '@/hooks/useSessions'
+import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CoverImage } from '@/components/media/CoverImage'
@@ -24,30 +25,21 @@ export function TrainProgramPage() {
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const navigate = useNavigate()
   const q = useAssignment(orgId, assignmentId)
   const a = q.data
   const planQ = usePlan(orgId, assignmentId)
-  const open = useMySessions(orgId, { status: 'in_progress', limit: '1' })
   const start = useStartSession(orgId)
-  const startBlocked = (open.data?.length ?? 0) > 0
+  const flow = useStartFlow(orgId)
   const [startError, setStartError] = useState<string | null>(null)
 
   async function onStart(item: PlanItem) {
     if (!assignmentId) return
     setStartError(null)
-    try {
-      const session = await start.mutateAsync({ assignment_id: assignmentId, plan_item_id: item.id })
-      navigate(href(`/train/session/${session.id}`))
-    } catch (err) {
+    await flow.begin(() => start.mutateAsync({ assignment_id: assignmentId, plan_item_id: item.id }), (err) => {
       const code = err instanceof ApiError ? err.code : 'generic'
-      if (code === 'session_in_progress') {
-        const openId = err instanceof ApiError ? (err.body as { session_id?: string } | undefined)?.session_id : undefined
-        if (openId) { navigate(href(`/train/session/${openId}`)); return }
-      }
       const sessionCodes = ['workout_unavailable', 'rest_day', 'session_in_progress', 'not_active', 'not_in_progress']
       setStartError(t(`sessions:errors.${sessionCodes.includes(code) ? code : 'generic'}`))
-    }
+    })
   }
 
   return (
@@ -74,7 +66,6 @@ export function TrainProgramPage() {
                   assignmentId={a.id}
                   plan={planQ.data}
                   canEdit={a.status === 'active'}
-                  startBlocked={startBlocked}
                   onStart={(i) => void onStart(i)}
                   sessionHref={(id) => href(`/train/history/${id}`)}
                 />
@@ -82,6 +73,7 @@ export function TrainProgramPage() {
             ) : planQ.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
             {startError ? <p role="alert" className="mt-4 text-[0.9rem] text-danger">{startError}</p> : null}
           </div>
+          {flow.sheet}
         </>
       ) : null}
     </>

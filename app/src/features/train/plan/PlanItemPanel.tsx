@@ -9,17 +9,16 @@ import { SkipPanel } from './SkipPanel'
 /**
  * The inline row panel (spec §4.1 KOMMANDE): Starta nu · Hoppa över (reason chips) · Flytta upp
  * till nästa · Gjort utanför appen · Flytta till annan dag (weekly, native ≥16px date input) ·
- * Ta bort (athlete/coach-added only). Start actions hide under startBlocked; every error is a
+ * Ta bort (athlete/coach-added only). Start goes through the shared start flow (useStartFlow); every error is a
  * calm inline sentence. Never a modal.
  */
 export function PlanItemPanel({
-  orgId, assignmentId, plan, item, startBlocked, onStart, onClose, onChanged,
+  orgId, assignmentId, plan, item, onStart, onClose, onChanged,
 }: {
   orgId: string
   assignmentId: string
   plan: Plan
   item: PlanItem
-  startBlocked: boolean
   onStart: (item: PlanItem) => void
   onClose: () => void
   /** Fired with the fresh Assignment after any successful panel mutation (skip/done/remove/move/reorder) — lets the caller notice e.g. plan completion. */
@@ -68,7 +67,7 @@ export function PlanItemPanel({
         </div>
       ) : (
         <div className="space-y-2">
-          {item.workout && !startBlocked ? (
+          {item.workout ? (
             <Button type="button" variant="ghost" size="athlete" onClick={() => onStart(item)}>{t('assignments:queue.startNow')}</Button>
           ) : null}
           <Button type="button" variant="ghost" size="athlete" onClick={() => setMode('skip')}>{t('assignments:queue.skip')}</Button>

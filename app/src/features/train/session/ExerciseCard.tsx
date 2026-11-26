@@ -108,7 +108,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
                     </span>
                     <span className={`min-w-0 flex-1 text-[1.05rem] tabular-nums ${slot.log ? (slot.log.outcome === 'skipped' ? 'text-faint line-through' : 'text-ink') : 'text-muted'}`}>
                       {slot.log && slot.log.outcome !== 'skipped' ? loggedText(slot.log, t, i18n.language) || targetText(slot.planned, t) : targetText(slot.planned, t) || t('sessions:coach.extraSet')}
-                      {!slot.log && slot.step?.guide?.kg ? <span className="whitespace-nowrap text-faint"> · ≈ {formatNumber(slot.step.guide.kg, i18n.language)} kg</span> : null}
+                      {!slot.log && slot.step?.guide?.kg ? <span className="whitespace-nowrap text-faint"> · {formatNumber(slot.step.guide.kg, i18n.language)} kg</span> : null}
                     </span>
                     {slot.log?.outcome === 'skipped' ? <span className="shrink-0 text-[0.8rem] text-faint">{t('sessions:coach.skipped')}</span> : null}
                     {slot.log?.outcome === 'adjusted' ? <span className="shrink-0 text-[0.8rem] text-faint">{t('sessions:coach.changed')}</span> : null}

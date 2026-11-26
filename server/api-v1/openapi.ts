@@ -32,7 +32,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.5.0'
+export const V1_VERSION = '1.6.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -586,7 +586,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const plan = obj({
     mode: { type: 'string', enum: [...SCHEDULE_MODES] }, phase: str(), plan_version: { type: 'integer' },
     next: nullable(planItem), today: { type: 'array', items: planItem }, upcoming: { type: 'array', items: planItem },
-    optional: { type: 'array', items: planItem }, finished: { type: 'array', items: planItem },
+    optional: { type: 'array', items: planItem },
+    optional_now: { type: 'array', items: planItem, description: 'The optional (bonus) items to offer now: weekly → those dated in the ISO week (Monday–Sunday) of ?date, plus undated ones; sequence → the same as optional (1.6.0).' },
+    finished: { type: 'array', items: planItem },
     done_count: { type: 'integer' }, skipped_count: { type: 'integer' }, total_required: { type: 'integer' }, next_date: nullable({ type: 'string', format: 'date' }),
   })
   const planReorder = obj({ item_ids: { type: 'array', minItems: 1, maxItems: 500, items: uuid, description: 'Every PLANNED item id, in the new order.' }, plan_version: { type: 'integer', minimum: 1, description: 'The plan_version you read; 409 when the plan changed since.' } }, ['item_ids', 'plan_version'])

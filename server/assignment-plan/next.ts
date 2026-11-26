@@ -7,10 +7,14 @@
  *   weekly   — next = first planned non-optional item with scheduled_date ≤ date, else the
  *              earliest future one; phase 'upcoming' before the first date. A past, unplayed
  *              item is simply still next (no auto-skip — the product is non-nagging).
+ *   optional_now — the optional (bonus) items to offer right now: weekly → the planned optional
+ *              items dated inside the ISO week (Monday–Sunday) of `date`, plus any undated ones;
+ *              sequence → every planned optional item. `optional` keeps the whole list.
  *   ended    — no planned required item exists (auto-complete makes this transient for active
  *              assignments; total_required === 0 is the client's "noPlan" empty state).
  */
 import type { ScheduleMode } from '../program/validate.js'
+import { addDays, mondayOf } from '../program-schedule/next.js'
 import type { PlanItemDto } from './shared.js'
 
 export type PlanPhase = 'upcoming' | 'active' | 'ended'
@@ -25,8 +29,10 @@ export interface PlanDto {
   today: PlanItemDto[]
   /** planned, non-optional, in position/date order, minus next. */
   upcoming: PlanItemDto[]
-  /** is_optional && planned. */
+  /** is_optional && planned — the whole plan's bonus items. */
   optional: PlanItemDto[]
+  /** The bonus items to offer now — weekly: those dated in `date`'s ISO week (or undated); sequence: = optional. */
+  optional_now: PlanItemDto[]
   /** done + skipped, newest status_changed_at first. */
   finished: PlanItemDto[]
   done_count: number
@@ -53,6 +59,7 @@ export function computePlan(mode: ScheduleMode, planVersion: number, items: Plan
     const next = required[0] ?? null
     return {
       ...base,
+      optional_now: optional,
       phase: next ? 'active' : 'ended',
       next,
       today: next ? [next] : [],
@@ -67,8 +74,11 @@ export function computePlan(mode: ScheduleMode, planVersion: number, items: Plan
   const due = required.filter((i) => (i.scheduled_date ?? '') <= date)
   const next = due[0] ?? required[0] ?? null
   const phase: PlanPhase = !next ? 'ended' : due.length === 0 ? 'upcoming' : 'active'
+  const weekStart = mondayOf(date)
+  const weekEnd = addDays(weekStart, 6)
   return {
     ...base,
+    optional_now: optional.filter((i) => !i.scheduled_date || (i.scheduled_date >= weekStart && i.scheduled_date <= weekEnd)),
     phase,
     next,
     today: planned.filter((i) => i.scheduled_date === date),

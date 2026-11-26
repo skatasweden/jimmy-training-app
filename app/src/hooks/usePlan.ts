@@ -94,7 +94,8 @@ function applyOrder(plan: Plan, itemIds: string[]): Plan {
   const today = plan.mode === 'weekly'
     ? ordered.filter((i) => i.scheduled_date === localToday())
     : next ? [next] : []
-  return { ...plan, next, today, upcoming: required.filter((i) => i !== next), optional: ordered.filter((i) => i.is_optional) }
+  const optional = ordered.filter((i) => i.is_optional)
+  return { ...plan, next, today, upcoming: required.filter((i) => i !== next), optional, optional_now: plan.mode === 'weekly' ? plan.optional_now : optional }
 }
 
 export function useReorderPlan(orgId: string, assignmentId: string) {

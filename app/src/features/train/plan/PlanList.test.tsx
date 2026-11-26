@@ -34,6 +34,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
   today: [item('a', 3)],
   upcoming: [item('b', 4), item('c', 5)],
   optional: [item('opt', 6, { is_optional: true })],
+  optional_now: [item('opt', 6, { is_optional: true })],
   finished: [
     item('sk', 2, { status: 'skipped', skip_note: 'Sjuk', status_changed_at: '2026-08-21T10:00:00Z' }),
     item('dn', 1, { status: 'done', session_id: 's9', status_changed_at: '2026-08-20T10:00:00Z' }),
@@ -44,7 +45,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
 function renderList(p: Plan, canEdit = true) {
   return render(
     <MemoryRouter>
-      <PlanList orgId="o1" assignmentId="a1" plan={p} canEdit={canEdit} startBlocked={false} onStart={() => undefined} sessionHref={(id) => `/o/o1/train/history/${id}`} />
+      <PlanList orgId="o1" assignmentId="a1" plan={p} canEdit={canEdit} onStart={() => undefined} sessionHref={(id) => `/o/o1/train/history/${id}`} />
     </MemoryRouter>,
   )
 }
