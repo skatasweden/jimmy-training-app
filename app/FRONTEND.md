@@ -47,7 +47,7 @@ authFetch('/api/...') ──────►  auth middleware (JWT | fs_live_)
                                engine (business logic) ───────────► Postgres (service role)
   ◄──── JSON ─────────────────
 supabase.auth.*  ──────────────────────────────────────────────────► Supabase Auth (direct)
-supabase.channel() (onOrgTableChange) ─────────────────────────────► Realtime (direct, invalidation only)
+supabase.channel() (lib/realtime.ts) ─────────────────────────────► Realtime (direct, invalidation only)
 ```
 
 **Rule:** the ONLY direct Supabase calls from the frontend are `supabase.auth.*` and Realtime
@@ -113,6 +113,7 @@ Built in slice 1:
 | `useMyFavorites(orgId)` (my starred workouts with the embedded `WorkoutSummary`), `useToggleFavorite(orgId)` (`{workoutId, on}` → idempotent `PUT`/`DELETE …/:workoutId`, invalidates `qk.favorites(orgId)`) | `/api/favorites/:orgId/*` | slice 7b ✅ — `FavoriteItem` mirrors `server/favorites/read.ts`; the star's state is derived from the list (no per-workout query) |
 | `useProfile()`, `useUpdateProfile()`, `useUserEvents()` (+ `downloadGdprExport()`) | `/api/user/*` | `/konto` |
 | `useAbilities(orgId)`, `useSetMetric(orgId)` (`{metric, value}` — a number → `PUT`, null → `DELETE`), `useSetExerciseMax(orgId)` (`{exerciseId, input: {one_rm_kg} \| {from_set: {weight_kg, reps, formula?}}}`), `useDeleteExerciseMax(orgId)` | `/api/abilities/:orgId[/metrics/:metric \| /exercises/:exerciseId]` | 2026-11-23 ✅ — `Abilities` mirrors `server/ability/read.ts` (metrics, a max per exercise with entered / estimated / effective / suggestion, the person's zone table); every write answers the fresh abilities → `setQueryData(qk.abilities(orgId))` and invalidates `qk.workoutsRoot(orgId)` (a workout answer carries the reader's own numbers in `coach.steps[].guide`); `features/coach/abilities/AbilitiesPage.tsx`. `lib/coach.ts` words a guide for the player (`levelWord`, `guideChips`, `kgBasis`, `previousText`) — the numbers themselves always come from the server |
+| `usePeopleSearch(q)`, `usePerson(userId)`, `useFollow`, `useUnfollow`, `useAcceptFollower`, `useDeclineFollower`, `useRemoveFollower`, `useNotifications`, `useMarkNotificationsRead`, `useUnreadNotifications(userId)` (`hooks/useSocial.ts`); `useUploadAvatar`, `useRemoveAvatar` (`hooks/useProfile.ts`) | `/api/social/people[?q= \| /:userId[/follow]]`, `/api/social/followers[/:userId[/accept\|/decline]]`, `/api/social/following`, `/api/social/notifications[/unread\|/read]`, `/api/user/profile/avatar` | 2026-11-26 ✅ social part 3 — user-scoped keys under `qk.socialRoot()`; every follow write invalidates the root. The bell's badge: `lib/realtime.ts` `onUserTableChange('notifications', 'recipient_id', me)` (INSERT + UPDATE filtered, DELETE unfiltered — a filtered DELETE drops events) invalidates `qk.socialRoot()`, plus a 2 min poll |
 | `useExplorePrograms({q, category, creator})`, `useExploreProgram(id)`, `useFollowProgram()` (POST `…/follow?date=` → `{org_id, program_id, assignment_id}`, invalidates `qk.assignmentsRoot(org_id)` + `qk.orgs()`; 409 `already_assigned` handled in the page) | `/api/explore/programs[/:id[/follow]]` | 2026-08-28 — USER-scoped (no `enabled: !!orgId`, keys `qk.explore`/`qk.exploreProgram`); DTOs mirror `server/explore/shared.ts`; `/utforska` pages must not use `useActiveOrg`/`useOrgHref` (no OrgProvider there) |
 
 Planned (later slices):
@@ -161,7 +162,7 @@ Invalidate by prefix after mutations. Athlete-scoped keys include the athlete us
 
 1. Create `app/src/features/<surface>/<name>/<Name>Page.tsx` (`coach/` or `train/`).
 2. Register the route in `App.tsx` under `/o/:orgId/coach/*` or `/o/:orgId/train/*`.
-3. Nav: add the leaf to `components/shell/nav-tree.ts` — the desktop sidebar and the phone's five-tab bottom bar render from it (a bottom-bar tab also needs an icon in `components/shell/icons.tsx`).
+3. Nav: add the leaf to `components/shell/nav-tree.ts` — the desktop sidebar, the phone's five-tab bottom bar and the phone's Konto sheet (`accountMenu`) render from it (a bottom-bar tab or sheet row also needs an icon in `components/shell/icons.tsx`).
 4. `useActiveOrg()` for `orgId`; `useOrgHref()` for links.
 5. Hook in `hooks/` with a key in `query-keys.ts`; `authFetch` only.
 6. All text via `t('feature.x.y')` in `locales/sv/*.json` + `en/*.json`.

@@ -211,7 +211,10 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
       <div className="mb-4">
         <div className="flex items-baseline justify-between gap-4">
           <Link to={href(`/train/program/${a.id}`)} className="min-w-0 truncate font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program?.name ?? '—'}</Link>
-          <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t)}</span>
+          {/* not before the start: the line under the header says "Börjar …" already */}
+          {a.status === 'paused' || plan?.phase !== 'upcoming'
+            ? <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t, i18n.language)}</span>
+            : null}
         </div>
         {a.status === 'active' && plan && plan.total_required > 0 ? <Bar done={plan.done_count} total={plan.total_required} className="mt-3" /> : null}
       </div>
@@ -283,7 +286,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                   <Link to={href(`/train/program/${a.id}`)} className="flex min-h-[44px] items-center text-[0.95rem] font-medium text-accent underline decoration-accent/30 underline-offset-4">{t('assignments:queue.showAll', { count: plan.upcoming.length })}</Link>
                 ) : null}
               </div>
-              <ul className="-mx-5 my-0 flex list-none snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <ul className="-mx-5 my-0 flex list-none snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-swipe-own="">
                 {upcomingPreview.map((i) => (
                   <li key={i.id} className="w-[168px] shrink-0 snap-start" data-testid="upcoming-row">
                     <button type="button" onClick={() => setOpenItem(i)} className={`${CARD} block h-full w-full overflow-hidden text-left transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]`}>

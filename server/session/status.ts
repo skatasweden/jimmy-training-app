@@ -2,10 +2,14 @@
  * Abandon (D10): in_progress → abandoned, logs kept (visible in history as "Avbrutet"). The
  * UPDATE is guarded by the current status so a racing complete/abandon cannot both win. Terminal
  * states are final → 409 invalid_transition.
+ *
+ * The session's never-shared post (social 2026-11-26 §5.4 — created by its first image/video) goes
+ * with its files: only a completion shows a post, and an abandoned session takes no more media.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readSession, readSessionRow } from './read.js'
 import type { SessionDto } from './shared.js'
+import { discardSessionDraft } from '../social/post.js'
 
 export type AbandonResult =
   | { ok: true; session: SessionDto }
@@ -28,6 +32,7 @@ export async function abandonSession(supabase: SupabaseClient, orgId: string, se
     return { ok: false, status: 500, error: 'update_failed' }
   }
   if (!data) return { ok: false, status: 409, error: 'invalid_transition' } // lost the race
+  await discardSessionDraft(supabase, row.athlete_user_id, sessionId)
   const dto = await readSession(supabase, orgId, sessionId)
   if (!dto) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true, session: dto }

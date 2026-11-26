@@ -1,11 +1,15 @@
-import { useMemo, type ReactNode } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, NavLink, Outlet, matchPath, useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
 import { useMySpace } from '@/hooks/useOrganizations'
-import { bottomTabs, buildNavTree, type NavGroup, type NavLeaf } from './nav-tree'
+import { Sheet } from '@/components/ui/Sheet'
+import { bottomTabs, buildNavTree, isLeafActive, settingsLink, type NavGroup, type NavLeaf } from './nav-tree'
 import { NavGroups } from './NavLinks'
 import { NavIcon } from './icons'
+import { NotificationBell } from './NotificationBell'
+import { useTabSwipe } from './useTabSwipe'
 
 /**
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
@@ -13,27 +17,53 @@ import { NavIcon } from './icons'
  * only the content — the chrome never remounts. Two renderings of one nav tree:
  *   ≥ lg  a paper sidebar: wordmark → Träna → Bygg → account footer (text links).
  *   < lg  a sticky wordmark row on top and a five-tab bottom bar (Idag · Program · Favoriter ·
- *         Historik · Konto — training icons with labels). No menu sheet: everything the phone
- *         can do is one tap away.
- * Building is desktop-only: the phone follows, stops following and trains.
+ *         Flöde · Konto — training icons with labels). Konto opens a sheet with Förmåga ·
+ *         Kontoinställningar · Historik (spec 2026-11-26-social-feed-design §5.1).
+ * Building is desktop-only: the phone follows, stops following, trains and sees its feed.
+ *
+ * The chrome never remounts, so neither does the document's scroll: every new page (a tab, a
+ * sheet row, a link) starts at the top. Back/forward (POP) keeps the browser's own position.
+ *
+ * On the phone a horizontal swipe on a bottom-bar page moves to the neighbouring tab
+ * (`useTabSwipe`, spec 2026-11-26-social-feed-design §8.2); the page under the top row slides in.
  */
 export function AppShell() {
+  useScrollTopOnNavigate()
   const { t } = useTranslation('common')
   const space = useMySpace()
   const spaceId = space?.id ?? null
   const groups = useMemo<NavGroup[]>(() => buildNavTree(t, spaceId), [t, spaceId])
   const tabs = useMemo(() => bottomTabs(t, spaceId), [t, spaceId])
+  const swipe = useTabSwipe(tabs)
 
   return (
-    <div className="min-h-[100dvh] lg:flex">
-      <Sidebar groups={groups} />
+    <div ref={swipe.root} className="min-h-[100dvh] lg:flex">
+      <Sidebar groups={groups} spaceId={spaceId} />
       <div className="min-w-0 flex-1">
-        <MobileTopRow />
-        <Outlet />
+        <MobileTopRow spaceId={spaceId} />
+        {/* The slide moves the page up to 24% sideways; this clip keeps that movement from ever
+            widening the document, independent of the global html/body clip. `clip` (not
+            `hidden`) is no scroll container, so sticky elements in the page still stick. */}
+        <div className="overflow-x-clip">
+          <div ref={swipe.page}>
+            <Outlet />
+          </div>
+        </div>
       </div>
       <BottomBar tabs={tabs} />
     </div>
   )
+}
+
+/** Scroll to the top when the page (pathname) changes by PUSH/REPLACE; a POP (back/forward) is left alone. */
+function useScrollTopOnNavigate() {
+  const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+  useLayoutEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0)
+    // only a new page resets the scroll — not a new navigation type on the same page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
 }
 
 /** The page's main column inside the chrome: `wide` for the builders and lists, `narrow` for the phone-first training pages. */
@@ -53,16 +83,17 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** User-scoped rows under every tree: Konto · Logga ut. */
+/** User-scoped rows under every tree: Kontoinställningar · Logga ut. */
 function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation('common')
   const { user, signOut } = useAuth()
+  const settings = settingsLink(t)
   const row = `flex items-center ${dense ? 'min-h-[40px] text-[0.95rem]' : 'min-h-[44px] text-[1rem]'} text-muted transition-colors duration-200 hover:text-ink`
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
-      <NavLink to="/konto" onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
-        {t('nav.account')}
+      <NavLink to={settings.to} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+        {settings.label}
       </NavLink>
       <button type="button" onClick={() => void signOut()} className={`${row} w-full cursor-pointer text-left`}>
         {t('actions.logout')}
@@ -71,11 +102,14 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
   )
 }
 
-/** Desktop only (≥ lg). Sticky, full height, paper on a right hairline. */
-function Sidebar({ groups }: { groups: NavGroup[] }) {
+/** Desktop only (≥ lg). Sticky, full height, paper on a right hairline. The bell sits beside the wordmark. */
+function Sidebar({ groups, spaceId }: { groups: NavGroup[]; spaceId: string | null }) {
   return (
     <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6">
-      <Wordmark />
+      <div className="flex min-h-[48px] items-center justify-between gap-2">
+        <Wordmark />
+        {spaceId ? <NotificationBell spaceId={spaceId} /> : null}
+      </div>
       <nav aria-label="Primary" className="mt-6 flex-1 space-y-7 overflow-y-auto overflow-x-hidden">
         <NavGroups groups={groups} dense />
       </nav>
@@ -86,12 +120,24 @@ function Sidebar({ groups }: { groups: NavGroup[] }) {
   )
 }
 
-/** Phone only (< lg): the wordmark on a sticky paper row — the page scrolls under it. */
-function MobileTopRow() {
+/** Phone only (< lg): the wordmark and the notification bell on a sticky paper row — the page scrolls under it. */
+function MobileTopRow({ spaceId }: { spaceId: string | null }) {
   return (
-    <div className="sticky top-0 z-30 flex min-h-[52px] items-center border-b border-line-soft bg-paper px-5 lg:hidden">
+    <div className="sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 border-b border-line-soft bg-paper px-5 lg:hidden">
       <Wordmark />
+      {spaceId ? <NotificationBell spaceId={spaceId} /> : null}
     </div>
+  )
+}
+
+const TAB = 'flex min-h-[64px] min-w-0 flex-1 flex-col items-center justify-center gap-1 [touch-action:manipulation] transition-transform duration-150 active:scale-95'
+
+function TabFace({ leaf, active }: { leaf: NavLeaf; active: boolean }) {
+  return (
+    <>
+      <NavIcon name={leaf.icon ?? 'dumbbell'} active={active} />
+      <span className={`max-w-full truncate px-0.5 text-[0.7rem] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>{leaf.label}</span>
+    </>
   )
 }
 
@@ -99,30 +145,82 @@ function MobileTopRow() {
  * Phone only (< lg): five tabs on paper above a hairline, safe-area aware. Every tab is a fifth
  * of the width and 64px tall — a thumb cannot miss it — and shows a training icon with its name
  * under it. The page you are on is the solid icon with an ink label; the others are outline
- * icons with a muted label.
+ * icons with a muted label. A tab with a `menu` (Konto) is a button that opens its sheet.
  */
 function BottomBar({ tabs }: { tabs: NavLeaf[] }) {
+  const { pathname } = useLocation()
   return (
     <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
       <div className="mx-auto flex w-full max-w-[560px]">
-        {tabs.map((l) => (
-          <NavLink
-            key={l.key}
-            to={l.to}
-            end={l.end}
-            className={({ isActive }) =>
-              `flex min-h-[64px] min-w-0 flex-1 flex-col items-center justify-center gap-1 [touch-action:manipulation] transition-transform duration-150 active:scale-95 ${isActive ? 'text-ink' : 'text-muted'}`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <NavIcon name={l.icon ?? 'dumbbell'} active={isActive} />
-                <span className={`max-w-full truncate px-0.5 text-[0.7rem] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>{l.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+        {tabs.map((l) =>
+          l.menu ? (
+            <MenuTab key={l.key} leaf={l} menu={l.menu} />
+          ) : (
+            <BottomTab key={l.key} leaf={l} active={isLeafActive(l, pathname)} />
+          ),
+        )}
       </div>
     </nav>
+  )
+}
+
+/** A tab that navigates; `active` comes from `isLeafActive`, so `alsoActive` (Flöde on a profile) counts. */
+function BottomTab({ leaf, active }: { leaf: NavLeaf; active: boolean }) {
+  return (
+    <Link to={leaf.to} aria-current={active ? 'page' : undefined} className={`${TAB} ${active ? 'text-ink' : 'text-muted'}`}>
+      <TabFace leaf={leaf} active={active} />
+    </Link>
+  )
+}
+
+/**
+ * The Konto tab: a button that opens a bottom `Sheet` with one 64px row per item (icon · name ·
+ * chevron). It is the page you are on when any of its rows' routes is.
+ */
+function MenuTab({ leaf, menu }: { leaf: NavLeaf; menu: NavLeaf[] }) {
+  const { t } = useTranslation('common')
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const active = menu.some((m) => matchPath({ path: m.to, end: m.end ?? false }, pathname) !== null)
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-current={active ? 'page' : undefined}
+        className={`${TAB} cursor-pointer ${active ? 'text-ink' : 'text-muted'}`}
+      >
+        <TabFace leaf={leaf} active={active} />
+      </button>
+      {/* portalled to <body>: inside the fixed bar (z-40) the sheet would be stuck in the bar's stacking context */}
+      {open ? createPortal(
+        <Sheet label={leaf.label} closeLabel={t('actions.close')} onClose={close} mobileOnly>
+          <ul className="m-0 mt-3 list-none divide-y divide-line-soft border-y border-line-soft p-0" data-testid="account-menu">
+            {menu.map((m) => (
+              <li key={m.key}>
+                <NavLink
+                  to={m.to}
+                  end={m.end}
+                  onClick={close}
+                  className={({ isActive }) => `flex min-h-[64px] items-center gap-4 px-1 text-[1.05rem] [touch-action:manipulation] active:bg-paper-2 ${isActive ? 'font-semibold text-ink' : 'font-medium text-ink'}`}
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span className={isActive ? 'text-ink' : 'text-muted'}><NavIcon name={m.icon ?? 'user'} active={isActive} /></span>
+                      <span className="min-w-0 flex-1 truncate">{m.label}</span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-faint"><path d="m9 6 6 6-6 6" /></svg>
+                    </>
+                  )}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </Sheet>,
+        document.body,
+      ) : null}
+    </>
   )
 }

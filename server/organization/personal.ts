@@ -38,6 +38,12 @@ async function readPersonalOrg(supabase: SupabaseClient, userId: string): Promis
   return (data as unknown as OrgRow) ?? null
 }
 
+/** The id of the person's live personal space, or null (none yet / a DB error). */
+export async function personalOrgId(supabase: SupabaseClient, userId: string): Promise<string | null> {
+  const org = await readPersonalOrg(supabase, userId)
+  return org ? org.id : null
+}
+
 export async function ensurePersonalOrg(supabase: SupabaseClient, c: Context, userId: string): Promise<EnsurePersonalOrgResult> {
   const existing = await readPersonalOrg(supabase, userId)
   if (existing === undefined) return { ok: false, status: 500, error: 'personal_org_failed' }

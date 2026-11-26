@@ -8,6 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { signCovers } from '../media/cover.js'
 import type { MediaObject } from '../media/engine.js'
+import { readSessionSocial } from '../social/media.js'
 import {
   LOG_COLUMNS, SESSION_COLUMNS, toSessionDto, toSessionSummaryDto,
   type PreviousSets, type SessionDto, type SessionRowRecord, type SessionSummaryDto, type SetLogRecord,
@@ -103,15 +104,20 @@ export async function readLogs(supabase: SupabaseClient, sessionId: string): Pro
   return (data ?? []) as unknown as SetLogRecord[]
 }
 
-/** One session with snapshot, logs and athlete name. */
+/** One session with snapshot, logs, athlete name, and its post + media (social 2026-11-26). */
 export async function readSession(supabase: SupabaseClient, orgId: string, sessionId: string): Promise<SessionDto | null> {
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return null
   const logs = await readLogs(supabase, sessionId)
   if (!logs) return null
   const names = await displayNames(supabase, [row.athlete_user_id])
-  const previous = row.status === 'in_progress' ? await readPrevious(supabase, orgId, row) : {}
-  return toSessionDto(row, { displayName: names.get(row.athlete_user_id) ?? '', logs, workoutCoverUrl: await workoutCoverUrl(supabase, orgId, row.workout_id), previous })
+  const [previous, coverUrl, social] = await Promise.all([
+    row.status === 'in_progress' ? readPrevious(supabase, orgId, row) : Promise.resolve({}),
+    workoutCoverUrl(supabase, orgId, row.workout_id),
+    readSessionSocial(supabase, [row.id]),
+  ])
+  const own = social.get(row.id)
+  return toSessionDto(row, { displayName: names.get(row.athlete_user_id) ?? '', logs, workoutCoverUrl: coverUrl, previous, post: own?.post ?? null, media: own?.media ?? [] })
 }
 
 /** How far back "last time" looks: the athlete's latest completed sessions before this one. */

@@ -3,14 +3,17 @@
     "empty": "Ingen aktivitet ännu.",
     "title": "Senaste aktivitet",
     "types": {
+      "api_key_created": "API-nyckel skapad",
+      "api_key_revoked": "API-nyckel återkallad",
       "gdpr_data_exported": "Data exporterad",
       "login": "Inloggning",
       "logout": "Utloggning",
       "membership_created": "Medlemskap skapat",
+      "membership_joined": "Medlemskap skapat",
       "membership_removed": "Medlemskap borttaget",
       "membership_updated": "Roll ändrad",
-      "org_created": "Organisation skapad",
-      "org_updated": "Organisation uppdaterad",
+      "org_created": "Ditt utrymme skapat",
+      "org_updated": "Utrymme uppdaterat",
       "password_changed": "Lösenord bytt",
       "profile_updated": "Profil uppdaterad"
     }
@@ -26,6 +29,7 @@
     "note": "Då öppnas appen som en vanlig app, utan webbläsarens fält.",
     "title": "Lägg appen på hemskärmen"
   },
+  "noName": "Ditt konto",
   "password": {
     "code": "Kod från mejlet",
     "codeSent": "Vi har skickat en kod till din e-post. Skriv den här för att bekräfta bytet.",
@@ -43,6 +47,14 @@
     "title": "Byt lösenord"
   },
   "profile": {
+    "avatar": "Profilbild",
+    "avatarChoose": "Välj bild",
+    "avatarRemove": "Ta bort bilden",
+    "avatarTooLarge": "Bilden är för stor. Välj en mindre bild.",
+    "avatarUnreadable": "Bilden gick inte att läsa. Välj en JPG, PNG eller WebP.",
+    "avatarUploading": "Laddar upp …",
+    "bio": "Om dig",
+    "bioHint": "Syns på din profil för alla som hittar dig. Högst 160 tecken.",
     "displayName": "Namn",
     "email": "E-post",
     "language": "Språk",
@@ -51,7 +63,8 @@
       "sv": "Svenska"
     },
     "saved": "Sparat.",
-    "title": "Profil"
+    "title": "Profil",
+    "viewProfile": "Visa din profil"
   },
-  "title": "Konto"
+  "title": "Kontoinställningar"
 }

@@ -15,6 +15,9 @@ export interface MediaObject {
   path: string
   mime: string
   size_bytes: number
+  /** Images (session media and posters): the pixel size read from the header at upload; absent when it was not known. */
+  width?: number
+  height?: number
 }
 
 /** What a DTO exposes (never the Storage path). */

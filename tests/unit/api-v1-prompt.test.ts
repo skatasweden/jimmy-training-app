@@ -49,7 +49,7 @@ describe('the integration prompt', () => {
   it('the rules are numbered without a gap', () => {
     const numbers = [...text.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]))
     expect(numbers).toEqual(numbers.map((_, i) => i + 1))
-    expect(numbers.length).toBe(14)
+    expect(numbers.length).toBe(15)
   })
 
   it('every endpoint of the inventory is listed, with the fields of its body', () => {

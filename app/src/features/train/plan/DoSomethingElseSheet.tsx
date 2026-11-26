@@ -14,6 +14,10 @@ import { CARD, START_SMALL } from '@/components/soft/soft'
  * passet" pill (never the full green — that is the NÄSTA card's): ad hoc for workouts — the queue
  * does not move; the actual item for plan rows — completes out of order. Under a workout's name,
  * the quiet "Lägg in i planen" adds it to the queue instead of starting it.
+ *
+ * The groups show together, once both lists are in: a Favoriter group arriving after Alla pass
+ * would push every row down under a finger already on its way to a "Starta passet" — and start
+ * the wrong workout.
  */
 export function DoSomethingElseSheet({
   orgId, assignmentId, plan, onStartWorkout, onStartItem, onClose,
@@ -57,6 +61,7 @@ export function DoSomethingElseSheet({
 
   return (
     <Sheet label={t('assignments:queue.somethingElse')} closeLabel={t('sessions:actions.close')} onClose={onClose}>
+      {favorites.isLoading || workouts.isLoading ? <p className="py-4 text-[0.95rem] text-muted">{t('common:loading')}</p> : (
       <div className="space-y-6 py-4">
         {group(t('assignments:queue.favorites'), (favorites.data ?? []).map((f) => workoutRow(f.workout, `fav-${f.workout_id}`)))}
         {group(t('assignments:queue.upcomingInPlan'), plan.upcoming.filter((i) => i.workout).map((i) => (
@@ -67,6 +72,7 @@ export function DoSomethingElseSheet({
         )))}
         {group(t('assignments:queue.allWorkouts'), (workouts.data ?? []).map((w) => workoutRow(w, `all-${w.id}`)))}
       </div>
+      )}
     </Sheet>
   )
 }

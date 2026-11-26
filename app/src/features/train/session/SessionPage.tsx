@@ -23,6 +23,7 @@ import { PRIMARY, QUIET } from '@/components/soft/soft'
 import { ExerciseCard, type SetSlot } from './ExerciseCard'
 import { ExerciseDetail } from './ExerciseDetail'
 import { FinishSheet } from './FinishSheet'
+import { SessionMediaPicker } from './media/SessionMediaPicker'
 import { CloseIcon, MoreIcon, SoundOffIcon, SoundOnIcon } from './icons'
 
 /**
@@ -215,7 +216,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     try { await verdict.mutateAsync({ position: row.position, verdict: { outcome: 'skipped' } }) } catch { setError(t('sessions:errors.generic')) }
   }
 
-  async function onComplete(input: { rpe_session: number | null; athlete_notes: string | null }) {
+  async function onComplete(input: { rpe_session: number | null; athlete_notes: string | null; description?: string | null }) {
     setError(null)
     try {
       await complete.mutateAsync(input)
@@ -327,10 +328,15 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       {clockOn && !expanded ? <CoachDock clock={clock} scene={scene} onExpand={() => setExpanded(true)} onSkip={skipRest} /> : null}
       {clockOn && expanded ? <CoachScreen clock={clock} scene={scene} sound={sound} onToggleSound={toggleSound} onCollapse={() => setExpanded(false)} onSkip={skipRest} /> : null}
 
-      {overlay?.kind === 'finish' ? <FinishSheet session={s} allDone={allDone} pending={complete.isPending} onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} /> : null}
+      {overlay?.kind === 'finish' ? <FinishSheet orgId={orgId} session={s} allDone={allDone} pending={complete.isPending} onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} /> : null}
       {overlay?.kind === 'technique' ? (
         <Sheet label={overlay.row.exercise.name} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
           <div className="pt-4"><ExerciseDetail orgId={orgId} exerciseId={overlay.row.exercise_id} /></div>
+          <div className="mt-6 border-t border-line-soft pt-5" data-testid="exercise-media">
+            <p className="mb-1 text-[0.95rem] font-medium text-ink">{t('sessions:media.addToExercise')}</p>
+            <p className="mb-3 text-[0.85rem] text-muted">{t('sessions:media.addToExerciseHint')}</p>
+            <SessionMediaPicker orgId={orgId} session={s} exerciseId={overlay.row.exercise_id} />
+          </div>
         </Sheet>
       ) : null}
       {overlay?.kind === 'menu' ? (
@@ -345,6 +351,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
             ) : (
               <div className="rounded-control bg-danger/10 p-4">
                 <p className="text-[0.95rem] text-ink">{t('sessions:actions.abandonConfirm')}</p>
+                {(s.media?.length ?? 0) > 0 ? <p className="mt-1 text-[0.95rem] text-ink" data-testid="abandon-media-note">{t('sessions:actions.abandonMedia')}</p> : null}
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setConfirmAbandon(false)} className={QUIET}>{t('common:actions.cancel')}</button>
                   <button type="button" onClick={() => void onAbandon()} disabled={abandon.isPending} className="flex min-h-[48px] items-center justify-center rounded-full bg-danger px-5 text-[0.95rem] font-semibold text-paper disabled:opacity-50 [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>

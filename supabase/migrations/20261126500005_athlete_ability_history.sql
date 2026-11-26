@@ -1,4 +1,4 @@
--- 20261126000023_athlete_ability_history.sql
+-- 20261126500005_athlete_ability_history.sql
 -- Ability history (Erik, 2026-11-26): every value an ability has had, so progress can be shown over
 -- time. athlete_abilities keeps ONE current value per (space, person, metric, exercise) and a write
 -- overwrites it; from now on every change is also appended here. It reverses the "no history"

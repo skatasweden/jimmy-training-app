@@ -30,6 +30,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
     throw new Error(`authFetch expects a relative path such as /api/..., got: ${input}`)
   }
   const { data } = await supabase.auth.getSession()
+  lastAccessToken = data.session?.access_token ?? null
   const headers = new Headers(init.headers)
   if (data.session?.access_token) headers.set('Authorization', `Bearer ${data.session.access_token}`)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
@@ -47,6 +48,27 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
       if (isNetworkFailure(again)) throw new NetworkError(again)
       throw again
     }
+  }
+}
+
+/** The access token of the latest request — what `sendWhileUnloading` signs with (it cannot await the session read). */
+let lastAccessToken: string | null = null
+
+/**
+ * A write sent while the page goes away (`pagehide`: a reload, the tab closed, a back button that
+ * leaves the app): `fetch` with `keepalive`, so the browser finishes it after the document is gone.
+ * Nothing can be awaited at that moment — not even the session read `authFetch` does — so it signs
+ * with the token of the latest request (the caller has always just made one). Fire and forget:
+ * never throws, the answer is never read. Same relative-path rule as `authFetch`.
+ */
+export function sendWhileUnloading(path: string, method: 'DELETE' | 'POST'): void {
+  if (!path.startsWith('/')) throw new Error(`sendWhileUnloading expects a relative path such as /api/..., got: ${path}`)
+  const headers = new Headers()
+  if (lastAccessToken) headers.set('Authorization', `Bearer ${lastAccessToken}`)
+  try {
+    void fetch(path, { method, headers, keepalive: true }).catch(() => undefined)
+  } catch {
+    // a browser without keepalive support (or a test without fetch): the server-side sweep is the net
   }
 }
 
@@ -72,4 +94,40 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(res.status, code, body)
   }
   return body as T
+}
+
+/**
+ * A raw-body upload (a photo, a converted video) with progress — the one place `fetch` is not
+ * enough: it cannot report how much of the body has been sent. Same rules as `authFetch`: a
+ * relative `/api/...` path, the Supabase access token as a Bearer header, the server's `{ error }`
+ * code as `ApiError`, a dropped connection as `NetworkError` (never retried — it is a write).
+ * `onProgress` gets 0..1 as the bytes leave.
+ */
+export async function uploadWithProgress<T>(
+  path: string,
+  body: Blob,
+  opts: { method?: 'POST' | 'PUT'; onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<T> {
+  if (!path.startsWith('/')) throw new Error(`uploadWithProgress expects a relative path such as /api/..., got: ${path}`)
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  lastAccessToken = token ?? null
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(opts.method ?? 'POST', path)
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.setRequestHeader('Content-Type', body.type || 'application/octet-stream')
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) opts.onProgress?.(e.loaded / e.total) }
+    xhr.onload = () => {
+      let parsed: unknown = null
+      try { parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null } catch { parsed = null }
+      if (xhr.status >= 200 && xhr.status < 300) { opts.onProgress?.(1); resolve(parsed as T); return }
+      const code = parsed && typeof parsed === 'object' && typeof (parsed as { error?: unknown }).error === 'string' ? (parsed as { error: string }).error : 'unknown_error'
+      reject(new ApiError(xhr.status, code, parsed))
+    }
+    xhr.onerror = () => reject(new NetworkError(new TypeError('upload failed')))
+    xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
+    opts.signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(body)
+  })
 }

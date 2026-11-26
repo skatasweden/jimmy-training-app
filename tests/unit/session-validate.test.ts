@@ -14,7 +14,7 @@ describe('session validate', () => {
   it('allow-lists are positive and small (G5); the registry knows the owner column (G6)', () => {
     expect([...START_FIELDS]).toEqual(['assignment_id', 'plan_item_id', 'workout_id'])
     expect([...VERDICT_FIELDS]).toEqual(['outcome', 'sets', 'adjustment_note'])
-    expect([...COMPLETE_FIELDS]).toEqual(['athlete_notes', 'rpe_session'])
+    expect([...COMPLETE_FIELDS]).toEqual(['athlete_notes', 'rpe_session', 'description'])
     expect(pickAllowed({ athlete_user_id: 'x', status: 'completed', prescription_snapshot: {}, workout_id: W, org_id: 'y' }, START_FIELDS)).toEqual({ workout_id: W })
     expect(pickAllowed({ status: 'completed', completed_at: 'now', athlete_notes: 'a', rpe_session: 7 }, COMPLETE_FIELDS)).toEqual({ athlete_notes: 'a', rpe_session: 7 })
     expect(OBJECT_REGISTRY.session).toEqual({ table: 'workout_sessions', orgColumn: 'org_id', ownerColumn: 'athlete_user_id' })
@@ -67,8 +67,13 @@ describe('session validate', () => {
   })
 
   it('normalizeComplete: empty body ok; notes ≤ 1000; RPE 1–10 in 0.5 steps', () => {
-    expect(normalizeComplete({})).toEqual({ ok: true, value: { athlete_notes: null, rpe_session: null } })
-    expect(normalizeComplete({ athlete_notes: ' tungt ', rpe_session: 7.5 })).toEqual({ ok: true, value: { athlete_notes: 'tungt', rpe_session: 7.5 } })
+    expect(normalizeComplete({})).toEqual({ ok: true, value: { athlete_notes: null, rpe_session: null, description: null } })
+    expect(normalizeComplete({ athlete_notes: ' tungt ', rpe_session: 7.5 })).toEqual({ ok: true, value: { athlete_notes: 'tungt', rpe_session: 7.5, description: null } })
+    // the post's text (social 2026-11-26): ≤ 2000, trimmed, empty → null
+    expect(normalizeComplete({ description: ' Bra pass ' })).toMatchObject({ ok: true, value: { description: 'Bra pass' } })
+    expect(normalizeComplete({ description: '   ' })).toMatchObject({ ok: true, value: { description: null } })
+    expect(normalizeComplete({ description: 'x'.repeat(2001) })).toEqual({ ok: false, error: 'invalid_description' })
+    expect(normalizeComplete({ description: 5 })).toEqual({ ok: false, error: 'invalid_description' })
     expect(normalizeComplete({ athlete_notes: 'x'.repeat(1001) })).toEqual({ ok: false, error: 'invalid_notes' })
     expect(normalizeComplete({ rpe_session: 11 })).toEqual({ ok: false, error: 'invalid_rpe' })
     expect(normalizeComplete({ rpe_session: 0 })).toEqual({ ok: false, error: 'invalid_rpe' })

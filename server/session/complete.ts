@@ -12,9 +12,15 @@
  *
  * `athlete_notes` / `rpe_session`: a key the body leaves out keeps what the session already holds
  * (a correction starts with the original's — server/session/correct.ts); `null` clears it.
+ *
+ * The POST (social 2026-11-26 §5.4): the same RPC creates the session's post with `description`
+ * (what followers see; never the secret `athlete_notes`). Left out, a correction keeps the
+ * original's description; anything else starts with an empty one. A correction also takes over
+ * the original's images and videos (inside the RPC).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
+import { readPostDescription } from '../social/post.js'
 import { readSession, readSessionRow } from './read.js'
 import type { SessionDto } from './shared.js'
 import { COMPLETE_FIELDS, normalizeComplete } from './validate.js'
@@ -47,6 +53,10 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
     advance = { item_id: row.plan_item_id, assignment_id: row.assignment_id }
   }
 
+  const description = 'description' in picked
+    ? v.value.description
+    : row.corrects_session_id ? await readPostDescription(supabase, row.corrects_session_id) : null
+
   const { error } = await supabase.rpc('session_complete', {
     p_session_id: sessionId,
     p_org_id: orgId,
@@ -54,6 +64,7 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
     p_rpe: 'rpe_session' in picked ? v.value.rpe_session : row.rpe_session === null ? null : Number(row.rpe_session),
     p_advance: advance,
     p_supersedes: row.corrects_session_id,
+    p_description: description,
   })
   if (error) {
     if (error.message.includes('session_not_in_progress')) return { ok: false, status: 409, error: 'not_in_progress' }

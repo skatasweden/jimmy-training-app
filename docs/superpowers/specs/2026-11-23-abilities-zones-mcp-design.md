@@ -54,7 +54,7 @@ Builds on `2026-11-23-digital-coach-design.md` (the coach script and the player)
   abilities (FTP, max heart rate, pace) from logs — nothing logged today can carry them.
 - ~~A history of ability values over time (only the current value is stored; the logs are the history).~~
   Reversed 2026-11-26 (Erik): every change is kept in `athlete_ability_history` (migration
-  `20261126000023`, `GET /api/v1/abilities/history`) so progress can be shown over time.
+  `20261126500005`, `GET /api/v1/abilities/history`) so progress can be shown over time.
 - EMOM as its own structure; a spoken coach.
 - OAuth for the MCP endpoint (see §4.7).
 

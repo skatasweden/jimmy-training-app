@@ -47,4 +47,17 @@ export const qk = {
   explore: (filters?: Record<string, string | undefined>) =>
     filters ? (['explore', 'programs', 'list', filters] as const) : (['explore', 'programs', 'list'] as const),
   exploreProgram: (programId: string) => ['explore', 'programs', 'one', programId] as const,
+  /** User-scoped (like profile): people, follows, notifications (spec 2026-11-26 social). Invalidate the root after any follow write. */
+  socialRoot: () => ['social'] as const,
+  peopleSearch: (q: string) => ['social', 'people', 'search', q] as const,
+  person: (userId: string) => ['social', 'people', 'one', userId] as const,
+  notifications: () => ['social', 'notifications', 'list'] as const,
+  unreadNotifications: () => ['social', 'notifications', 'unread'] as const,
+  /** The feed and every list of posts (infinite queries) — all under `postsRoot` so a like or a description edit can patch them in one walk. */
+  postsRoot: () => ['social', 'posts'] as const,
+  feed: () => ['social', 'posts', 'feed'] as const,
+  personPosts: (userId: string) => ['social', 'posts', 'by', userId] as const,
+  post: (postId: string) => ['social', 'posts', 'one', postId] as const,
+  comments: (postId: string) => ['social', 'comments', postId] as const,
+  likers: (postId: string) => ['social', 'likers', postId] as const,
 }

@@ -16,9 +16,11 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.7.0** (2026-11-26): the history of abilities (§3.3h). 1.6.0: `optional_now`
-> on the plan (§3.3g). 1.5.0: correcting a finished session (§3.3f). 1.4.0: abilities, onboarding,
-> the live session (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3h.
+> **Current version: 1.8.0** (2026-11-26): the history of abilities (§3.3i). 1.7.0: the post
+> beside a session and its images/videos, people, follow requests, notifications, your profile,
+> the feed, likes and comments (§3.3h). 1.6.0: `optional_now` on the plan (§3.3g). 1.5.0:
+> correcting a finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e)
+> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3i.
 
 ---
 
@@ -286,10 +288,6 @@ v1 and MCP did not — a gap against "everything the app can do, `/api/v1` can d
 Changed meaning (additive, no shape change): `POST /sessions/:id/complete` — a field the body
 leaves out keeps what the session holds; `null` clears it. A fresh session holds nothing, so
 nothing changes for it; a correction keeps the original's note and rating unless told otherwise.
-The app's finish sheet opens a correction with them filled in.
-
-Records are still immutable: a correction is a new session that replaces the old one, never an
-edit of a completed row.
 
 ### 3.3g Version 1.6.0 — this week's bonus items (2026-11-26, additive)
 
@@ -303,10 +301,118 @@ and the `plan` embedded in an assignment) — computed by `computePlan()`
 still holds every planned bonus item (the program page lists the whole plan); Idag shows
 `optional_now`.
 
-### 3.3h Version 1.7.0 — the history of abilities (2026-11-26, additive)
+### 3.3h Version 1.7.0 — the post and the media of a session (2026-11-26, additive)
+
+Social part 2 (spec `docs/superpowers/specs/2026-11-26-social-feed-design.md` §5.4): every
+completed session has a POST — a description the people who follow the person see — beside the
+immutable session record, and a session carries up to 10 images / videos, on the whole session or
+on one exercise of it. Same engines as the app (`server/social/`).
+
+| Route | Engine | What it does |
+|---|---|---|
+| `POST /sessions/:id/complete` | `session/complete.ts` | + optional `description` (≤ 2000): the post is created in the same transaction. Left out: empty — a correction keeps the original's. `athlete_notes` stays the person's secret note. |
+| `POST /sessions` (import) | same | + optional `description`. |
+| `PUT /sessions/:id/post` | `social/post.ts` `updateSessionPostDescription` | `{ "description": "…" \| null }` → `{ data: SessionPost }`. Only a completed session (`resource_conflict`, `details.reason: session_not_completed`). MCP tool: `set_session_description`. |
+| `POST /sessions/:id/media?kind=image\|video[&exercise_id=]` | `social/media.ts` `addSessionMedia` | The body is the raw file bytes (any `Content-Type`; the bytes decide): JPEG/PNG/WebP ≤ 8 MB, MP4/MOV/WebM ≤ 50 MB. 201 `{ data: PostMedia }` with a 1 h signed `url`. The media hang on the session's post (its id = the session id), also while the session is in progress — the post is shown once the session is completed. A session in progress or completed; `exercise_id` must be an exercise of the session (`validation_error`, `invalid_exercise`); the 11th → `resource_conflict` (`media_limit_reached`); not an image/video → `validation_error` (`unsupported_media_type`); too big → `payload_too_large`. An `Idempotency-Key` on an upload fingerprints the bytes. |
+| `PUT /sessions/:id/media/:mediaId/poster` | `setMediaPoster` | A video's poster frame (raw image bytes). |
+| `DELETE /sessions/:id/media/:mediaId` | `removeMedia` | `{ data: { id, deleted: true } }`. |
+
+`GET /sessions/:id` (and every answer that carries a full Session) now has `post`
+(`{ description, created_at, updated_at }` or null before completion) and `media` (`PostMedia[]`:
+`id, post_id, exercise_id, kind, mime, size_bytes, position, url, poster_url, width, height,
+created_at` — the Storage path is never exposed; `width`/`height` are the pixels read from the image's
+(a video's poster's) header at upload, null when not known; the feed frames a post by its first item). The app converts video in the browser to 720p mp4 before upload; an
+integrator sends whatever it has within the caps.
+The app's finish sheet opens a correction with them filled in.
+
+Records are still immutable: a correction is a new session that replaces the old one, never an
+edit of a completed row.
+
+#### 1.7.0, continued — people, follows, notifications, your profile (social part 3)
+
+Spec §5.2/§5.3: like a private Instagram account, ONE way. A person asks to follow; the other
+accepts or declines from their notifications; only an accepted follower sees the other's training
+(`server/social/visibility.ts` `canSeeAuthor` — THE rule). The app's `/api/social/*` and
+`/api/user/profile*` routes call the same engines. A person acts as themselves (the key's owner or
+the JWT's person — the local service bypass gets `forbidden`). All of these ride on the `sessions`
+scope (`profile`, `people`, `followers`, `following`, `notifications` → `sessions` in
+`RESOURCE_BY_SEGMENT`).
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /profile` · `PATCH /profile` | `social/profile.ts` `readOwnProfile` / `updateOwnProfile` | Your `display_name` (≤ 80), `locale`, `bio` (≤ 160; `""`/`null` removes) and `avatar_url` (signed, 1 h). `invalid_bio` / `invalid_display_name` / `invalid_locale` as `validation_error`. |
+| `PUT /profile/avatar` · `DELETE /profile/avatar` | `setAvatar` / `removeAvatar` | Raw image bytes (JPEG/PNG/WebP ≤ 2 MB and ≤ 1024 px on the longest side, read from the header — the Worker cannot shrink a picture; send a square ≤ 800 px JPEG) → bucket `social` at `users/<id>/avatar/<uuid>.<ext>`; replaces the previous one. Larger → `payload_too_large` (`avatar_too_large`). |
+| `GET /people?q=` | `social/people.ts` `searchPeople` | Name contains `q` (2–60 characters, case-insensitive, LIKE wildcards dropped), ≤ 20, never yourself, never an inactive account. `PersonResult` = `{ id, display_name, avatar_url, bio, following }`. |
+| `GET /people/:id` | `social/profile.ts` `readPersonProfile` | `{ person, is_self, following, follows_you, can_see, content }` — `content` ONLY when `can_see`, else `null`: `stats` (followers, following, sessions completed, last 30 days, `total_time_s`, `total_kg` — `social/stats.ts`), `best_lifts` (best estimated 1RM per exercise from the logs of the last 90 days, `server/ability/`), `abilities` (current values, never notes). Their sessions: `GET /people/:id/posts`. |
+| `POST /people/:id/follow` · `DELETE /people/:id/follow` | `social/follow.ts` `requestFollow` / `unfollow` | 201 `{ user_id, following: "pending" }`; asking again = 200 with the current state; `cannot_follow_self`; unknown/inactive → `not_found`. DELETE cancels a request or unfollows (idempotent). |
+| `GET /followers?status=` · `GET /following?status=` | `listFollowers` / `listFollowing` | `Follow` = `{ person, status, created_at, accepted_at }`, newest first, paginated. |
+| `POST /followers/:id/accept` · `POST /followers/:id/decline` · `DELETE /followers/:id` | `acceptFollower` / `declineFollower` / `removeFollower` | Accept / decline a pending request (`not_found`, `details.reason: no_pending_request` when there is none) or remove a follower (idempotent). |
+| `GET /notifications` · `GET /notifications/unread` · `POST /notifications/read` | `social/notifications.ts` | `{ requests: [{ person, requested_at }], items: Notification[] (≤ 50, newest first; a like / comment carries `post: { kind, workout_name, completed_at, excerpt, images, videos }` — which of your posts: a session by its workout and day, a free post by the start of its text, or by its `images` / `videos` counts when it has no text), unread }`; `{ unread }`; mark everything read. |
+
+Tables (migration `20261126500002`): `follows` (one row per pair, `pending` → `accepted`, hard
+delete) and `notifications` (`follow_request` · `follow_accepted` · `like` · `comment`), written
+only through the RPCs `social_follow_request` / `social_follow_accept` / `social_follow_delete`
+together with the follow. MCP tools: `search_people`, `get_person`, `follow_person`,
+`unfollow_person`, `list_notifications`, `mark_notifications_read`, `accept_follow_request`,
+`decline_follow_request`, `list_followers`, `list_following`, `remove_follower`, `get_profile`,
+`update_profile` (the avatar upload and `GET /notifications/unread` are left out — §3.6).
+
+#### 1.7.0, continued — the feed, likes, comments (social part 4)
+
+Spec §5.5–5.7, §8.3. A **post** is the one beside a completed session (`kind: "session"`; its id
+is the session id) or a free post (`kind: "free"`, below). Every
+read and write goes through ONE rule — `visiblePosts()` (the RPC `social_visible_posts`, migration
+`20261126500004`: the author, or an accepted follower of an active author, of a shared post — a
+session post's session live and completed), behind `readFeed` / `readPost` / `loadVisiblePost()`; anything else is `not_found`,
+never "exists but hidden". A post
+never carries the secret `athlete_notes` (nor `rpe_session`). Same `sessions` scope (`feed`,
+`posts` → `sessions` in `RESOURCE_BY_SEGMENT`).
+
+| Route | Engine | Notes |
+|---|---|---|
+| `GET /feed?cursor=` | `social/posts.ts` `readFeed` | `{ data: { posts: Post[], next_cursor } }` — the posts of everybody who accepted you + your own, newest first (`published_at`, then id), 20 a page. `next_cursor` is opaque; pass it back as `cursor`; `null` at the end. A cursor we did not make → `validation_error` (`invalid_cursor`). |
+| `GET /people/:id/posts?cursor=` | `readAuthorPosts` | One person's posts, same page shape; `not_found` unless they accepted you (or it is you). |
+| `GET /posts/:id` | `readPost` | One `Post`: `kind`, `session_id`, `author`, `is_own`, `workout.name` (null for a free post), `program`, `description`, `completed_at` (null for a free post), `published_at`, `stats` { `duration_s`, `sets` (done, not skipped), `kg_lifted` (Σ reps × kg) } (null for a free post), `media` (signed URLs), `exercise_names`, `likes` { `count`, `liked_by_me` }, `comments` { `count` }. A corrected session's time is the original's. Your own free post also reads before it is shared (a draft). |
+| `POST /posts/:id/like` · `DELETE /posts/:id/like` | `social/reactions.ts` `likePost` / `unlikePost` | `{ post_id, liked, likes }`; 201 when a like was added, 200 when it already was; DELETE is idempotent. The author gets a `like` notification (never for your own post; unlike removes it). |
+| `GET /posts/:id/likes` | `listLikes` | `Person[]`, newest like first (paginated envelope). |
+| `GET /posts/:id/comments` · `POST /posts/:id/comments` | `listComments` / `addComment` | Oldest first; each `Comment` = `{ id, post_id, author, body, created_at, can_delete }`. POST `{ body }` (trimmed, 1–500) → 201; `invalid_comment` as `validation_error`. The author gets a `comment` notification (with `comment_body` in `GET /notifications`). |
+| `DELETE /posts/:id/comments/:commentId` | `deleteComment` | The comment's author or the post's author; soft delete; its notification goes. Somebody else's comment on somebody else's post → `forbidden`. |
+
+A session post's description is edited on `PUT /sessions/:id/post` (the post's author, in their
+own space). Tables (migration `20261126500001`): `posts`, `post_media`, `post_likes` (PK post +
+person, hard delete) and `post_comments` (soft delete); likes and comments are written only through
+the RPCs `social_post_like` / `social_post_unlike` / `social_comment_add` /
+`social_comment_delete` together with their notification (migration `20261126500003`). The same
+migration makes a correction (`session_complete` with `p_supersedes`) keep the post's place in the
+feed and move its media, likes, comments and their notifications to the correction. MCP tools:
+`get_feed`, `get_person_posts`, `get_post`, `like_post`, `unlike_post`, `list_likes`,
+`list_comments`, `comment_on_post`, `delete_comment`. The GDPR export adds `likes` and `comments`.
+
+#### 1.7.0, continued — free posts: a post without a session (§8.3)
+
+Text and/or up to 10 images/videos, no workout. It is **not training**: it never counts in stats
+(`GET /people/:id` `content.stats`), never shows in `GET /sessions`, has `workout`, `stats` and
+`completed_at` null. It shows in the feed and on the profile like any post, with likes and
+comments, under the same rule. Its author changes the text and the media and deletes it **for
+real** (media, likes, comments and their notifications go with it). Engines: `server/social/post.ts`.
+THE rule: once shared, a free post has text or at least one image/video (`post_needs_content`).
+
+| Route | Engine | Notes |
+|---|---|---|
+| `POST /posts` | `createFreePost` | `{ "description" }` → 201 `{ data: Post }`, shared at once (text required — `validation_error`, `post_needs_content`). With images/videos: `{ "draft": true, "description"? }` → an unshared draft (`published_at: null`, only you see it). A draft never shared is thrown away with its files once it is a day old (swept when you write your next post — draft or not). Delete a draft you give up on (`DELETE /posts/:id`) rather than leaving it to the sweep. |
+| `POST /posts/:id/media?kind=image\|video` · `PUT /posts/:id/media/:mediaId/poster` · `DELETE /posts/:id/media/:mediaId` | `addFreePostMedia` / `setFreePostMediaPoster` / `removeFreePostMedia` | Raw bytes, the same files and caps as a session's media (no `exercise_id`). A shared post without text keeps its last item (`resource_conflict`, `post_needs_content`). |
+| `POST /posts/:id/publish` | `publishFreePost` | Share the draft, optionally `{ "description" }` as its final text; needs text or media (`resource_conflict`, `post_needs_content`). |
+| `PATCH /posts/:id` | `updateFreePost` | `{ "description"?, "media"? }`, at least one. `media` is the whole list after the change, in order (≤ 10, distinct; more → `resource_conflict`, `media_limit_reached`): ids of the post's own media (one left out is deleted, files and all) and/or of media you uploaded onto one of your own unshared drafts — they move onto this post, so a new file is never seen before the change lands (the app's edit sheet does exactly this). Any other id → `validation_error` (`invalid_media`). Everything lands in one transaction or nothing does, so the same body can simply be sent again. A shared post keeps text or at least one item (`post_needs_content`). A session's post → `resource_conflict` (`not_a_free_post`) — use `PUT /sessions/:id/post`. |
+| `DELETE /posts/:id` | `deleteFreePost` | `{ data: { id, deleted: true } }` — the one hard delete of the API (every other `DELETE` is soft); a session's post cannot be deleted (`not_a_free_post`). An upload racing the delete fails instead of leaving a file behind. |
+
+Anybody else's post, or a missing one → `not_found`. Writes need `sessions:write`. MCP tools:
+`create_post` (text only — images and videos are added in the app), `edit_post`, `delete_post`.
+The GDPR export's `posts` lists both kinds (`kind`, `session_id`, `published_at`), drafts included.
+
+### 3.3i Version 1.8.0 — the history of abilities (2026-11-26, additive)
 
 Erik, 2026-11-26: an ability had one current value and a change overwrote it, so progress over
-time could not be shown. From migration `20261126000023` every change is kept.
+time could not be shown. From migration `20261126500005` every change is kept.
 
 | Route | Engine | What it does |
 |---|---|---|
@@ -365,14 +471,23 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (35): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
+**Tools** (59): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
 `explore_programs`, `get_public_program`, `follow_program`, `list_assignments`, `get_plan`,
 `list_sessions`, `get_session`, `get_current_session`, `start_session`, `log_set`,
-`remove_set_log`, `complete_session`, `abandon_session`, `import_session` — and the generic
-**`api_request { method, path, query?, body? }`**, so nothing the API can do is out of reach.
+`remove_set_log`, `complete_session`, `abandon_session`, `import_session`, `correct_session`,
+`set_session_description`; the social routes (§3.3h): `search_people`, `get_person`,
+`follow_person`, `unfollow_person`, `list_notifications`, `mark_notifications_read`,
+`accept_follow_request`, `decline_follow_request`, `list_followers`, `list_following`,
+`remove_follower`, `get_profile`, `update_profile`, `get_feed`, `get_person_posts`, `get_post`,
+`like_post`, `unlike_post`, `list_likes`, `list_comments`, `comment_on_post`, `delete_comment` —
+and the generic **`api_request { method, path, query?, body? }`**, so nothing the API can do is
+out of reach. Left out as tools on purpose, reachable through `api_request`:
+`GET /notifications/unread` (`list_notifications` already carries `unread`) and
+`PUT`/`DELETE /profile/avatar` (raw image bytes — the picture is chosen in the app), like the
+other raw-byte uploads (`POST /sessions/:id/media`, `PUT …/poster`).
 Every tool carries a `title` and the read-only / destructive / idempotent hints; every writing
 tool takes an optional `idempotency_key`. A tool answers the API's JSON as text; a failed call
 answers the error envelope with `isError: true`. An answer above 140 000 characters is refused
@@ -449,7 +564,7 @@ documented anywhere.
 - Idempotency replay test.
 - 1.4.0 (`tests/integration/api-v1-abilities.test.ts`): a happy path and the rule per new route —
   abilities, onboarding (every `save` in it is accepted as written), the live session.
-- 1.7.0 (`tests/integration/ability-history.test.ts`): set / changed / removed are rows, an
+- 1.8.0 (`tests/integration/ability-history.test.ts`): set / changed / removed are rows, an
   unchanged re-save is not; filters, paging, own rows only; append-only (no UPDATE/DELETE); the
   account delete cascades it (`user-delete-cascade.test.ts`).
 - 1.5.0 (`tests/integration/api-v1-abilities.test.ts`): correct → logs, note and rating copied;
@@ -457,6 +572,21 @@ documented anywhere.
   rating and replaces the original; `null` clears.
 - 1.6.0 (`tests/unit/plan-next.test.ts`, `tests/integration/plan.test.ts`): `optional_now` holds
   only the bonus items of the week of `?date` (plus undated); `optional` keeps them all.
+- 1.7.0 (`tests/integration/session-posts-media.test.ts`): media upload (raw bytes, idempotent
+  replay, 415 → `validation_error`), post on complete / import, `PUT …/post` before and after
+  completion, delete; the app routes with every refusal, the 10-per-session limit, a correction
+  keeping the description and the media, the GDPR export.
+- 1.7.0 social part 3 (`tests/integration/social-follows.test.ts`): bio + avatar, search, THE rule
+  (no content before acceptance, one way only), request / decline / accept / remove / cancel and
+  their notifications, mark read, inactive accounts, the DB constraints, the GDPR export, and the
+  same flow over `/api/v1` with a key.
+- 1.7.0 social part 4 (`tests/integration/social-feed.test.ts`, `tests/unit/social-feed.test.ts`):
+  the feed card (stats, never the secret note), THE rule on every read and write (a pending
+  follower gets 404), likes (idempotent, one notification, unlike removes it), comments (add,
+  list, delete by either author, soft, notification with the text), profile content (totals, best
+  estimated 1RM, abilities without notes, the sessions as posts), cursor pages of 20 with a tie on
+  `created_at`, a correction keeping likes and comments, the same over `/api/v1` with a key and
+  scope enforcement, and the GDPR export.
 - MCP (`tests/unit/mcp.test.ts`, `tests/integration/mcp.test.ts`): real JSON-RPC messages through
   the Worker entry — initialize → tools/list → a read tool, a write tool, the generic tool; both
   eras; a wrong key (401 on the header, 404 in the URL); an unknown method; a notification; scopes

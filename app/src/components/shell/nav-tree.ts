@@ -1,15 +1,18 @@
 import type { TFunction } from 'i18next'
+import { matchPath } from 'react-router-dom'
 import type { NavIconName } from './icons'
 
 /**
  * THE navigation tree (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
  * §4.2). One account = one space, so there is ONE tree for everyone — no roles, no surfaces.
- * Declared once, rendered three ways — desktop sidebar, phone bottom bar, phone Meny sheet — so
- * they can never drift apart. Pure data: no hooks, no JSX.
+ * Declared once, rendered three ways — desktop sidebar, phone bottom bar, the phone's Konto sheet —
+ * so they can never drift apart. Pure data: no hooks, no JSX.
  *
- * The phone only trains: follow a program, stop following, do the workout. Building (programs,
- * workouts, exercises, your abilities, the API key) is `desktopOnly` and never rendered below `lg`. The phone's
- * whole navigation is the bottom bar: five icons, no menu behind them.
+ * The phone follows, trains and sees what the people it follows did. Building (programs,
+ * workouts, exercises, editing your abilities, the API key) is `desktopOnly` and never rendered
+ * below `lg`. The phone's navigation is the bottom bar: five icons, the last of which (Konto)
+ * opens a small sheet — `accountMenu()` — instead of navigating (spec
+ * `docs/superpowers/specs/2026-11-26-social-feed-design.md` §5.1).
  */
 export interface NavLeaf {
   key: string
@@ -19,6 +22,13 @@ export interface NavLeaf {
   end?: boolean
   /** The bottom-bar icon (phone). Sidebar links are text. */
   icon?: NavIconName
+  /**
+   * A bottom-bar tab that opens a sheet with these rows instead of navigating (Konto). It counts
+   * as the page you are on when any of the rows' routes is active; `to` is then only a fallback.
+   */
+  menu?: NavLeaf[]
+  /** Other route patterns on which this link also counts as the page you are on (desktop Förmåga on the phone's `/train/abilities`, Flöde on a person's profile). */
+  alsoActive?: string[]
 }
 
 export interface NavGroup {
@@ -38,6 +48,8 @@ function trainLeaves(t: T, spaceId: string): NavLeaf[] {
     { key: 'today', label: t('nav.today'), to: base, end: true, icon: 'dumbbell' },
     { key: 'programs', label: t('nav.programs'), to: `${base}/programs`, icon: 'plan' },
     { key: 'favorites', label: t('nav.favorites'), to: `${base}/favorites`, icon: 'star' },
+    // a person's profile is reached from Flöde (search, your own picture), so it lights Flöde
+    { key: 'feed', label: t('nav.feed'), to: `${base}/feed`, icon: 'feed', alsoActive: [`${base}/people/*`, `${base}/posts/*`] },
     { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
   ]
 }
@@ -48,9 +60,15 @@ function buildLeaves(t: T, spaceId: string): NavLeaf[] {
     { key: 'build-programs', label: t('nav.programs'), to: `${base}/programs` },
     { key: 'build-workouts', label: t('nav.workouts'), to: `${base}/workouts` },
     { key: 'build-exercises', label: t('nav.exercises'), to: `${base}/exercises` },
-    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities` },
+    // the phone's read-only Förmåga (`/train/abilities`) is the same subject: on a wide screen it lights this link
+    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, alsoActive: [`/o/${spaceId}/train/abilities`] },
     { key: 'api', label: t('nav.api'), to: `${base}/api` },
   ]
+}
+
+/** Is this link the page you are on? `to` (exact when `end`), or any of its `alsoActive` patterns. Sidebar and bottom bar both ask this. */
+export function isLeafActive(leaf: NavLeaf, pathname: string): boolean {
+  return [leaf.to, ...(leaf.alsoActive ?? [])].some((path, i) => matchPath({ path, end: i === 0 ? (leaf.end ?? false) : false }, pathname) !== null)
 }
 
 /** The tree for the signed-in account's space. No space yet (first seconds of a new account) → no groups, only the account footer. */
@@ -62,13 +80,32 @@ export function buildNavTree(t: T, spaceId: string | null): NavGroup[] {
   ]
 }
 
+/** Kontoinställningar (`/konto`) — user-scoped, outside the space: a row of the Konto sheet and the desktop sidebar's footer link. */
+export function settingsLink(t: T): NavLeaf {
+  return { key: 'settings', label: t('nav.settings'), to: '/konto', icon: 'user' }
+}
+
 /**
- * The phone's bottom bar: Idag · Program · Favoriter · Historik · Konto — five training icons
- * with their name under them, each a fifth of the screen wide. Konto is where the account, the install note and Logga ut live, so
- * there is no menu sheet.
+ * The phone's Konto sheet: Förmåga (the read-only phone view — editing lives on the desktop's
+ * `/coach/abilities`) · Kontoinställningar · Historik. Exactly these three (ERIK, spec §2.1).
+ * No space yet → only the settings.
+ */
+export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
+  if (spaceId === null) return [settingsLink(t)]
+  const base = `/o/${spaceId}/train`
+  return [
+    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge' },
+    settingsLink(t),
+    { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
+  ]
+}
+
+/**
+ * The phone's bottom bar: Idag · Program · Favoriter · Flöde · Konto — five training icons with
+ * their name under them, each a fifth of the screen wide. Konto opens the `accountMenu()` sheet.
  */
 export function bottomTabs(t: T, spaceId: string | null): NavLeaf[] {
-  const account: NavLeaf = { key: 'account', label: t('nav.account'), to: '/konto', icon: 'user' }
+  const account: NavLeaf = { key: 'account', label: t('nav.account'), to: '/konto', icon: 'user', menu: accountMenu(t, spaceId) }
   if (spaceId === null) return [account]
-  return [...trainLeaves(t, spaceId), account]
+  return [...trainLeaves(t, spaceId).filter((l) => l.key !== 'history'), account]
 }

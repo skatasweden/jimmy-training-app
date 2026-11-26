@@ -5,6 +5,7 @@
  * only refuse what slips past. Pure — the DB-backed binds live in start.ts / log.ts.
  */
 import { PRESCRIPTION_LIMITS } from '../workout/prescription.js'
+import { normalizeDescription } from '../social/post.js'
 
 export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned'] as const
 export type SessionStatus = (typeof SESSION_STATUSES)[number]
@@ -34,7 +35,8 @@ export const VERDICT_FIELDS = ['outcome', 'sets', 'adjustment_note'] as const
 /** Client-writable on PUT …/rows/:position/sets/:setNumber (G5). */
 export const SET_FIELDS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir', 'skipped'] as const
 /** Client-writable on POST …/complete (G5). completed_at / status are server-owned. */
-export const COMPLETE_FIELDS = ['athlete_notes', 'rpe_session'] as const
+/** `description` (social 2026-11-26) is the post's text — shown to followers; `athlete_notes` stays secret. */
+export const COMPLETE_FIELDS = ['athlete_notes', 'rpe_session', 'description'] as const
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -196,6 +198,8 @@ export function parsePosition(raw: string | undefined): number | null {
 export interface CompleteInput {
   athlete_notes: string | null
   rpe_session: number | null
+  /** The post's text (server/social/post.ts rules: ≤ 2000, trimmed, empty → null). */
+  description: string | null
 }
 
 /** Body already copied through COMPLETE_FIELDS (an empty body is fine). */
@@ -208,7 +212,9 @@ export function normalizeComplete(body: Record<string, unknown>): Validation<Com
     if (n === null || n < SESSION_LIMITS.rpeMin || n > SESSION_LIMITS.rpeMax || Math.round(n * 2) !== n * 2) return { ok: false, error: 'invalid_rpe' }
     rpe = n
   }
-  return { ok: true, value: { athlete_notes: notes.value, rpe_session: rpe } }
+  const description = normalizeDescription(body.description)
+  if (!description.ok) return description
+  return { ok: true, value: { athlete_notes: notes.value, rpe_session: rpe, description: description.value } }
 }
 
 // ── list filters ───────────────────────────────────────────────────────────────────────────

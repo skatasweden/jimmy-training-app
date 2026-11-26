@@ -6,6 +6,7 @@
 import { loggedSetsByRow } from '../coach/guide.js'
 import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
+import type { PostMediaDto, SessionPostDto } from '../social/media.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
 
@@ -139,6 +140,13 @@ export interface SessionDto extends SessionSummaryDto {
   previous: Record<string, PreviousSets>
   /** Signed URL (1 h) of the LIVE workout's cover (catalog truth, like exercise media — not snapshotted); null without one. */
   workout_cover_url: string | null
+  /**
+   * The post beside the session (social 2026-11-26): the description followers see. null until the
+   * session is completed — the completion shows it (its id is the session id).
+   */
+  post: SessionPostDto | null
+  /** The images and videos of the session (signed URLs, 1 h), in order; `exercise_id` set = on that exercise. */
+  media: PostMediaDto[]
 }
 
 function numOrNull(v: number | string | null | undefined): number | null {
@@ -237,7 +245,7 @@ export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDt
   return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs))
 }
 
-export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets> }): SessionDto {
+export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets>; post?: SessionPostDto | null; media?: PostMediaDto[] }): SessionDto {
   const logs = [...extras.logs].sort((a, b) => a.position - b.position || a.set_number - b.set_number).map(toLogDto)
   const snapshot = readSnapshot(row.prescription_snapshot)
   return {
@@ -248,5 +256,7 @@ export function toSessionDto(row: SessionRowRecord, extras: { displayName: strin
     coach: sessionCoachScript(snapshot, logs),
     previous: extras.previous ?? {},
     workout_cover_url: extras.workoutCoverUrl ?? null,
+    post: extras.post ?? null,
+    media: extras.media ?? [],
   }
 }

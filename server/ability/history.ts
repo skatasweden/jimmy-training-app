@@ -1,5 +1,5 @@
 /**
- * Ability history (2026-11-26, migration 20261126000023): every value an ability has had, newest
+ * Ability history (2026-11-26, migration 20261126500005): every value an ability has had, newest
  * first — so progress can be shown over time. The rows are appended by the database trigger on
  * athlete_abilities in the same statement as each change (set → the value, removed → value null);
  * this module only reads them. Self-only, like every ability read: the route passes the caller.

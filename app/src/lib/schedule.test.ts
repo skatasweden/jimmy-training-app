@@ -19,11 +19,11 @@ describe('schedule presentation helpers (plan queue)', () => {
   const t = i18n.getFixedT('sv', ['assignments'])
 
   it('progressLabel: active shows done/total, ended/upcoming their sentences, empty when nothing required', () => {
-    expect(progressLabel(plan(), t)).toBe('2 av 12 klara')
-    expect(progressLabel(plan({ phase: 'ended' }), t)).toBe('Klart')
-    expect(progressLabel(plan({ phase: 'upcoming', next_date: '2026-09-01' }), t)).toBe('Börjar 2026-09-01')
-    expect(progressLabel(plan({ total_required: 0 }), t)).toBe('')
-    expect(progressLabel(null, t)).toBe('')
+    expect(progressLabel(plan(), t, 'sv')).toBe('2 av 12 klara')
+    expect(progressLabel(plan({ phase: 'ended' }), t, 'sv')).toBe('Klart')
+    expect(progressLabel(plan({ phase: 'upcoming', next_date: '2026-09-01' }), t, 'sv')).toBe(`Börjar ${formatShortDate('2026-09-01', 'sv')}`)
+    expect(progressLabel(plan({ total_required: 0 }), t, 'sv')).toBe('')
+    expect(progressLabel(null, t, 'sv')).toBe('')
   })
   it('itemName / itemMeta: label wins, then workout name, then "Vila"; meta only for workouts', () => {
     expect(itemName(item(), t)).toBe('Pass A')

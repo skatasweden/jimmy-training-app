@@ -26,6 +26,7 @@ import { createFavoriteRoutes } from './favorites/routes.js'
 import { createExploreRoutes } from './explore/routes.js'
 import { createApiKeyRoutes } from './api-keys/routes.js'
 import { createAbilityRoutes } from './ability/routes.js'
+import { createSocialRoutes } from './social/routes.js'
 import { createApiV1Routes } from './api-v1/routes.js'
 import { createMcpRoutes } from './mcp/routes.js'
 import { MCP_PATH } from './middleware/auth.js'
@@ -81,6 +82,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.route('/api/explore', createExploreRoutes(deps)) // published content, G1-only (spec 2026-08-28)
   app.route('/api/api-keys', createApiKeyRoutes(deps))
   app.route('/api/abilities', createAbilityRoutes(deps)) // what the person can do: 1RM, FTP, max heart rate … (spec 2026-11-23)
+  app.route('/api/social', createSocialRoutes(deps)) // people, follows, notifications — user-scoped (spec 2026-11-26 social)
   // app.route('/api/invitations',   createInvitationRoutes(deps))     // slice 2b (deferred)
   // 5. The MCP endpoint — a facade over /api/v1 that sends each tool call back through THIS app
   //    (server/mcp/routes.ts). Mounted before /api/v1 so the v1 catch-all never sees it.

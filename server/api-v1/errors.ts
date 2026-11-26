@@ -98,6 +98,9 @@ export function mapEngineError(failure: EngineFailure): { code: ApiErrorCode; me
       return { code: 'resource_conflict', message: `Conflict: ${reason}`, details }
     case 413:
       return { code: 'payload_too_large', message: 'Payload too large', details }
+    case 415:
+      // 1.7.0 media uploads: bytes that are not a JPEG/PNG/WebP image or an MP4/MOV/WebM video.
+      return { code: 'validation_error', message: 'Not a supported image or video file', details }
     default:
       return { code: 'internal_error', message: INTERNAL_ERROR_MESSAGE, details: {} }
   }

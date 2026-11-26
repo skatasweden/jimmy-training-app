@@ -1,8 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiJson, authFetch } from '@/lib/api-client'
+import { apiJson, authFetch, uploadWithProgress } from '@/lib/api-client'
+import { compressImage } from '@/lib/image-compress'
 import { qk } from '@/lib/query-keys'
 
-export interface Profile { id: string; display_name: string; email: string | null; locale: 'sv' | 'en'; is_active: boolean; created_at: string; updated_at: string }
+export interface Profile {
+  id: string
+  display_name: string
+  email: string | null
+  locale: 'sv' | 'en'
+  is_active: boolean
+  /** A short line about you (≤ 160), shown on your profile to everybody who finds you. */
+  bio: string | null
+  /** Signed URL (1 h) of your profile picture; null = the initial is drawn. */
+  avatar_url: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** The profile picture is compressed in the browser to at most this edge (spec 2026-11-26 social §5.2). */
+export const AVATAR_MAX_EDGE = 800
 export interface UserEvent { id: string; event_type: string; occurred_at: string; org_id: string | null; details: Record<string, unknown>; performed_by_display_name: string | null }
 
 export function useProfile() {
@@ -12,10 +28,33 @@ export function useProfile() {
 export function useUpdateProfile() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (p: Partial<Pick<Profile, 'display_name' | 'locale'>>) => apiJson<Profile>('/api/user/profile', { method: 'PATCH', body: JSON.stringify(p) }),
+    mutationFn: (p: Partial<Pick<Profile, 'display_name' | 'locale' | 'bio'>>) => apiJson<Profile>('/api/user/profile', { method: 'PATCH', body: JSON.stringify(p) }),
     onSuccess: (profile) => {
       qc.setQueryData(qk.profile(), profile)
       void qc.invalidateQueries({ queryKey: qk.events() })
+    },
+  })
+}
+
+/** Set the profile picture: compressed to ≤ 800 px JPEG here, magic-byte checked by the server. */
+export function useUploadAvatar() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File) => uploadWithProgress<Profile>('/api/user/profile/avatar', await compressImage(file, AVATAR_MAX_EDGE), { method: 'PUT' }),
+    onSuccess: (profile) => {
+      qc.setQueryData(qk.profile(), profile)
+      void qc.invalidateQueries({ queryKey: qk.socialRoot() })
+    },
+  })
+}
+
+export function useRemoveAvatar() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiJson<Profile>('/api/user/profile/avatar', { method: 'DELETE' }),
+    onSuccess: (profile) => {
+      qc.setQueryData(qk.profile(), profile)
+      void qc.invalidateQueries({ queryKey: qk.socialRoot() })
     },
   })
 }

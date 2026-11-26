@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, apiJson } from '@/lib/api-client'
+import { ApiError, apiJson, uploadWithProgress } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
@@ -140,8 +140,39 @@ export interface SessionListItem {
   updated_at: string
 }
 
+/**
+ * One image or video of a post — a session's (on the whole session, or `exercise_id` = on that
+ * exercise) or a free post's. Signed URLs, 1 h — server/social/media.ts.
+ */
+export interface SessionMedia {
+  id: string
+  /** The post it belongs to (a session's post has the session's id). */
+  post_id: string
+  exercise_id: string | null
+  kind: 'image' | 'video'
+  mime: string
+  size_bytes: number
+  position: number
+  url: string | null
+  poster_url: string | null
+  /** The pixel size read at upload (an image, a video's poster); null when not known. */
+  width?: number | null
+  height?: number | null
+  created_at: string
+}
+
+/** The post beside a completed session: the description followers see (never the secret note). */
+export interface SessionPost { description: string | null; created_at: string; updated_at: string }
+
+/** Mirrors server/social (post.ts POST_LIMITS, media.ts POST_MEDIA_MAX). */
+export const POST_LIMITS = { descriptionMax: 2000, mediaMax: 10 } as const
+
 /** The full record. */
 export interface Session extends SessionListItem {
+  /** null until the session is completed (the completion creates it). */
+  post: SessionPost | null
+  /** The images and videos of the session, in order. */
+  media: SessionMedia[]
   /** Signed URL (1 h) of the live workout's cover — the hero on the session page; null without one. */
   workout_cover_url: string | null
   snapshot: Snapshot
@@ -299,7 +330,7 @@ export function useLogSet(orgId: string, sessionId: string) {
 export function useCompleteSession(orgId: string, sessionId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: { athlete_notes?: string | null; rpe_session?: number | null }) =>
+    mutationFn: (input: { athlete_notes?: string | null; rpe_session?: number | null; description?: string | null }) =>
       apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/complete?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (s) => {
       qc.setQueryData(qk.session(orgId, sessionId), s)
@@ -349,6 +380,67 @@ export function useCorrectSession(orgId: string) {
     onSuccess: (s) => {
       qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
+    },
+  })
+}
+
+/** One file to attach (already compressed / converted by the caller). */
+export interface MediaUpload { kind: 'image' | 'video'; file: Blob; poster?: Blob | null; exerciseId?: string | null; onProgress?: (fraction: number) => void }
+
+/**
+ * Upload one file to `<base>/media` — progress 0..1 as the bytes leave. A video's poster frame
+ * follows as a second upload; a poster that fails never fails the video. `base` is a session
+ * (`/api/sessions/:orgId/:id`) or a free post (`/api/social/posts/:id`) — the same media engine.
+ */
+export async function uploadMedia(base: string, p: MediaUpload): Promise<SessionMedia> {
+  const q = new URLSearchParams({ kind: p.kind })
+  if (p.exerciseId) q.set('exercise_id', p.exerciseId)
+  let media = await uploadWithProgress<SessionMedia>(`${base}/media?${q.toString()}`, p.file, { onProgress: p.onProgress })
+  if (p.kind === 'video' && p.poster) {
+    try {
+      media = await uploadWithProgress<SessionMedia>(`${base}/media/${media.id}/poster`, p.poster, { method: 'PUT' })
+    } catch {
+      // the video is there; it simply shows without a poster
+    }
+  }
+  return media
+}
+
+/** Attach one file to a session (it lands on the session's post). The session query is refreshed when done. */
+export function useAddSessionMedia(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (p: MediaUpload) => uploadMedia(`/api/sessions/${orgId}/${sessionId}`, p),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: qk.session(orgId, sessionId) }) },
+  })
+}
+
+export function useRemoveSessionMedia(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  const key = qk.session(orgId, sessionId)
+  return useMutation({
+    mutationFn: (mediaId: string) => apiJson<void>(`/api/sessions/${orgId}/${sessionId}/media/${mediaId}`, { method: 'DELETE' }),
+    onMutate: async (mediaId) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Session>(key)
+      if (before) qc.setQueryData<Session>(key, { ...before, media: before.media.filter((m) => m.id !== mediaId) })
+      return { before }
+    },
+    onError: (_e, _id, ctx) => { if (ctx?.before) qc.setQueryData(key, ctx.before) },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: key }) },
+  })
+}
+
+/** Change the description of a completed session's post. */
+export function useUpdatePost(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  const key = qk.session(orgId, sessionId)
+  return useMutation({
+    mutationFn: (description: string | null) => apiJson<SessionPost>(`/api/sessions/${orgId}/${sessionId}/post`, { method: 'PUT', body: JSON.stringify({ description }) }),
+    onSuccess: (post) => {
+      const before = qc.getQueryData<Session>(key)
+      if (before) qc.setQueryData<Session>(key, { ...before, post })
+      void qc.invalidateQueries({ queryKey: key })
     },
   })
 }

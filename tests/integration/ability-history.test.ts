@@ -19,7 +19,7 @@ async function v1(method: 'GET' | 'PUT' | 'DELETE', path: string, key: string, b
 }
 
 /**
- * Ability history (2026-11-26, migration 20261126000023): the trigger on athlete_abilities appends
+ * Ability history (2026-11-26, migration 20261126500005): the trigger on athlete_abilities appends
  * one row per change — set, changed, removed — in the same statement; an unchanged re-save adds
  * nothing. Read through /api/abilities/:orgId/history and /api/v1/abilities/history, own rows only.
  */
@@ -91,6 +91,14 @@ describe('ability history', () => {
     expect(bad.status).toBe(400)
     expect((await json<ErrorBody>(bad)).details?.reason).toBe('invalid_metric')
     expect((await json<Page<Entry>>(await v1('GET', '/abilities/history', otherKey))).data).toEqual([])
+  })
+
+  it('the GDPR export carries the whole history, with the exercise name', async () => {
+    const res = await api('GET', '/api/user/gdpr-export', erik.token)
+    expect(res.status).toBe(200)
+    const body = await json<{ ability_history: Entry[]; abilities: unknown[] }>(res)
+    expect(body.ability_history.map((e) => e.value)).toEqual([250, 262, null, 80, 87.5])
+    expect(body.ability_history[3]).toMatchObject({ metric: 'one_rm_kg', exercise_name: `Knäböj hist ${stamp}` })
   })
 
   it('the history is append-only for the server: no UPDATE, no DELETE', async () => {
