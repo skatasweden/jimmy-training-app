@@ -182,6 +182,8 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
+# This project keeps it at 6 on purpose (simple passwords, 2026-11-27) — prod and
+# PASSWORD_MIN_LENGTH in app/src/lib/auth-errors.ts must say the same.
 minimum_password_length = 6
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
