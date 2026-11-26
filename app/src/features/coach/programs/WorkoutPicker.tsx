@@ -48,7 +48,7 @@ export function WorkoutPicker({
       {lib.data && lib.data.length === 0 ? <p className="text-[0.85rem] text-muted">{t('programs:days.libraryEmpty')}</p> : null}
       {lib.data && lib.data.length > 0 && items.length === 0 ? <p className="text-[0.85rem] text-muted">{t('programs:days.noMatch')}</p> : null}
       {items.length > 0 ? (
-        <ul className="border-t border-line list-none p-0 m-0 max-h-[320px] overflow-y-auto">
+        <ul className="border-t border-line list-none p-0 m-0 max-h-[320px] overflow-y-auto overflow-x-hidden">
           {items.map((w) => (
             <li key={w.id} className="border-b border-line">
               <button

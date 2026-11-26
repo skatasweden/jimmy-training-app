@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { breakAfterSlash } from '@/lib/text'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PageColumn } from '@/components/shell/AppShell'
@@ -123,7 +124,7 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
           {d.workout.rows.map((row) => (
             <div key={row.position}>
               <p className="flex items-baseline gap-2">
-                <span className="font-display text-[0.98rem] font-semibold">{row.exercise.name}</span>
+                <span className="font-display text-[0.98rem] font-semibold">{breakAfterSlash(row.exercise.name)}</span>
                 {row.superset_group ? <Badge variant="ink">{row.superset_group}</Badge> : null}
               </p>
               <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>

@@ -186,7 +186,9 @@ Inputs replace it with the hairline turning ink (`focus:border-ink`, no ring).
    the one formula in `server/`. A design with wrong math is a wrong design, however pretty.
 4. **Text fits its shape.** Nothing leaves its background, truncates by accident or collides.
    Headings `text-wrap: balance`, prose measure in `ch`, wide tables scroll in their own
-   container — never the page.
+   container — never the page. On the phone the page is exactly the screen's width, full-screen
+   layers and sheets included: `app/DESIGN_SYSTEM.md` "The phone frame" has the mechanics and
+   the 320/375 check.
 5. **Numbers are tabular.** `tabular-nums lining-nums`, right-aligned, Swedish decimal comma.
    Kilos to one decimal (`82,5`), reps and seconds as integers.
 6. **Green is consequence.** The one most important action, the eyebrow, the emphasis, success.

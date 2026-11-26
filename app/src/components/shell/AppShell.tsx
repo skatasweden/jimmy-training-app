@@ -76,7 +76,7 @@ function Sidebar({ groups }: { groups: NavGroup[] }) {
   return (
     <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6">
       <Wordmark />
-      <nav aria-label="Primary" className="mt-6 flex-1 space-y-7 overflow-y-auto">
+      <nav aria-label="Primary" className="mt-6 flex-1 space-y-7 overflow-y-auto overflow-x-hidden">
         <NavGroups groups={groups} dense />
       </nav>
       <div className="mt-6 border-t border-line-soft pt-4">
