@@ -16,9 +16,9 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.6.0** (2026-11-26): `optional_now` on the plan (§3.3g). 1.5.0: correcting a
-> finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e) and the MCP
-> endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3g.
+> **Current version: 1.7.0** (2026-11-26): the history of abilities (§3.3h). 1.6.0: `optional_now`
+> on the plan (§3.3g). 1.5.0: correcting a finished session (§3.3f). 1.4.0: abilities, onboarding,
+> the live session (§3.3e) and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3h.
 
 ---
 
@@ -303,6 +303,21 @@ and the `plan` embedded in an assignment) — computed by `computePlan()`
 still holds every planned bonus item (the program page lists the whole plan); Idag shows
 `optional_now`.
 
+### 3.3h Version 1.7.0 — the history of abilities (2026-11-26, additive)
+
+Erik, 2026-11-26: an ability had one current value and a change overwrote it, so progress over
+time could not be shown. From migration `20261126000023` every change is kept.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /abilities/history` | `server/ability/history.ts` `readAbilityHistory` | Every value the key owner's abilities have had, newest first, in the page envelope: `{ metric, exercise_id, exercise_name, value, source, basis, measured_on, note, recorded_at }` — `value: null` = removed. `?metric=` (one of the six), `?exercise_id=` (the max in one lift); a bad filter is `validation_error` (`invalid_metric` / `invalid_exercise`). Self-only, scope `sessions` like every ability route. MCP tool: `get_ability_history` |
+
+The rows are written by the database (trigger `athlete_abilities_record_history`, in the same
+statement as the change), so the app, v1 and MCP writes are all recorded without a second write
+path. An unchanged re-save adds nothing; a cascade (account / space / exercise deleted) is not
+recorded as a removal. The estimated max from the logs is still calculated on read and not in the
+history.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -350,7 +365,7 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (34): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `set_ability`,
+**Tools** (35): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
@@ -434,6 +449,9 @@ documented anywhere.
 - Idempotency replay test.
 - 1.4.0 (`tests/integration/api-v1-abilities.test.ts`): a happy path and the rule per new route —
   abilities, onboarding (every `save` in it is accepted as written), the live session.
+- 1.7.0 (`tests/integration/ability-history.test.ts`): set / changed / removed are rows, an
+  unchanged re-save is not; filters, paging, own rows only; append-only (no UPDATE/DELETE); the
+  account delete cascades it (`user-delete-cascade.test.ts`).
 - 1.5.0 (`tests/integration/api-v1-abilities.test.ts`): correct → logs, note and rating copied;
   one at a time; an open session cannot be corrected; complete with only a new note keeps the
   rating and replaces the original; `null` clears.
