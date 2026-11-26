@@ -388,7 +388,10 @@ checks = {
     'mailer_secure_email_change_enabled': (True, d.get('mailer_secure_email_change_enabled')),
     # Local config.toml pins 8; the UI must never hardcode it, but local/prod must agree.
     'mailer_otp_length': (8, d.get('mailer_otp_length')),
-    'password_min_length': (12, d.get('password_min_length')),
+    # Simple passwords (Erik, 2026-11-27): 6 = GoTrue's floor, no required characters, no HIBP.
+    # Must match PASSWORD_MIN_LENGTH in app/src/lib/auth-errors.ts and config.toml.
+    'password_min_length': (6, d.get('password_min_length')),
+    'password_required_characters': (None, d.get('password_required_characters')),
 }
 ok = True
 for k,(exp,act) in checks.items():
@@ -554,7 +557,7 @@ actually run. Update this section (and MC1/MC2 in `PENDING-SECURITY-REVIEW.md`) 
 **A. Supabase — production project + staging branch**
 - ✅ Prod project `vttihgjpwlotrjwrxrfo` exists (`eu-central-1`, created 2026-08-17), linked
   locally, auth config set 2026-08-17: `site_url`, `uri_allow_list`, reauth gate ON,
-  `password_min_length` 12, otp 8, secure email change ON (verified via Step 3).
+  `password_min_length` 12 (lowered to 6 on 2026-11-27 — simple passwords), otp 8, secure email change ON (verified via Step 3).
   Region: EU, Frankfurt `eu-central-1` (Erik's decision 2026-08-17 — the requirement is EU
   residency, not Stockholm; no recreate).
   ⚠️ **Wiped 2026-08-17 (Erik's decision):** the project turned out NOT to be empty — it carried a

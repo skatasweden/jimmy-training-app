@@ -3,7 +3,9 @@
 // unconfirmed into ONE message so the form is not an account-enumeration oracle.
 import i18next from 'i18next'
 
-export const PASSWORD_MIN_LENGTH = 8
+// Simple passwords are fine (Erik, 2026-11-27): 6 is the lowest GoTrue accepts, no character
+// classes. Local config.toml and prod `password_min_length` say the same.
+export const PASSWORD_MIN_LENGTH = 6
 
 const RATE_LIMIT = new Set(['over_request_rate_limit', 'over_email_send_rate_limit'])
 
