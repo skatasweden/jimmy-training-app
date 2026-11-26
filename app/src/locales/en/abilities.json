@@ -55,12 +55,17 @@
   },
   "phone": {
     "editLink": "Change the numbers",
-    "editOnComputer": "You change your numbers on the computer, under Build → Abilities. An AI can also fill them in for you.",
-    "empty": "No maxes yet. Enter them on the computer — or log a few workouts and the app works them out from what you lift.",
     "entered": "Entered",
+    "enteredOn": "Entered · {{date}}",
+    "errors": {
+      "future": "Pick a day that is not in the future."
+    },
     "fromLogs": "From the log · {{weight}} kg × {{reps}} · {{date}}",
+    "fromSetHint": "The app works out your max from the set ({{formula}}).",
+    "lead": "What you can do today. Tap a row to change it — or let an AI fill it in for you.",
     "logSays": "The log: {{kg}} kg · {{weight}} kg × {{reps}}",
-    "zonesEmpty": "Fill in max heart rate, FTP or threshold pace on the computer and the zones turn into your own numbers."
+    "measuredOn": "Measured",
+    "measuredOnHint": "The day you measured or tested it."
   },
   "strength": {
     "add": "Add a max",

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useExercises, type Exercise } from '@/hooks/useExercises'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { breakAfterSlash } from '@/lib/text'
 
 /**
  * Inline exercise picker for the builder: a search field over the org's library and a short
@@ -39,9 +40,10 @@ export function ExercisePicker({ orgId, onPick, onClose }: { orgId: string; onPi
               <button
                 type="button"
                 onClick={() => onPick(ex)}
-                className="w-full min-h-[44px] py-2 flex items-center justify-between gap-4 text-left cursor-pointer hover:text-accent transition-colors duration-[250ms] [touch-action:manipulation]"
+                className="w-full min-h-[48px] py-2 flex items-center justify-between gap-4 text-left cursor-pointer hover:text-accent transition-colors duration-[250ms] [touch-action:manipulation]"
               >
-                <span className="text-[0.95rem] text-ink">{ex.name}</span>
+                {/* a name can be one long word ("…(cykel/löpning/rodd/…)"): the column shrinks and breaks after a slash */}
+                <span className="min-w-0 flex-1 text-[0.95rem] text-ink">{breakAfterSlash(ex.name)}</span>
                 <span className="font-mono text-[0.75rem] tracking-[0.02em] text-faint shrink-0">{t(`exercises:movement.${ex.movement_pattern}`)} · {t(`exercises:loadType.${ex.load_type}`)}</span>
               </button>
             </li>
