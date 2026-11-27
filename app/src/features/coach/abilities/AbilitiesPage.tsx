@@ -144,7 +144,7 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
           return (
             <Field key={m} label={t(`abilities:metrics.${m}.label`)} htmlFor={`ability-${m}`} error={errors[m]} hint={hint(m)}>
               {m === 'threshold_pace_s_per_km'
-                ? <Input {...props} inputMode="numeric" autoComplete="off" placeholder="4:10" className="tabular-nums text-right" />
+                ? <Input {...props} inputMode="decimal" autoComplete="off" placeholder="4:10" className="tabular-nums text-right" />
                 : <NumberInput {...props} mode={m === 'vo2max' || m === 'body_weight_kg' ? 'decimal' : 'numeric'} />}
             </Field>
           )

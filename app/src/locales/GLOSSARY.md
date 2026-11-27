@@ -41,7 +41,7 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | publicera / dela offentligt | publish / share publicly | `programs.visibility = 'public'` |
 | följa (ett publikt program) | follow (a public program) | deep copy into the personal space + self-assign |
 | förmåga | ability | what an account can do — the page "Förmåga" / "Abilities" (`/coach/abilities`), `athlete_abilities` |
-| mätt (dag) | measured (day) | the day an ability was measured or tested — `measured_on`; "Mätt" / "Measured" in the phone's edit sheets |
+| mätdag | measured on (day) | the day an ability was measured or tested — `measured_on`; "Mätdag" / "Measured on" in the phone's edit sheets (not "Mätt": it also reads "not hungry") |
 | zon | zone | an effort zone, 1–5; a workout names it by its level word |
 | mycket lätt | very easy | zone 1 (`very_easy`) |
 | lätt | easy | zone 2 (`easy`) |

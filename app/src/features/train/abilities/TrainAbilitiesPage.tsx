@@ -10,7 +10,7 @@ import { breakAfterSlash } from '@/lib/text'
 import { PERSON_METRICS, useAbilities, useSetExerciseMax, type ExerciseAbility, type PersonMetric } from '@/hooks/useAbilities'
 import type { PublicExerciseAbility } from '@/hooks/useSocial'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { QUIET, QUIET_SMALL } from '@/components/soft/soft'
+import { QUIET } from '@/components/soft/soft'
 import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
 
@@ -179,7 +179,7 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
     </div>
   )
   const value = (e: StrengthItem) => <span className="shrink-0 font-display text-[1.3rem] font-medium tabular-nums text-ink">{kg(e.effective_one_rm_kg)}</span>
-  const add = onAdd ? <button type="button" className={QUIET_SMALL} onClick={onAdd}>{t('strength.add')}</button> : null
+  const add = onAdd ? <button type="button" aria-haspopup="dialog" className={QUIET} onClick={onAdd}>{t('strength.add')}</button> : null
   return (
     <section aria-labelledby={`${idPrefix}-strength`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

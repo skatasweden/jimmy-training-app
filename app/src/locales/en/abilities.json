@@ -58,13 +58,14 @@
     "entered": "Entered",
     "enteredOn": "Entered · {{date}}",
     "errors": {
-      "future": "Pick a day that is not in the future."
+      "future": "Pick a day that is not in the future.",
+      "pace": "Type minutes and seconds, like 4.10 — between {{min}} and {{max}}."
     },
     "fromLogs": "From the log · {{weight}} kg × {{reps}} · {{date}}",
     "fromSetHint": "The app works out your max from the set ({{formula}}).",
     "lead": "What you can do today. Tap a row to change it — or let an AI fill it in for you.",
     "logSays": "The log: {{kg}} kg · {{weight}} kg × {{reps}}",
-    "measuredOn": "Measured",
+    "measuredOn": "Measured on",
     "measuredOnHint": "The day you measured or tested it."
   },
   "strength": {

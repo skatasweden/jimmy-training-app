@@ -58,13 +58,14 @@
     "entered": "Angivet",
     "enteredOn": "Angivet · {{date}}",
     "errors": {
-      "future": "Välj en dag som inte är i framtiden."
+      "future": "Välj en dag som inte är i framtiden.",
+      "pace": "Skriv minuter och sekunder, som 4,10 — mellan {{min}} och {{max}}."
     },
     "fromLogs": "Ur loggen · {{weight}} kg × {{reps}} · {{date}}",
     "fromSetHint": "Appen räknar ut ditt max av setet ({{formula}}).",
     "lead": "Det du klarar i dag. Tryck på en rad för att ändra den — eller låt en AI fylla i den åt dig.",
     "logSays": "Loggen: {{kg}} kg · {{weight}} kg × {{reps}}",
-    "measuredOn": "Mätt",
+    "measuredOn": "Mätdag",
     "measuredOnHint": "Dagen du mätte eller testade det."
   },
   "strength": {

@@ -78,23 +78,23 @@ describe('TrainAbilitiesPage — "Förmåga" on the phone: shows the abilities a
     renderPage()
     open(/Maxpuls/)
     expect(screen.getByRole('dialog', { name: 'Maxpuls (slag/min)' })).toBeTruthy()
-    expect((sheet().getByLabelText('Mätt') as HTMLInputElement).value).toBe(localDay())
+    expect((sheet().getByLabelText('Mätdag') as HTMLInputElement).value).toBe(localDay())
     type('Maxpuls (slag/min)', '185')
     save()
     await waitFor(() => expect(setMetric).toHaveBeenCalledWith({ metric: 'max_hr_bpm', value: 185, measuredOn: localDay() }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('a changed Mätt day is sent; a day after today is refused and nothing is sent', async () => {
+  it('a changed Mätdag is sent; a day after today is refused and nothing is sent', async () => {
     renderPage()
     open(/FTP/)
     type('FTP (watt)', '255')
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1)
-    type('Mätt', localDay(tomorrow))
+    type('Mätdag', localDay(tomorrow))
     save()
     expect(sheet().getByRole('alert').textContent).toBe('Välj en dag som inte är i framtiden.')
     expect(setMetric).not.toHaveBeenCalled()
-    type('Mätt', '2026-11-20')
+    type('Mätdag', '2026-11-20')
     save()
     await waitFor(() => expect(setMetric).toHaveBeenCalledWith({ metric: 'ftp_w', value: 255, measuredOn: '2026-11-20' }))
   })
@@ -103,9 +103,11 @@ describe('TrainAbilitiesPage — "Förmåga" on the phone: shows the abilities a
     renderPage()
     open(/Tröskeltempo/)
     expect((sheet().getByLabelText('Tröskeltempo') as HTMLInputElement).value).toBe('4:10')
+    // a phone's numeric keypad has no ":" or ",": the decimal one has the locale's separator, which the parser takes
+    expect(sheet().getByLabelText('Tröskeltempo').getAttribute('inputmode')).toBe('decimal')
     type('Tröskeltempo', '0:30')
     save()
-    expect(sheet().getByRole('alert').textContent).toBe('Skriv som 4:10, mellan 2:00 och 15:00.')
+    expect(sheet().getByRole('alert').textContent).toBe('Skriv minuter och sekunder, som 4,10 — mellan 2:00 och 15:00.')
     expect(setMetric).not.toHaveBeenCalled()
     for (const [typed, seconds] of [['4.10', 250], ['4,10', 250], ['4', 240]] as const) {
       setMetric.mockClear()
@@ -151,8 +153,9 @@ describe('TrainAbilitiesPage — "Förmåga" on the phone: shows the abilities a
     open(/Knäböj/)
     expect(screen.getByRole('dialog', { name: 'Knäböj' })).toBeTruthy()
     expect((sheet().getByLabelText('Vikt (kg)') as HTMLInputElement).value).toBe('100')
+    type('Vikt (kg)', '102,5')
     save()
-    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { from_set: { weight_kg: 100, reps: 5, formula: 'brzycki' } }, measuredOn: localDay() }))
+    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { from_set: { weight_kg: 102.5, reps: 5, formula: 'brzycki' } }, measuredOn: localDay() }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     open(/Knäböj/)
     fireEvent.click(sheet().getByRole('button', { name: 'Ange max' }))
@@ -205,6 +208,48 @@ describe('TrainAbilitiesPage — "Förmåga" on the phone: shows the abilities a
     expect(line.getByText(/det pekar på 126,5 kg/)).toBeTruthy()
     fireEvent.click(line.getByRole('button', { name: 'Använd' }))
     await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e1', input: { one_rm_kg: 126.5 }, measuredOn: localDay(new Date('2026-11-12T10:00:00Z')) }))
+  })
+
+  it('Spara with nothing changed sends nothing — the stored day is not moved to today — and closes', async () => {
+    renderPage()
+    open(/Maxpuls/)
+    save()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    open(/Knäböj/)
+    save()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(setMetric).not.toHaveBeenCalled()
+    expect(setMax).not.toHaveBeenCalled()
+    // only the day changed: that is a change, and it is sent
+    open(/Maxpuls/)
+    type('Mätdag', '2026-11-20')
+    save()
+    await waitFor(() => expect(setMetric).toHaveBeenCalledWith({ metric: 'max_hr_bpm', value: 190, measuredOn: '2026-11-20' }))
+  })
+
+  it('a closed sheet gives the focus back to the row that opened it', async () => {
+    renderPage()
+    for (const name of [/Maxpuls/, /Knäböj/]) {
+      const row = screen.getByRole('button', { name })
+      row.focus()
+      fireEvent.click(row)
+      fireEvent.click(sheet().getAllByRole('button', { name: 'Stäng' })[0]!)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(document.activeElement).toBe(row)
+    }
+    const add = screen.getByRole('button', { name: 'Lägg till max' })
+    add.focus()
+    fireEvent.click(add)
+    fireEvent.click(sheet().getAllByRole('button', { name: 'Stäng' })[0]!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(add)
+  })
+
+  it('everything tappable is at least 48px: the mode switch and "Lägg till max"', () => {
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Lägg till max' }).className).toContain('min-h-[48px]')
+    open(/Knäböj/)
+    for (const name of ['Ange max', 'Räkna ut från ett set']) expect(sheet().getByRole('button', { name }).className).toContain('min-h-[48px]')
   })
 
   it('empty: the zones say where to fill in, and the maxes offer to add one', () => {

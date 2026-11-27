@@ -52,7 +52,7 @@ line. The player (the session) still only shows abilities — it never asks for 
 
 - **A — stamp today automatically, no field.** Simplest; wrong for a test done a few days ago (an
   FTP test last Tuesday lands on today in the history).
-- **B — a "Mätt" date field in the edit sheet, prefilled with today, not in the future.** Costs no
+- **B — a "Mätdag" date field in the edit sheet, prefilled with today, not in the future.** Costs no
   tap in the normal case, right when an old test is entered. **Chosen** (Claude's call, Erik:
   "do the smartest").
 - **C — the server defaults `measured_on` to today when missing.** Would change what `/api/v1`
@@ -65,11 +65,11 @@ line. The player (the session) still only shows abilities — it never asks for 
 
 - **Metrics:** each row (label · value, ≥ 64px, a chevron) is a button that opens THE `Sheet`
   named after the metric: one big number field (pace typed as `4:10`), its unit and range hint,
-  the "Mätt" date (prefilled today, `max` today), Spara (primary) and — when a value is set —
+  the "Mätdag" date (prefilled today, `max` today), Spara (primary) and — when a value is set —
   Ta bort. Out of range → the field turns `border-danger` with what it takes; nothing is sent.
 - **Strength:** each row opens a `Sheet` named after the exercise: `Segmented` "Max" / "Räkna ut
   från ett set" (kilos × reps, Epley — the four-formula choice stays on the computer; a max entered
-  there with another formula keeps its formula when re-saved unchanged), the "Mätt" date, Spara,
+  there with another formula keeps its formula when re-saved unchanged), the "Mätdag" date, Spara,
   Ta bort when entered. A suggestion line with "Använd" sits under its row, outside the sheet.
 - **"Lägg till max":** a button on the Strength heading opens a `Sheet` with the exercise search
   (the shared list); picking one turns the sheet into that exercise's form.
@@ -80,7 +80,7 @@ line. The player (the session) still only shows abilities — it never asks for 
 - `localDay(date = new Date())` → `YYYY-MM-DD` of the device's own calendar day (not
   `toISOString`). The ability hooks send `measured_on` on every set; the caller passes it, and a
   caller that does not gets `localDay()`.
-- Phone sheets: the "Mätt" field's value.
+- Phone sheets: the "Mätdag" field's value.
 - Computer page (`AbilitiesPage`): no new field — saves stamp `localDay()`.
 - "Använd" on a suggestion (phone and computer): `localDay(new Date(estimated.from.date))` — the day
   of the logged set the suggestion comes from.
@@ -90,6 +90,12 @@ line. The player (the session) still only shows abilities — it never asks for 
 Förmåga is no longer read-only; the edit-sheet pattern), `ARCHITECTURE_PRD.md` if the page status
 lists it as read-only, the `AbilitiesPage` / `TrainAbilitiesPage` doc comments, sv + en locale
 texts.
+
+**After review (2026-11-27, Claude's calls):** the field is named "Mätdag" ("Mätt" also reads
+"not hungry"); Spara with nothing changed sends nothing (a re-save would move a stored day to
+today); the pace field uses the decimal keypad (a phone's numeric one has no ":" or ","); no field
+takes the focus when a sheet opens (THE Sheet's focus return); the max sheet's mode switch is the
+48px `Segmented size="lg"`.
 
 ## Left to the builder
 

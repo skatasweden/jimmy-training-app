@@ -10,7 +10,7 @@ import { breakAfterSlash } from '@/lib/text'
  * hairline list — tap a name to add it as a row. No modal (DESIGN_SYSTEM: builders are inline).
  * The library is fetched once (≤500 rows) and filtered client-side so typing never waits.
  */
-export function ExercisePicker({ orgId, onPick, onClose }: { orgId: string; onPick: (ex: Exercise) => void; onClose: () => void }) {
+export function ExercisePicker({ orgId, onPick, onClose, autoFocus = true }: { orgId: string; onPick: (ex: Exercise) => void; onClose: () => void; autoFocus?: boolean }) {
   const { t } = useTranslation(['workouts', 'exercises', 'common'])
   const [q, setQ] = useState('')
   const lib = useExercises(orgId)
@@ -26,7 +26,7 @@ export function ExercisePicker({ orgId, onPick, onClose }: { orgId: string; onPi
       <div className="flex items-center gap-3">
         <label className="block flex-1">
           <span className="sr-only">{t('workouts:rows.search')}</span>
-          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('workouts:rows.search')} autoComplete="off" />
+          <Input type="search" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('workouts:rows.search')} autoComplete="off" />
         </label>
         <Button type="button" variant="ghost" onClick={onClose}>{t('common:actions.cancel')}</Button>
       </div>
