@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '../../../locales'
-import type { PersonResult, Post } from '@/hooks/useSocial'
+import type { Notifications, PersonResult, Post } from '@/hooks/useSocial'
 
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Fia', slug: 'u-x', is_personal: true }, role: 'owner' }) }))
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'me1', email: 'fia@x.se' }, loading: false }) }))
@@ -11,8 +11,9 @@ vi.mock('@/hooks/useProfile', () => ({ useProfile: () => ({ data: { display_name
 const search: { term: string; data: PersonResult[] | undefined; isFetching: boolean; isError: boolean; error: unknown } = { term: '', data: undefined, isFetching: false, isError: false, error: null }
 vi.mock('@/hooks/useSocial', async () => {
   const actual = await vi.importActual<typeof import('@/hooks/useSocial')>('@/hooks/useSocial')
-  return { ...actual, usePeopleSearch: (term: string) => { search.term = term; return search }, useFeed: () => feed }
+  return { ...actual, usePeopleSearch: (term: string) => { search.term = term; return search }, useFeed: () => feed, useNotifications: () => notifications }
 })
+const notifications: { data: Notifications | undefined } = { data: undefined }
 const feed: { data: { pages: Array<{ posts: Post[]; next_cursor: string | null }> } | undefined; isLoading: boolean; isError: boolean; error: unknown; hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => void } = {
   data: { pages: [{ posts: [], next_cursor: null }] }, isLoading: false, isError: false, error: null, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: () => {},
 }
@@ -30,6 +31,23 @@ describe('FeedPage (spec 2026-11-26 §5.1, §5.2)', () => {
     await i18n.changeLanguage('sv')
     vi.useRealTimers()
     Object.assign(search, { term: '', data: undefined, isFetching: false, isError: false, error: null })
+    notifications.data = undefined
+  })
+
+  it('a follow request waiting for your answer sits on top of the feed, with what accepting does and the two answers', () => {
+    notifications.data = { requests: [{ person: { id: 'p2', display_name: 'Petter', avatar_url: null, bio: null }, requested_at: new Date().toISOString() }], items: [], unread: 1 }
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FeedPage /></MemoryRouter></QueryClientProvider>)
+    const section = within(screen.getByRole('region', { name: 'Förfrågningar' }))
+    expect(section.getByText('vill följa dig', { exact: false })).toBeTruthy()
+    expect(section.getByText('De ser din träning först när du tackar ja.')).toBeTruthy()
+    expect(section.getByRole('button', { name: 'Acceptera' })).toBeTruthy()
+    expect(section.getByRole('button', { name: 'Avböj' })).toBeTruthy()
+  })
+
+  it('without a waiting request there is no request section', () => {
+    notifications.data = { requests: [], items: [], unread: 0 }
+    renderPage()
+    expect(screen.queryByRole('region', { name: 'Förfrågningar' })).toBeNull()
   })
 
   it('shows the title, your own picture as the way to your profile, a people search on top and the empty state', () => {

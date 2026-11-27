@@ -67,6 +67,9 @@
     "text": "The page does not exist, or you do not have access to it.",
     "title": "Not found"
   },
+  "refresh": {
+    "updating": "Updating …"
+  },
   "start": {
     "app": {
       "eyebrow": "The app",

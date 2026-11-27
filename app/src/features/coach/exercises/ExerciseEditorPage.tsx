@@ -60,7 +60,7 @@ function EditExercise({ exerciseId }: { exerciseId: string }) {
   const exercise = useExercise(orgId, exerciseId)
 
   if (exercise.isLoading) return <p className="text-[0.85rem] text-muted">{t('common:loading')}</p>
-  if (exercise.isError || !exercise.data) {
+  if (!exercise.data) {
     return (
       <>
         <PageHeader title={t('exercises:list.title')} actions={<BackLink fallbackTo="/coach/exercises" />} />

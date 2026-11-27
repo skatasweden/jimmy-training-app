@@ -32,6 +32,8 @@ export function useUpdateProfile() {
     onSuccess: (profile) => {
       qc.setQueryData(qk.profile(), profile)
       void qc.invalidateQueries({ queryKey: qk.events() })
+      // your name and bio are on every card of yours in Flöde and on your profile
+      void qc.invalidateQueries({ queryKey: qk.socialRoot() })
     },
   })
 }

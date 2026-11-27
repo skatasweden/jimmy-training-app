@@ -24,7 +24,8 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 
   if (!orgId) return <NotFoundPage />
   if (org.isLoading || role.isLoading) return <LoadingScreen />
-  if (org.isError || role.isError || !org.data || !role.data) return <NotFoundPage />
+  // a refresh that fails (no signal) keeps the space on screen: not found only when there is nothing
+  if (!org.data || !role.data) return <NotFoundPage />
   if (!org.data.is_personal) return <Navigate to="/" replace />
 
   return <OrgContext.Provider value={{ orgId, org: org.data, role: role.data.role }}>{children}</OrgContext.Provider>

@@ -9,6 +9,8 @@ import type { CoachStep, Session, SetLog, SetLogInput, StepGuide } from '@/hooks
 // change it, so the player moves on exactly as it does when the cache is updated.
 let session: Session
 let original: Session | null = null
+/** A refresh of the session that failed (bad signal) while the player already shows it. */
+let refreshFailed = false
 const listeners = new Set<() => void>()
 const setSession = (next: Session) => { session = next; listeners.forEach((l) => l()) }
 const writes: Array<{ position: number; setNumber: number; input: SetLogInput | null }> = []
@@ -42,7 +44,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
       const current = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => session)
       // a correction's FinishSheet reads the original session (its published description)
       if (id === 'orig') return { data: original ?? undefined, isLoading: false, isError: false, isSuccess: !!original }
-      return { data: current, isLoading: false, isError: false, isSuccess: true }
+      return { data: current, isLoading: false, isError: refreshFailed, isSuccess: !refreshFailed }
     },
     useLogSet: () => ({ isPending: false, mutate: applyWrite }),
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
@@ -123,7 +125,7 @@ describe('SessionPage — the player', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
     localStorage.clear()
-    session = base(); original = null; writes.length = 0; verdicts.length = 0; completed.length = 0; uploads.length = 0; removals.length = 0
+    session = base(); original = null; refreshFailed = false; writes.length = 0; verdicts.length = 0; completed.length = 0; uploads.length = 0; removals.length = 0
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -145,6 +147,13 @@ describe('SessionPage — the player', () => {
     expect([reps.getAttribute('inputmode'), weight.getAttribute('inputmode')]).toEqual(['numeric', 'decimal'])
     expect(within(editor).getByText('Sedan vila 2:00')).toBeTruthy()
     expect(screen.queryByTestId('coach-dock')).toBeNull()
+  })
+
+  it('a refresh that fails mid-session (bad signal in the gym) keeps the player — the session is still there', () => {
+    refreshFailed = true
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Dag 1 — Ben' })).toBeTruthy()
+    expect(screen.getByTestId('set-editor')).toBeTruthy()
   })
 
   it('Klar ticks the set as it stands, moves to the next one and starts the rest the script gives: a dock with the time and what comes next; +15 s and skip', () => {

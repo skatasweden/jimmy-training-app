@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import i18n from '../../locales'
 
 const SPACE = { id: 's1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: true, created_at: '2026-08-28' }
@@ -12,6 +14,10 @@ let unread = 0
 vi.mock('@/hooks/useSocial', () => ({ useUnreadNotifications: () => ({ data: unread }) }))
 
 import { AppShell, PageColumn } from './AppShell'
+
+/** The shell asks the QueryClient to refresh what is on the screen (pull to refresh). */
+let client = new QueryClient()
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
 
 function Probe() { const l = useLocation(); return <div data-testid="loc">{l.pathname}</div> }
 
@@ -34,6 +40,7 @@ function renderShell(path: string) {
         </Route>
       </Routes>
     </MemoryRouter>,
+    { wrapper },
   )
 }
 
@@ -41,7 +48,7 @@ const sidebar = () => screen.getByRole('complementary')
 const bottomBar = () => screen.getAllByRole('navigation', { name: 'Primary' })[1]!
 
 describe('AppShell (one account = one space)', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); signOut.mockReset(); space = SPACE; mounts = 0; unread = 0 })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); signOut.mockReset(); space = SPACE; mounts = 0; unread = 0; client = new QueryClient() })
 
   it('desktop sidebar: Träna (with Flöde and Historik) + Bygg + Kontoinställningar footer — no organization switcher anywhere', () => {
     renderShell('/o/s1/coach/exercises')
@@ -186,6 +193,7 @@ describe('AppShell (one account = one space)', () => {
           </Route>
         </Routes>
       </MemoryRouter>,
+      { wrapper },
     )
     fireEvent.click(within(sidebar()).getByRole('link', { name: 'Kontoinställningar' }))
     expect(screen.getByText('konto')).toBeTruthy()
@@ -227,6 +235,34 @@ describe('AppShell (one account = one space)', () => {
     cleanupAndRender(() => { space = null })
     expect(screen.queryAllByTestId('notification-bell')).toHaveLength(0)
   })
+  it('pull to refresh (2026-11-27): pulling down at the top of a page asks for what the page shows again', async () => {
+    let asked = 0
+    function FeedLike() {
+      const q = useQuery({ queryKey: ['social', 'posts', 'feed'], queryFn: async () => { asked += 1; return asked }, staleTime: Infinity })
+      return <p>asked {q.data ?? 0}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/o/s1/train/feed']}>
+        <Routes>
+          <Route element={<AppShell />}><Route path="*" element={<FeedLike />} /></Route>
+        </Routes>
+      </MemoryRouter>,
+      { wrapper },
+    )
+    await screen.findByText('asked 1')
+    const page = screen.getByText('asked 1')
+    const drag = (dx: number, dy: number) => {
+      fireEvent.touchStart(page, { touches: [{ clientX: 195, clientY: 200 }] })
+      fireEvent.touchMove(page, { touches: [{ clientX: 195 + dx / 2, clientY: 200 + dy / 2 }] })
+      fireEvent.touchMove(page, { touches: [{ clientX: 195 + dx, clientY: 200 + dy }] })
+      fireEvent.touchEnd(page, { changedTouches: [{ clientX: 195 + dx, clientY: 200 + dy }] })
+    }
+    drag(0, 200)
+    expect(await screen.findByText('asked 2')).toBeTruthy()
+    expect(screen.getByTestId('pull-indicator').getAttribute('data-state')).toBe('refreshing')
+    expect(screen.getByRole('status').textContent).toBe('Uppdaterar …')
+  })
+
   describe('swipe between the bottom-bar pages on the phone (spec 2026-11-26 social §8.2)', () => {
     const loc = () => screen.getByTestId('loc').textContent
     function swipeOn(el: Element, dx: number, dy = 0) {

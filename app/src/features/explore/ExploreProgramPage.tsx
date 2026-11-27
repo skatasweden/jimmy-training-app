@@ -59,7 +59,7 @@ export function ExploreProgramPage() {
       </PageColumn>
     )
   }
-  if (detail.isError || !detail.data) {
+  if (!detail.data) {
     return (
       <PageColumn column="narrow">
         <div className="mt-8">

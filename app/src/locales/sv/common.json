@@ -67,6 +67,9 @@
     "text": "Sidan finns inte, eller så har du inte tillgång till den.",
     "title": "Hittades inte"
   },
+  "refresh": {
+    "updating": "Uppdaterar …"
+  },
   "start": {
     "app": {
       "eyebrow": "Appen",

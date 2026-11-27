@@ -67,6 +67,7 @@
     },
     "new": "Ny",
     "requests": "Förfrågningar",
+    "requestsHint": "De ser din träning först när du tackar ja.",
     "title": "Notiser"
   },
   "person": {

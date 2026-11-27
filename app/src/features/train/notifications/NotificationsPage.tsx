@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Avatar } from '@/components/social/Avatar'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { ACCEPT_SMALL, QUIET_SMALL } from '@/components/soft/soft'
+import { FollowRequests, useAcceptedOnThisVisit } from '@/components/social/FollowRequests'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { timeAgo } from '@/lib/time-ago'
 import {
-  useAcceptFollower, useDeclineFollower, useMarkNotificationsRead, useNotifications, type NotificationItem, type NotificationPost, type Person,
+  useMarkNotificationsRead, useNotifications, type NotificationItem, type NotificationPost, type Person,
 } from '@/hooks/useSocial'
 
 /**
@@ -44,8 +44,7 @@ export function NotificationsPage() {
     }
   }, [list.data, cachedOnly, markRead, seen])
   // Who said yes on this visit: a calm confirmation where their request was ("Testa Två följer dig nu").
-  const [accepted, setAccepted] = useState<Person[]>([])
-  const onAccepted = useCallback((p: Person) => setAccepted((xs) => (xs.some((x) => x.id === p.id) ? xs : [...xs, p])), [])
+  const { accepted, onAccepted } = useAcceptedOnThisVisit()
 
   const data = list.data
   return (
@@ -54,27 +53,7 @@ export function NotificationsPage() {
       {list.isLoading ? <p className="text-muted">{t('common:loading')}</p> : null}
       {list.isError ? <p role="alert" className="text-danger">{apiErrorText(list.error)}</p> : null}
       {data && data.requests.length === 0 && data.items.length === 0 && accepted.length === 0 ? <EmptyState text={t('social:notifications.empty')} /> : null}
-      <div role="status" aria-live="polite">
-        {accepted.length > 0 ? (
-          <ul className="m-0 mb-6 list-none space-y-2 p-0" data-testid="accepted-confirmations">
-            {accepted.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded-full bg-accent-tint py-2 pl-2 pr-4 text-[0.92rem] font-medium text-accent">
-                <Avatar name={p.display_name} url={p.avatar_url} size={32} />
-                <span className="min-w-0 flex-1">{t('social:notifications.acceptedNow', { name: p.display_name })}</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" /></svg>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-      {data && data.requests.length > 0 ? (
-        <section aria-labelledby="requests-heading" className="mb-8">
-          <h2 id="requests-heading" className="mb-2 text-[0.9rem] font-semibold text-accent">{t('social:notifications.requests')}</h2>
-          <ul className="m-0 list-none divide-y divide-line-soft border-y border-line-soft p-0" data-testid="follow-requests">
-            {data.requests.map((r) => <RequestRow key={r.person.id} person={r.person} at={r.requested_at} onAccepted={onAccepted} />)}
-          </ul>
-        </section>
-      ) : null}
+      <FollowRequests requests={data?.requests ?? []} accepted={accepted} onAccepted={onAccepted} />
       {data && data.items.length > 0 ? (
         <section aria-labelledby="list-heading">
           <h2 id="list-heading" className="mb-2 text-[0.9rem] font-semibold text-muted">{t('social:notifications.list')}</h2>
@@ -110,40 +89,6 @@ function useDocumentSeen(): boolean {
 function PersonLink({ person, className = '' }: { person: Person; className?: string }) {
   const href = useOrgHref()
   return <Link to={href(`/train/people/${person.id}`)} className={`font-semibold text-ink ${className}`}>{person.display_name}</Link>
-}
-
-/** A follow request: who, when, and the two answers (Acceptera is the solid green one). */
-function RequestRow({ person, at, onAccepted }: { person: Person; at: string; onAccepted: (p: Person) => void }) {
-  const { t, i18n } = useTranslation('social')
-  const href = useOrgHref()
-  const accept = useAcceptFollower()
-  const decline = useDeclineFollower()
-  const busy = accept.isPending || decline.isPending
-  const error = accept.error ?? decline.error
-  return (
-    <li className="py-3">
-      <div className="flex items-center gap-3">
-        <Link to={href(`/train/people/${person.id}`)} className="shrink-0" tabIndex={-1} aria-hidden="true">
-          <Avatar name={person.display_name} url={person.avatar_url} size={48} />
-        </Link>
-        <p className="min-w-0 flex-1 text-[0.95rem] leading-[1.4] text-ink">
-          <PersonLink person={person} /> {t('notifications.kinds.follow_request')}
-          <span className="block text-[0.82rem] text-faint">{timeAgo(at, i18n.language)}</span>
-        </p>
-      </div>
-      <div className="mt-3 flex gap-2 pl-[60px]">
-        <button
-          type="button"
-          className={`${ACCEPT_SMALL} flex-1`}
-          disabled={busy}
-          // mutateAsync: the confirmation must land even though this row is gone once the list refetches.
-          onClick={() => { accept.mutateAsync(person.id).then(() => onAccepted(person), () => {}) }}
-        >{t('notifications.accept')}</button>
-        <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={busy} onClick={() => decline.mutate(person.id)}>{t('notifications.decline')}</button>
-      </div>
-      {error ? <p role="alert" className="mt-2 pl-[60px] text-[0.85rem] text-danger">{apiErrorText(error)}</p> : null}
-    </li>
-  )
 }
 
 /** "24 nov." — the day a session was done, under the notice about it. */

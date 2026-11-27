@@ -72,7 +72,8 @@ export type NotificationKind = 'follow_request' | 'follow_accepted' | 'like' | '
 /** Which of your posts a like / comment is on: a session by its workout and day, a free post by the start of its text. */
 export interface NotificationPost { kind: 'session' | 'free'; workout_name: string | null; completed_at: string | null; excerpt: string | null; images: number; videos: number }
 export interface NotificationItem { id: string; kind: NotificationKind; actor: Person; post_id: string | null; comment_id: string | null; comment_body: string | null; post: NotificationPost | null; created_at: string; read_at: string | null }
-export interface Notifications { requests: Array<{ person: Person; requested_at: string }>; items: NotificationItem[]; unread: number }
+export interface FollowRequest { person: Person; requested_at: string }
+export interface Notifications { requests: FollowRequest[]; items: NotificationItem[]; unread: number }
 
 export const SEARCH_MIN = 2
 

@@ -11,8 +11,9 @@ import { useAuth } from '@/lib/auth'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { useProfile } from '@/hooks/useProfile'
-import { SEARCH_MIN, searchTerm, useFeed, usePeopleSearch, type PersonResult } from '@/hooks/useSocial'
+import { SEARCH_MIN, searchTerm, useFeed, useNotifications, usePeopleSearch, type PersonResult } from '@/hooks/useSocial'
 import { PostList } from '@/components/social/PostList'
+import { FollowRequests, useAcceptedOnThisVisit } from '@/components/social/FollowRequests'
 
 /**
  * `/o/:orgId/train/feed` — "Flöde" (spec `docs/superpowers/specs/2026-11-26-social-feed-design.md`
@@ -21,13 +22,16 @@ import { PostList } from '@/components/social/PostList'
  * header opens your own profile. Under the search: the posts of everybody who accepted you and your
  * own, newest first, 20 at a time (§5.5) — or, before there are any, the line that says how to
  * find people. "Nytt inlägg" in the header writes a post without a session (§8.3): the composer
- * sheet; a shared post lands at the top of the feed.
+ * sheet; a shared post lands at the top of the feed. Follow requests waiting for your answer sit on
+ * top of it all, answered right here — Flöde is what you open, the bell is easy to miss.
  */
 export function FeedPage() {
   const { t } = useTranslation('social')
   const feed = useFeed()
   const [composing, setComposing] = useState(false)
   const closeComposer = useCallback(() => setComposing(false), [])
+  const notifications = useNotifications()
+  const { accepted, onAccepted } = useAcceptedOnThisVisit()
   return (
     <>
       <div className="mt-4 mb-6 flex items-center justify-between gap-3">
@@ -44,6 +48,7 @@ export function FeedPage() {
         </div>
       </div>
       {composing ? <PostComposer onClose={closeComposer} /> : null}
+      <FollowRequests requests={notifications.data?.requests ?? []} accepted={accepted} onAccepted={onAccepted} hint />
       <PeopleSearch />
       <div className="mt-6 pb-6">
         <PostList query={feed} empty={<EmptyState text={t('feed.empty')} />} />

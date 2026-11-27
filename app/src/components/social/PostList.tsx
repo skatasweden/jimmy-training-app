@@ -26,8 +26,9 @@ export function PostList({ query, empty }: { query: UseInfiniteQueryResult<Infin
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   if (query.isLoading) return <p className="text-[0.95rem] text-muted">{t('social:feed.loading')}</p>
-  if (query.isError) return <p role="alert" className="text-[0.95rem] text-danger">{apiErrorText(query.error)}</p>
-  const posts = query.data?.pages.flatMap((p) => p.posts) ?? []
+  // a refresh or the next page that fails keeps the posts already on screen (the button below asks again)
+  if (!query.data) return query.isError ? <p role="alert" className="text-[0.95rem] text-danger">{apiErrorText(query.error)}</p> : <>{empty}</>
+  const posts = query.data.pages.flatMap((p) => p.posts)
   if (posts.length === 0) return <>{empty}</>
   return (
     <div>
