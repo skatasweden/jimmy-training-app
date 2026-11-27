@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Sheet } from '@/components/ui/Sheet'
 import { Textarea } from '@/components/ui/Textarea'
@@ -22,6 +22,16 @@ export function ProgramReviews({ programId }: { programId: string }) {
   const reviews = useProgramReviews(programId)
   const [writing, setWriting] = useState(false)
   const close = useCallback(() => setWriting(false), [])
+  // The rating line of a post links here (`…#recensioner`), but the section only exists once the
+  // reviews have loaded — after the browser has already tried the hash. Scroll once, when it appears.
+  const { hash } = useLocation()
+  const scrolled = useRef(false)
+  const loaded = !!reviews.data
+  useEffect(() => {
+    if (!loaded || scrolled.current || hash !== '#recensioner') return
+    scrolled.current = true
+    document.getElementById('recensioner')?.scrollIntoView({ block: 'start' })
+  }, [loaded, hash])
   // A program that is no longer public (a copy whose source went private) has no reviews to show.
   if (reviews.isError || !reviews.data) return null
   const r = reviews.data

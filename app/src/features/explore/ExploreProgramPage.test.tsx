@@ -116,6 +116,18 @@ describe('ExploreProgramPage', () => {
     expect((sheet.getByTestId('save-review') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('a link to #recensioner scrolls to the reviews once they have loaded', () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(
+      <MemoryRouter initialEntries={['/utforska/p1#recensioner']}>
+        <Routes><Route path="/utforska/:programId" element={<ExploreProgramPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe('recensioner')
+  })
+
   it('not following: the reviews say to follow first', () => {
     renderPage()
     expect(screen.getByText('Följ programmet för att kunna betygsätta det.')).toBeTruthy()
