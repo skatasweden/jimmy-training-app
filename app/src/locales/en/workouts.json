@@ -56,6 +56,7 @@
   },
   "rows": {
     "add": "Add exercise",
+    "addToWorkout": "Add to the workout",
     "collapse": "Done",
     "deletedExercise": "Removed from the library",
     "drag": "Drag to reorder",

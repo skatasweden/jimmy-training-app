@@ -56,6 +56,7 @@
   },
   "rows": {
     "add": "Lägg till övning",
+    "addToWorkout": "Lägg till i passet",
     "collapse": "Klar",
     "deletedExercise": "Borttagen ur biblioteket",
     "drag": "Dra för att ändra ordning",

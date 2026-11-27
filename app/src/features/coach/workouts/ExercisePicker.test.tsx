@@ -44,10 +44,15 @@ describe('ExercisePicker — the image and the clip before you add an exercise',
     expect(screen.queryByTestId('picker-preview')).toBeNull()
   })
 
-  it('a tap on the name adds the exercise, as before', () => {
+  it('a tap on the name or on "+" adds the exercise; "Lägg till i passet" in the open panel too', () => {
     const onPick = vi.fn()
     render(<ExercisePicker orgId="o1" onPick={onPick} onClose={() => {}} autoFocus={false} />)
     fireEvent.click(screen.getByText('Planka'))
-    expect(onPick).toHaveBeenCalledWith(library[1])
+    expect(onPick).toHaveBeenLastCalledWith(library[1])
+    fireEvent.click(screen.getAllByTestId('picker-add')[0]!)
+    expect(onPick).toHaveBeenLastCalledWith(library[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Visa klippet: Enarms hantelrodd med stöd mot bänk' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lägg till i passet' }))
+    expect(onPick).toHaveBeenCalledTimes(3)
   })
 })
