@@ -97,11 +97,11 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
               </p>
               <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>
               {row.exercise.description ? <p className="mt-1 max-w-[52ch] text-[0.88rem] text-muted leading-[1.6]">{row.exercise.description}</p> : null}
-              {row.exercise.media.image_url ? (
+              {row.exercise.media.image_url && !row.exercise.media.video_url ? (
                 <img src={row.exercise.media.image_url} alt="" className="mt-2 w-full max-w-[280px] rounded border border-line" decoding="async" loading="lazy" />
               ) : null}
               {row.exercise.media.video_url ? (
-                <video src={row.exercise.media.video_url} controls preload="none" className="mt-2 w-full max-w-[320px] rounded border border-line bg-ink" />
+                <video src={row.exercise.media.video_url} poster={row.exercise.media.image_url ?? undefined} controls playsInline preload="none" className="mt-2 w-full max-w-[320px] rounded border border-line bg-ink" />
               ) : null}
               {row.exercise.video_url ? (
                 <p className="mt-1"><a href={row.exercise.video_url} target="_blank" rel="noreferrer" className="link-arrow text-[0.85rem]">{t('explore:detail.externalVideo')}</a></p>

@@ -29,6 +29,7 @@ import {
 import { createExercise } from '../exercise/create.js'
 import { listExercises, readExercise } from '../exercise/read.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
+import { declaredTooLarge, isMediaKind, setExerciseMedia } from '../exercise/media.js'
 import { createWorkout } from '../workout/create.js'
 import { duplicateWorkout } from '../workout/duplicate.js'
 import { listWorkouts, personalizeWorkout, readWorkout } from '../workout/read.js'
@@ -335,6 +336,22 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await softDeleteExercise(supabase, c.req.param('id'), c.get('userId'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { id: c.req.param('id'), deleted: true } })
+  })
+  // 1.10.0 — the exercise's own image / video (the raw file bytes), the app's media slot, same engine.
+  app.put('/exercises/:id/media/:kind', coach, boundExercise, async (c) => {
+    const kind = c.req.param('kind')
+    if (!isMediaKind(kind)) return apiError(c, 'validation_error', 'kind must be image or video', { reason: 'invalid_kind' })
+    if (declaredTooLarge(kind, c.req.header('content-length'))) return engineError(c, { status: 413, error: 'payload_too_large' })
+    const r = await setExerciseMedia(supabase, { exerciseId: c.req.param('id'), actorUserId: c.get('userId'), kind, bytes: await c.req.arrayBuffer() })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise })
+  })
+  app.delete('/exercises/:id/media/:kind', coach, boundExercise, async (c) => {
+    const kind = c.req.param('kind')
+    if (!isMediaKind(kind)) return apiError(c, 'validation_error', 'kind must be image or video', { reason: 'invalid_kind' })
+    const r = await setExerciseMedia(supabase, { exerciseId: c.req.param('id'), actorUserId: c.get('userId'), kind, bytes: null })
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise })
   })
 
   // ── workouts ──

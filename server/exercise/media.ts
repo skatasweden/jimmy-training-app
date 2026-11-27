@@ -6,12 +6,15 @@
  *                        path in the PRIVATE bucket → atomic merge into exercises.media
  *                        (RPC exercise_set_media) → the previous object of that kind is removed.
  *   removeExerciseMedia  atomic key removal + Storage delete.
+ *   setExerciseMedia     THE entry for both callers (app route + /api/v1): read the row, check the
+ *                        actor added it, then upload or remove — answers the exercise DTO.
  *   signExerciseMedia    short-lived signed URLs (1 h) for the objects the row references — the
  *                        only way a client ever reads an object; minted after requireMembership.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ExerciseMedia, ExerciseRow } from './shared.js'
-import { checkBytes, MEDIA_KINDS, putObject, removeObjects, signObjectUrls, SIGNED_URL_TTL_S, type MediaKind, type MediaObject } from '../media/engine.js'
+import { canEditExercise, toExerciseDto, type ExerciseDto, type ExerciseMedia, type ExerciseRow } from './shared.js'
+import { readExerciseRow } from './read.js'
+import { checkBytes, MEDIA_KINDS, MEDIA_LIMITS, putObject, removeObjects, signObjectUrls, SIGNED_URL_TTL_S, type MediaKind, type MediaObject } from '../media/engine.js'
 export { MEDIA_KINDS, isMediaKind, MEDIA_LIMITS, sniffMediaType, SIGNED_URL_TTL_S, type MediaKind, type SniffedType } from '../media/engine.js'
 
 export const EXERCISE_MEDIA_BUCKET = 'exercise-media'
@@ -80,6 +83,36 @@ export async function removeExerciseMedia(
   const old = input.previous[kind]
   if (old?.path) await removeObjects(supabase, EXERCISE_MEDIA_BUCKET, [old.path])
   return { ok: true, media: data as ExerciseMedia }
+}
+
+export type SetExerciseMediaResult =
+  | { ok: true; exercise: ExerciseDto }
+  | { ok: false; status: 400 | 403 | 404 | 413 | 415 | 500; error: string }
+
+/** The declared Content-Length is over the kind's cap — the cheap pre-check before reading a body. */
+export function declaredTooLarge(kind: MediaKind, contentLength: string | undefined): boolean {
+  const declared = Number(contentLength ?? '0')
+  return Number.isFinite(declared) && declared > MEDIA_LIMITS[kind]
+}
+
+/**
+ * THE way an exercise gets or loses its image / video — the app route and /api/v1 both call it.
+ * `bytes` = upload (replaces the kind's previous object); `null` = remove. Only the account that
+ * added the exercise may change it (403 not_your_exercise); a missing one is the uniform 404.
+ */
+export async function setExerciseMedia(
+  supabase: SupabaseClient,
+  input: { exerciseId: string; actorUserId: string | null; kind: MediaKind; bytes: ArrayBuffer | null },
+): Promise<SetExerciseMediaResult> {
+  const row = await readExerciseRow(supabase, input.exerciseId)
+  if (!row) return { ok: false, status: 404, error: 'not_found' }
+  if (!canEditExercise(row, input.actorUserId)) return { ok: false, status: 403, error: 'not_your_exercise' }
+  const previous = row.media ?? {}
+  const r = input.bytes === null
+    ? await removeExerciseMedia(supabase, { exerciseId: row.id, kind: input.kind, previous })
+    : await uploadExerciseMedia(supabase, { exerciseId: row.id, kind: input.kind, bytes: input.bytes, previous })
+  if (!r.ok) return r
+  return { ok: true, exercise: toExerciseDto({ ...row, media: r.media }) }
 }
 
 export interface SignedMediaUrls {
