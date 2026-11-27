@@ -17,9 +17,13 @@ export function ExerciseDetail({ orgId, exerciseId }: { orgId: string; exerciseI
   return (
     <div className="space-y-4" data-testid="exercise-detail">
       {urls.data?.video ? (
-        // The clip in its own shape (the demo clips are 4:5, some wider): looped and muted like a
-        // demo, the image as its poster, never taller than most of the screen.
-        <video src={urls.data.video} poster={urls.data.image ?? undefined} autoPlay muted loop controls playsInline preload="metadata" className="mx-auto block max-h-[70vh] w-full rounded bg-ink object-contain" />
+        // Like a clip in the feed: the whole width, in its own shape (the demo clips are 4:5), no
+        // bars and no control strip — it plays looped and muted, a tap pauses or plays it.
+        <video
+          src={urls.data.video} poster={urls.data.image ?? undefined} autoPlay muted loop playsInline preload="metadata"
+          onClick={(ev) => { const v = ev.currentTarget; if (v.paused) void v.play().catch(() => {}); else v.pause() }}
+          className="block w-full rounded bg-ink [touch-action:manipulation]" data-testid="exercise-video"
+        />
       ) : urls.data?.image ? (
         <img src={urls.data.image} alt="" className="w-full rounded object-cover" />
       ) : null}
