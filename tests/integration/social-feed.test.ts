@@ -324,3 +324,46 @@ describe('social: feed, posts, likes, comments', () => {
     expect(body.comments.every((c) => c.deleted_at !== null)).toBe(true)
   })
 })
+
+/**
+ * Training time (2026-11-27): a session that stood open overnight shows the training, not the
+ * night — on the post card and in the profile's total time.
+ */
+describe('social: training time leaves out a session standing open', () => {
+  const stamp = crypto.randomUUID().slice(0, 6)
+  let dana: TestUser
+  let space: string
+
+  beforeAll(async () => {
+    dana = await createTestUser('feed-dana', `Dana Feed ${stamp}`)
+    space = await spaceOf(dana)
+  })
+  afterAll(async () => {
+    await deleteOrg(space)
+    await deleteTestUser(dana.id)
+  })
+
+  it('started yesterday, trained and finished today: the post and the profile count today only', async () => {
+    const press = (await json<{ id: string }>(await api('POST', `/api/exercises/${space}`, dana.token, { name: `Press tid ${stamp}`, load_type: 'weight' }))).id
+    const workoutId = (await json<{ id: string }>(await api('POST', `/api/workouts/${space}`, dana.token, {
+      name: `Press tid ${stamp}`, rows: [{ exercise_id: press, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 40 } }], rest_s: 90 } }],
+    }))).id
+    const sessionId = (await json<{ id: string }>(await api('POST', `/api/sessions/${space}`, dana.token, { workout_id: workoutId }))).id
+    const yesterday = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString()
+    expect((await admin.from('workout_sessions').update({ started_at: yesterday }).eq('id', sessionId)).error).toBeNull()
+    expect((await api('PUT', `/api/sessions/${space}/${sessionId}/rows/0/sets/1`, dana.token, {})).status).toBe(200)
+    expect((await api('POST', `/api/sessions/${space}/${sessionId}/complete`, dana.token, {})).status).toBe(200)
+
+    const post = await json<Post>(await api('GET', `/api/social/posts/${sessionId}`, dana.token))
+    expect(post.stats!.duration_s).not.toBeNull()
+    expect(post.stats!.duration_s!).toBeLessThan(5 * 60)
+    const profile = await json<Profile>(await api('GET', `/api/social/people/${dana.id}`, dana.token))
+    expect(profile.content!.stats.total_time_s).toBeLessThan(5 * 60)
+
+    // a correction (opened now, its logs fresh copies) keeps the original's training time
+    const corr = await json<{ id: string }>(await api('POST', `/api/sessions/${space}/${sessionId}/correct`, dana.token))
+    expect((await api('POST', `/api/sessions/${space}/${corr.id}/complete`, dana.token, {})).status).toBe(200)
+    const corrected = await json<Post>(await api('GET', `/api/social/posts/${corr.id}`, dana.token))
+    expect(corrected.stats!.duration_s).toBe(post.stats!.duration_s)
+  })
+})
