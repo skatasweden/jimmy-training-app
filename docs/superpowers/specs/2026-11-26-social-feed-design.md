@@ -61,9 +61,9 @@ Public (non-follower) feeds.
 - `nav-tree.ts` stays THE tree. Phone bottom bar: `today`, `programs`, `favorites`, **`feed`**
   (`/o/:orgId/train/feed`, a training-fitting icon — not Instagram's), `account`.
 - The `account` tab no longer navigates; it opens a bottom **sheet** (reuse `components/ui/Sheet`)
-  with three rows: Förmåga (`/o/:orgId/train/abilities`, read-only phone view — the existing rule
-  "the phone shows abilities and never asks for them" stands; editing stays on desktop
-  `/coach/abilities`), Kontoinställningar (`/konto`), Historik (`/o/:orgId/train/history`).
+  with three rows: Förmåga (`/o/:orgId/train/abilities` — read-only at first; editable on the
+  phone since 2026-11-27, spec `2026-11-27-phone-abilities-edit-design.md`), Kontoinställningar
+  (`/konto`), Historik (`/o/:orgId/train/history`).
   The tab shows active when any of those three routes is active.
 - The notification icon (bell-like, training-fitting) sits in the phone's sticky top row (right
   side) and in the desktop sidebar, with an unread count badge.

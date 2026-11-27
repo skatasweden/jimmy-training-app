@@ -46,11 +46,14 @@ Builds on `2026-11-23-digital-coach-design.md` (the coach script and the player)
 5. An AI gets the questions to ask a new user from the API (onboarding).
 6. Claude can be connected to the account as an MCP connector and do what the API can do,
    including logging training from the phone.
-7. The phone app stays as simple as it is: it shows the numbers, it never asks for them.
+7. ~~The phone app stays as simple as it is: it shows the numbers, it never asks for them.~~
+   Reversed 2026-11-27 (Erik: "on the phone you want to be able to enter your own ability — not only an AI"):
+   the phone's Förmåga page edits them too, spec `2026-11-27-phone-abilities-edit-design.md`. The
+   session player still only shows them.
 
 **Non-goals**
 
-- Editing abilities on the phone. Heart-rate or power data from devices. Learning endurance
+- ~~Editing abilities on the phone.~~ Reversed 2026-11-27 (see goal 7). Heart-rate or power data from devices. Learning endurance
   abilities (FTP, max heart rate, pace) from logs — nothing logged today can carry them.
 - ~~A history of ability values over time (only the current value is stored; the logs are the history).~~
   Reversed 2026-11-26 (Erik): every change is kept in `athlete_ability_history` (migration
@@ -310,7 +313,8 @@ request → one JSON response; no SSE stream, no session), mounted from `server/
 - Learned values are used when nothing is entered, and only *suggest* when something is.
 - 90 days of logs count for the estimate.
 - Kilos from a percentage are rounded to 2.5 kg.
-- Abilities are edited in the dashboard and the API only; the phone shows them.
+- ~~Abilities are edited in the dashboard and the API only; the phone shows them.~~ Reversed 2026-11-27:
+  the phone's Förmåga page edits them too; the player only shows them.
 - The MCP endpoint is authenticated by the API key, in a header or in the URL.
 - `/api/v1` now has the live session (start, log a set, complete) because an MCP that logs from
   the phone needs it.
