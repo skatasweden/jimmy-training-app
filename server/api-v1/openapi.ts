@@ -839,7 +839,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const profileContent = obj({
     stats: obj({
       followers: { type: 'integer' }, following: { type: 'integer' }, sessions_completed: { type: 'integer' }, sessions_last_30_days: { type: 'integer' },
-      total_time_s: { type: 'integer', description: 'Σ time of every completed session, seconds.' },
+      total_time_s: { type: 'integer', description: 'Σ training time of every completed session, seconds (pauses cut out, as duration_s of a post).' },
       total_kg: { type: 'integer', description: 'Σ reps × kg of every set done.' },
     }),
     best_lifts: { type: 'array', description: 'Best estimated 1RM per exercise from the logged sets of the last 90 days (Epley), heaviest first.', items: obj({ exercise: obj({ id: uuid, name: str() }), one_rm_kg: kg, from: liftFrom }) },
@@ -891,7 +891,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     completed_at: nullable({ ...ts, description: 'Session posts: when the session was finished; null for a free post.' }),
     published_at: nullable({ ...ts, description: 'When it was shared (the feed\'s order); null for your free post\'s draft.' }),
     created_at: ts, updated_at: ts,
-    stats: nullable(obj({ duration_s: nullable({ type: 'integer' }), sets: { type: 'integer', description: 'Sets done (not skipped).' }, kg_lifted: { type: 'integer', description: 'Σ reps × kg.' } })),
+    stats: nullable(obj({ duration_s: nullable({ type: 'integer', description: 'Training time in seconds: start to finish with every pause (over 30 min without a logged set) cut out. A corrected session has the original\'s.' }), sets: { type: 'integer', description: 'Sets done (not skipped).' }, kg_lifted: { type: 'integer', description: 'Σ reps × kg.' } })),
     media: { type: 'array', items: postMedia },
     exercise_names: { type: 'object', additionalProperties: { type: 'string' }, description: 'exercise id → name, for media on an exercise.' },
     likes: obj({ count: { type: 'integer' }, liked_by_me: { type: 'boolean' } }),

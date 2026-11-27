@@ -129,7 +129,10 @@ Public (non-follower) feeds.
   you to find people to follow. Search is reachable from the top of the feed at all times.
 - A post card (Instagram feel, our design): avatar + name + time ago; workout name; media
   carousel (swipe, dots) if any; description; stat chips (time, sets, kg lifted); like button +
-  count; comment count → comment sheet. Never the secret note.
+  count; comment count → comment sheet. Never the secret note. **Time** (2026-11-27) is training
+  time, not the clock from start to finish: a session can stand open overnight, so every pause
+  (over 30 min without a logged set) is cut out — `trainingSeconds` in `server/social/stats.ts`;
+  the profile's total time adds up the same.
 - Likes: `post_likes (session_id, user_id, created_at)` PK both. Comments: `post_comments (id,
   session_id, author_id, body ≤ 500, created_at, deleted_at)`; author of the comment or of the
   post can delete (soft).
