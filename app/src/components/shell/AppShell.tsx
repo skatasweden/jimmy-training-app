@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,8 @@ import { bottomTabs, buildNavTree, isLeafActive, settingsLink, type NavGroup, ty
 import { NavGroups } from './NavLinks'
 import { NavIcon } from './icons'
 import { NotificationBell } from './NotificationBell'
+import { PullIndicator } from './PullIndicator'
+import { usePullToRefresh } from './usePullToRefresh'
 import { useTabSwipe } from './useTabSwipe'
 
 /**
@@ -26,6 +29,7 @@ import { useTabSwipe } from './useTabSwipe'
  *
  * On the phone a horizontal swipe on a bottom-bar page moves to the neighbouring tab
  * (`useTabSwipe`, spec 2026-11-26-social-feed-design §8.2); the page under the top row slides in.
+ * Pulling down at the top of any page asks for everything on the screen again (`usePullToRefresh`).
  */
 export function AppShell() {
   useScrollTopOnNavigate()
@@ -35,12 +39,17 @@ export function AppShell() {
   const groups = useMemo<NavGroup[]>(() => buildNavTree(t, spaceId), [t, spaceId])
   const tabs = useMemo(() => bottomTabs(t, spaceId), [t, spaceId])
   const swipe = useTabSwipe(tabs)
+  const qc = useQueryClient()
+  // everything is marked out of date; what is on the screen is asked for again (and awaited)
+  const refreshAll = useCallback(() => qc.invalidateQueries(), [qc])
+  const pull = usePullToRefresh(swipe.root, refreshAll)
 
   return (
     <div ref={swipe.root} className="min-h-[100dvh] lg:flex">
       <Sidebar groups={groups} spaceId={spaceId} />
       <div className="min-w-0 flex-1">
         <MobileTopRow spaceId={spaceId} />
+        <PullIndicator ref={pull.indicator} refreshing={pull.refreshing} />
         {/* The slide moves the page up to 24% sideways; this clip keeps that movement from ever
             widening the document, independent of the global html/body clip. `clip` (not
             `hidden`) is no scroll container, so sticky elements in the page still stick. */}

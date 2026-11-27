@@ -245,10 +245,20 @@ export function useSession(orgId: string | undefined, sessionId: string | undefi
   })
 }
 
-/** Every session query of the org + every assignment query (a completed session may move a cursor). */
+/**
+ * Every session query of the org + every assignment query (a completed session may move a cursor)
+ * + every list of posts: a session's post is in Flöde and on your profile, so finishing, pausing or
+ * correcting one changes what they show.
+ */
 function invalidateAll(qc: ReturnType<typeof useQueryClient>, orgId: string) {
   void qc.invalidateQueries({ queryKey: qk.sessionsRoot(orgId) })
   void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
+  invalidatePosts(qc)
+}
+
+/** The feed, every profile's posts and the single posts — a session's post changed (its photos, its text). */
+function invalidatePosts(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: qk.postsRoot() })
 }
 
 export type StartSessionInput = { assignment_id: string; plan_item_id: string } | { workout_id: string }
@@ -411,7 +421,10 @@ export function useAddSessionMedia(orgId: string, sessionId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (p: MediaUpload) => uploadMedia(`/api/sessions/${orgId}/${sessionId}`, p),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: qk.session(orgId, sessionId) }) },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.session(orgId, sessionId) })
+      invalidatePosts(qc)
+    },
   })
 }
 
@@ -427,7 +440,10 @@ export function useRemoveSessionMedia(orgId: string, sessionId: string) {
       return { before }
     },
     onError: (_e, _id, ctx) => { if (ctx?.before) qc.setQueryData(key, ctx.before) },
-    onSettled: () => { void qc.invalidateQueries({ queryKey: key }) },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: key })
+      invalidatePosts(qc)
+    },
   })
 }
 
@@ -441,6 +457,7 @@ export function useUpdatePost(orgId: string, sessionId: string) {
       const before = qc.getQueryData<Session>(key)
       if (before) qc.setQueryData<Session>(key, { ...before, post })
       void qc.invalidateQueries({ queryKey: key })
+      invalidatePosts(qc)
     },
   })
 }

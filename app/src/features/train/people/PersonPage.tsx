@@ -34,7 +34,7 @@ export function PersonPage() {
   const person = usePerson(userId)
 
   if (person.isLoading) return <p className="mt-10 text-center text-muted">{t('common:loading')}</p>
-  if (person.isError || !person.data) {
+  if (!person.data) {
     const missing = person.error instanceof ApiError && person.error.status === 404
     return (
       <div className="mt-8 space-y-6">

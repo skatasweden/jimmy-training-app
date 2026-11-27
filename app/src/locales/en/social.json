@@ -67,6 +67,7 @@
     },
     "new": "New",
     "requests": "Requests",
+    "requestsHint": "They see your training once you accept.",
     "title": "Notifications"
   },
   "person": {

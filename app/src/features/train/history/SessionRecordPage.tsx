@@ -37,7 +37,7 @@ export function SessionRecordPage() {
   }
 
   if (q.isLoading) return <p className="mt-6 text-[0.9rem] text-muted">{t('common:loading')}</p>
-  if (q.isError || !q.data) {
+  if (!q.data) {
     return <div className="mt-6"><EmptyState text={t('sessions:history.notFound')} action={<Link to={href('/train/history')} className={buttonClass({ variant: 'ghost' })}>{t('sessions:history.title')}</Link>} /></div>
   }
   const s = q.data

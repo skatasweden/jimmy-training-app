@@ -38,7 +38,7 @@ export function SessionPage() {
   const q = useSession(orgId, sessionId)
 
   if (q.isLoading) return <p className="mt-6 text-[0.9rem] text-muted">{t('common:loading')}</p>
-  if (q.isError || !q.data) {
+  if (!q.data) {
     return (
       <div className="mt-6">
         <EmptyState text={t('sessions:session.notFound')} action={<Link to={href('/train')} className={buttonClass({ variant: 'ghost' })}>{t('common:nav.today')}</Link>} />

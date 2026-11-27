@@ -37,6 +37,12 @@ const profile = (over: Partial<PersonProfile>): PersonProfile => ({
   person, is_self: false, following: 'none', follows_you: 'none', can_see: false, content: null, ...over,
 })
 
+const post = (id: string): Post => ({
+  id, kind: 'session', session_id: id, author: person, is_own: false, workout: { name: 'Ben' }, program: null, description: null, completed_at: new Date().toISOString(), published_at: new Date().toISOString(),
+  created_at: new Date().toISOString(), updated_at: new Date().toISOString(), stats: { duration_s: 600, sets: 3, kg_lifted: 0 },
+  media: [], exercise_names: {}, likes: { count: 0, liked_by_me: false }, comments: { count: 0 },
+})
+
 function renderPage() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -170,6 +176,22 @@ describe('PersonPage (spec 2026-11-26 social §5.2, §5.3)', () => {
     expect(card.getByText('52 min')).toBeTruthy()
     expect(card.getByText('12 set')).toBeTruthy()
     posts.data = { pages: [{ posts: [], next_cursor: null }] }
+  })
+
+  it('a refresh that fails keeps the profile and the posts already on screen', () => {
+    state.data = profile({ following: 'accepted', can_see: true, content: content({ sessions_completed: 3 }) })
+    state.isError = true
+    state.error = new Error('Failed to fetch')
+    const before = { ...posts }
+    Object.assign(posts, { isError: true, error: new Error('Failed to fetch'), data: { pages: [{ posts: [post('x1')], next_cursor: null }] } })
+    try {
+      renderPage()
+      expect(screen.getByRole('heading', { name: 'Testa Två' })).toBeTruthy()
+      expect(screen.getAllByTestId('post-card')).toHaveLength(1)
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      Object.assign(posts, before)
+    }
   })
 
   it('has an English translation', async () => {

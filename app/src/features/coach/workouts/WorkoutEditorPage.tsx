@@ -74,7 +74,7 @@ function EditWorkout({ workoutId }: { workoutId: string }) {
   const workout = useWorkout(orgId, workoutId)
 
   if (workout.isLoading) return <p className="text-[0.85rem] text-muted">{t('common:loading')}</p>
-  if (workout.isError || !workout.data) {
+  if (!workout.data) {
     return (
       <>
         <PageHeader title={t('workouts:list.title')} actions={<BackLink fallbackTo="/coach/workouts" />} />

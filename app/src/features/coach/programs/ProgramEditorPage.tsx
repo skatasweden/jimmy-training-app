@@ -78,7 +78,7 @@ function EditProgram({ programId }: { programId: string }) {
   const program = useProgram(orgId, programId)
 
   if (program.isLoading) return <p className="text-[0.85rem] text-muted">{t('common:loading')}</p>
-  if (program.isError || !program.data) {
+  if (!program.data) {
     return (
       <>
         <PageHeader title={t('programs:list.title')} actions={<BackLink fallbackTo="/coach/programs" />} />

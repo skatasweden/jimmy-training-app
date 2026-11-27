@@ -22,6 +22,14 @@
     overflow-x: clip;
     overscroll-behavior-x: none;
   }
+  /* Pulling down at the top of a page is the app's own refresh (usePullToRefresh in AppShell).
+     `none` switches the browser's own pull off (Chrome reloading the whole page), so the two never
+     both happen, and stops the page's bounce — on iOS the bounce would drag the sticky top row
+     down over the refresh chip that comes out from under it. */
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
   /* What people write can be one long word — "Valfri kondition (cykel/löpning/rodd/airbike/
      simning/längdskidor)": it breaks at the edge of its box instead of pushing the box wider. */
   html {

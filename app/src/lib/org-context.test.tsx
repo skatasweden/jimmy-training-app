@@ -74,6 +74,17 @@ describe('OrgProvider', () => {
     expect(screen.getByTestId('probe').textContent).toBe('owner')
   })
 
+  it('a refresh that fails while the space is on screen keeps it (bad signal in the gym is not "not found")', () => {
+    orgState.isLoading = false
+    orgState.isError = true
+    orgState.data = { id: 'o1', name: 'Fia', is_personal: true }
+    roleState.isLoading = false
+    roleState.isError = true
+    roleState.data = { role: 'owner' }
+    renderAt('/o/o1/train')
+    expect(screen.getByTestId('probe').textContent).toBe('owner')
+  })
+
   it('an old team organization is not a space: back to / (which forwards to your own space)', () => {
     orgState.isLoading = false
     orgState.data = { id: 'o1', name: 'Klubben', is_personal: false }
