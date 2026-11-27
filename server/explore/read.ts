@@ -15,9 +15,12 @@ import type { ExerciseMedia } from '../exercise/shared.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { ScheduleMode } from '../program/validate.js'
 import { likeEscape } from '../program/read.js'
+import { personSummaries } from '../social/people.js'
+import { ratingSummaries, type RatingSummaryDto } from '../review/engine.js'
 import {
-  EXPLORE_LIMIT_DEFAULT, EXPLORE_LIMIT_MAX,
-  type ExploreDayDto, type ExploreProgramDto, type ExploreProgramSummaryDto,
+  EXPLORE_LIMIT_DEFAULT, EXPLORE_LIMIT_MAX, EXPLORE_RATING_SORT_WINDOW,
+  type ExploreCategoryDto, type ExploreCreator, type ExploreDayDto, type ExploreProgramDto, type ExploreProgramSummaryDto,
+  type OwnProgramContentDto,
 } from './shared.js'
 
 const Q_MAX = 80
@@ -43,35 +46,80 @@ function one<T>(v: T | T[] | null | undefined): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : (v ?? null)
 }
 
-/** Creator display names: real org → org name; personal space → the owner's display name. ONE profiles query. */
-async function creatorNames(supabase: SupabaseClient, orgs: OrgEmbed[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  const personalOwners = [...new Set(orgs.filter((o) => o.is_personal && o.created_by).map((o) => o.created_by as string))]
-  const profiles = new Map<string, string>()
-  if (personalOwners.length > 0) {
-    const { data } = await supabase.from('user_profiles').select('id, display_name').in('id', personalOwners)
-    for (const p of data ?? []) profiles.set(p.id as string, p.display_name as string)
-  }
+/**
+ * Who made it: a personal space → its owner (display name, user id, picture — ONE profiles query
+ * and at most one Storage call); an old shared organization → its name, no person.
+ */
+async function creators(supabase: SupabaseClient, orgs: OrgEmbed[]): Promise<Map<string, ExploreCreator>> {
+  const out = new Map<string, ExploreCreator>()
+  const owners = [...new Set(orgs.filter((o) => o.is_personal && o.created_by).map((o) => o.created_by as string))]
+  const people = owners.length > 0 ? (await personSummaries(supabase, owners)) ?? new Map() : new Map()
   for (const o of orgs) {
-    out.set(o.id, o.is_personal ? (profiles.get(o.created_by ?? '') ?? o.name) : o.name)
+    const person = o.is_personal && o.created_by ? people.get(o.created_by) : undefined
+    out.set(o.id, person
+      ? { org_id: o.id, user_id: person.id, name: person.display_name || o.name, avatar_url: person.avatar_url }
+      : { org_id: o.id, user_id: o.is_personal ? o.created_by : null, name: o.name, avatar_url: null })
   }
   return out
 }
+
+const NO_RATING: RatingSummaryDto = { average: null, count: 0 }
 
 const LIST_SELECT =
   'id, org_id, name, description, category, schedule_mode, length_weeks, cover, updated_at, ' +
   'days:program_days(count), org:organizations!inner(id, name, is_personal, created_by, deleted_at)'
 
+export const EXPLORE_SCOPES = ['all', 'friends'] as const
+export type ExploreScope = (typeof EXPLORE_SCOPES)[number]
+export const EXPLORE_SORTS = ['recent', 'rating'] as const
+export type ExploreSort = (typeof EXPLORE_SORTS)[number]
+
 export interface ExploreFilters {
   q?: string
   category?: string
   creator?: string
+  /** all (default) | friends — only the programs of people who accepted you as a follower. */
+  scope?: string
+  /** recent (default, last changed first) | rating (best average first, unrated last). */
+  sort?: string
   limit?: string
   offset?: string
 }
 
-/** null on a DB error (route answers 500). An unknown creator shape matches nothing; limits clamp. */
-export async function listExplorePrograms(supabase: SupabaseClient, filters: ExploreFilters): Promise<ExploreProgramSummaryDto[] | null> {
+export type ExploreListResult =
+  | { ok: true; programs: ExploreProgramSummaryDto[] }
+  | { ok: false; status: 400 | 500; error: string }
+
+/** The spaces of the people `viewerId` follows (accepted). null on a DB error. */
+async function friendSpaces(supabase: SupabaseClient, viewerId: string): Promise<string[] | null> {
+  const { data: follows, error } = await supabase.from('follows').select('followee_id').eq('follower_id', viewerId).eq('status', 'accepted')
+  if (error) {
+    console.error('[explore] follows read failed', error.message)
+    return null
+  }
+  const people = (follows ?? []).map((f) => f.followee_id as string)
+  if (people.length === 0) return []
+  const { data: orgs, error: orgErr } = await supabase
+    .from('organizations').select('id').eq('is_personal', true).in('created_by', people).is('deleted_at', null)
+  if (orgErr) {
+    console.error('[explore] friend spaces read failed', orgErr.message)
+    return null
+  }
+  return (orgs ?? []).map((o) => o.id as string)
+}
+
+/**
+ * Everybody's public programs, filtered and sorted, each with who made it and its rating. An
+ * unknown creator shape matches nothing; limits clamp. `scope=friends` needs a person (`viewerId`).
+ * Sorting by rating reads at most EXPLORE_RATING_SORT_WINDOW programs (the newest), sorts them on
+ * the average (then the count, then the newest) and pages through that — plenty for this app.
+ */
+export async function listExplorePrograms(supabase: SupabaseClient, filters: ExploreFilters, viewerId: string | null = null): Promise<ExploreListResult> {
+  const scope = (filters.scope ?? 'all').trim() || 'all'
+  if (!(EXPLORE_SCOPES as readonly string[]).includes(scope)) return { ok: false, status: 400, error: 'invalid_scope' }
+  const sort = (filters.sort ?? 'recent').trim() || 'recent'
+  if (!(EXPLORE_SORTS as readonly string[]).includes(sort)) return { ok: false, status: 400, error: 'invalid_sort' }
+
   let query = supabase
     .from('programs')
     .select(LIST_SELECT)
@@ -80,39 +128,98 @@ export async function listExplorePrograms(supabase: SupabaseClient, filters: Exp
     .is('org.deleted_at', null)
   const q = (filters.q ?? '').trim().slice(0, Q_MAX)
   if (q) query = query.ilike('name', `%${likeEscape(q)}%`)
+  // Case-insensitive exact match: "skidor" finds "Skidor" (the category is free text).
   const category = (filters.category ?? '').trim().slice(0, CATEGORY_MAX)
-  if (category) query = query.eq('category', category)
+  if (category) query = query.ilike('category', likeEscape(category))
   const creator = (filters.creator ?? '').trim()
   if (creator) {
-    if (!UUID_RE.test(creator)) return []
+    if (!UUID_RE.test(creator)) return { ok: true, programs: [] }
     query = query.eq('org_id', creator)
+  }
+  if (scope === 'friends') {
+    if (!viewerId) return { ok: true, programs: [] }
+    const spaces = await friendSpaces(supabase, viewerId)
+    if (!spaces) return { ok: false, status: 500, error: 'list_failed' }
+    if (spaces.length === 0) return { ok: true, programs: [] }
+    query = query.in('org_id', spaces)
   }
   const limit = Math.min(Math.max(Number(filters.limit) || EXPLORE_LIMIT_DEFAULT, 1), EXPLORE_LIMIT_MAX)
   const offset = Math.max(Number(filters.offset) || 0, 0)
-  const { data, error } = await query.order('updated_at', { ascending: false }).range(offset, offset + limit - 1)
+  const ordered = query.order('updated_at', { ascending: false }).order('id', { ascending: false })
+  const { data, error } = sort === 'rating'
+    ? await ordered.limit(EXPLORE_RATING_SORT_WINDOW)
+    : await ordered.range(offset, offset + limit - 1)
   if (error) {
     console.error('[explore] list failed', error.message)
-    return null
+    return { ok: false, status: 500, error: 'list_failed' }
   }
   const rows = (data ?? []) as unknown as Array<ProgramEmbed & { days: Array<{ count: number }> }>
-  const live = rows.filter((r) => !!one(r.org) && one(r.org)!.deleted_at === null)
-  const names = await creatorNames(supabase, live.map((r) => one(r.org)!))
-  const urls = await signCovers(supabase, live.map((r) => r.cover))
-  return live.map((r) => ({
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    category: r.category ?? null,
-    schedule_mode: r.schedule_mode,
-    length_weeks: r.length_weeks ?? null,
-    day_count: r.days?.[0]?.count ?? 0,
-    cover_url: coverUrlOf(r.cover, urls),
-    creator: { org_id: r.org_id, name: names.get(r.org_id) ?? one(r.org)!.name },
-  }))
+  let live = rows.filter((r) => !!one(r.org) && one(r.org)!.deleted_at === null)
+  const ratings = await ratingSummaries(supabase, live.map((r) => r.id))
+  if (!ratings) return { ok: false, status: 500, error: 'list_failed' }
+  if (sort === 'rating') {
+    const at = new Map(live.map((r, i) => [r.id, i]))
+    live = [...live].sort((a, b) => {
+      const ra = ratings.get(a.id) ?? NO_RATING
+      const rb = ratings.get(b.id) ?? NO_RATING
+      return (rb.average ?? -1) - (ra.average ?? -1) || rb.count - ra.count || at.get(a.id)! - at.get(b.id)!
+    }).slice(offset, offset + limit)
+  }
+  const [who, urls] = await Promise.all([
+    creators(supabase, live.map((r) => one(r.org)!)),
+    signCovers(supabase, live.map((r) => r.cover)),
+  ])
+  return {
+    ok: true,
+    programs: live.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      category: r.category ?? null,
+      schedule_mode: r.schedule_mode,
+      length_weeks: r.length_weeks ?? null,
+      day_count: r.days?.[0]?.count ?? 0,
+      cover_url: coverUrlOf(r.cover, urls),
+      creator: who.get(r.org_id) ?? { org_id: r.org_id, user_id: null, name: one(r.org)!.name, avatar_url: null },
+      rating: ratings.get(r.id) ?? { ...NO_RATING },
+    })),
+  }
+}
+
+/**
+ * The categories in use among the public programs, for the filter: grouped without regard to case
+ * or surrounding spaces, shown in the spelling most programs use, most used first. null on a DB error.
+ */
+export async function listExploreCategories(supabase: SupabaseClient): Promise<ExploreCategoryDto[] | null> {
+  const { data, error } = await supabase
+    .from('programs')
+    .select('category, org:organizations!inner(deleted_at)')
+    .eq('visibility', 'public')
+    .is('deleted_at', null)
+    .is('org.deleted_at', null)
+    .not('category', 'is', null)
+    .limit(EXPLORE_RATING_SORT_WINDOW)
+  if (error) {
+    console.error('[explore] categories read failed', error.message)
+    return null
+  }
+  const groups = new Map<string, { count: number; spellings: Map<string, number> }>()
+  for (const r of (data ?? []) as Array<{ category: string | null }>) {
+    const name = (r.category ?? '').trim()
+    if (!name) continue
+    const key = name.toLocaleLowerCase('sv')
+    const g = groups.get(key) ?? { count: 0, spellings: new Map<string, number>() }
+    g.count += 1
+    g.spellings.set(name, (g.spellings.get(name) ?? 0) + 1)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+    .map((g) => ({ name: [...g.spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'sv'))[0]![0], count: g.count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'sv'))
 }
 
 const DETAIL_SELECT =
-  'id, org_id, name, description, category, schedule_mode, length_weeks, cover, ' +
+  'id, org_id, name, description, category, schedule_mode, length_weeks, visibility, source_program_id, cover, ' +
   'days:program_days(id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, ' +
   'workout:workouts(id, org_id, name, est_duration_min, cover, deleted_at, ' +
   'rows:workout_exercises(id, position, exercise_id, superset_group, prescription, ' +
@@ -121,21 +228,42 @@ const DETAIL_SELECT =
 
 /** The full closure of ONE public program, or null (missing / private / soft-deleted / dead org — indistinguishable). */
 export async function readExploreProgram(supabase: SupabaseClient, programId: string): Promise<ExploreProgramDto | null> {
+  const r = await readClosure(supabase, programId, null)
+  if (!r) return null
+  const { visibility: _v, source_program_id: _s, source_creator: _c, ...dto } = r
+  return dto
+}
+
+/**
+ * The same closure of ONE program of YOUR space, whatever its visibility — what "Visa innehåll"
+ * shows for your own and followed programs (the caller has passed requireMembership for orgId).
+ * null when it is missing, deleted or lives in another space.
+ */
+export async function readOwnProgramContent(supabase: SupabaseClient, orgId: string, programId: string): Promise<OwnProgramContentDto | null> {
+  return readClosure(supabase, programId, orgId)
+}
+
+/**
+ * THE fail-closed closure (spec 2026-08-28 §2.3): `ownOrgId` null = a live PUBLIC program in a
+ * live space (the read without membership); a space id = a live program of that space, any
+ * visibility. Everything below the program is re-bound to the program's space either way.
+ */
+async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId: string | null): Promise<OwnProgramContentDto | null> {
   if (!UUID_RE.test(programId)) return null
-  const { data, error } = await supabase
+  let query = supabase
     .from('programs')
     .select(DETAIL_SELECT)
     .eq('id', programId)
-    .eq('visibility', 'public')
     .is('deleted_at', null)
     .is('org.deleted_at', null)
-    .maybeSingle()
+  query = ownOrgId ? query.eq('org_id', ownOrgId) : query.eq('visibility', 'public')
+  const { data, error } = await query.maybeSingle()
   if (error) {
     console.error('[explore] read failed', error.message)
     return null
   }
   if (!data) return null
-  const row = data as unknown as ProgramEmbed & { days: DayEmbed[] }
+  const row = data as unknown as ProgramEmbed & { days: DayEmbed[]; visibility: 'private' | 'public'; source_program_id: string | null }
   const org = one(row.org)
   if (!org || org.deleted_at !== null) return null
 
@@ -161,10 +289,18 @@ export async function readExploreProgram(supabase: SupabaseClient, programId: st
       if (ex.media?.video?.path) mediaPaths.push(ex.media.video.path)
     }
   }
-  const [coverUrls, mediaUrls, names] = await Promise.all([
+  // Your copy: who made the program it came from (while that one is still live), for the header.
+  const sourceOrg = ownOrgId && row.source_program_id
+    ? await supabase.from('programs').select('org:organizations!inner(id, name, is_personal, created_by, deleted_at)')
+      .eq('id', row.source_program_id).is('deleted_at', null).is('org.deleted_at', null).maybeSingle()
+      .then((r) => (r.data ? one((r.data as unknown as { org: OrgEmbed | OrgEmbed[] | null }).org) : null))
+    : null
+  const [coverUrls, mediaUrls, who, ratings] = await Promise.all([
     signCovers(supabase, covers),
     signObjectUrls(supabase, EXERCISE_MEDIA_BUCKET, mediaPaths).then((m) => m ?? new Map<string, string>()),
-    creatorNames(supabase, [org]),
+    creators(supabase, sourceOrg ? [org, sourceOrg] : [org]),
+    // your copy carries the rating of the public program it was copied from
+    ratingSummaries(supabase, [row.visibility === 'public' ? row.id : row.source_program_id ?? row.id]),
   ])
 
   const dayDtos: ExploreDayDto[] = days.map((d) => ({
@@ -213,7 +349,11 @@ export async function readExploreProgram(supabase: SupabaseClient, programId: st
     length_weeks: row.length_weeks ?? null,
     day_count: dayDtos.length,
     cover_url: coverUrlOf(row.cover, coverUrls),
-    creator: { org_id: row.org_id, name: names.get(row.org_id) ?? org.name },
+    creator: who.get(row.org_id) ?? { org_id: row.org_id, user_id: null, name: org.name, avatar_url: null },
+    rating: ratings?.get(row.visibility === 'public' ? row.id : row.source_program_id ?? row.id) ?? { ...NO_RATING },
+    visibility: row.visibility,
+    source_program_id: row.source_program_id ?? null,
+    source_creator: sourceOrg ? who.get(sourceOrg.id) ?? null : null,
     days: dayDtos,
   }
 }

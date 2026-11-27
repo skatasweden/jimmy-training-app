@@ -54,7 +54,8 @@ import { addPlanItem } from '../assignment-plan/add.js'
 import { removePlanItem } from '../assignment-plan/remove.js'
 import { movePlanItem } from '../assignment-plan/move.js'
 import { normalizeAdd, normalizeMove, normalizeReorder, normalizeSkip } from '../assignment-plan/validate.js'
-import { listExplorePrograms, readExploreProgram } from '../explore/read.js'
+import { listExploreCategories, listExplorePrograms, readExploreProgram, readOwnProgramContent } from '../explore/read.js'
+import { listReviews, removeReview, upsertReview } from '../review/engine.js'
 import { followProgram } from '../explore/follow.js'
 import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
@@ -391,6 +392,12 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!p) return objectDeniedV1(c)
     return c.json({ data: p })
   })
+  // 1.9.0 — everything in one of your programs (days → workouts → prescriptions → exercises)
+  app.get('/programs/:id/content', boundProgram, async (c) => {
+    const p = await readOwnProgramContent(supabase, c.get('orgId'), c.req.param('id'))
+    if (!p) return objectDeniedV1(c)
+    return c.json({ data: p })
+  })
   app.patch('/programs/:id', coach, boundProgram, async (c) => {
     const r = await updateProgram(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
@@ -541,12 +548,41 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
   // ── explore: everybody's public programs, and follow (1.2.0) ──
   app.get('/explore/programs', async (c) => {
     const p = parsePagination(c)
-    const list = await listExplorePrograms(supabase, {
+    const r = await listExplorePrograms(supabase, {
       q: c.req.query('q'), category: c.req.query('category'), creator: c.req.query('creator'),
+      scope: c.req.query('scope'), sort: c.req.query('sort'),
       limit: String(p.limit + 1), offset: String(p.offset),
-    })
-    if (!list) return apiError(c, 'internal_error', '')
+    }, c.get('userId') ?? null)
+    if (!r.ok) return r.status === 400 ? apiError(c, 'validation_error', 'scope must be all|friends, sort must be recent|rating', { reason: r.error }) : apiError(c, 'internal_error', '')
+    const list = r.programs
     return c.json({ data: list.slice(0, p.limit), pagination: { limit: p.limit, offset: p.offset, has_more: list.length > p.limit } })
+  })
+  // 1.9.0 — the categories in use among public programs (the filter's choices)
+  app.get('/explore/categories', async (c) => {
+    const list = await listExploreCategories(supabase)
+    if (!list) return apiError(c, 'internal_error', '')
+    return c.json({ data: list })
+  })
+  // 1.9.0 — reviews: one per person per public program (rating 1–5 + optional text)
+  const reviewError = (c: Ctx, r: { status: number; error: string }) =>
+    r.status === 403
+      ? apiError(c, 'forbidden', r.error === 'own_program' ? 'You cannot review your own program' : r.error === 'not_followed' ? 'Follow the program first — reviews come from people who follow or have followed it' : 'This belongs to a person (no service caller)', { reason: r.error })
+      : engineError(c, r)
+  app.get('/explore/programs/:id/reviews', async (c) => {
+    const p = parsePagination(c)
+    const r = await listReviews(supabase, c.get('userId') ?? null, c.req.param('id'), p)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.reviews, pagination: { limit: p.limit, offset: p.offset, has_more: r.has_more } })
+  })
+  app.put('/explore/programs/:id/reviews/mine', async (c) => {
+    const r = await upsertReview(supabase, c.get('userId') ?? null, c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return reviewError(c, r)
+    return c.json({ data: { review: r.review, rating: r.rating } }, r.created ? 201 : 200)
+  })
+  app.delete('/explore/programs/:id/reviews/mine', async (c) => {
+    const r = await removeReview(supabase, c.get('userId') ?? null, c.req.param('id'))
+    if (!r.ok) return reviewError(c, r)
+    return c.json({ data: { removed: r.removed, rating: r.rating } })
   })
   app.get('/explore/programs/:id', async (c) => {
     const program = await readExploreProgram(supabase, c.req.param('id'))

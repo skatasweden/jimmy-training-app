@@ -3,6 +3,7 @@
  *   GET    /:orgId                          G2 (any member reads the catalog)              read.ts list
  *   POST   /:orgId                          G2 + G4 owner|coach + G5 + G3 (days→workouts)   create.ts
  *   GET    /:orgId/:programId               G2 + G3 (requireBoundObject)                   read.ts
+ *   GET    /:orgId/:programId/content       G2 + G3 — days → workouts → rows → exercises     explore/read.ts readOwnProgramContent
  *   PATCH  /:orgId/:programId               G2 + G4 + G3 + G5 (WRITABLE_FIELDS) + mode lock update.ts
  *   PUT    /:orgId/:programId/days          G2 + G4 + G3 + G5 (day allow-list) + G3 (days)  days.ts
  *   DELETE /:orgId/:programId               G2 + G4 + G3 — soft delete (409 program_in_use while OPEN assignments exist) update.ts
@@ -25,6 +26,7 @@ import { duplicateProgram } from './duplicate.js'
 import { listPrograms, readProgram } from './read.js'
 import { replaceProgramDays } from './days.js'
 import { softDeleteProgram, updateProgram } from './update.js'
+import { readOwnProgramContent } from '../explore/read.js'
 
 export function createProgramRoutes(deps: AppDeps): Hono<AppEnv> {
   const { supabase } = deps
@@ -48,6 +50,13 @@ export function createProgramRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get('/:orgId/:programId', m, bound, async (c) => {
     const p = await readProgram(supabase, c.get('orgId'), c.req.param('programId'))
+    if (!p) return c.json({ error: 'not_found' }, 404)
+    return c.json(p)
+  })
+
+  // Everything in it, read-only — the same closure as a public program's page ("Visa innehåll").
+  app.get('/:orgId/:programId/content', m, bound, async (c) => {
+    const p = await readOwnProgramContent(supabase, c.get('orgId'), c.req.param('programId'))
     if (!p) return c.json({ error: 'not_found' }, 404)
     return c.json(p)
   })

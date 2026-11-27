@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.8.0'
+export const V1_VERSION = '1.9.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -157,6 +157,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   ] },
   { method: 'post', path: '/programs', summary: 'Create a program, optionally with its days inline.', request: 'ProgramInput', response: { schema: 'Program', status: 201 }, coachOnly: true },
   { method: 'get', path: '/programs/:id', summary: 'Read one program with its days.', response: { schema: 'Program' } },
+  { method: 'get', path: '/programs/:id/content', summary: 'Everything in one of your programs, read-only (1.9.0): days → workouts → prescriptions → exercises — the same shape as a public program, plus visibility and source_program_id.', response: { schema: 'OwnProgramContent' } },
   { method: 'patch', path: '/programs/:id', summary: 'Update program meta (partial). The schedule mode is locked once days or assignments exist.', request: 'ProgramMetaInput', response: { schema: 'Program' }, coachOnly: true },
   { method: 'put', path: '/programs/:id/days', summary: 'Replace the whole day list atomically (sequence: ordered list; weekly: week × weekday).', request: 'ProgramDaysInput', response: { schema: 'Program' }, coachOnly: true },
   { method: 'delete', path: '/programs/:id', summary: 'Soft-delete a program (409 while it has open assignments).', response: { schema: 'Deleted' }, coachOnly: true },
@@ -195,8 +196,14 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'q', schema: { type: 'string' }, description: 'Name contains (case-insensitive).' },
     { name: 'category', schema: { type: 'string' }, description: 'Exact category.' },
     { name: 'creator', schema: { type: 'string', format: 'uuid' }, description: 'Only this creator (creator.org_id).' },
+    { name: 'scope', schema: { type: 'string', enum: ['all', 'friends'], default: 'all' }, description: 'friends = only programs by people who accepted you as a follower (1.9.0).' },
+    { name: 'sort', schema: { type: 'string', enum: ['recent', 'rating'], default: 'recent' }, description: 'recent = last changed first; rating = best average first, then most ratings, unrated last (1.9.0).' },
     ...PAGINATION,
   ] },
+  { method: 'get', path: '/explore/categories', summary: 'The categories in use among public programs, most used first (1.9.0) — the values for the category filter.', response: { schema: 'ExploreCategory', list: true } },
+  { method: 'get', path: '/explore/programs/:id/reviews', summary: 'The reviews of a public program (1.9.0): the average and count, your own review, whether you may write one (can_review / reason), the newest reviews.', response: { schema: 'ProgramReviews' }, query: [...PAGINATION] },
+  { method: 'put', path: '/explore/programs/:id/reviews/mine', summary: 'Write or change your review of a public program (1.9.0): rating 1–5 and an optional text. Only for a program you follow or have followed, never your own (forbidden, details.reason own_program | not_followed). Reviews are public.', request: 'ReviewInput', response: { schema: 'ReviewWritten', status: 201 } },
+  { method: 'delete', path: '/explore/programs/:id/reviews/mine', summary: 'Remove your review of a program (1.9.0). Idempotent.', response: { schema: 'ReviewRemoved' } },
   { method: 'get', path: '/explore/programs/:id', summary: 'Read one public program in full: days, workouts, prescriptions, exercises.', response: { schema: 'ExploreProgram' } },
   { method: 'post', path: '/explore/programs/:id/follow', summary: 'Follow a public program: copies it into YOUR space (your own editable program + workouts) and starts it for you.', response: { schema: 'Followed', status: 201 }, query: [DATE_PARAM] },
 
@@ -682,11 +689,31 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this planned item; omit to add last.' }) }, ['workout_id'])
   const planSkip = obj({ reason: nullable(str(500)) })
   const planMove = obj({ scheduled_date: { type: 'string', format: 'date' } }, ['scheduled_date'])
-  const exploreCreator = obj({ org_id: { ...uuid, description: "The creator's space id — usable as the creator filter." }, name: str() })
+  const exploreCreator = obj({
+    org_id: { ...uuid, description: "The creator's space id — usable as the creator filter." },
+    user_id: nullable({ ...uuid, description: 'The person who made it (1.9.0) — GET /people/{id}.' }),
+    name: str(),
+    avatar_url: nullable({ type: 'string', description: 'Signed URL (1 h) of their profile picture (1.9.0).' }),
+  })
+  const ratingSummary = obj({ average: nullable({ type: 'number', minimum: 1, maximum: 5, description: 'One decimal; null before the first review.' }), count: { type: 'integer' } }, ['average', 'count'])
   const exploreSummaryProps = {
     id: uuid, name: str(), description: nullable(str()), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
     length_weeks: nullable({ type: 'integer' }), day_count: { type: 'integer' }, cover_url: coverUrl, creator: exploreCreator,
+    rating: { ...ratingSummary, description: 'Calculated from the reviews (1.9.0).' },
   }
+  const exploreCategory = obj({ name: str(), count: { type: 'integer' } }, ['name', 'count'])
+  const review = obj({
+    id: uuid, rating: { type: 'integer', minimum: 1, maximum: 5 }, body: nullable(str(1000)), created_at: ts, updated_at: ts,
+    author: obj({ id: uuid, display_name: str(), avatar_url: nullable({ type: 'string' }) }),
+  })
+  const programReviews = obj({
+    rating: ratingSummary, mine: nullable(review), can_review: { type: 'boolean' },
+    reason: nullable({ type: 'string', enum: ['own_program', 'not_followed'], description: 'Why can_review is false.' }),
+    items: { type: 'array', items: review, description: 'Newest first.' },
+  })
+  const reviewInput = obj({ rating: { type: 'integer', minimum: 1, maximum: 5 }, body: nullable({ ...str(1000), description: 'Optional text; empty = none.' }) }, ['rating'])
+  const reviewWritten = obj({ review, rating: ratingSummary })
+  const reviewRemoved = obj({ removed: { type: 'boolean' }, rating: ratingSummary })
   const exploreProgramSummary = obj(exploreSummaryProps)
   const exploreDay = obj({
     sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }), weekday: nullable({ type: 'integer' }), slot: { type: 'integer' },
@@ -700,6 +727,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     })),
   })
   const exploreProgram = obj({ ...exploreSummaryProps, days: { type: 'array', items: exploreDay } })
+  const ownProgramContent = obj({
+    ...exploreSummaryProps, days: { type: 'array', items: exploreDay },
+    visibility: { type: 'string', enum: ['private', 'public'] },
+    source_program_id: nullable({ ...uuid, description: 'The public program this is your copy of; its rating is the one shown.' }),
+    source_creator: nullable({ ...exploreCreator, description: 'Who made the program your copy came from (while it is live).' }),
+  })
   const followed = obj({ program_id: { ...uuid, description: 'YOUR copy of the program (in your space) — edit it like any program of yours.' }, assignment_id: { ...uuid, description: 'Your assignment on the copy — its plan is what Idag shows.' } }, ['program_id', 'assignment_id'])
   const favorite = obj({ workout_id: uuid, created_at: ts, workout: workoutSummary })
   const favoriteMark = obj({ workout_id: uuid, favorite: { type: 'boolean' } }, ['workout_id', 'favorite'])
@@ -904,6 +937,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
+    ExploreCategory: exploreCategory, ProgramReviews: programReviews, ReviewInput: reviewInput, ReviewWritten: reviewWritten, ReviewRemoved: reviewRemoved, OwnProgramContent: ownProgramContent,
     Favorite: favorite, FavoriteMark: favoriteMark,
     Person: person, PersonResult: personResult, PersonProfile: personProfile, OwnProfile: ownProfile, OwnProfilePatch: ownProfilePatch,
     Follow: follow, FollowState: followState, FollowerState: followerState, Notification: notification, Notifications: notifications, UnreadCount: unreadCountSchema, MarkedRead: markedRead,

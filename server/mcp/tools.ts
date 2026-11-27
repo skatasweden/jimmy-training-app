@@ -121,8 +121,13 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   },
 
   // ── explore + follow ──
-  { name: 'explore_programs', title: 'Find public programs', route: 'get /explore/programs', description: 'Search the public programs of every account.' },
+  { name: 'explore_programs', title: 'Find public programs', route: 'get /explore/programs', description: 'Search the public programs of every account. Each carries its rating (average + count) and who made it. scope "friends" = only people who accepted the person as a follower; sort "rating" = best rated first.' },
   { name: 'get_public_program', title: 'Read a public program', route: 'get /explore/programs/:id', path: id('program_id', 'A public program (from explore_programs).'), description: 'One public program in full — days, workouts, prescriptions, exercises — to judge it before following.' },
+  { name: 'list_program_categories', title: 'Program categories', route: 'get /explore/categories', description: 'The categories in use among public programs (e.g. Skidor, Simning), most used first — the values for explore_programs\' category filter.' },
+  { name: 'get_program_reviews', title: 'Read the reviews of a program', route: 'get /explore/programs/:id/reviews', path: id('program_id', 'A public program.'), description: 'The average rating, how many have rated it, the newest reviews, the person\'s own review and whether they may write one.' },
+  { name: 'review_program', title: 'Rate and review a program', route: 'put /explore/programs/:id/reviews/mine', path: id('program_id', 'The public program (for a copy the person follows: its source_program_id).'), description: 'Write or change the person\'s review: rating 1–5 and an optional text. Only for a program they follow or have followed, never their own. Reviews are public — write only what the person said, and ask before posting.' },
+  { name: 'remove_program_review', title: 'Remove a review', route: 'delete /explore/programs/:id/reviews/mine', path: id('program_id', 'The program.'), description: 'Remove the person\'s review of a public program (the rating then no longer counts it).' },
+  { name: 'get_program_content', title: 'Read everything in one of your programs', route: 'get /programs/:id/content', path: id('program_id', 'A program of the person\'s space.'), description: 'Days → workouts → prescriptions → exercises of one of the person\'s own programs in one call.' },
   { name: 'follow_program', title: 'Follow a public program', route: 'post /explore/programs/:id/follow', path: id('program_id', 'The public program to follow.'), description: 'Follow a public program: it is copied into the person\'s own space (theirs to change) and started for them. Answers the copy\'s program_id and the assignment_id whose plan drives their training.' },
 
   // ── assignments + the plan ──

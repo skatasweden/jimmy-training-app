@@ -139,11 +139,6 @@
     "upcoming": "Starts {{date}}"
   },
   "trainPrograms": {
-    "circle": "{{name}}",
-    "circleFollowing": "{{name}}, following",
-    "empty": "You have no programs yet. Follow one below.",
-    "find": "Find programs",
-    "mine": "My programs",
     "title": "Programs"
   },
   "weekday": {

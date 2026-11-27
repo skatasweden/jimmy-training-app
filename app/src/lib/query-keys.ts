@@ -16,6 +16,8 @@ export const qk = {
   programs: (orgId: string, filters?: Record<string, string | undefined>) =>
     filters ? (['org', orgId, 'programs', 'list', filters] as const) : (['org', orgId, 'programs', 'list'] as const),
   program: (orgId: string, programId: string) => ['org', orgId, 'programs', 'one', programId] as const,
+  /** Everything in one of your programs, read-only ("Visa innehåll"). */
+  programContent: (orgId: string, programId: string) => ['org', orgId, 'programs', 'content', programId] as const,
   /** Prefix of every assignment query in the org (list · mine · one) — invalidate after any assignment mutation. */
   assignmentsRoot: (orgId: string) => ['org', orgId, 'assignments'] as const,
   assignments: (orgId: string, filters?: Record<string, string | undefined>) =>
@@ -47,6 +49,10 @@ export const qk = {
   explore: (filters?: Record<string, string | undefined>) =>
     filters ? (['explore', 'programs', 'list', filters] as const) : (['explore', 'programs', 'list'] as const),
   exploreProgram: (programId: string) => ['explore', 'programs', 'one', programId] as const,
+  /** The categories in use among public programs (the filter's choices). */
+  exploreCategories: () => ['explore', 'categories'] as const,
+  /** The reviews of one public program (spec 2026-11-27). Invalidate ['explore'] after a review write: the lists carry the rating. */
+  programReviews: (programId: string) => ['explore', 'reviews', programId] as const,
   /** User-scoped (like profile): people, follows, notifications (spec 2026-11-26 social). Invalidate the root after any follow write. */
   socialRoot: () => ['social'] as const,
   peopleSearch: (q: string) => ['social', 'people', 'search', q] as const,
