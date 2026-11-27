@@ -19,7 +19,7 @@ export function ExerciseDetail({ orgId, exerciseId }: { orgId: string; exerciseI
       {urls.data?.video ? (
         // The clip in its own shape (the demo clips are 4:5, some wider): looped and muted like a
         // demo, the image as its poster, never taller than most of the screen.
-        <video src={urls.data.video} poster={urls.data.image ?? undefined} autoPlay muted loop controls playsInline preload="metadata" className="mx-auto block max-h-[60vh] w-full rounded bg-ink object-contain" />
+        <video src={urls.data.video} poster={urls.data.image ?? undefined} autoPlay muted loop controls playsInline preload="metadata" className="mx-auto block max-h-[70vh] w-full rounded bg-ink object-contain" />
       ) : urls.data?.image ? (
         <img src={urls.data.image} alt="" className="w-full rounded object-cover" />
       ) : null}
