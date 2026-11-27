@@ -36,6 +36,9 @@ tmp/
 # Partial downloads
 *.crdownload
 
+# Raw exercise demo videos from Sara (13 GB of 4K .mov) + their phone renders — the app gets them through the API
+Sara-finland-tyngdlyfterska/
+
 # Business folder: real athlete/client data + Bilder (photos, 1.4 GB zip)
 Bussines-finsksisu/kunden/real/
 Bilder/

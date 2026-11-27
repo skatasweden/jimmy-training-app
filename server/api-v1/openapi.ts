@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.9.0'
+export const V1_VERSION = '1.10.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -105,6 +105,7 @@ export interface V1RouteEntry {
 }
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
+const EXERCISE_MEDIA_KIND_PARAM = { schema: { type: 'string', enum: ['image', 'video'] }, description: 'image = the still shown before the video plays; video = the demo clip.' }
 const CURSOR_PARAM: V1QueryParam = { name: 'cursor', schema: { type: 'string' }, description: 'next_cursor of the previous page; leave out for the first page.' }
 const PAGINATION: V1QueryParam[] = [
   { name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, description: 'Page size (max 200).' },
@@ -135,6 +136,8 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
   { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExercisePatch', response: { schema: 'Exercise' }, coachOnly: true },
   { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
+  { method: 'put', path: '/exercises/:id/media/:kind', summary: `Set the image or the video of an exercise you added (1.10.0) — the raw file bytes as the body. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB for \`image\` (the poster/still), MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB for \`video\` (identified by its bytes; an H.264 MP4 plays everywhere). Replaces the previous one of that kind. role_denied (details.reason not_your_exercise) for anybody else's exercise.`, rawBody: 'media', response: { schema: 'Exercise' }, params: { kind: EXERCISE_MEDIA_KIND_PARAM }, coachOnly: true },
+  { method: 'delete', path: '/exercises/:id/media/:kind', summary: 'Remove the image or the video of an exercise you added (1.10.0). Idempotent.', response: { schema: 'Exercise' }, params: { kind: EXERCISE_MEDIA_KIND_PARAM }, coachOnly: true },
 
   // ── workouts ──
   { method: 'get', path: '/workouts', summary: 'List the organization\'s workouts (summaries).', response: { schema: 'WorkoutSummary', list: true }, query: [

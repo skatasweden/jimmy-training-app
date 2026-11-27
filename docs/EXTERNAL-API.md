@@ -16,13 +16,14 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.9.0** (2026-11-27): program reviews, the rating on every public program, the
+> **Current version: 1.10.0** (2026-11-27): the image and the video of an exercise you added
+> (§3.3k). 1.9.0: program reviews, the rating on every public program, the
 > friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
 > the history of abilities (§3.3i). 1.7.0: the post
 > beside a session and its images/videos, people, follow requests, notifications, your profile,
 > the feed, likes and comments (§3.3h). 1.6.0: `optional_now` on the plan (§3.3g). 1.5.0:
 > correcting a finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e)
-> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3j.
+> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3k.
 
 ---
 
@@ -97,7 +98,7 @@ Phase 1 surface (frozen shapes, one error envelope `{error, code, message, detai
 |---|---|---|
 | `GET /me` | introspection: org, scopes, label, role | any |
 | `GET /openapi.json`, `GET /prompt` | generated from the same constants the engine enforces | any |
-| `GET/POST /exercises`, `GET/PATCH/DELETE /exercises/:id` | `server/exercise/*` | `exercises:*` |
+| `GET/POST /exercises`, `GET/PATCH/DELETE /exercises/:id`, `PUT/DELETE /exercises/:id/media/:kind` (1.10.0) | `server/exercise/*` | `exercises:*` |
 | `GET/POST /workouts`, `GET/PATCH/DELETE /workouts/:id` (rows inline) | `server/workout/*` — prescription validated by the SAME schema | `workouts:*` |
 | `GET/POST /programs`, `GET/PATCH/DELETE /programs/:id`, `PUT /programs/:id/days` | `server/program/*` — mode rules enforced | `programs:*` |
 | `GET/POST /assignments`, `PATCH /assignments/:id` (pause/resume/complete) | `server/assignment/*` | `assignments:*` |
@@ -444,6 +445,19 @@ a count and reviews, and a filter (friends, mine, best rated, category). Spec
 
 Scope: everything under `/explore` is the `programs` resource, so writing a review needs
 `programs:write` (or `write`). The average and count are calculated on read, never stored.
+### 3.3k Version 1.10.0 — an exercise's image and video (2026-11-27, additive)
+
+Erik, 2026-11-27: Sara's demo clips go onto the shared exercise list, uploaded with his key. The app
+could already set an exercise's image and video; the open API could not.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `PUT /exercises/:id/media/:kind` | `server/exercise/media.ts` `setExerciseMedia` | The raw file bytes as the body; `kind` = `image` (JPEG/PNG/WebP ≤ 8 MB — the still shown before the video plays) or `video` (MP4/MOV/WebM ≤ 50 MB, identified by its bytes). Replaces the previous one of that kind and answers the exercise. Only the account that added the exercise: `role_denied`, `details.reason: not_your_exercise`. |
+| `DELETE /exercises/:id/media/:kind` | same | Removes one kind (and its stored object). Idempotent. |
+
+`setExerciseMedia` is the one entry for both the app route (`PUT/DELETE /api/exercises/:orgId/:id/media/:kind`)
+and `/api/v1`. Scope: `exercises:write` (or `write`). No MCP tool: a tool call carries JSON, not file bytes.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

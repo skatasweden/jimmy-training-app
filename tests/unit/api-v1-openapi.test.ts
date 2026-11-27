@@ -64,7 +64,7 @@ describe('api-v1 OpenAPI ↔ V1_ROUTES ↔ mounted routes parity', () => {
     expect(metric['x-finsksisu'].scope).toBe('sessions:write')
     expect((doc.paths['/abilities'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
     expect((doc.paths['/onboarding'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
-    expect(V1_VERSION).toBe('1.9.0')
+    expect(V1_VERSION).toBe('1.10.0')
   })
 
   it('a nullable enum allows null: an answer with `guide.level: null` or `progress[].outcome: null` passes its own schema', () => {
