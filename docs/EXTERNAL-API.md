@@ -16,11 +16,13 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.8.0** (2026-11-26): the history of abilities (§3.3i). 1.7.0: the post
+> **Current version: 1.9.0** (2026-11-27): program reviews, the rating on every public program, the
+> friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
+> the history of abilities (§3.3i). 1.7.0: the post
 > beside a session and its images/videos, people, follow requests, notifications, your profile,
 > the feed, likes and comments (§3.3h). 1.6.0: `optional_now` on the plan (§3.3g). 1.5.0:
 > correcting a finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e)
-> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3i.
+> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3j.
 
 ---
 
@@ -424,6 +426,24 @@ path. An unchanged re-save adds nothing; a cascade (account / space / exercise d
 recorded as a removal. The estimated max from the logs is still calculated on read and not in the
 history.
 
+
+### 3.3j Version 1.9.0 — reviews and the program feed (2026-11-27, additive)
+
+Erik, 2026-11-27: every program in the Program feed with Visa innehåll and Följ, ratings 1–5 with
+a count and reviews, and a filter (friends, mine, best rated, category). Spec
+`docs/superpowers/specs/2026-11-27-program-feed-reviews-design.md`; migration `20261127500001`.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /explore/programs` (changed) | `server/explore/read.ts` `listExplorePrograms` | Each program now carries `rating: { average, count }` and its maker as a person (`creator.user_id`, `creator.avatar_url`). New `?scope=friends` (only people who accepted you as a follower) and `?sort=rating` (best average first, then most ratings, unrated last); `?category=` now matches without regard to case. A bad scope/sort is `validation_error`. |
+| `GET /explore/categories` | `listExploreCategories` | The categories in use among public programs, most used first: `[{ name, count }]`. MCP: `list_program_categories` |
+| `GET /explore/programs/:id/reviews` | `server/review/engine.ts` `listReviews` | `{ rating, mine, can_review, reason, items }` — `reason` is `own_program` or `not_followed` when you may not review. MCP: `get_program_reviews` |
+| `PUT /explore/programs/:id/reviews/mine` | `upsertReview` | `{ rating: 1–5, body?: ≤ 1000 }` — 201 the first time, 200 after. Only for a program you follow or have followed (a copy of it was made for you), never your own: `forbidden` with `details.reason`. Reviews are public. MCP: `review_program` |
+| `DELETE /explore/programs/:id/reviews/mine` | `removeReview` | Idempotent: `{ removed, rating }`. MCP: `remove_program_review` |
+| `GET /programs/:id/content` | `readOwnProgramContent` | One of your programs in full, any visibility — the same shape as a public program plus `visibility`, `source_program_id` and `source_creator`; a copy carries the rating of its source. MCP: `get_program_content` |
+
+Scope: everything under `/explore` is the `programs` resource, so writing a review needs
+`programs:write` (or `write`). The average and count are calculated on read, never stored.
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
