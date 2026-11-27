@@ -372,8 +372,10 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   `server/ability/`). What the logs teach (the estimated 1RM) is calculated on read, never stored,
   is used when nothing is entered, and only *suggests* when something is — the system never
   changes an entered value by itself. A session freezes the abilities it was started with
-  (`snapshot.abilities`). Abilities are edited in the web dashboard and through the API; the
-  phone shows them and never asks for them. **Every change is kept** (2026-11-26):
+  (`snapshot.abilities`). Abilities are edited in the web dashboard, on the phone's Förmåga page
+  (2026-11-27, its edit sheets) and through the API; the session player shows them and never asks
+  for them. Every in-app save sends the day it was measured (`measured_on`, the device's local day
+  — `localDay()` in `app/src/lib/day.ts`). **Every change is kept** (2026-11-26):
   `athlete_ability_history` is appended by a DB trigger in the same statement — never written
   from server code, never updated or deleted — and read through `server/ability/history.ts`.
 - **Logged sessions are immutable-by-default.** A `workout_session` snapshots the prescription
