@@ -26,6 +26,7 @@ import { ProgramEditorPage } from './features/coach/programs/ProgramEditorPage'
 import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
 import { TrainProgramsPage } from './features/train/programs/TrainProgramsPage'
+import { OwnProgramPage } from './features/train/programs/OwnProgramPage'
 import { TrainProgramPage } from './features/train/program/TrainProgramPage'
 import { SessionPage } from './features/train/session/SessionPage'
 import { HistoryPage } from './features/train/history/HistoryPage'
@@ -96,6 +97,7 @@ function SpaceRoutes() {
       <Route path="train" element={<TrainLayout />}>
         <Route index element={<TrainHomePage />} />
         <Route path="programs" element={<TrainProgramsPage />} />
+        <Route path="programs/:programId" element={<OwnProgramPage />} />
         <Route path="program/:assignmentId" element={<TrainProgramPage />} />
         <Route path="session/:sessionId" element={<SessionPage />} />
         <Route path="history" element={<HistoryPage />} />

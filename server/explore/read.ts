@@ -230,7 +230,7 @@ const DETAIL_SELECT =
 export async function readExploreProgram(supabase: SupabaseClient, programId: string): Promise<ExploreProgramDto | null> {
   const r = await readClosure(supabase, programId, null)
   if (!r) return null
-  const { visibility: _v, source_program_id: _s, ...dto } = r
+  const { visibility: _v, source_program_id: _s, source_creator: _c, ...dto } = r
   return dto
 }
 
@@ -289,10 +289,16 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
       if (ex.media?.video?.path) mediaPaths.push(ex.media.video.path)
     }
   }
+  // Your copy: who made the program it came from (while that one is still live), for the header.
+  const sourceOrg = ownOrgId && row.source_program_id
+    ? await supabase.from('programs').select('org:organizations!inner(id, name, is_personal, created_by, deleted_at)')
+      .eq('id', row.source_program_id).is('deleted_at', null).is('org.deleted_at', null).maybeSingle()
+      .then((r) => (r.data ? one((r.data as unknown as { org: OrgEmbed | OrgEmbed[] | null }).org) : null))
+    : null
   const [coverUrls, mediaUrls, who, ratings] = await Promise.all([
     signCovers(supabase, covers),
     signObjectUrls(supabase, EXERCISE_MEDIA_BUCKET, mediaPaths).then((m) => m ?? new Map<string, string>()),
-    creators(supabase, [org]),
+    creators(supabase, sourceOrg ? [org, sourceOrg] : [org]),
     // your copy carries the rating of the public program it was copied from
     ratingSummaries(supabase, [row.visibility === 'public' ? row.id : row.source_program_id ?? row.id]),
   ])
@@ -347,6 +353,7 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
     rating: ratings?.get(row.visibility === 'public' ? row.id : row.source_program_id ?? row.id) ?? { ...NO_RATING },
     visibility: row.visibility,
     source_program_id: row.source_program_id ?? null,
+    source_creator: sourceOrg ? who.get(sourceOrg.id) ?? null : null,
     days: dayDtos,
   }
 }

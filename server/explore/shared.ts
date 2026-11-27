@@ -85,4 +85,6 @@ export interface OwnProgramContentDto extends ExploreProgramDto {
   visibility: 'private' | 'public'
   /** The public program this is your copy of; null when you built it. */
   source_program_id: string | null
+  /** Who made the program your copy came from (while it is live); null otherwise. */
+  source_creator: ExploreCreator | null
 }

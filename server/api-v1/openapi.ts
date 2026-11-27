@@ -731,6 +731,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ...exploreSummaryProps, days: { type: 'array', items: exploreDay },
     visibility: { type: 'string', enum: ['private', 'public'] },
     source_program_id: nullable({ ...uuid, description: 'The public program this is your copy of; its rating is the one shown.' }),
+    source_creator: nullable({ ...exploreCreator, description: 'Who made the program your copy came from (while it is live).' }),
   })
   const followed = obj({ program_id: { ...uuid, description: 'YOUR copy of the program (in your space) — edit it like any program of yours.' }, assignment_id: { ...uuid, description: 'Your assignment on the copy — its plan is what Idag shows.' } }, ['program_id', 'assignment_id'])
   const favorite = obj({ workout_id: uuid, created_at: ts, workout: workoutSummary })

@@ -139,11 +139,6 @@
     "upcoming": "Börjar {{date}}"
   },
   "trainPrograms": {
-    "circle": "{{name}}",
-    "circleFollowing": "{{name}}, du följer",
-    "empty": "Du har inga program än. Följ ett här nedanför.",
-    "find": "Hitta program",
-    "mine": "Mina program",
     "title": "Program"
   },
   "weekday": {

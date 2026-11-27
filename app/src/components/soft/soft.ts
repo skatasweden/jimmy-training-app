@@ -13,6 +13,8 @@ const QUIET_BASE = 'flex items-center justify-center gap-2 rounded-full bg-paper
 export const QUIET = `${QUIET_BASE} min-h-[48px] px-5 text-[0.95rem]`
 /** The same pill where several share one narrow row: tighter, never wraps. */
 export const QUIET_TIGHT = `${QUIET_BASE} min-h-[48px] min-w-0 flex-1 whitespace-nowrap px-2 text-[0.92rem]`
+/** QUIET_TIGHT's green twin — the row's yes where two pills share one narrow row (Visa innehåll · Följ on a program). */
+export const ACCEPT_TIGHT = 'flex min-h-[48px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-accent px-2 text-[0.92rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 [touch-action:manipulation]'
 /** A smaller quiet pill for the tools of a card (44px). */
 export const QUIET_SMALL = `${QUIET_BASE} min-h-[44px] px-4 text-[0.9rem]`
 /** A small pill that starts something from a list row: green-tinted, so it reads as the row's action without being the screen's green button. */

@@ -6,7 +6,15 @@ import type { ScheduleMode } from '@/hooks/usePrograms'
 import { localToday } from '@/hooks/useAssignments'
 
 /** Mirrors server/explore/shared.ts — the allow-list DTOs of published content (spec 2026-08-28 §2.2–2.3). */
-export interface ExploreCreator { org_id: string; name: string }
+export interface ExploreCreator {
+  org_id: string
+  /** The person behind a personal space (their profile); null for an old shared organization. */
+  user_id: string | null
+  name: string
+  avatar_url: string | null
+}
+/** Calculated on read from the reviews (server/review/engine.ts). */
+export interface RatingSummary { average: number | null; count: number }
 export interface ExploreProgramSummary {
   id: string
   name: string
@@ -17,6 +25,7 @@ export interface ExploreProgramSummary {
   day_count: number
   cover_url: string | null
   creator: ExploreCreator
+  rating: RatingSummary
 }
 export interface ExploreExercise {
   name: string
@@ -37,20 +46,29 @@ export interface ExploreDay {
   workout: ExploreWorkout | null
 }
 export interface ExploreProgram extends ExploreProgramSummary { days: ExploreDay[] }
+/** One of YOUR programs in full (any visibility): `rating` is the public program's — yours, or the one your copy came from. */
+export interface OwnProgramContent extends ExploreProgram { visibility: 'private' | 'public'; source_program_id: string | null; source_creator: ExploreCreator | null }
 
-export interface ExploreFilters { q?: string; category?: string; creator?: string }
+export type ExploreScope = 'all' | 'friends'
+export type ExploreSort = 'recent' | 'rating'
+export interface ExploreFilters { q?: string; category?: string; creator?: string; scope?: ExploreScope; sort?: ExploreSort }
 
 function toSearch(filters: ExploreFilters): string {
   const p = new URLSearchParams()
   if (filters.q?.trim()) p.set('q', filters.q.trim())
   if (filters.category) p.set('category', filters.category)
   if (filters.creator) p.set('creator', filters.creator)
+  if (filters.scope && filters.scope !== 'all') p.set('scope', filters.scope)
+  if (filters.sort && filters.sort !== 'recent') p.set('sort', filters.sort)
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 export function useExplorePrograms(filters: ExploreFilters = {}) {
-  const key = { q: filters.q?.trim() || undefined, category: filters.category || undefined, creator: filters.creator || undefined }
+  const key = {
+    q: filters.q?.trim() || undefined, category: filters.category || undefined, creator: filters.creator || undefined,
+    scope: filters.scope && filters.scope !== 'all' ? filters.scope : undefined, sort: filters.sort && filters.sort !== 'recent' ? filters.sort : undefined,
+  }
   return useQuery({
     queryKey: qk.explore(key),
     queryFn: () => apiJson<ExploreProgramSummary[]>(`/api/explore/programs${toSearch(filters)}`),
@@ -78,5 +96,69 @@ export function useFollowProgram() {
       void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(r.org_id) })
       void qc.invalidateQueries({ queryKey: qk.orgs() })
     },
+  })
+}
+
+export interface ExploreCategory { name: string; count: number }
+
+/** The categories in use among public programs, most used first — the filter's choices. */
+export function useExploreCategories() {
+  return useQuery({ queryKey: qk.exploreCategories(), queryFn: () => apiJson<ExploreCategory[]>('/api/explore/categories'), staleTime: 60_000 })
+}
+
+/** Everything in one of your own programs (days → workouts → exercises), read-only. */
+export function useOwnProgramContent(orgId: string | undefined, programId: string | undefined) {
+  return useQuery({
+    queryKey: qk.programContent(orgId ?? '', programId ?? ''),
+    queryFn: () => apiJson<OwnProgramContent>(`/api/programs/${orgId}/${programId}/content`),
+    enabled: !!orgId && !!programId,
+    retry: false,
+  })
+}
+
+/** Mirrors server/review/engine.ts. */
+export const REVIEW_LIMITS = { bodyMax: 1000 } as const
+export interface Review {
+  id: string
+  rating: number
+  body: string | null
+  created_at: string
+  updated_at: string
+  author: { id: string; display_name: string; avatar_url: string | null }
+}
+export interface ProgramReviews {
+  rating: RatingSummary
+  mine: Review | null
+  can_review: boolean
+  reason: 'own_program' | 'not_followed' | null
+  items: Review[]
+  has_more: boolean
+}
+
+/** The reviews of a public program: summary, your own, whether you may write one, the newest. */
+export function useProgramReviews(programId: string | null | undefined) {
+  return useQuery({
+    queryKey: qk.programReviews(programId ?? ''),
+    queryFn: () => apiJson<ProgramReviews>(`/api/explore/programs/${programId}/reviews`),
+    enabled: !!programId,
+    retry: false,
+  })
+}
+
+/** Write / change / remove your review. Refreshes the reviews and every public program list (they carry the rating). */
+export function useSaveReview(programId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { rating: number; body: string | null }) =>
+      apiJson<{ review: Review; rating: RatingSummary }>(`/api/explore/programs/${programId}/reviews/mine`, { method: 'PUT', body: JSON.stringify(input) }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['explore'] }) },
+  })
+}
+
+export function useRemoveReview(programId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiJson<{ removed: boolean; rating: RatingSummary }>(`/api/explore/programs/${programId}/reviews/mine`, { method: 'DELETE' }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['explore'] }) },
   })
 }

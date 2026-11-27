@@ -153,6 +153,7 @@ describe('program reviews + the program feed', () => {
 
     const copy = await json<{ source_program_id: string; rating: Rating }>(await api('GET', `/api/programs/${followerSpace}/${copyA}/content`, follower.token))
     expect(copy.source_program_id).toBe(programA)
+    expect((copy as unknown as { source_creator: { user_id: string } }).source_creator.user_id).toBe(creator.id)
     expect(copy.rating).toEqual({ average: 5, count: 1 })
   })
 
