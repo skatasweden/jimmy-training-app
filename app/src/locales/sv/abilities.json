@@ -55,12 +55,18 @@
   },
   "phone": {
     "editLink": "Ändra värdena",
-    "editOnComputer": "Du ändrar dina värden på datorn, under Bygg → Förmåga. En AI kan också fylla i dem åt dig.",
-    "empty": "Inga max ännu. Ange dem på datorn — eller logga några pass, så räknar appen ut dem av det du lyfter.",
     "entered": "Angivet",
+    "enteredOn": "Angivet · {{date}}",
+    "errors": {
+      "future": "Välj en dag som inte är i framtiden.",
+      "pace": "Skriv minuter och sekunder, som 4,10 — mellan {{min}} och {{max}}."
+    },
     "fromLogs": "Ur loggen · {{weight}} kg × {{reps}} · {{date}}",
+    "fromSetHint": "Appen räknar ut ditt max av setet ({{formula}}).",
+    "lead": "Det du klarar i dag. Tryck på en rad för att ändra den — eller låt en AI fylla i den åt dig.",
     "logSays": "Loggen: {{kg}} kg · {{weight}} kg × {{reps}}",
-    "zonesEmpty": "Fyll i maxpuls, FTP eller tröskeltempo på datorn, så räknas zonerna om till dina egna tal."
+    "measuredOn": "Mätdag",
+    "measuredOnHint": "Dagen du mätte eller testade det."
   },
   "strength": {
     "add": "Lägg till max",

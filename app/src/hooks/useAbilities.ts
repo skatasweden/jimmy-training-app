@@ -89,18 +89,21 @@ function useAbilityWrite<P>(orgId: string, request: (p: P) => Promise<Abilities>
   })
 }
 
-/** Set one metric (`value` a number) or clear it (`value` null). */
+/**
+ * Set one metric (`value` a number, with the day it was measured — `localDay()` for "today") or
+ * clear it (`value` null). The day is required so every in-app save dates the history right.
+ */
 export function useSetMetric(orgId: string) {
-  return useAbilityWrite(orgId, (p: { metric: PersonMetric; value: number | null }) =>
+  return useAbilityWrite(orgId, (p: { metric: PersonMetric; value: null } | { metric: PersonMetric; value: number; measuredOn: string }) =>
     p.value === null
       ? apiJson<Abilities>(`/api/abilities/${orgId}/metrics/${p.metric}`, { method: 'DELETE' })
-      : apiJson<Abilities>(`/api/abilities/${orgId}/metrics/${p.metric}`, { method: 'PUT', body: JSON.stringify({ value: p.value }) }))
+      : apiJson<Abilities>(`/api/abilities/${orgId}/metrics/${p.metric}`, { method: 'PUT', body: JSON.stringify({ value: p.value, measured_on: p.measuredOn }) }))
 }
 
-/** Set the max of one exercise — the max itself, or a heavy set the server turns into one. */
+/** Set the max of one exercise — the max itself, or a heavy set the server turns into one — with the day it was measured. */
 export function useSetExerciseMax(orgId: string) {
-  return useAbilityWrite(orgId, (p: { exerciseId: string; input: ExerciseMaxInput }) =>
-    apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${p.exerciseId}`, { method: 'PUT', body: JSON.stringify(p.input) }))
+  return useAbilityWrite(orgId, (p: { exerciseId: string; input: ExerciseMaxInput; measuredOn: string }) =>
+    apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${p.exerciseId}`, { method: 'PUT', body: JSON.stringify({ ...p.input, measured_on: p.measuredOn }) }))
 }
 
 /** Remove the entered max of one exercise (an estimate from the logs, if there is one, takes over). */
