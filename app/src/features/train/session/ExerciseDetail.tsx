@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useExercise, useExerciseMediaUrls } from '@/hooks/useExercises'
+import { DemoVideo } from '@/components/media/DemoVideo'
 
 /**
  * How to perform the exercise — read LIVE from the catalog (description, external video link,
@@ -17,13 +18,7 @@ export function ExerciseDetail({ orgId, exerciseId }: { orgId: string; exerciseI
   return (
     <div className="space-y-4" data-testid="exercise-detail">
       {urls.data?.video ? (
-        // Like a clip in the feed: the whole width, in its own shape (the demo clips are 4:5), no
-        // bars and no control strip — it plays looped and muted, a tap pauses or plays it.
-        <video
-          src={urls.data.video} poster={urls.data.image ?? undefined} autoPlay muted loop playsInline preload="metadata"
-          onClick={(ev) => { const v = ev.currentTarget; if (v.paused) void v.play().catch(() => {}); else v.pause() }}
-          className="block w-full rounded bg-ink [touch-action:manipulation]" data-testid="exercise-video"
-        />
+        <DemoVideo src={urls.data.video} poster={urls.data.image} testId="exercise-video" />
       ) : urls.data?.image ? (
         <img src={urls.data.image} alt="" className="w-full rounded object-cover" />
       ) : null}

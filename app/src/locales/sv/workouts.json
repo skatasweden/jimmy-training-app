@@ -72,6 +72,7 @@
     "noMatch": "Ingen övning matchar.",
     "notes": "Anteckning",
     "notesHint": "Visas för atleten vid raden.",
+    "preview": "Visa klippet: {{name}}",
     "remove": "Ta bort raden",
     "rest": "Vila (s)",
     "rir": "RIR",

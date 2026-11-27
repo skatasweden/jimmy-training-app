@@ -101,6 +101,7 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
                 <img src={row.exercise.media.image_url} alt="" className="mt-2 w-full max-w-[280px] rounded border border-line" decoding="async" loading="lazy" />
               ) : null}
               {row.exercise.media.video_url ? (
+                // A whole program lists many exercises: here the clip waits for a tap instead of playing by itself.
                 <video src={row.exercise.media.video_url} poster={row.exercise.media.image_url ?? undefined} controls playsInline preload="none" className="mt-2 w-full max-w-[320px] rounded border border-line bg-ink" />
               ) : null}
               {row.exercise.video_url ? (
