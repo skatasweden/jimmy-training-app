@@ -27,6 +27,7 @@ export const EXPORTED_PERSONAL_TABLES = [
   'notifications',
   'post_likes',
   'post_comments',
+  'program_reviews',
 ] as const
 
 // The profile picture as metadata (whether there is one, its type and size) — never its Storage path,
@@ -56,6 +57,8 @@ const NOTIFICATION_EXPORT_COLUMNS = 'kind, actor_id, post_id, comment_id, create
 // The likes the person gave and the comments they wrote (deleted ones too, with deleted_at).
 const LIKE_EXPORT_COLUMNS = 'post_id, created_at'
 const COMMENT_EXPORT_COLUMNS = 'id, post_id, body, created_at, deleted_at'
+// The reviews the person wrote of public programs (2026-11-27).
+const REVIEW_EXPORT_COLUMNS = 'id, program_id, rating, body, created_at, updated_at'
 const IN_CHUNK = 200
 
 type Row = Record<string, unknown>
@@ -79,6 +82,7 @@ export interface GdprExport {
   notifications: Row[]
   likes: Row[]
   comments: Row[]
+  reviews: Row[]
 }
 
 export interface GdprExportCounts {
@@ -98,6 +102,7 @@ export interface GdprExportCounts {
   notifications_count: number
   likes_count: number
   comments_count: number
+  reviews_count: number
 }
 
 /** Resolve `id → name` for a set of ids through an allow-listed select, chunked for `in()`. */
@@ -124,7 +129,7 @@ async function displayNamesOf(supabase: SupabaseClient, ids: string[]): Promise<
 
 /** null on any DB error (the route answers 500 `export_failed`). */
 export async function buildGdprExport(supabase: SupabaseClient, userId: string): Promise<{ body: GdprExport; counts: GdprExportCounts } | null> {
-  const [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes] = await Promise.all([
+  const [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes] = await Promise.all([
     supabase.from('user_profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle(),
     supabase.from('organization_memberships').select(MEMBERSHIP_COLUMNS).eq('user_id', userId),
     supabase.from('user_events').select(EVENT_COLUMNS).eq('user_id', userId).order('occurred_at', { ascending: true }),
@@ -140,8 +145,9 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     supabase.from('notifications').select(NOTIFICATION_EXPORT_COLUMNS).eq('recipient_id', userId).order('created_at', { ascending: true }),
     supabase.from('post_likes').select(LIKE_EXPORT_COLUMNS).eq('user_id', userId).order('created_at', { ascending: true }),
     supabase.from('post_comments').select(COMMENT_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
+    supabase.from('program_reviews').select(REVIEW_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
   ])
-  const failed = [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes].find((r) => r.error)
+  const failed = [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes].find((r) => r.error)
   if (failed) {
     console.error('[user] gdpr export failed', failed.error?.message)
     return null
@@ -193,7 +199,8 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     ...abilities.map((a) => a.org_id as string),
     ...abilityHistory.map((a) => a.org_id as string),
   ])
-  const programNames = await namesOf(supabase, 'programs', assignments.map((a) => a.program_id as string))
+  const reviews = (reviewsRes.data ?? []) as Row[]
+  const programNames = await namesOf(supabase, 'programs', [...assignments.map((a) => a.program_id as string), ...reviews.map((r) => r.program_id as string)])
   const workoutNames = await namesOf(supabase, 'workouts', favorites.map((f) => f.workout_id as string))
   const exerciseNames = await namesOf(supabase, 'exercises', [...abilities, ...abilityHistory].flatMap((a) => (a.exercise_id ? [a.exercise_id as string] : [])))
   const orgName = (r: Row) => ({ ...r, org_name: orgNames.get(r.org_id as string) ?? null })
@@ -226,6 +233,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     notifications: notifications.map((n) => ({ ...n, actor_display_name: people.get(n.actor_id as string) ?? null })),
     likes: (likesRes.data ?? []) as Row[],
     comments: (commentsRes.data ?? []) as Row[],
+    reviews: reviews.map((r) => ({ ...r, program_name: programNames.get(r.program_id as string) ?? null })),
     media: ((mediaRes.data ?? []) as Row[]).map(({ mime, size_bytes, ...rest }) => ({ ...rest, mime, size_bytes: size_bytes === null || size_bytes === undefined ? null : Number(size_bytes) })),
   }
   const counts: GdprExportCounts = {
@@ -245,6 +253,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     notifications_count: body.notifications.length,
     likes_count: body.likes.length,
     comments_count: body.comments.length,
+    reviews_count: body.reviews.length,
   }
   return { body, counts }
 }

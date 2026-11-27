@@ -6,13 +6,26 @@
  */
 import type { ScheduleMode } from '../program/validate.js'
 import type { Prescription } from '../workout/prescription.js'
+import type { RatingSummaryDto } from '../review/engine.js'
 
 export const EXPLORE_LIMIT_DEFAULT = 100
 export const EXPLORE_LIMIT_MAX = 200
+/** How many public programs a sort on rating (and the category list) reads at most. */
+export const EXPLORE_RATING_SORT_WINDOW = 1000
 
 export interface ExploreCreator {
   org_id: string
+  /** The person behind a personal space (opens their profile); null for an old shared organization. */
+  user_id: string | null
   name: string
+  /** Signed URL (1 h) of their profile picture; null without one. */
+  avatar_url: string | null
+}
+
+/** A category in use among the public programs, with how many use it. */
+export interface ExploreCategoryDto {
+  name: string
+  count: number
 }
 
 export interface ExploreProgramSummaryDto {
@@ -25,6 +38,8 @@ export interface ExploreProgramSummaryDto {
   day_count: number
   cover_url: string | null
   creator: ExploreCreator
+  /** Calculated on read from program_reviews (server/review/). */
+  rating: RatingSummaryDto
 }
 
 export interface ExploreExerciseDto {
@@ -63,4 +78,11 @@ export interface ExploreDayDto {
 
 export interface ExploreProgramDto extends ExploreProgramSummaryDto {
   days: ExploreDayDto[]
+}
+
+/** The closure of one of YOUR programs (any visibility) — `rating` is the public program's (yours, or the one your copy came from). */
+export interface OwnProgramContentDto extends ExploreProgramDto {
+  visibility: 'private' | 'public'
+  /** The public program this is your copy of; null when you built it. */
+  source_program_id: string | null
 }

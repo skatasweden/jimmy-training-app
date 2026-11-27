@@ -59,7 +59,7 @@ describe('publish + explore', () => {
     const list = (await res.json()) as Array<{ id: string; name: string; category: string | null; day_count: number; creator: { org_id: string; name: string } }>
     const hit = list.find((r) => r.id === programId)
     expect(hit).toBeTruthy()
-    expect(hit!.creator).toEqual({ org_id: orgId, name: `Explore ${stamp}` })
+    expect(hit!.creator).toEqual({ org_id: orgId, user_id: null, name: `Explore ${stamp}`, avatar_url: null })
     expect(hit!.day_count).toBe(2)
     expect(list.find((r) => r.id === privateProgramId)).toBeUndefined()
 

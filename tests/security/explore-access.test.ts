@@ -38,8 +38,8 @@ describe('explore access (fail-closed closure)', () => {
 
   it('the detail DTO is exactly the allow-list — no org internals, no storage paths, no foreign ids', async () => {
     const d = (await (await api('GET', `/api/explore/programs/${programId}`, outsider.token)).json()) as Record<string, unknown>
-    expect(Object.keys(d).sort()).toEqual(['category', 'cover_url', 'creator', 'day_count', 'days', 'description', 'id', 'length_weeks', 'name', 'schedule_mode'])
-    expect(Object.keys(d.creator as object).sort()).toEqual(['name', 'org_id'])
+    expect(Object.keys(d).sort()).toEqual(['category', 'cover_url', 'creator', 'day_count', 'days', 'description', 'id', 'length_weeks', 'name', 'rating', 'schedule_mode'])
+    expect(Object.keys(d.creator as object).sort()).toEqual(['avatar_url', 'name', 'org_id', 'user_id'])
     const day = (d.days as Array<Record<string, unknown>>).find((x) => x.workout)!
     expect(Object.keys(day).sort()).toEqual(['is_optional', 'label', 'notes', 'sequence_index', 'slot', 'week_number', 'weekday', 'workout'])
     const workout = day.workout as Record<string, unknown>
