@@ -18,6 +18,7 @@ import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { BackLink } from '@/components/ui/BackLink'
 import { ExerciseForm, toExerciseInput, valuesFromExercise } from './ExerciseForm'
 import { MediaSlot } from '@/components/media/MediaSlot'
+import { DemoVideo } from '@/components/media/DemoVideo'
 
 /**
  * `/coach/exercises/new` and `/coach/exercises/:exerciseId` — ONE editor over the shared exercise
@@ -91,8 +92,11 @@ function ReadOnlyExercise({ exercise }: { exercise: Exercise }) {
       <p className="mb-6 font-mono text-[0.82rem] tracking-[0.04em] text-faint">
         {[t(`exercises:movement.${exercise.movement_pattern}`), t(`exercises:loadType.${exercise.load_type}`), ...exercise.equipment.map((e) => t(`exercises:equipment.${e}`))].join(' · ')}
       </p>
-      {urls.data?.image ? <img src={urls.data.image} alt="" className="mb-6 max-w-[360px] rounded border border-line" decoding="async" /> : null}
-      {urls.data?.video ? <video src={urls.data.video} controls preload="none" className="mb-6 max-w-[420px] rounded border border-line bg-ink" /> : null}
+      {urls.data?.video ? (
+        <DemoVideo src={urls.data.video} poster={urls.data.image} className="mb-6 max-w-[420px]" />
+      ) : urls.data?.image ? (
+        <img src={urls.data.image} alt="" className="mb-6 max-w-[360px] rounded border border-line" decoding="async" />
+      ) : null}
       {exercise.video_url ? <p><a href={exercise.video_url} target="_blank" rel="noreferrer" className="link-arrow text-[0.9rem]">{exercise.video_url}</a></p> : null}
     </div>
   )

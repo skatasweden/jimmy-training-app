@@ -25,7 +25,7 @@ vi.mock('@/hooks/useAbilities', async () => {
 vi.mock('@/hooks/useExercises', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useExercises')>()
   const ex = (id: string, name: string) => ({ id, org_id: null, slug: id, name, name_en: null, description: null, movement_pattern: 'push_h', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'weight', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' })
-  return { ...mod, useExercises: () => ({ data: [ex('e1', 'Knäböj'), ex('e3', 'Bänkpress')], isLoading: false, isError: false }) }
+  return { ...mod, useExerciseMediaUrls: () => ({ data: undefined }), useExercises: () => ({ data: [ex('e1', 'Knäböj'), ex('e3', 'Bänkpress')], isLoading: false, isError: false }) }
 })
 
 import { AbilitiesPage, parsePace } from './AbilitiesPage'

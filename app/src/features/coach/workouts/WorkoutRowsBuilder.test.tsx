@@ -13,7 +13,7 @@ const library: Exercise[] = [
 ]
 vi.mock('@/hooks/useExercises', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useExercises')>()
-  return { ...mod, useExercises: () => ({ data: library, isLoading: false, isError: false }) }
+  return { ...mod, useExerciseMediaUrls: () => ({ data: undefined }), useExercises: () => ({ data: library, isLoading: false, isError: false }) }
 })
 
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
