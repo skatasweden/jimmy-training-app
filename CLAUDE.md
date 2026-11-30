@@ -440,6 +440,12 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 
 Same flow as keyholder, from the first commit — see [`docs/WORKFLOW.md`](docs/WORKFLOW.md):
 
+**The repository is PUBLIC** (since 2026-11-30, Erik: "detta kod är inget hemligt alls" — a public repo gets
+GitHub Actions and the `protect-main` ruleset without GitHub Pro). The whole history is readable by
+anyone: never commit a key, a password, a `.env`/`.dev.vars`, athlete data or anything personal —
+those stay in the gitignored places (`gitignored/`, `.dev.vars`, `app/.env*`, the Keychain).
+
+
 - **Every change reaches `main` via a pull request** (`git push -u origin <branch>` →
   `gh pr create` → `gh pr checks --watch` → `gh pr merge --merge --delete-branch`). Claude drives
   the flow with the `gh` CLI. Set up the `protect-main` ruleset (require PR + required checks, no
