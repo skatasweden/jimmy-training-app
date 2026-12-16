@@ -52,7 +52,6 @@
     "confirmYes": "Ja, radera",
     "copy": "Skapa egen kravprofil utifrån den här",
     "delete": "Radera",
-    "draftNote": "Målvärdena är ett utkast och har inte granskats än.",
     "edit": "Redigera",
     "empty": "Profilen har inga krav på den här nivån.",
     "enter": "Lägg in",
@@ -81,11 +80,9 @@
     },
     "sideLeft": "Vänster sida räknas",
     "sideRight": "Höger sida räknas",
-    "source": "Källa: {{source}}",
     "tested": "Testat: {{tested}} av {{total}}",
     "under": "{{percent}} % under kravet",
     "underLabel": "Under",
-    "weight": "Vikt {{weight}} av 5",
     "you": "Du"
   },
   "levels": {

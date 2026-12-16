@@ -52,7 +52,6 @@
     "confirmYes": "Yes, delete",
     "copy": "Create your own profile from this one",
     "delete": "Delete",
-    "draftNote": "The targets are a draft and have not been reviewed yet.",
     "edit": "Edit",
     "empty": "The profile has no requirements at this level.",
     "enter": "Enter",
@@ -81,11 +80,9 @@
     },
     "sideLeft": "Left side counts",
     "sideRight": "Right side counts",
-    "source": "Source: {{source}}",
     "tested": "Tested: {{tested}} of {{total}}",
     "under": "{{percent}} % under the requirement",
     "underLabel": "Under",
-    "weight": "Weight {{weight}} of 5",
     "you": "You"
   },
   "levels": {

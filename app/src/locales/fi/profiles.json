@@ -52,7 +52,6 @@
     "confirmYes": "Kyllä, poista",
     "copy": "Luo oma vaatimusprofiili tämän pohjalta",
     "delete": "Poista",
-    "draftNote": "Tavoitearvot ovat luonnos, eikä niitä ole vielä tarkistettu.",
     "edit": "Muokkaa",
     "empty": "Profiilissa ei ole vaatimuksia tällä tasolla.",
     "enter": "Syötä",
@@ -81,11 +80,9 @@
     },
     "sideLeft": "Vasen puoli lasketaan",
     "sideRight": "Oikea puoli lasketaan",
-    "source": "Lähde: {{source}}",
     "tested": "Testattu: {{tested}}/{{total}}",
     "under": "{{percent}} % alle vaatimuksen",
     "underLabel": "Alle",
-    "weight": "Paino {{weight}}/5",
     "you": "Sinä"
   },
   "levels": {

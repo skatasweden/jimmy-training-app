@@ -115,7 +115,6 @@ export function ProfileGapPage() {
       <h1 className="mb-3 mt-2 text-[clamp(2rem,1.5rem+2vw,2.6rem)]">{profileName(p, lang)}</h1>
       {isApp && p.status === 'draft' ? <div className="mb-3"><DraftTag /></div> : null}
       {description ? <p className="mb-4 text-[0.95rem] leading-[1.6] text-muted">{description}</p> : null}
-      {isApp && p.status === 'draft' ? <p className={`mb-4 ${META}`}>{t('profiles:gap.draftNote')}</p> : null}
       <p className="mb-6 border-l-2 border-accent pl-4 text-[0.92rem] leading-[1.5] text-ink" data-testid="profile-note">{t('profiles:gap.note')}</p>
 
       {p.levels.length > 1 ? (
@@ -152,7 +151,7 @@ export function ProfileGapPage() {
               </div>
               {shown.length === 0 ? <p className={META} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
                 <ul className="m-0 list-none p-0" data-testid="profile-items">
-                  {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data} showSource={isApp} />)}
+                  {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data}/>)}
                 </ul>
               )}
             </section>
@@ -263,8 +262,7 @@ function FocusRow({ item, n, catalog }: { item: GapItem; n: number; catalog: Cat
   )
 }
 
-function ItemRow({ item, catalog, showSource }: { item: GapItem; catalog: CatalogAbility[] | undefined; showSource: boolean }) {
-  const { t } = useTranslation('profiles')
+function ItemRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const name = useItemName(catalog)
   const line = useValueLine()
   return (
@@ -273,16 +271,8 @@ function ItemRow({ item, catalog, showSource }: { item: GapItem; catalog: Catalo
       <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
       <SideNote item={item} catalog={catalog} />
       <TargetBar item={item} catalog={catalog} />
-      {showSource ? <SourceLine item={item} /> : <p className="mt-1 text-[0.8rem] text-faint">{t('gap.weight', { weight: item.weight })}</p>}
     </li>
   )
-}
-
-/** Where an app profile's target comes from, plainly. */
-function SourceLine({ item }: { item: GapItem }) {
-  const { t } = useTranslation('profiles')
-  const parts = [t('gap.source', { source: t(`sources.${item.source}`) }), item.source_note, t('gap.weight', { weight: item.weight })].filter(Boolean)
-  return <p className="mt-1 text-[0.8rem] leading-[1.4] text-faint">{parts.join(' · ')}</p>
 }
 
 function UntestedRow({ item, catalog, onEnter }: { item: GapItem; catalog: CatalogAbility[] | undefined; onEnter: (item: GapItem) => void }) {
