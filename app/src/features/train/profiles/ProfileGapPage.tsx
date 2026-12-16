@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -7,7 +9,12 @@ import { apiErrorText } from '@/lib/api-errors'
 import {
   useAbilityCatalog, useCopyProfile, useDeleteProfile, useProfileGap,
   type CatalogAbility, type GapItem, type ProfileLevel,
+  profileKeys,
 } from '@/hooks/useRequirementProfiles'
+import { useAbilityCatalog as useTestCatalog, type CatalogEntry } from '@/hooks/useAbilityTests'
+import { TestSheet } from '@/features/train/abilities/TestsSection'
+import { MaxSheet } from '@/features/train/abilities/AbilitySheets'
+import { barPlace } from './target-bar'
 import { Segmented } from '@/components/ui/Segmented'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CARD, DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/components/soft/soft'
@@ -28,7 +35,9 @@ function countedSide(item: GapItem, catalog: CatalogAbility[] | undefined): 'lef
 /**
  * `/o/:orgId/train/profiles/:profileId` — the gap to one profile at one level: the three items
  * that give the most right now, then every item with your value, the target and how close you are,
- * then what you have not tested (never counted as zero) with a way to the Förmåga page to test it.
+ * then what you have not tested (never counted as zero). Each item is a bar with the requirement in
+ * the middle — under to the left, over to the right (Erik 2026-12-16); a missing value is entered
+ * right here, in the same sheets as the Förmåga page, or by your AI.
  * The gap is the server's (`GET /profiles/:id?level=`); nothing is worked out here.
  */
 export function ProfileGapPage() {
@@ -44,6 +53,7 @@ export function ProfileGapPage() {
   const copy = useCopyProfile(orgId)
   const remove = useDeleteProfile(orgId)
   const [confirming, setConfirming] = useState(false)
+  const [entering, setEntering] = useState<GapItem | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const data = gap.data
@@ -130,7 +140,7 @@ export function ProfileGapPage() {
               <h2 id="profile-untested" className={`mb-1 ${H2}`}>{t('profiles:gap.notTested')}</h2>
               <p className={`mb-4 ${META}`}>{t('profiles:gap.notTestedLead')}</p>
               <ul className="m-0 list-none border-t border-line p-0">
-                {untested.map((i) => <UntestedRow key={i.id} item={i} catalog={catalog.data} />)}
+                {untested.map((i) => <UntestedRow key={i.id} item={i} catalog={catalog.data} onEnter={setEntering} />)}
               </ul>
             </section>
           ) : null}
@@ -158,18 +168,18 @@ export function ProfileGapPage() {
         ) : null}
         {actionError ? <p role="alert" className="text-[0.85rem] text-danger">{actionError}</p> : null}
       </div>
+      {entering && orgId ? <EnterSheet orgId={orgId} item={entering} onClose={() => setEntering(null)} /> : null}
     </>
   )
 }
 
-/** Your value and the target as one line: "Du 1,09 · Mål 1,25 × kroppsvikt". */
+/** Your value as one line ("Du 1,09 × kroppsvikt"); the requirement itself sits under the bar's middle. */
 function useValueLine() {
   const { t } = useTranslation('profiles')
   const text = useValueText()
   return (item: GapItem) => {
-    const target = item.target_value === null ? t('gap.noTarget') : `${t('gap.target')} ${text(item.target_value, item.unit)}`
-    if (item.value === null) return target
-    return `${t('gap.you')} ${text(item.value, item.unit)} · ${target}`
+    if (item.target_value === null) return item.value === null ? t('gap.noTarget') : `${t('gap.you')} ${text(item.value, item.unit)} · ${t('gap.noTarget')}`
+    return item.value === null ? '' : `${t('gap.you')} ${text(item.value, item.unit)}`
   }
 }
 
@@ -179,20 +189,37 @@ function SideNote({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] 
   return side ? <p className="mt-0.5 text-[0.82rem] text-faint">{t(side === 'left' ? 'gap.sideLeft' : 'gap.sideRight')}</p> : null
 }
 
-/** How close: a thin bar (full = met) and a word — "Uppnått" or "12 % kvar". Never red. */
-function Closeness({ item }: { item: GapItem }) {
+/**
+ * The requirement as the middle of a bar: your dot lands left of it when you are under, right of
+ * it when you are over, and a line joins the two. Under is ink-grey, met or over is the one green.
+ * Never red. Without a value the bar is drawn empty, so the requirement still shows where it sits.
+ */
+function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const { t } = useTranslation('profiles')
-  if (item.status_vs_target === 'no_target' || item.shortfall === null) return null
+  const text = useValueText()
+  if (item.target_value === null) return null
+  const entry = catalog?.find((c) => c.key === item.ability_key)
+  const range = entry ? entry.max - entry.min : 1
+  const place = item.value === null ? null : barPlace(item.value, item.target_value, item.better, range)
   const met = item.status_vs_target === 'met'
-  const share = met ? 1 : Math.max(0, Math.min(1, 1 - item.shortfall))
+  const percent = place ? Math.round(Math.abs(place.off) * 100) : 0
+  const word = !place ? null : met ? (percent === 0 ? t('gap.onTarget') : t('gap.over', { percent })) : t('gap.under', { percent: Math.max(1, percent) })
+  const from = place ? Math.min(place.pos, 0.5) : 0.5
+  const to = place ? Math.max(place.pos, 0.5) : 0.5
   return (
-    <div className="mt-2 flex items-center gap-3">
-      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-paper-3" aria-hidden="true">
-        <div className={`h-full rounded-full ${met ? 'bg-accent' : 'bg-muted'}`} style={{ width: `${Math.round(share * 100)}%` }} />
+    <div className="mt-3" data-testid="target-bar" data-pos={place ? place.pos.toFixed(2) : undefined}>
+      <div className="relative h-5" aria-hidden="true">
+        <div className={`absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full ${place ? 'bg-paper-3' : 'border border-dashed border-line bg-transparent'}`} />
+        {place ? <div className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${met ? 'bg-accent' : 'bg-muted'}`} style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} /> : null}
+        <div className="absolute left-1/2 top-0 h-5 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
+        {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${met ? 'bg-accent' : 'bg-ink'}`} style={{ left: `${place.pos * 100}%` }} /> : null}
       </div>
-      <span className={`shrink-0 whitespace-nowrap text-[0.85rem] font-medium tabular-nums ${met ? 'text-accent' : 'text-muted'}`}>
-        {met ? `✓ ${t('gap.met')}` : t('gap.left', { percent: Math.max(1, Math.round(item.shortfall * 100)) })}
-      </span>
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.78rem] leading-[1.3] text-faint">
+        <span>{t('gap.underLabel')}</span>
+        <span className="text-center font-medium tabular-nums text-ink">{t('gap.requirement', { value: text(item.target_value, item.unit) })}</span>
+        <span className="text-right">{t('gap.overLabel')}</span>
+      </div>
+      {word ? <p className={`mt-1 text-[0.85rem] font-medium tabular-nums ${met ? 'text-accent' : 'text-muted'}`} data-testid="target-word">{met ? '✓ ' : ''}{word}</p> : null}
     </div>
   )
 }
@@ -207,7 +234,7 @@ function FocusRow({ item, n, catalog }: { item: GapItem; n: number; catalog: Cat
         <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
         <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
         <SideNote item={item} catalog={catalog} />
-        <Closeness item={item} />
+        <TargetBar item={item} catalog={catalog} />
       </div>
     </li>
   )
@@ -222,7 +249,7 @@ function ItemRow({ item, catalog, showSource }: { item: GapItem; catalog: Catalo
       <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
       <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
       <SideNote item={item} catalog={catalog} />
-      <Closeness item={item} />
+      <TargetBar item={item} catalog={catalog} />
       {showSource ? <SourceLine item={item} /> : <p className="mt-1 text-[0.8rem] text-faint">{t('gap.weight', { weight: item.weight })}</p>}
     </li>
   )
@@ -235,18 +262,35 @@ function SourceLine({ item }: { item: GapItem }) {
   return <p className="mt-1 text-[0.8rem] leading-[1.4] text-faint">{parts.join(' · ')}</p>
 }
 
-function UntestedRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
+function UntestedRow({ item, catalog, onEnter }: { item: GapItem; catalog: CatalogAbility[] | undefined; onEnter: (item: GapItem) => void }) {
   const { t } = useTranslation('profiles')
   const href = useOrgHref()
   const name = useItemName(catalog)
-  const line = useValueLine()
   return (
-    <li className="flex min-h-[64px] items-center gap-4 border-b border-line py-3">
-      <div className="min-w-0 flex-1">
-        <p className="font-display text-[1.05rem] leading-[1.2] text-ink">{name(item)}</p>
-        <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
+    <li className="border-b border-line py-4" data-testid="untested-row">
+      <p className="font-display text-[1.05rem] leading-[1.2] text-ink">{name(item)}</p>
+      <TargetBar item={item} catalog={catalog} />
+      <p className={`mt-2 ${META}`}>{t('gap.missing')}</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" className={START_SMALL} onClick={() => onEnter(item)}>{t('gap.enter')}</button>
+        <Link to={href('/train/connect')} className={QUIET_SMALL}>{t('gap.askAi')}</Link>
       </div>
-      <Link to={href('/train/abilities')} className={START_SMALL}>{t('gap.test')}</Link>
     </li>
   )
+}
+
+/**
+ * Entering a missing value from the gap page: a test in the test sheet, a max of an exercise in the
+ * max sheet — the Förmåga page's own sheets, so there is one way to save. When it closes, the gap
+ * is asked for again.
+ */
+function EnterSheet({ orgId, item, onClose }: { orgId: string; item: GapItem; onClose: () => void }) {
+  const qc = useQueryClient()
+  const tests = useTestCatalog(orgId)
+  const close = () => { void qc.invalidateQueries({ queryKey: profileKeys.root(orgId) }); onClose() }
+  if (item.exercise) {
+    return createPortal(<MaxSheet orgId={orgId} start={{ exercise: { id: item.exercise.id, name: item.exercise.name }, entered: null }} listed={[]} onClose={close} />, document.body)
+  }
+  const entry: CatalogEntry | undefined = tests.data?.find((e) => e.key === item.ability_key)
+  return entry ? createPortal(<TestSheet orgId={orgId} entry={entry} onClose={close} />, document.body) : null
 }

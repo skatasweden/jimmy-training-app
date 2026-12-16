@@ -99,7 +99,7 @@ describe('Kravprofiler — the gap to one profile', () => {
     </MemoryRouter>,
   )
 
-  it('puts the focus items first, lists the tested ones, and the untested apart with a way to test them', () => {
+  it('puts the focus items first, lists the tested ones, and the untested apart with a way to enter them; each item is a bar with the requirement in the middle', () => {
     gapState.data = {
       profile: summary({ id: 'a1', name: 'Puckelpist' }),
       level: 'recreational',
@@ -132,12 +132,20 @@ describe('Kravprofiler — the gap to one profile', () => {
     const all = within(screen.getByTestId('profile-items'))
     expect(all.queryByText('Hopp rakt upp')).toBeNull()
     expect(all.getByText('VO2max')).toBeTruthy()
-    expect(all.getByText(/Uppnått/)).toBeTruthy()
+    expect(all.getByText(/24 % över kravet/)).toBeTruthy()
+    // the requirement is the middle of the bar: under lands left of it, over right of it
+    const bars = screen.getByTestId('profile-items').querySelectorAll('[data-testid="target-bar"]')
+    const pos = Array.from(bars).map((b) => Number(b.getAttribute('data-pos')))
+    expect(pos.some((x) => x > 0.5)).toBe(true)
+    expect(pos.some((x) => x < 0.5)).toBe(true)
+    expect(all.getAllByText(/under kravet/).length).toBe(2)
 
     const untested = within(screen.getByTestId('profile-untested'))
     expect(untested.getByRole('heading', { name: 'Inte testat' })).toBeTruthy()
     expect(untested.getByText('Hopp rakt upp')).toBeTruthy()
-    expect(untested.getByRole('link', { name: 'Testa' }).getAttribute('href')).toBe('/o/o1/train/abilities')
+    expect(untested.getByRole('button', { name: 'Lägg in' })).toBeTruthy()
+    expect(untested.getByRole('link', { name: 'Be din AI' }).getAttribute('href')).toBe('/o/o1/train/connect')
+    expect(untested.getByText('Krav 40 cm')).toBeTruthy()
 
     // an app profile: copy, never edit or delete
     expect(screen.getByRole('button', { name: 'Kopiera till mina profiler' })).toBeTruthy()
