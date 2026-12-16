@@ -159,7 +159,7 @@ Tokens added in `tailwind.config.ts`: `surface` #ffffff · `accent-tint` #e4ece5
 | `dark` | `#21231d` | the start page footer only — never app chrome |
 | `accent` | `#2f4739` | THE green — one primary action per screen, eyebrows, emphasis, success, focus outline |
 | `line` / `line-soft` / `line-on-dark` | 12 % ink / 7 % ink / 16 % paper | every hairline |
-| `danger` | `#a4402f` | error text + invalid input border only — never a button fill |
+| `danger` | `#a4402f` | error text + invalid input border only — never a button fill. One more use (Erik 2026-12-16): the **under** side of a requirement bar (`ProfileGapPage` `TargetBar`) — segment, dot and "−13 %" — opposite the green "+9 %" over it; the bar explains itself with colour and side instead of words |
 
 Typography: **Bricolage Grotesque** (`font-display`, 600 for headings, 700 wordmark, 500 numbers);
 **Inter** (`font-body`, 400–600); **system mono** (`font-mono`) for eyebrows/meta. Exact recipes in

@@ -57,16 +57,14 @@
     "enter": "Enter",
     "focus": "What gives the most right now",
     "focusEmpty": "You meet the target in everything you have tested.",
+    "info": "About {{name}}",
     "level": "Level",
     "metShare": "{{percent}} % of what you tested meets the target",
-    "missing": "No value yet – enter it here, or ask your AI to do it.",
-    "noTarget": "No target set",
+    "minus": "−{{percent}} %",
     "notTested": "Not tested",
     "notTestedLead": "They do not count until they have a value.",
     "note": "The profile measures physical prerequisites, not skill.",
-    "onTarget": "Right on the requirement",
-    "over": "{{percent}} % over the requirement",
-    "overLabel": "Over",
+    "plus": "+{{percent}} %",
     "requirement": "Requirement {{value}}",
     "show": "Show",
     "shows": {
@@ -80,10 +78,7 @@
     },
     "sideLeft": "Left side counts",
     "sideRight": "Right side counts",
-    "tested": "Tested: {{tested}} of {{total}}",
-    "under": "{{percent}} % under the requirement",
-    "underLabel": "Under",
-    "you": "You"
+    "tested": "Tested: {{tested}} of {{total}}"
   },
   "levels": {
     "competitive": "Competitive",

@@ -122,6 +122,9 @@ describe('Kravprofiler — the gap to one profile', () => {
     expect(focus.getByRole('heading', { name: 'Det här ger mest just nu' })).toBeTruthy()
     const focusNames = focus.getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
     expect(focusNames).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    // the side that counts sits behind the (i), not on the row
+    expect(focus.queryByText('Vänster sida räknas')).toBeNull()
+    fireEvent.click(focus.getByRole('button', { name: 'Om Knä mot vägg' }))
     expect(focus.getByText('Vänster sida räknas')).toBeTruthy()
 
     // the focus section comes before every other list
@@ -132,13 +135,14 @@ describe('Kravprofiler — the gap to one profile', () => {
     const all = within(screen.getByTestId('profile-items'))
     expect(all.queryByText('Hopp rakt upp')).toBeNull()
     expect(all.getByText('VO2max')).toBeTruthy()
-    expect(all.getByText(/24 % över kravet/)).toBeTruthy()
+    expect(all.getByText('+24 %')).toBeTruthy()
     // the requirement is the middle of the bar: under lands left of it, over right of it
     const bars = screen.getByTestId('profile-items').querySelectorAll('[data-testid="target-bar"]')
     const pos = Array.from(bars).map((b) => Number(b.getAttribute('data-pos')))
     expect(pos.some((x) => x > 0.5)).toBe(true)
     expect(pos.some((x) => x < 0.5)).toBe(true)
-    expect(all.getAllByText(/under kravet/).length).toBe(2)
+    expect(all.getByText('−20 %')).toBeTruthy()
+    expect(all.getByText('−13 %')).toBeTruthy()
 
     // the filter: my weaknesses (under, the biggest gap first), my strengths (met)
     const show = within(screen.getByRole('group', { name: 'Visa' }))
@@ -154,7 +158,7 @@ describe('Kravprofiler — the gap to one profile', () => {
     expect(untested.getByText('Hopp rakt upp')).toBeTruthy()
     expect(untested.getByRole('button', { name: 'Lägg in' })).toBeTruthy()
     expect(untested.getByRole('link', { name: 'Be din AI' }).getAttribute('href')).toBe('/o/o1/train/connect')
-    expect(untested.getByText('Krav 40 cm')).toBeTruthy()
+    expect(untested.getByText('40 cm')).toBeTruthy()
 
     // an app profile: copy, never edit or delete
     expect(screen.getByRole('button', { name: 'Skapa egen kravprofil utifrån den här' })).toBeTruthy()

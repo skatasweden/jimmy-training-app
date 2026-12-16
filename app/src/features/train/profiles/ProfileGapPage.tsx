@@ -195,26 +195,50 @@ export function ProfileGapPage() {
   )
 }
 
-/** Your value as one line ("Du 1,09 × kroppsvikt"); the requirement itself sits under the bar's middle. */
-function useValueLine() {
+/** What the (i) under an item says: how the test is done, and which side counts for a sided one. */
+function useItemInfo(catalog: CatalogAbility[] | undefined) {
   const { t } = useTranslation('profiles')
-  const text = useValueText()
-  return (item: GapItem) => {
-    if (item.target_value === null) return item.value === null ? t('gap.noTarget') : `${t('gap.you')} ${text(item.value, item.unit)} · ${t('gap.noTarget')}`
-    return item.value === null ? '' : `${t('gap.you')} ${text(item.value, item.unit)}`
+  const lang = useLang()
+  return (item: GapItem): string[] => {
+    const entry = item.exercise ? undefined : catalog?.find((c) => c.key === item.ability_key)
+    const how = entry ? (entry.texts[lang] ?? entry.texts.en ?? entry.texts.sv)?.instructions : undefined
+    const side = countedSide(item, catalog)
+    return [how, side ? t(side === 'left' ? 'gap.sideLeft' : 'gap.sideRight') : null].filter((x): x is string => !!x)
   }
 }
 
-function SideNote({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
+/**
+ * One item's head: the name, your value on the right, and an (i) that opens the test's own words —
+ * the explanation is there for whoever wants it, never in the way (Erik 2026-12-16).
+ */
+function ItemHead({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const { t } = useTranslation('profiles')
-  const side = countedSide(item, catalog)
-  return side ? <p className="mt-0.5 text-[0.82rem] text-faint">{t(side === 'left' ? 'gap.sideLeft' : 'gap.sideRight')}</p> : null
+  const name = useItemName(catalog)
+  const text = useValueText()
+  const info = useItemInfo(catalog)(item)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
+        {item.value !== null ? <span className="shrink-0 font-display text-[1.05rem] tabular-nums text-ink" data-testid="item-value">{text(item.value, item.unit)}</span> : null}
+        {info.length > 0 ? (
+          <button type="button" aria-expanded={open} aria-label={t('gap.info', { name: name(item) })} onClick={() => setOpen((o) => !o)}
+            className={`-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? 'text-ink' : 'text-faint'}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[0.72rem] font-semibold italic ${open ? 'border-ink bg-ink text-paper' : 'border-current'}`} aria-hidden="true">i</span>
+          </button>
+        ) : null}
+      </div>
+      {open ? <div className="mt-2 space-y-1 text-[0.85rem] leading-[1.5] text-muted" data-testid="item-info">{info.map((x) => <p key={x}>{x}</p>)}</div> : null}
+    </>
+  )
 }
 
 /**
- * The requirement as the middle of a bar: your dot lands left of it when you are under, right of
- * it when you are over, and a line joins the two. Under is ink-grey, met or over is the one green.
- * Never red. Without a value the bar is drawn empty, so the requirement still shows where it sits.
+ * The requirement as the middle of a bar, its value under the line: your dot lands left of it when
+ * you are under, right of it when you are over. The distance stands on the dot's side — red under
+ * ("−20 %"), green over ("+9 %") — so the bar explains itself without words (Erik 2026-12-16).
+ * Without a value the bar is drawn empty, so the requirement still shows where it sits.
  */
 function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const { t } = useTranslation('profiles')
@@ -225,37 +249,32 @@ function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[]
   const place = item.value === null ? null : barPlace(item.value, item.target_value, item.better, range)
   const met = item.status_vs_target === 'met'
   const percent = place ? Math.round(Math.abs(place.off) * 100) : 0
-  const word = !place ? null : met ? (percent === 0 ? t('gap.onTarget') : t('gap.over', { percent })) : t('gap.under', { percent: Math.max(1, percent) })
   const from = place ? Math.min(place.pos, 0.5) : 0.5
   const to = place ? Math.max(place.pos, 0.5) : 0.5
+  const tone = met ? 'bg-accent' : 'bg-danger'
   return (
     <div className="mt-3" data-testid="target-bar" data-pos={place ? place.pos.toFixed(2) : undefined}>
       <div className="relative h-5" aria-hidden="true">
         <div className={`absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full ${place ? 'bg-paper-3' : 'border border-dashed border-line bg-transparent'}`} />
-        {place ? <div className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${met ? 'bg-accent' : 'bg-muted'}`} style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} /> : null}
+        {place ? <div className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${tone}`} style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} /> : null}
         <div className="absolute left-1/2 top-0 h-5 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
-        {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${met ? 'bg-accent' : 'bg-ink'}`} style={{ left: `${place.pos * 100}%` }} /> : null}
+        {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${tone}`} style={{ left: `${place.pos * 100}%` }} /> : null}
       </div>
-      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.78rem] leading-[1.3] text-faint">
-        <span>{t('gap.underLabel')}</span>
-        <span className="text-center font-medium tabular-nums text-ink">{t('gap.requirement', { value: text(item.target_value, item.unit) })}</span>
-        <span className="text-right">{t('gap.overLabel')}</span>
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.85rem] font-semibold leading-[1.3] tabular-nums">
+        <span className="text-danger" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
+        <span className="text-center font-medium text-ink" aria-label={t('gap.requirement', { value: text(item.target_value, item.unit) })}>{text(item.target_value, item.unit)}</span>
+        <span className="text-right text-accent" data-testid={place && met ? 'target-word' : undefined}>{place && met ? (percent === 0 ? '✓' : t('gap.plus', { percent })) : ''}</span>
       </div>
-      {word ? <p className={`mt-1 text-[0.85rem] font-medium tabular-nums ${met ? 'text-accent' : 'text-muted'}`} data-testid="target-word">{met ? '✓ ' : ''}{word}</p> : null}
     </div>
   )
 }
 
 function FocusRow({ item, n, catalog }: { item: GapItem; n: number; catalog: CatalogAbility[] | undefined }) {
-  const name = useItemName(catalog)
-  const line = useValueLine()
   return (
     <li className="flex gap-3">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[0.9rem] font-semibold text-accent">{n}</span>
       <div className="min-w-0 flex-1">
-        <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
-        <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
-        <SideNote item={item} catalog={catalog} />
+        <ItemHead item={item} catalog={catalog} />
         <TargetBar item={item} catalog={catalog} />
       </div>
     </li>
@@ -263,13 +282,9 @@ function FocusRow({ item, n, catalog }: { item: GapItem; n: number; catalog: Cat
 }
 
 function ItemRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
-  const name = useItemName(catalog)
-  const line = useValueLine()
   return (
     <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0">
-      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
-      <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
-      <SideNote item={item} catalog={catalog} />
+      <ItemHead item={item} catalog={catalog} />
       <TargetBar item={item} catalog={catalog} />
     </li>
   )
@@ -278,12 +293,10 @@ function ItemRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] |
 function UntestedRow({ item, catalog, onEnter }: { item: GapItem; catalog: CatalogAbility[] | undefined; onEnter: (item: GapItem) => void }) {
   const { t } = useTranslation('profiles')
   const href = useOrgHref()
-  const name = useItemName(catalog)
   return (
     <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0" data-testid="untested-row">
-      <p className="font-display text-[1.05rem] leading-[1.2] text-ink">{name(item)}</p>
+      <ItemHead item={item} catalog={catalog} />
       <TargetBar item={item} catalog={catalog} />
-      <p className={`mt-2 ${META}`}>{t('gap.missing')}</p>
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className={START_SMALL} onClick={() => onEnter(item)}>{t('gap.enter')}</button>
         <Link to={href('/train/connect')} className={QUIET_SMALL}>{t('gap.askAi')}</Link>

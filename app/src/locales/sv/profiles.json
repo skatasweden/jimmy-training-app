@@ -57,16 +57,14 @@
     "enter": "Lägg in",
     "focus": "Det här ger mest just nu",
     "focusEmpty": "Du når målet i allt du har testat.",
+    "info": "Om {{name}}",
     "level": "Nivå",
     "metShare": "{{percent}} % av det testade når målet",
-    "missing": "Inget värde än – lägg in det här, eller be din AI göra det.",
-    "noTarget": "Inget mål satt",
+    "minus": "−{{percent}} %",
     "notTested": "Inte testat",
     "notTestedLead": "De räknas inte förrän de har ett värde.",
     "note": "Profilen mäter fysiska förutsättningar, inte skicklighet.",
-    "onTarget": "Precis på kravet",
-    "over": "{{percent}} % över kravet",
-    "overLabel": "Över",
+    "plus": "+{{percent}} %",
     "requirement": "Krav {{value}}",
     "show": "Visa",
     "shows": {
@@ -80,10 +78,7 @@
     },
     "sideLeft": "Vänster sida räknas",
     "sideRight": "Höger sida räknas",
-    "tested": "Testat: {{tested}} av {{total}}",
-    "under": "{{percent}} % under kravet",
-    "underLabel": "Under",
-    "you": "Du"
+    "tested": "Testat: {{tested}} av {{total}}"
   },
   "levels": {
     "competitive": "Tävling",

@@ -57,16 +57,14 @@
     "enter": "Syötä",
     "focus": "Tästä on eniten hyötyä juuri nyt",
     "focusEmpty": "Saavutat tavoitteen kaikessa, mitä olet testannut.",
+    "info": "Tietoa: {{name}}",
     "level": "Taso",
     "metShare": "{{percent}} % testatuista saavuttaa tavoitteen",
-    "missing": "Ei vielä arvoa – syötä se tähän tai pyydä tekoälyäsi tekemään se.",
-    "noTarget": "Ei tavoitetta",
+    "minus": "−{{percent}} %",
     "notTested": "Testaamatta",
     "notTestedLead": "Niitä ei lasketa ennen kuin niillä on arvo.",
     "note": "Profiili mittaa fyysisiä edellytyksiä, ei taitoa.",
-    "onTarget": "Juuri vaatimuksen kohdalla",
-    "over": "{{percent}} % yli vaatimuksen",
-    "overLabel": "Yli",
+    "plus": "+{{percent}} %",
     "requirement": "Vaatimus {{value}}",
     "show": "Näytä",
     "shows": {
@@ -80,10 +78,7 @@
     },
     "sideLeft": "Vasen puoli lasketaan",
     "sideRight": "Oikea puoli lasketaan",
-    "tested": "Testattu: {{tested}}/{{total}}",
-    "under": "{{percent}} % alle vaatimuksen",
-    "underLabel": "Alle",
-    "you": "Sinä"
+    "tested": "Testattu: {{tested}}/{{total}}"
   },
   "levels": {
     "competitive": "Kilpailu",
