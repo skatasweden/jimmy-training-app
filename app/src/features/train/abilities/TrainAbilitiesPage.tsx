@@ -184,7 +184,8 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
       {logSays(e) ? <p className={`mt-0.5 ${META}`} data-testid="strength-log-says">{logSays(e)}</p> : null}
     </div>
   )
-  const value = (e: StrengthItem) => <span className="shrink-0 font-display text-[1.3rem] font-medium tabular-nums text-ink">{kg(e.effective_one_rm_kg)}</span>
+  // an estimate nobody approved yet is not in use (1.12.0): shown quieter, never as the max
+  const value = (e: StrengthItem) => <span className={`shrink-0 font-display text-[1.3rem] font-medium tabular-nums ${e.entered ? 'text-ink' : 'text-faint'}`}>{kg(e.effective_one_rm_kg)}</span>
   const add = onAdd ? <button type="button" aria-haspopup="dialog" className={QUIET} onClick={onAdd}>{t('strength.add')}</button> : null
   return (
     <section aria-labelledby={`${idPrefix}-strength`}>

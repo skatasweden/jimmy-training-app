@@ -61,7 +61,7 @@
       "future": "Valitse päivä, joka ei ole tulevaisuudessa.",
       "pace": "Kirjoita minuutit ja sekunnit, esim. 4,10 — väliltä {{min}}–{{max}}."
     },
-    "fromLogs": "Kirjauksista · {{weight}} kg × {{reps}} · {{date}}",
+    "fromLogs": "Ehdotus kirjauksista, ei tallennettu · {{weight}} kg × {{reps}} · {{date}}",
     "fromSetHint": "Sovellus laskee maksimisi sarjasta ({{formula}}).",
     "lead": "Mihin pystyt tänään. Napauta riviä muuttaaksesi sitä — tai anna tekoälyn täyttää se puolestasi.",
     "logSays": "Kirjaukset: {{kg}} kg · {{weight}} kg × {{reps}}",

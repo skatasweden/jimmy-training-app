@@ -71,7 +71,7 @@ describe('TrainAbilitiesPage — "Förmåga" on the phone: shows the abilities a
     expect(strength.getByText('Knäböj')).toBeTruthy()
     expect(strength.getByText('120 kg')).toBeTruthy()
     expect(strength.getByText(`Angivet · ${day('2026-11-20T08:00:00Z')}`)).toBeTruthy()
-    expect(strength.getByText(/Ur loggen · 100 kg × 5/)).toBeTruthy()
+    expect(strength.getByText(/Förslag ur loggen, inte sparat · 100 kg × 5/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Dina zoner' })).toBeTruthy()
   })
 
