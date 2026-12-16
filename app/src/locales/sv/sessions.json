@@ -11,6 +11,9 @@
     "resume": "Fortsätt passet",
     "start": "Starta passet"
   },
+  "check": {
+    "weight": "Stämmer {{kg}} kg? Det ligger långt från planen och ditt max."
+  },
   "coach": {
     "about": "ca {{time}}",
     "addSet": "Lägg till set",

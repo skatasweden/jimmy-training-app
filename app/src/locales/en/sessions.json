@@ -11,6 +11,9 @@
     "resume": "Continue session",
     "start": "Start session"
   },
+  "check": {
+    "weight": "Is {{kg}} kg right? It is far from the plan and your max."
+  },
   "coach": {
     "about": "about {{time}}",
     "addSet": "Add set",

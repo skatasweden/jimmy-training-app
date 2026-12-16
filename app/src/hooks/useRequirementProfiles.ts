@@ -1,3 +1,4 @@
+import { useAbilityCatalog as useTestsCatalog } from './useAbilityTests'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson } from '@/lib/api-client'
 import type { Translations } from '@/lib/content-name'
@@ -163,13 +164,9 @@ export function useProfileItems(orgId: string | undefined, id: string | undefine
   })
 }
 
-/** Every ability described once (names in every language, unit, which way is better). */
+/** Every ability described once — THE catalog query (`useAbilityTests.ts`), shared cache, typed for the profile pages. */
 export function useAbilityCatalog(orgId: string | undefined) {
-  return useQuery({
-    queryKey: profileKeys.catalog(orgId ?? ''),
-    queryFn: () => apiJson<{ abilities: CatalogAbility[] }>(`${base(orgId!)}/catalog`).then((r) => r.abilities),
-    enabled: !!orgId,
-  })
+  return useTestsCatalog(orgId) as unknown as ReturnType<typeof useQuery<CatalogAbility[]>>
 }
 
 function useProfileWrite<P, R>(orgId: string, request: (p: P) => Promise<R>) {

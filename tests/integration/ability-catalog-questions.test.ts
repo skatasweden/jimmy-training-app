@@ -136,6 +136,17 @@ describe('ability catalog, tests and the questions after a session', () => {
     expect((await squat())?.in_use_one_rm_kg).toBe(115)
   })
 
+  it('the check at the set: 900 kg is asked about once, and kept when confirmed', async () => {
+    const s = await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}`, user.token, { workout_id: workoutId }))
+    const path = `/api/sessions/${orgId}/${s.id}/rows/0/sets/1`
+    const refused = await api('PUT', path, user.token, { reps: 5, weight_kg: 900 })
+    expect(refused.status).toBe(409)
+    expect((await json<{ error: string }>(refused)).error).toBe('weight_unlikely')
+    expect((await api('PUT', path, user.token, { reps: 5, weight_kg: 105 })).status).toBe(200)
+    expect((await api('PUT', path, user.token, { reps: 5, weight_kg: 900, confirmed: true })).status).toBe(200)
+    await api('POST', `/api/sessions/${orgId}/${s.id}/abandon`, user.token)
+  })
+
   it('the open API reads the catalog, records a test and lists the questions', async () => {
     const h = { Authorization: `Bearer ${key}` }
     const base = 'http://localhost/api/v1'

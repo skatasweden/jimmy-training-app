@@ -572,6 +572,8 @@ new `in_use_one_rm_kg` is the max in use, and `suggestion.reason` may be `no_max
 | `PATCH /profile` `{sharing}`, `GET /people/:id` | `server/social/sharing.ts`, `server/social/profile.ts` | Sharing item by item — `body_weight` (default private), `abilities`, `stats` (followers), `sessions` (private) — each private / followers / public. Something not shared is null, as if never entered; `content.stats` may be null; `content.sessions_shared`. |
 | `GET /people/:id/sessions`, `GET /people/:id/sessions/:session_id` | `server/social/person-sessions.ts` | Another person's completed sessions set by set when they share sessions with you — never the note, the per-set notes, the post or the media. |
 
+**The check at the set:** `PUT /sessions/:id/rows/:position/sets/:setNumber` with kilos far from both the plan and the max (over 1.8 × the larger, or under a fifth of the smaller; over 500 kg with neither) answers `409 resource_conflict` with `details.reason: weight_unlikely` once — ask the person, then send the set again with `"confirmed": true`.
+
 MCP: `get_ability_catalog`, `record_test`, `list_test_results`, `delete_test_result`,
 `get_ability_questions`, `answer_ability_question`, `list_requirement_profiles`,
 `get_requirement_profile`, `get_requirement_gap`, `create_requirement_profile`,

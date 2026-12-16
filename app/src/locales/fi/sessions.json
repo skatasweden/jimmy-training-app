@@ -11,6 +11,9 @@
     "resume": "Jatka treeniä",
     "start": "Aloita treeni"
   },
+  "check": {
+    "weight": "Onko {{kg}} kg oikein? Se on kaukana suunnitelmasta ja maksimistasi."
+  },
   "coach": {
     "about": "n. {{time}}",
     "addSet": "Lisää sarja",

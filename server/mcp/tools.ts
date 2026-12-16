@@ -159,7 +159,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
     name: 'log_set', title: 'Log a set', route: 'put /sessions/:id/rows/:position/sets/:setNumber',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row: `set_number` of the coach step.' } },
     fixedQuery: COMPACT,
-    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
+    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. A weight far from the plan and the max is refused once with weight_unlikely: ask the person ("Is 900 kg right?") and send it again with confirmed: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
   },
   {
     name: 'remove_set_log', title: 'Un-log a set', route: 'delete /sessions/:id/rows/:position/sets/:setNumber',

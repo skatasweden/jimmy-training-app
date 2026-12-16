@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiJson, uploadWithProgress } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
+import i18n from '@/locales'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
 import type { Prescription, SetTarget, ZoneLevel } from './useWorkouts'
@@ -312,9 +313,20 @@ export function useLogSet(orgId: string, sessionId: string) {
   return useMutation({
     mutationKey: ['log-set', sessionId],
     scope: { id: `session-${sessionId}` },
-    retry: 2,
-    mutationFn: (p: { position: number; setNumber: number; input: SetLogInput | null }) =>
-      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/rows/${p.position}/sets/${p.setNumber}`, p.input === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(p.input) }),
+    // a refusal the server answered (4xx) is final — only a dropped connection or a 5xx is retried
+    retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
+    mutationFn: async (p: { position: number; setNumber: number; input: SetLogInput | null }) => {
+      const url = `/api/sessions/${orgId}/${sessionId}/rows/${p.position}/sets/${p.setNumber}`
+      if (p.input === null) return apiJson<Session>(url, { method: 'DELETE' })
+      try {
+        return await apiJson<Session>(url, { method: 'PUT', body: JSON.stringify(p.input) })
+      } catch (e) {
+        // the check at the set: kilos far from the plan and the max are asked about once
+        if (!(e instanceof ApiError && e.code === 'weight_unlikely') || typeof window === 'undefined') throw e
+        if (!window.confirm(i18n.t('sessions:check.weight', { kg: p.input.weight_kg }))) throw e
+        return apiJson<Session>(url, { method: 'PUT', body: JSON.stringify({ ...p.input, confirmed: true }) })
+      }
+    },
     onMutate: async (p) => {
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Session>(key)
