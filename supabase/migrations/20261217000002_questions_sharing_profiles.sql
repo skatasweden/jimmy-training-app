@@ -193,3 +193,8 @@ FROM climbing, (VALUES
   ('knee_to_wall_cm',        'recreational', 8,           2, 70),
   ('knee_to_wall_cm',        'competitive',  10,          2, 71)
 ) AS i(ability_key, level, target_value, weight, sort);
+
+-- ── table grants (supabase/MIGRATIONS.md "Explicit table grants") ──────────────────────────
+-- The server (service_role) reads and writes all three; signed-in users read through their policies.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ability_questions, public.requirement_profiles, public.requirement_profile_items TO service_role;
+GRANT SELECT ON public.ability_questions, public.requirement_profiles, public.requirement_profile_items TO authenticated;
