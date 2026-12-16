@@ -89,4 +89,20 @@ describe('sessions: delete, restore, note, correction date', () => {
     // the replaced original is not restorable — only the correction is the session now
     expect((await api('POST', `${base()}/${s.id}/restore`, me.token)).status).toBe(409)
   })
+
+  it('the open API: an imported session lands on the day it was trained; delete and restore by key', async () => {
+    const key = (await json<{ key: string }>(await api('POST', `/api/api-keys/${orgId}`, me.token, { label: 'Claude', scopes: ['read', 'write'] }))).key
+    const imp = await api('POST', '/api/v1/sessions?date=2026-12-01', key, { workout_id: workoutId, rows: [{ position: 0, outcome: 'done' }] })
+    expect(imp.status).toBe(201)
+    const s = (await json<{ data: S }>(imp)).data
+    expect(s.started_at.slice(0, 10)).toBe('2026-12-01')
+    expect(s.completed_at?.slice(0, 10)).toBe('2026-12-01')
+    expect((await api('PATCH', `/api/v1/sessions/${s.id}`, key, { rpe_session: 7 })).status).toBe(200)
+    expect((await api('DELETE', `/api/v1/sessions/${s.id}`, key)).status).toBe(200)
+    const deleted = await json<{ data: Array<{ id: string }> }>(await api('GET', '/api/v1/sessions/deleted', key))
+    expect(deleted.data.map((d) => d.id)).toContain(s.id)
+    const back = await api('POST', `/api/v1/sessions/${s.id}/restore`, key)
+    expect(back.status).toBe(200)
+    expect((await json<{ data: S }>(back)).data.rpe_session).toBe(7)
+  })
 })

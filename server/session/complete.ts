@@ -29,7 +29,11 @@ export type CompleteResult =
   | { ok: true; session: SessionDto }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string }
 
-export async function completeSession(supabase: SupabaseClient, orgId: string, sessionId: string, body: unknown, date: string | null): Promise<CompleteResult> {
+/**
+ * `trainedOn` (YYYY-MM-DD, only the open API's import): the day the session was trained — it is
+ * started and finished at noon UTC that day instead of now. A live session never takes it.
+ */
+export async function completeSession(supabase: SupabaseClient, orgId: string, sessionId: string, body: unknown, date: string | null, trainedOn: string | null = null): Promise<CompleteResult> {
   const raw = body === null || body === undefined ? {} : body
   if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, status: 400, error: 'invalid_body' }
   const picked = pickAllowed(raw as Record<string, unknown>, COMPLETE_FIELDS)
@@ -57,6 +61,16 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
     ? v.value.description
     : row.corrects_session_id ? await readPostDescription(supabase, row.corrects_session_id) : null
 
+  let completedAt: string | null = null
+  if (trainedOn) {
+    completedAt = `${trainedOn}T12:00:00.000Z`
+    const { error: dErr } = await supabase.from('workout_sessions').update({ started_at: completedAt }).eq('id', sessionId).eq('org_id', orgId).eq('status', 'in_progress')
+    if (dErr) {
+      console.error('[session] import date failed', dErr.message)
+      return { ok: false, status: 500, error: 'update_failed' }
+    }
+  }
+
   const { error } = await supabase.rpc('session_complete', {
     p_session_id: sessionId,
     p_org_id: orgId,
@@ -65,6 +79,7 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
     p_advance: advance,
     p_supersedes: row.corrects_session_id,
     p_description: description,
+    p_completed_at: completedAt,
   })
   if (error) {
     if (error.message.includes('session_not_in_progress')) return { ok: false, status: 409, error: 'not_in_progress' }

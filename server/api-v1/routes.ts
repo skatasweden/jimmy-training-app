@@ -918,7 +918,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       const v = await recordRowVerdict(supabase, orgId, sessionId, position, { outcome: row.outcome, sets: row.sets, adjustment_note: row.adjustment_note })
       if (!v.ok) return fail(v)
     }
-    const done = await completeSession(supabase, orgId, sessionId, { athlete_notes: body.athlete_notes, rpe_session: body.rpe_session, description: body.description }, date.value)
+    const done = await completeSession(supabase, orgId, sessionId, { athlete_notes: body.athlete_notes, rpe_session: body.rpe_session, description: body.description }, date.value, date.value)
     if (!done.ok) return fail(done)
     return c.json({ data: done.session }, 201)
   })

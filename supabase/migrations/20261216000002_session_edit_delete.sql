@@ -5,9 +5,13 @@
 --      server/session/remove.ts (soft, always undoable).
 --   2. A correction keeps the date of the session it replaces: server/session/correct.ts copies
 --      started_at; session_complete gives the correction the original's completed_at.
+--   3. An imported session (POST /api/v1/sessions?date=) lands on the day it was trained: the new
+--      parameter p_completed_at (DEFAULT NULL = now(), so a Worker built before this migration
+--      still completes sessions).
 --
 -- Down (run by hand): restore workout_sessions_completed_guard from
--- 20260819000010_workout_sessions.sql and session_complete from 20261126500003_social_feed.sql.
+-- 20260819000010_workout_sessions.sql; DROP FUNCTION session_complete(uuid, uuid, text, numeric,
+-- jsonb, uuid, text, timestamptz) and recreate it from 20261126500003_social_feed.sql.
 
 CREATE OR REPLACE FUNCTION public.workout_sessions_completed_guard()
 RETURNS trigger
@@ -29,8 +33,11 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.session_complete(uuid, uuid, text, numeric, jsonb, uuid, text);
+
 CREATE OR REPLACE FUNCTION public.session_complete(
-  p_session_id uuid, p_org_id uuid, p_athlete_notes text, p_rpe numeric, p_advance jsonb, p_supersedes uuid, p_description text DEFAULT NULL
+  p_session_id uuid, p_org_id uuid, p_athlete_notes text, p_rpe numeric, p_advance jsonb, p_supersedes uuid, p_description text DEFAULT NULL,
+  p_completed_at timestamptz DEFAULT NULL
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -47,7 +54,7 @@ BEGIN
   END IF;
 
   UPDATE public.workout_sessions
-     SET status = 'completed', completed_at = COALESCE(v_completed, now()), athlete_notes = p_athlete_notes, rpe_session = p_rpe
+     SET status = 'completed', completed_at = COALESCE(p_completed_at, v_completed, now()), athlete_notes = p_athlete_notes, rpe_session = p_rpe
    WHERE id = p_session_id AND org_id = p_org_id AND status = 'in_progress' AND deleted_at IS NULL
    RETURNING athlete_user_id INTO v_athlete;
   IF v_athlete IS NULL THEN
@@ -100,5 +107,5 @@ BEGIN
   RETURN true;
 END;
 $$;
-REVOKE EXECUTE ON FUNCTION public.session_complete(uuid, uuid, text, numeric, jsonb, uuid, text) FROM PUBLIC, anon, authenticated;
-GRANT  EXECUTE ON FUNCTION public.session_complete(uuid, uuid, text, numeric, jsonb, uuid, text) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.session_complete(uuid, uuid, text, numeric, jsonb, uuid, text, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.session_complete(uuid, uuid, text, numeric, jsonb, uuid, text, timestamptz) TO service_role;

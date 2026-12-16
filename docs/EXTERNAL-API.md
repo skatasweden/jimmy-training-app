@@ -475,7 +475,7 @@ The owner's list of 2026-12-16 (§1 languages, §2 logged sessions).
 
 Also: `Exercise.translations` (read and write; `name_en` stays, now the English entry of
 `translations`), the profile's `locale` accepts any language code, and a correction keeps the
-original's `started_at` and `completed_at` (it used to take the day it was corrected). Error
+original's `started_at` and `completed_at` (it used to take the day it was corrected). `POST /sessions?date=YYYY-MM-DD` (import) dates the session that day — it used to ignore `date`. Error
 answers from these engines carry a sentence that says what to do instead.
 
 ### 3.4 Lifecycle — MANDATORY once the first key exists
