@@ -11,6 +11,7 @@
  * row lock — so sets of the same row logged at the same time never overwrite each other.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { implausibleWeight } from '../ability/questions.js'
 import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { isEmptyExtraSet, logForSet, logsForVerdict, type GuideKg, type SetLogWrite } from './derive.js'
@@ -21,7 +22,7 @@ import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from 
 
 export type VerdictResult =
   | { ok: true; session: SessionDto }
-  | { ok: false; status: 400 | 404 | 409 | 500; error: string }
+  | { ok: false; status: 400 | 404 | 409 | 500; error: string; message?: string }
 
 /**
  * The kilos the coach script resolves for the sets of one row — the SAME guide the training page
@@ -83,8 +84,10 @@ async function readRowLogs(supabase: SupabaseClient, sessionId: string, position
  */
 export async function logSet(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, setNumber: number, body: unknown): Promise<VerdictResult> {
   let input = null
+  let confirmed = false
   if (body !== null) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, status: 400, error: 'invalid_body' }
+    confirmed = (body as Record<string, unknown>).confirmed === true
     const v = normalizeSetInput(pickAllowed(body as Record<string, unknown>, SET_FIELDS))
     if (!v.ok) return { ok: false, status: 400, error: v.error }
     input = v.value
@@ -102,8 +105,18 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
     // The row's other logs are read only for the guide (a percent_top_set follows the top set as lifted).
     const existing = await readRowLogs(supabase, sessionId, position)
     if (!existing) return { ok: false, status: 500, error: 'update_failed' }
-    log = logForSet(snapshotRow, setNumber, input, guideKgOf(snapshot, snapshotRow, existing))
+    const guideKg = guideKgOf(snapshot, snapshotRow, existing)
+    log = logForSet(snapshotRow, setNumber, input, guideKg)
     if (isEmptyExtraSet(log)) return { ok: false, status: 400, error: 'invalid_sets' }
+    // The check at the set (the owner's list 2026-12-16 §5): a weight far from both the plan and the
+    // max is asked about once ("Is 900 kg right?") — send it again with confirmed: true to keep it.
+    if (!confirmed && input.patch.weight_kg !== undefined && typeof log.weight_kg === 'number') {
+      const prescribed = snapshotRow.prescription?.sets?.[setNumber - 1]?.load
+      const planned = prescribed?.kind === 'kg' && typeof prescribed.value === 'number' ? prescribed.value : guideKg(setNumber)
+      const max = snapshot.abilities?.one_rm_kg?.[snapshotRow.exercise_id]?.value ?? null
+      const question = implausibleWeight(log.weight_kg, planned, max)
+      if (question) return { ok: false, status: 409, error: 'weight_unlikely', message: `${question} The plan was ${planned ?? '—'} kg${max ? `, the max is ${max} kg` : ''}. Ask the person; send the set again with "confirmed": true to keep it.` }
+    }
   }
   const { data, error } = await supabase.rpc('session_write_set_log', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_set_number: setNumber, p_log: log })
   if (error) {
