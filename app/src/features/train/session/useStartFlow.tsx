@@ -5,6 +5,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { ApiError } from '@/lib/api-client'
 import { useOrgHref } from '@/lib/org-href'
 import { useEndSession, useSession, type Session } from '@/hooks/useSessions'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * THE way every "start" button opens a session (Idag, the bonus list, the program page, Favoriter,
@@ -62,6 +63,7 @@ export function useStartFlow(orgId: string) {
 function SwitchSessionSheet({ orgId, sessionId, onEnded, onFailed, onCancel }: {
   orgId: string; sessionId: string; onEnded: () => void; onFailed: (err: unknown) => void; onCancel: () => void
 }) {
+  const names = useContentName()
   const { t } = useTranslation(['sessions', 'common'])
   const open = useSession(orgId, sessionId)
   const end = useEndSession(orgId)
@@ -93,7 +95,7 @@ function SwitchSessionSheet({ orgId, sessionId, onEnded, onFailed, onCancel }: {
 
   return (
     <Sheet label={t('sessions:switch.title')} closeLabel={t('common:actions.close')} onClose={onCancel}>
-      {open.data?.workout?.name ? <p className="mt-1 truncate text-[0.95rem] text-muted">{open.data.workout.name}</p> : null}
+      {open.data?.workout?.name ? <p className="mt-1 truncate text-[0.95rem] text-muted">{names.workout(open.data.workout)}</p> : null}
       <div className="mt-5 flex flex-col gap-3">
         {choice('pause')}
         {choice('finish')}

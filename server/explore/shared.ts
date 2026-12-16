@@ -1,12 +1,13 @@
 /**
  * Explore DTOs — the allow-list shapes any signed-in user may see of PUBLISHED content
  * (spec 2026-08-28 §2.2–2.3, G8). Deliberately minimal: no org internals, no storage paths, no
- * timestamps, and no internal ids except the program's own id and the creator org id (the
- * filterable creator identity). Everything else is closed by construction.
+ * timestamps, and no internal ids except the program's own id, the creator org id (the
+ * filterable creator identity) and an exercise's id on the shared list (2026-12-16 — public anyway). Everything else is closed by construction.
  */
 import type { ScheduleMode } from '../program/validate.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { RatingSummaryDto } from '../review/engine.js'
+import type { Translations } from '../lib/translations.js'
 
 export const EXPLORE_LIMIT_DEFAULT = 100
 export const EXPLORE_LIMIT_MAX = 200
@@ -32,6 +33,8 @@ export interface ExploreProgramSummaryDto {
   id: string
   name: string
   description: string | null
+  /** The name/description in other languages (`name` is the original). */
+  translations: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -43,8 +46,11 @@ export interface ExploreProgramSummaryDto {
 }
 
 export interface ExploreExerciseDto {
+  /** The exercise of the shared list (its names in every language: GET /exercises/names). */
+  id: string
   name: string
   description: string | null
+  translations: Translations
   /** External https link (YouTube/Vimeo …). */
   video_url: string | null
   /** 1 h signed URLs for uploaded media — null when absent or signing failed. */
@@ -60,6 +66,7 @@ export interface ExploreRowDto {
 
 export interface ExploreWorkoutDto {
   name: string
+  translations: Translations
   est_duration_min: number | null
   cover_url: string | null
   rows: ExploreRowDto[]
@@ -71,6 +78,8 @@ export interface ExploreDayDto {
   weekday: number | null
   slot: number
   label: string | null
+  /** The label in other languages (`name` = the label). */
+  translations: Translations
   notes: string | null
   is_optional: boolean
   workout: ExploreWorkoutDto | null

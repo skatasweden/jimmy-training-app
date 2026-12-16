@@ -26,6 +26,7 @@ import { FinishSheet } from './FinishSheet'
 import { SessionMediaPicker } from './media/SessionMediaPicker'
 import { CloseIcon, MoreIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/session/:sessionId` — one URL, two states: a session in progress is the player, any
@@ -34,6 +35,7 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 export function SessionPage() {
   const { sessionId = '' } = useParams<{ sessionId: string }>()
   const { t } = useTranslation(['sessions', 'common'])
+  const names = useContentName()
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
   const q = useSession(orgId, sessionId)
@@ -72,6 +74,7 @@ type Overlay = null | { kind: 'finish' } | { kind: 'menu' } | { kind: 'technique
 function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const exName = useExerciseName()
   const { t } = useTranslation(['sessions', 'workouts', 'common'])
+  const names = useContentName()
   const href = useOrgHref()
   const navigate = useNavigate()
   const logSet = useLogSet(orgId, s.id)
@@ -274,7 +277,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
         <div className="mx-auto flex max-w-[560px] items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
           <Link to={href('/train')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-paper-2 [touch-action:manipulation]" aria-label={t('sessions:coach.leave')}><CloseIcon /></Link>
           <div className="min-w-0 flex-1 text-center">
-            <h1 className="truncate font-display text-[1.1rem] font-semibold leading-[1.2] tracking-[-0.01em]">{sessionTitle(s, t)}</h1>
+            <h1 className="truncate font-display text-[1.1rem] font-semibold leading-[1.2] tracking-[-0.01em]">{sessionTitle(s, t, names)}</h1>
             <p className="text-[0.8rem] tabular-nums text-muted"><Elapsed since={s.started_at} /> · {t('sessions:coach.setsProgress', { done: doneSteps, total: steps.length })}</p>
           </div>
           <button type="button" onClick={() => { setConfirmAbandon(false); setOverlay({ kind: 'menu' }) }} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-paper-2 [touch-action:manipulation]" aria-label={t('sessions:coach.menu')}><MoreIcon /></button>
@@ -294,7 +297,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[0.9rem] text-muted">
-                {[s.program?.name, s.day?.label && s.day.label !== s.workout.name ? s.workout.name : null, minutes ? t('sessions:coach.about', { time: formatDuration(minutes * 60, t) }) : null].filter(Boolean).join(' · ')}
+                {[s.program ? names.program(s.program) : null, s.day?.label && s.day.label !== s.workout.name ? names.workout(s.workout) : null, minutes ? t('sessions:coach.about', { time: formatDuration(minutes * 60, t) }) : null].filter(Boolean).join(' · ')}
               </p>
               {s.snapshot.day?.notes ? <p className="mt-2 text-[0.95rem] leading-[1.55] text-ink whitespace-pre-line">{s.snapshot.day.notes}</p> : null}
               {s.snapshot.workout.description ? <p className="mt-2 text-[0.95rem] leading-[1.55] text-muted whitespace-pre-line">{s.snapshot.workout.description}</p> : null}
@@ -342,7 +345,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
         </Sheet>
       ) : null}
       {overlay?.kind === 'menu' ? (
-        <Sheet label={sessionTitle(s, t)} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
+        <Sheet label={sessionTitle(s, t, names)} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
           <div className="space-y-2 pt-4" data-testid="session-menu">
             <button type="button" onClick={toggleSound} aria-pressed={sound} className="flex min-h-[56px] w-full items-center justify-between gap-2 rounded-full bg-paper-2 px-5 text-[0.95rem] font-medium text-ink active:bg-paper-3 [touch-action:manipulation]">
               <span>{t('sessions:coach.sound')}</span>

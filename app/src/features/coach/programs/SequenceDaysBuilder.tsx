@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SortableRows } from '@/components/ui/SortableRows'
 import { DayFields } from './DayFields'
 import { WorkoutPicker } from './WorkoutPicker'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The sequence-mode editor: an ordered hairline list ("Dag 1, Dag 2 …"), one day per row — a
@@ -36,6 +37,7 @@ export function SequenceDaysBuilder({
   /** Router state for the drill-down link so the workout editor can point back here. */
   linkState?: { from: FromState }
 }) {
+  const names = useContentName()
   const { t } = useTranslation(['programs', 'common'])
   const [picking, setPicking] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
@@ -91,7 +93,7 @@ export function SequenceDaysBuilder({
             const err = errors[d.key]
             const title = dayTitle(d, t('programs:days.rest'))
             const meta: string[] = []
-            if (d.workout && d.label.trim()) meta.push(d.workout.name)
+            if (d.workout && d.label.trim()) meta.push(names.workout(d.workout))
             if (d.workout) {
               meta.push(t('programs:days.exercises', { count: d.workout.exercise_count }))
               if (d.workout.est_duration_min) meta.push(t('programs:days.minutes', { n: d.workout.est_duration_min }))

@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/Input'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Segmented } from '@/components/ui/Segmented'
 import { Textarea } from '@/components/ui/Textarea'
+import { cleanTranslationInput, TranslationFields } from '@/components/language/TranslationFields'
+import type { Translations } from '@/lib/content-name'
 
 export interface ProgramFormValues {
   name: string
@@ -13,6 +15,8 @@ export interface ProgramFormValues {
   schedule_mode: ScheduleMode
   length_weeks: string
   is_template: boolean
+  /** The name/description in other languages. */
+  translations: Translations
 }
 
 export type ProgramFieldError = { field: 'name' | 'length_weeks' | 'schedule_mode' | null; text: string }
@@ -25,6 +29,7 @@ export function valuesFromProgram(p?: Program | null): ProgramFormValues {
     schedule_mode: p?.schedule_mode ?? 'sequence',
     length_weeks: p?.length_weeks ? String(p.length_weeks) : p?.schedule_mode === 'weekly' || !p ? String(PROGRAM_LIMITS.lengthWeeksDefault) : '',
     is_template: p?.is_template ?? false,
+    translations: p?.translations ?? {},
   }
 }
 
@@ -44,6 +49,7 @@ export function toProgramInput(v: ProgramFormValues): ProgramInput {
     schedule_mode: v.schedule_mode,
     length_weeks: v.schedule_mode === 'weekly' ? parseWeeks(v.length_weeks) ?? PROGRAM_LIMITS.lengthWeeksDefault : null,
     is_template: v.is_template,
+    translations: cleanTranslationInput(v.translations),
   }
 }
 
@@ -94,6 +100,7 @@ export function ProgramMetaFields({
           <Textarea id="prDescription" maxLength={PROGRAM_LIMITS.descriptionMax} rows={4} value={values.description} onChange={(e) => set('description', e.target.value)} />
         </Field>
       ) : null}
+      {!compact ? <TranslationFields idPrefix="pr" value={values.translations} onChange={(next) => set('translations', next)} nameMax={PROGRAM_LIMITS.nameMax} descriptionMax={PROGRAM_LIMITS.descriptionMax} /> : null}
       {!compact ? (
         <Field label={t('fields.category')} htmlFor="prCategory" hint={t('fields.categoryHint')}>
           <Input id="prCategory" list="prCategoryOptions" maxLength={PROGRAM_LIMITS.categoryMax} value={values.category} onChange={(e) => set('category', e.target.value)} autoComplete="off" />

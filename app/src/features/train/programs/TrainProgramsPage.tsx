@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
-import { programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
+import { categoryName, programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
 import { useProfile } from '@/hooks/useProfile'
 import { useExploreCategories, useExplorePrograms, type ExploreCreator, type ExploreProgramSummary, type ExploreScope, type ExploreSort, type RatingSummary } from '@/hooks/useExplore'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -15,6 +15,7 @@ import { ProgramPoster } from '@/components/media/ProgramPoster'
 import { RatingLine } from '@/components/rating/Stars'
 import { PRIMARY, QUIET } from '@/components/soft/soft'
 import { FollowControl, type FollowTarget } from './FollowControl'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/programs` — Program: every program as a post, as in Flöde (spec 2026-11-27, Erik: "alla
@@ -50,6 +51,7 @@ interface FeedItem {
 }
 
 export function TrainProgramsPage() {
+  const names = useContentName()
   const { t } = useTranslation(['explore', 'assignments', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
@@ -70,7 +72,7 @@ export function TrainProgramsPage() {
     const pub = explore.data ?? []
     if (view !== 'mine') {
       return pub.map((p) => ({
-        key: p.id, name: p.name, description: p.description, category: p.category, meta: p, cover_url: p.cover_url,
+        key: p.id, name: names.program(p), description: names.description(p.description, p.translations), category: p.category, meta: p, cover_url: p.cover_url,
         creator: p.creator, rating: p.rating, badge: p.creator.org_id === orgId ? t('explore:post.badgeYours') : null,
         contentHref: `/utforska/${p.id}`, reviewsHref: `/utforska/${p.id}#recensioner`,
         target: { kind: 'public', programId: p.id, creatorOrgId: p.creator.org_id },
@@ -88,7 +90,7 @@ export function TrainProgramsPage() {
         const ratedId = p.visibility === 'public' ? p.id : source?.id ?? null
         const rated = ratedId ? byId.get(ratedId) ?? null : null
         return {
-          key: p.id, name: p.name, description: p.description, category: p.category, meta: p, cover_url: p.cover_url,
+          key: p.id, name: names.program(p), description: names.description(p.description, p.translations), category: p.category, meta: p, cover_url: p.cover_url,
           creator: source?.creator ?? me,
           rating: rated?.rating ?? null,
           badge: p.source_program_id ? t('explore:post.badgeCopy') : p.visibility === 'private' ? t('explore:post.badgePrivate') : t('explore:post.badgePublic'),
@@ -146,7 +148,7 @@ export function TrainProgramsPage() {
       {activeFilters ? (
         <div className="mt-3 flex flex-wrap gap-2" data-testid="active-filters">
           {sort === 'rating' ? <FilterChip label={t('explore:filter.sortRating')} onRemove={() => setSort('recent')} removeLabel={t('explore:filter.remove', { name: t('explore:filter.sortRating') })} /> : null}
-          {category ? <FilterChip label={category} onRemove={() => setCategory('')} removeLabel={t('explore:filter.remove', { name: category })} /> : null}
+          {category ? <FilterChip label={categoryName(category, (k, o) => t(`programs:${k}`, o) as string)} onRemove={() => setCategory('')} removeLabel={t('explore:filter.remove', { name: category })} /> : null}
         </div>
       ) : null}
 
@@ -266,7 +268,7 @@ function FilterSheet({
             const on = category.toLocaleLowerCase('sv') === c.name.toLocaleLowerCase('sv')
             return (
               <button key={c.name} type="button" role="radio" aria-checked={on} onClick={() => onCategory(c.name)} className={choice(on)} data-testid="category-choice">
-                <span className="min-w-0 truncate">{c.name}</span>
+                <span className="min-w-0 truncate">{categoryName(c.name, (k, o) => t(`programs:${k}`, o) as string)}</span>
                 <span className={`ml-1.5 text-[0.8rem] ${on ? 'text-paper/70' : 'text-muted'}`}>{c.count}</span>
               </button>
             )

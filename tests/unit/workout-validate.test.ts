@@ -11,7 +11,7 @@ const P = { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }
 /** server/workout/validate.ts — meta + rows normalisers (slice 4). */
 describe('workout validation', () => {
   it('G5 allow-lists exclude every server-owned column', () => {
-    expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'est_duration_min', 'tags'])
+    expect(WRITABLE_FIELDS).toEqual(['name', 'description', 'est_duration_min', 'tags', 'translations'])
     for (const owned of ['id', 'org_id', 'slug', 'cover', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'rows']) expect(WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
     expect(ROW_WRITABLE_FIELDS).toEqual(['id', 'exercise_id', 'superset_group', 'prescription'])
     for (const owned of ['workout_id', 'position', 'progression']) expect(ROW_WRITABLE_FIELDS as readonly string[]).not.toContain(owned)
@@ -21,7 +21,7 @@ describe('workout validation', () => {
 
   it('create: trims, applies defaults, validates duration and tags', () => {
     expect(normalizeWorkoutInput({ name: '  Pass A  ', tags: [' styrka ', 'styrka', ''], est_duration_min: 45 })).toEqual({
-      ok: true, value: { name: 'Pass A', description: null, est_duration_min: 45, tags: ['styrka'] },
+      ok: true, value: { name: 'Pass A', description: null, est_duration_min: 45, tags: ['styrka'], translations: {} },
     })
     expect(normalizeWorkoutInput({ name: '' })).toEqual({ ok: false, error: 'invalid_name' })
     expect(normalizeWorkoutInput({ name: 'x'.repeat(121) })).toEqual({ ok: false, error: 'invalid_name' })

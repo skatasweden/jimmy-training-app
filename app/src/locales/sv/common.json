@@ -30,7 +30,9 @@
     "network": "Ingen anslutning — försök igen."
   },
   "language": {
-    "label": "Språk"
+    "descriptionIn": "Beskrivning på {{language}}",
+    "label": "Språk",
+    "nameIn": "Namn på {{language}}"
   },
   "loading": "Laddar …",
   "media": {

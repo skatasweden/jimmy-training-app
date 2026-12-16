@@ -478,6 +478,18 @@ Also: `Exercise.translations` (read and write; `name_en` stays, now the English 
 original's `started_at` and `completed_at` (it used to take the day it was corrected). `POST /sessions?date=YYYY-MM-DD` (import) dates the session that day — it used to ignore `date`. Error
 answers from these engines carry a sentence that says what to do instead.
 
+**What a person writes, in every language (same day, additive).** `Workout`, `Program` and a
+program day (`ProgramDay`, and a day's `workout` embed) carry `translations`
+`{ "<code>": { name, description? } }` — read on every workout/program/explore answer, written on
+create, `PATCH` and `PUT …/days` (a day's label is its `name`; a day sent without `translations`
+loses them, the same as any other field of a replaced day). The object's `name` / `description`
+stay the original (Swedish); a reader sees their language, else English, else the original.
+Following a program copies the translations with it; a session post's `workout` / `program` carry
+the translations of the workout and the program it was trained from. The app reads its own
+space's names in one call, `GET /api/names/:orgId` (in-app only, `server/names/read.ts`), and
+fills missing names from the repo file `scripts/translations/*.json` with
+`scripts/translations/apply.mjs` (through this API, never overwriting).
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

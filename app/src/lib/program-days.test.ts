@@ -14,18 +14,18 @@ describe('program-days helpers (slice 5)', () => {
   it('draft ⇄ day round-trips a sequence day and keeps the id; sequence never sends week/weekday', () => {
     const d = draftFromDay(day({ label: 'Ben', notes: 'Hårt.', is_optional: true }))
     expect(d).toMatchObject({ key: 'd1', id: 'd1', label: 'Ben', notes: 'Hårt.', is_optional: true, week_number: null, weekday: null })
-    expect(dayFromDraft(d)).toEqual({ id: 'd1', workout_id: 'w1', label: 'Ben', notes: 'Hårt.', is_optional: true })
+    expect(dayFromDraft(d)).toEqual({ id: 'd1', workout_id: 'w1', label: 'Ben', notes: 'Hårt.', is_optional: true, translations: {} })
   })
 
   it('weekly drafts carry the cell; new drafts have no id; empty label/notes become null', () => {
     const d = draftFromDay(day({ id: 'd2', sequence_index: null, week_number: 2, weekday: 5, slot: 2 }))
-    expect(dayFromDraft(d)).toEqual({ id: 'd2', workout_id: 'w1', week_number: 2, weekday: 5, label: null, notes: null, is_optional: false })
+    expect(dayFromDraft(d)).toEqual({ id: 'd2', workout_id: 'w1', week_number: 2, weekday: 5, label: null, notes: null, is_optional: false, translations: {} })
     const n = newWorkoutDraft(summary, { week_number: 1, weekday: 3 })
     expect(n.id).toBeUndefined()
     expect(n.key).toBeTruthy()
-    expect(dayFromDraft(n)).toEqual({ workout_id: 'w2', week_number: 1, weekday: 3, label: null, notes: null, is_optional: false })
+    expect(dayFromDraft(n)).toEqual({ workout_id: 'w2', week_number: 1, weekday: 3, label: null, notes: null, is_optional: false, translations: {} })
     const r = newRestDraft('Vila')
-    expect(dayFromDraft(r)).toEqual({ workout_id: null, label: 'Vila', notes: null, is_optional: false })
+    expect(dayFromDraft(r)).toEqual({ workout_id: null, label: 'Vila', notes: null, is_optional: false, translations: {} })
   })
 
   it('validateDayDraft: a day needs a workout or a label; titles fall back workout → rest', () => {

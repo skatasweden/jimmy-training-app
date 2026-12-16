@@ -8,7 +8,7 @@ import { ChipGroup, ChipMultiGroup } from '@/components/ui/ChipGroup'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
-import { DEFAULT_LANGUAGE, LANGUAGES } from '@/locales/languages'
+import { DEFAULT_LANGUAGE, LANGUAGES, languageNameIn } from '@/locales/languages'
 
 export interface ExerciseFormValues {
   name: string
@@ -93,7 +93,7 @@ export function ExerciseForm({
   /** Upload slots (image/video) rendered inside the Media section — only when the exercise exists. */
   mediaSlots?: ReactNode
 }) {
-  const { t } = useTranslation(['exercises', 'common'])
+  const { t, i18n } = useTranslation(['exercises', 'common'])
   const [v, setV] = useState<ExerciseFormValues>(initial)
   const [error, setError] = useState<{ field: 'name' | 'video_url' | null; text: string } | null>(null)
   const set = <K extends keyof ExerciseFormValues>(k: K, val: ExerciseFormValues[K]) => {
@@ -138,7 +138,7 @@ export function ExerciseForm({
         </Field>
         {/* one name per language the app has (the folders in app/src/locales) — Swedish is the field above */}
         {LANGUAGES.filter((l) => l.code !== DEFAULT_LANGUAGE).map((l) => (
-          <Field key={l.code} label={t('exercises:fields.nameIn', { language: l.name })} htmlFor={`exName-${l.code}`}>
+          <Field key={l.code} label={t('exercises:fields.nameIn', { language: languageNameIn(l.code, i18n.language) })} htmlFor={`exName-${l.code}`}>
             <Input
               id={`exName-${l.code}`}
               lang={l.code}

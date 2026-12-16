@@ -1,3 +1,5 @@
+import { refreshContentNames } from '@/hooks/useContentName'
+import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
@@ -30,7 +32,9 @@ export interface ProgramDay {
   label: string | null
   notes: string | null
   is_optional: boolean
-  workout: { id: string; name: string; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
+  /** The label in other languages (`name` = the label). */
+  translations?: Translations
+  workout: { id: string; name: string; translations?: Translations; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
 }
 
 export interface Program {
@@ -39,6 +43,8 @@ export interface Program {
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). Optional: older cached rows lack it. */
+  translations?: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -63,6 +69,8 @@ export interface ProgramSummary {
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). Optional: older cached rows lack it. */
+  translations?: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -87,8 +95,18 @@ export function categoriesOf(items: ProgramSummary[]): string[] {
 }
 
 /** Category (when set) · mode · N veckor · N dagar — structural, so the explore DTO shares it. */
+/**
+ * A category in the reader's language: the common ones are translated in the locale files
+ * (programs:categories.<the Swedish word, lower case>); any other is shown as it was written.
+ */
+export function categoryName(category: string, t: (k: string, o?: Record<string, unknown>) => string): string {
+  const key = category.trim().toLocaleLowerCase('sv')
+  if (!key || /[.:]/.test(key)) return category
+  return t(`categories.${key}`, { defaultValue: category })
+}
+
 export function programMeta(p: Pick<ProgramSummary, 'category' | 'schedule_mode' | 'length_weeks' | 'day_count'>, t: (k: string, o?: Record<string, unknown>) => string): string {
-  const meta = p.category ? [p.category] : []
+  const meta = p.category ? [categoryName(p.category, t)] : []
   meta.push(t(`mode.${p.schedule_mode}`))
   if (p.schedule_mode === 'weekly' && p.length_weeks) meta.push(t('list.weeks', { count: p.length_weeks }))
   meta.push(t('list.days', { count: p.day_count }))
@@ -103,6 +121,7 @@ export interface ProgramInput {
   schedule_mode?: ScheduleMode
   length_weeks?: number | null
   is_template?: boolean
+  translations?: Translations
 }
 /** PATCH may additionally flip visibility — sent ONLY by the explicit "Dela offentligt" section, never by autosave. */
 export type ProgramPatch = Partial<ProgramInput> & { visibility?: 'private' | 'public' }
@@ -116,6 +135,7 @@ export interface ProgramDayInput {
   label?: string | null
   notes?: string | null
   is_optional?: boolean
+  translations?: Translations
 }
 
 export interface ProgramFilters {
@@ -155,6 +175,7 @@ export function useCreateProgram(orgId: string) {
   return useMutation({
     mutationFn: (input: ProgramInput & { days?: ProgramDayInput[] }) => apiJson<Program>(`/api/programs/${orgId}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (p) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.program(orgId, p.id), p)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
@@ -166,6 +187,7 @@ export function useUpdateProgram(orgId: string, programId: string) {
   return useMutation({
     mutationFn: (patch: ProgramPatch) => apiJson<Program>(`/api/programs/${orgId}/${programId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (p) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.program(orgId, programId), p)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
@@ -178,6 +200,7 @@ export function useReplaceProgramDays(orgId: string, programId: string) {
   return useMutation({
     mutationFn: (days: ProgramDayInput[]) => apiJson<Program>(`/api/programs/${orgId}/${programId}/days`, { method: 'PUT', body: JSON.stringify({ days }) }),
     onSuccess: (p) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.program(orgId, programId), p)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
@@ -189,6 +212,7 @@ export function useDeleteProgram(orgId: string) {
   return useMutation({
     mutationFn: (programId: string) => apiJson<void>(`/api/programs/${orgId}/${programId}`, { method: 'DELETE' }),
     onSuccess: (_v, programId) => {
+      refreshContentNames(orgId)
       qc.removeQueries({ queryKey: qk.program(orgId, programId) })
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
@@ -200,6 +224,7 @@ export function useDuplicateProgram(orgId: string) {
   return useMutation({
     mutationFn: (programId: string) => apiJson<Program>(`/api/programs/${orgId}/${programId}/duplicate`, { method: 'POST' }),
     onSuccess: (p) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.program(orgId, p.id), p)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },

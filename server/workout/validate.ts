@@ -4,9 +4,11 @@
  * CHECKs (supabase/migrations/20260818000007_workouts.sql) only refuse what slips past.
  */
 import { normalizePrescription, type Prescription } from './prescription.js'
+import { normalizeTranslationMap, type Translations } from '../lib/translations.js'
 
 export const WORKOUT_NAME_MAX = 120
 export const WORKOUT_DESCRIPTION_MAX = 4000
+const TRANSLATION_LIMITS = { nameMax: WORKOUT_NAME_MAX, descriptionMax: WORKOUT_DESCRIPTION_MAX, what: 'workout', originalHint: 'PATCH the workout\'s name' }
 export const EST_DURATION_MIN = 1
 export const EST_DURATION_MAX = 600
 export const TAG_MAX_COUNT = 20
@@ -16,7 +18,7 @@ export const SUPERSET_RE = /^[A-Z0-9]{1,8}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Client-writable workout meta (G5). Server-owned: id, org_id, slug, created_by, timestamps, deleted_at. */
-export const WRITABLE_FIELDS = ['name', 'description', 'est_duration_min', 'tags'] as const
+export const WRITABLE_FIELDS = ['name', 'description', 'est_duration_min', 'tags', 'translations'] as const
 export type WritableField = (typeof WRITABLE_FIELDS)[number]
 
 /** Client-writable row keys (G5). Server-owned: workout_id, position (= array index), progression, timestamps. */
@@ -27,6 +29,8 @@ export interface WorkoutInput {
   description: string | null
   est_duration_min: number | null
   tags: string[]
+  /** The name/description in other languages (server/lib/translations.ts). */
+  translations: Translations
 }
 
 /** A normalised row ready for the RPC. `id` is present only when the client sent one (checked against the workout by rows.ts). */
@@ -90,7 +94,9 @@ export function normalizeWorkoutInput(body: unknown): ValidationResult<WorkoutIn
   if (!dur.ok) return dur
   const tg = tags(b.tags)
   if (!tg.ok) return tg
-  return { ok: true, value: { name: n.value, description: d.value, est_duration_min: dur.value, tags: tg.value } }
+  const tr = b.translations === undefined || b.translations === null ? { ok: true as const, value: {} } : normalizeTranslationMap(b.translations, TRANSLATION_LIMITS)
+  if (!tr.ok) return { ok: false, error: tr.error }
+  return { ok: true, value: { name: n.value, description: d.value, est_duration_min: dur.value, tags: tg.value, translations: tr.value } }
 }
 
 /** Partial validation for PATCH: only present keys. `name` may not be cleared. */
@@ -117,6 +123,11 @@ export function normalizeWorkoutPatch(body: unknown): ValidationResult<Partial<W
     const tg = tags(b.tags)
     if (!tg.ok) return tg
     out.tags = tg.value
+  }
+  if ('translations' in b) {
+    const tr = normalizeTranslationMap(b.translations ?? {}, TRANSLATION_LIMITS)
+    if (!tr.ok) return { ok: false, error: tr.error }
+    out.translations = tr.value
   }
   if (Object.keys(out).length === 0) return { ok: false, error: 'no_valid_fields' }
   return { ok: true, value: out }

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
-import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
+import { tagName, useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { Badge } from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Row, Rows } from '@/components/ui/Rows'
 import { CoverImage } from '@/components/media/CoverImage'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The workout list (coach): search over the org's live workouts, hairline rows (name · N övningar ·
@@ -63,22 +64,23 @@ export function WorkoutsPage() {
 }
 
 function WorkoutRow({ workout, to }: { workout: WorkoutSummary; to: string }) {
+  const names = useContentName()
   const { t } = useTranslation('workouts')
   const meta = [t('list.exercises', { count: workout.exercise_count })]
   if (workout.est_duration_min) meta.push(t('list.minutes', { n: workout.est_duration_min }))
   return (
     <Row>
       <div className="flex min-w-0 items-center gap-4">
-        <CoverImage variant="thumb" url={workout.cover_url} name={workout.name} />
+        <CoverImage variant="thumb" url={workout.cover_url} name={names.workout(workout)} />
         <div className="min-w-0 flex flex-col gap-1">
           <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
-            {workout.name}
+            {names.workout(workout)}
           </Link>
           <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {workout.tags.map((tag) => <Badge key={tag} variant="faint">{tag}</Badge>)}
+        {workout.tags.map((tag) => <Badge key={tag} variant="faint">{tagName(tag, (k, o) => t(`workouts:${k}`, o) as string)}</Badge>)}
         <Link to={to} className={buttonClass({ variant: 'ghost' })}>{t('list.open')}</Link>
       </div>
     </Row>

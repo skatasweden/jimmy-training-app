@@ -30,7 +30,9 @@
     "network": "No connection — try again."
   },
   "language": {
-    "label": "Language"
+    "descriptionIn": "Description in {{language}}",
+    "label": "Language",
+    "nameIn": "Name in {{language}}"
   },
   "loading": "Loading …",
   "media": {

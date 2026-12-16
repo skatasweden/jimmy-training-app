@@ -6,6 +6,7 @@ import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdi
 import { Badge } from '@/components/ui/Badge'
 import { SessionMediaGallery } from '@/features/train/session/media/SessionMediaGallery'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The read-only record of a session — the SAME component for the athlete's history detail and the
@@ -18,18 +19,19 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 export function SessionRecord({ session: s }: { session: Session }) {
   const exName = useExerciseName()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
+  const names = useContentName()
   const labels = supersetLabels(s.snapshot.rows.map((r) => r.superset_group))
   return (
     <div data-testid="session-record">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[clamp(1.6rem,1.2rem+1.5vw,2.2rem)] leading-[1.1]">{sessionTitle(s, t)}</h1>
+        <h1 className="text-[clamp(1.6rem,1.2rem+1.5vw,2.2rem)] leading-[1.1]">{sessionTitle(s, t, names)}</h1>
         {s.status !== 'completed' ? <Badge variant="faint">{t(`sessions:status.${s.status}`)}</Badge> : null}
         {s.corrects_session_id ? <Badge variant="faint">{t('sessions:record.correctedFrom')}</Badge> : null}
       </div>
       <p className="mt-2 font-mono text-[0.8rem] tracking-[0.04em] uppercase text-faint">
         {formatDate(s.started_at, i18n.language)} · {formatTime(s.started_at, i18n.language)}
-        {s.program ? ` · ${s.program.name}` : ''}
-        {s.day?.label && s.day.label !== s.workout.name ? ` · ${s.workout.name}` : ''}
+        {s.program ? ` · ${names.program(s.program)}` : ''}
+        {s.day?.label && s.day.label !== s.workout.name ? ` · ${names.workout(s.workout)}` : ''}
       </p>
       <p className="mt-1 text-[0.9rem] text-muted">{summaryLabel(s.summary, t)}{s.rpe_session !== null ? ` · ${t('sessions:record.rpe', { n: s.rpe_session })}` : ''}</p>
       {s.post?.description ? <p className="mt-4 text-[1rem] leading-[1.6] text-ink whitespace-pre-line" data-testid="record-description">{s.post.description}</p> : null}

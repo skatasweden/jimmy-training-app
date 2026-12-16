@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * Inline workout picker for the program editors (the ExercisePicker recipe over the org's
@@ -23,13 +24,14 @@ export function WorkoutPicker({
   onRest: () => void
   onClose: () => void
 }) {
+  const names = useContentName()
   const { t } = useTranslation(['programs', 'common'])
   const [q, setQ] = useState('')
   const lib = useWorkouts(orgId)
   const items = useMemo(() => {
     const all = lib.data ?? []
     const needle = q.trim().toLowerCase()
-    const list = needle ? all.filter((w) => w.name.toLowerCase().includes(needle) || w.tags.some((tag) => tag.toLowerCase().includes(needle))) : all
+    const list = needle ? all.filter((w) => names.workout(w).toLowerCase().includes(needle) || w.tags.some((tag) => tag.toLowerCase().includes(needle))) : all
     return list.slice(0, 12)
   }, [lib.data, q])
 
@@ -56,7 +58,7 @@ export function WorkoutPicker({
                 onClick={() => onPick(w)}
                 className="w-full min-h-[44px] py-2 flex items-center justify-between gap-4 text-left cursor-pointer hover:text-accent transition-colors duration-[250ms] [touch-action:manipulation]"
               >
-                <span className="text-[0.95rem] text-ink">{w.name}</span>
+                <span className="text-[0.95rem] text-ink">{names.workout(w)}</span>
                 <span className="font-mono text-[0.75rem] tracking-[0.02em] text-faint shrink-0">
                   {t('programs:days.exercises', { count: w.exercise_count })}
                   {w.est_duration_min ? ` · ${t('programs:days.minutes', { n: w.est_duration_min })}` : ''}

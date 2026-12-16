@@ -520,9 +520,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
     id: uuid, position: { type: 'integer' }, exercise_id: uuid, superset_group: nullable(str()), prescription,
     exercise: nullable(obj({ id: uuid, name: str(), load_type: str(), movement_pattern: str(), deleted: { type: 'boolean' } })),
   })
+  const textTranslations = (what: string) => ({ type: 'object', additionalProperties: obj({ name: str(), description: str() }, ['name']), description: `The ${what} in other languages (1.11.0): { "<code>": { "name": "…", "description"?: "…" } } — the own field is the original (Swedish). Send every language at once; an empty name removes that language.` })
   const workoutMeta = {
     name: str(WORKOUT_NAME_MAX), description: nullable(str(WORKOUT_DESCRIPTION_MAX)),
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
+    translations: textTranslations('workout name and description'),
   }
   const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
   // The guide of a step: a relative load (zone, % of FTP / max heart rate / 1RM / the top set) in the reader's own numbers (server/coach/guide.ts)
@@ -578,17 +580,20 @@ export function buildComponentSchemas(): Record<string, Schema> {
     week_number: { type: 'integer', minimum: 1, maximum: LENGTH_WEEKS_MAX, description: 'weekly mode only.' },
     weekday: { type: 'integer', minimum: 1, maximum: 7, description: 'weekly mode only (1 = Monday … 7 = Sunday).' },
     label: nullable(str(80)), notes: nullable(str(1000)), is_optional: { type: 'boolean', default: false },
+    translations: textTranslations('label (as `name`)'),
   })
   const day = obj({
     id: uuid, workout_id: nullable(uuid), sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }),
     weekday: nullable({ type: 'integer' }), slot: { type: 'integer' }, label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
-    workout: nullable(obj({ id: uuid, name: str(), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' }, cover_url: coverUrl })),
+    translations: textTranslations('label (as `name`)'),
+    workout: nullable(obj({ id: uuid, name: str(), translations: textTranslations('workout name'), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' }, cover_url: coverUrl })),
   })
   const programMeta = {
     name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
     schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
     length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
     category: nullable(str(60)),
+    translations: textTranslations('program name and description'),
   }
   const visibility = { type: 'string', enum: ['private', 'public'], description: 'public = listed under GET /explore/programs for every account to follow. Set with PATCH /programs/{id} (needs at least one day).' }
   const programBase = {
@@ -714,7 +719,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   })
   const ratingSummary = obj({ average: nullable({ type: 'number', minimum: 1, maximum: 5, description: 'One decimal; null before the first review.' }), count: { type: 'integer' } }, ['average', 'count'])
   const exploreSummaryProps = {
-    id: uuid, name: str(), description: nullable(str()), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
+    id: uuid, name: str(), description: nullable(str()), translations: textTranslations('program name and description'), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
     length_weeks: nullable({ type: 'integer' }), day_count: { type: 'integer' }, cover_url: coverUrl, creator: exploreCreator,
     rating: { ...ratingSummary, description: 'Calculated from the reviews (1.9.0).' },
   }
@@ -734,12 +739,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const exploreProgramSummary = obj(exploreSummaryProps)
   const exploreDay = obj({
     sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }), weekday: nullable({ type: 'integer' }), slot: { type: 'integer' },
-    label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
+    label: nullable(str()), translations: textTranslations('label (as `name`)'), notes: nullable(str()), is_optional: { type: 'boolean' },
     workout: nullable(obj({
-      name: str(), est_duration_min: nullable({ type: 'integer' }), cover_url: coverUrl,
+      name: str(), translations: textTranslations('workout name'), est_duration_min: nullable({ type: 'integer' }), cover_url: coverUrl,
       rows: { type: 'array', items: obj({
         position: { type: 'integer' }, superset_group: nullable(str()), prescription,
-        exercise: obj({ name: str(), description: nullable(str()), video_url: nullable(str()), media: obj({ image_url: nullable(str()), video_url: nullable(str()) }) }),
+        exercise: obj({ id: uuid, name: str(), translations: textTranslations('exercise'), description: nullable(str()), video_url: nullable(str()), media: obj({ image_url: nullable(str()), video_url: nullable(str()) }) }),
       }) },
     })),
   })

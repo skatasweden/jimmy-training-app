@@ -1,4 +1,14 @@
 {
+  "categories": {
+    "cykling": "Cykling",
+    "kondition": "Kondition",
+    "löpning": "Löpning",
+    "rörlighet": "Rörlighet",
+    "simning": "Simning",
+    "skidor": "Skidor",
+    "styrka": "Styrka",
+    "uthållighet": "Uthållighet"
+  },
   "days": {
     "add": "Lägg till pass",
     "addRest": "Lägg till vilodag",

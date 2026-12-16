@@ -107,6 +107,18 @@
     "tempo": "tempo {{tempo}}",
     "watts": "{{n}} W"
   },
+  "tags": {
+    "ben": "Jalat",
+    "bonus": "Bonus",
+    "bål": "Keskivartalo",
+    "cirkel": "Kiertoharjoittelu",
+    "explosivitet": "Räjähtävyys",
+    "intervaller": "Intervallit",
+    "kondition": "Kunto",
+    "rörlighet": "Liikkuvuus",
+    "styrka": "Voima",
+    "överkropp": "Ylävartalo"
+  },
   "target": {
     "distance_m": "Matka (m)",
     "max": "Maks.",

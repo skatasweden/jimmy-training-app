@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { Assignment, Plan, PlanItem } from '@/hooks/useAssignments'
+import type { ContentNames } from '@/hooks/useContentName'
 
 /**
  * Presentation helpers for the server-computed plan (server/assignment-plan/next.ts). Nothing
@@ -12,9 +13,9 @@ export function weekdayKey(weekday: number): string {
 }
 
 /** The item's display name: label if set, else the workout name, else the rest fallback. */
-export function itemName(item: PlanItem, t: TFunction): string {
-  if (item.label) return item.label
-  if (item.workout) return item.workout.name
+export function itemName(item: PlanItem, t: TFunction, n: Pick<ContentNames, 'workout' | 'day'>): string {
+  if (item.label) return n.day(item) ?? item.label
+  if (item.workout) return n.workout(item.workout)
   return t('assignments:day.rest')
 }
 

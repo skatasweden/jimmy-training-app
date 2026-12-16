@@ -32,3 +32,15 @@ export function supportedLanguage(tag: string | null | undefined): LanguageCode 
   const base = tag.toLowerCase().split(/[-_]/)[0]!
   return SUPPORTED_LANGUAGE_CODES.includes(base) ? base : null
 }
+
+/**
+ * A language's name in the language the app is shown in ("finska" in Swedish, "Finnish" in
+ * English) — for labels such as "Namn på finska". The picker keeps each language's own name.
+ */
+export function languageNameIn(code: LanguageCode, uiLanguage: string): string {
+  try {
+    const name = new Intl.DisplayNames([uiLanguage], { type: 'language' }).of(code)
+    if (name && name !== code) return name
+  } catch { /* an engine without DisplayNames: fall through */ }
+  return LANGUAGES.find((l) => l.code === code)?.name ?? code
+}

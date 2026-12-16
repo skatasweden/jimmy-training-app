@@ -72,8 +72,8 @@ describe('SequenceDaysBuilder (slice 5)', () => {
     expect(titles()).toEqual(['Vila', 'Ben'])
     // payload: ids preserved, positions come from order, sequence never carries week/weekday
     expect(latest.drafts.map(dayFromDraft)).toEqual([
-      { id: 'd2', workout_id: null, label: 'Vila', notes: null, is_optional: false },
-      { id: 'd1', workout_id: 'w1', label: 'Ben', notes: null, is_optional: false },
+      { id: 'd2', workout_id: null, label: 'Vila', notes: null, is_optional: false, translations: {} },
+      { id: 'd1', workout_id: 'w1', label: 'Ben', notes: null, is_optional: false, translations: {} },
     ])
   })
 
@@ -97,8 +97,8 @@ describe('SequenceDaysBuilder (slice 5)', () => {
     fireEvent.change(restLabel, { target: { value: 'Aktiv vila' } })
     expect(titles()).toEqual(['Pass B', 'Aktiv vila'])
     expect(latest.drafts.map(dayFromDraft)).toEqual([
-      { workout_id: 'w2', label: null, notes: null, is_optional: false },
-      { workout_id: null, label: 'Aktiv vila', notes: null, is_optional: false },
+      { workout_id: 'w2', label: null, notes: null, is_optional: false, translations: {} },
+      { workout_id: null, label: 'Aktiv vila', notes: null, is_optional: false, translations: {} },
     ])
   })
 
@@ -110,6 +110,6 @@ describe('SequenceDaysBuilder (slice 5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
     expect(screen.getByText('Valfritt')).toBeTruthy()
     expect(screen.getByText('Lugnt tempo.')).toBeTruthy()
-    expect(latest.drafts.map(dayFromDraft)).toEqual([{ id: 'd1', workout_id: 'w1', label: null, notes: 'Lugnt tempo.', is_optional: true }])
+    expect(latest.drafts.map(dayFromDraft)).toEqual([{ id: 'd1', workout_id: 'w1', label: null, notes: 'Lugnt tempo.', is_optional: true, translations: {} }])
   })
 })

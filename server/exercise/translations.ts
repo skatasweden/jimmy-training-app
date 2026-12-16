@@ -13,40 +13,20 @@ import { EXERCISE_COLUMNS, toExerciseDto, type ExerciseDto, type ExerciseRow } f
 import { readExerciseRow } from './read.js'
 import { EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX } from './validate.js'
 
-export type ExerciseTranslation = { name: string; description?: string }
-export type ExerciseTranslations = Record<string, ExerciseTranslation>
+import {
+  cleanTranslations, FALLBACK_LANGUAGE, isLanguageCode, MAX_TRANSLATIONS, nameIn, normalizeTranslation as normalizeAny,
+  normalizeTranslationMap as normalizeAnyMap, ORIGINAL_LANGUAGE, type Translation, type Translations,
+} from '../lib/translations.js'
 
-/** The language of the row's own name/description. */
-export const ORIGINAL_LANGUAGE = 'sv'
-/** Where a missing translation falls back to, before the original. */
-export const FALLBACK_LANGUAGE = 'en'
+export { cleanTranslations, FALLBACK_LANGUAGE, isLanguageCode, MAX_TRANSLATIONS, ORIGINAL_LANGUAGE }
+export type ExerciseTranslation = Translation
+export type ExerciseTranslations = Translations
 
-const LANGUAGE_CODE = /^[a-z]{2,3}$/
-/** More languages than any real list — a cap so one exercise cannot grow without end. */
-export const MAX_TRANSLATIONS = 30
-
-export function isLanguageCode(v: unknown): v is string {
-  return typeof v === 'string' && LANGUAGE_CODE.test(v)
-}
-
-/** Only well-formed entries survive (the jsonb is trusted, but never blindly). */
-export function cleanTranslations(raw: unknown): ExerciseTranslations {
-  const out: ExerciseTranslations = {}
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
-  for (const [lang, entry] of Object.entries(raw as Record<string, unknown>)) {
-    if (!isLanguageCode(lang) || !entry || typeof entry !== 'object') continue
-    const e = entry as Record<string, unknown>
-    if (typeof e.name !== 'string' || !e.name.trim()) continue
-    out[lang] = typeof e.description === 'string' && e.description.trim() ? { name: e.name, description: e.description } : { name: e.name }
-  }
-  return out
-}
+const LIMITS = { nameMax: EXERCISE_NAME_MAX, descriptionMax: EXERCISE_DESCRIPTION_MAX, what: 'exercise', originalHint: 'PATCH the exercise' }
 
 /** The name to show in `lang`: the translation → English → the original. Pure. */
 export function exerciseNameIn(row: { name: string; translations?: unknown }, lang: string): string {
-  if (lang === ORIGINAL_LANGUAGE) return row.name
-  const t = cleanTranslations(row.translations)
-  return t[lang]?.name ?? t[FALLBACK_LANGUAGE]?.name ?? row.name
+  return nameIn(row.name, row.translations, lang)
 }
 
 /** Sets / clears the English entry (the legacy `name_en` field on create/PATCH). Pure. */
@@ -61,21 +41,8 @@ export type TranslationResult =
   | { ok: true; exercise: ExerciseDto }
   | { ok: false; status: 400 | 404 | 500; error: string; message?: string }
 
-export function normalizeTranslation(lang: string, body: unknown):
-  | { ok: true; value: ExerciseTranslation }
-  | { ok: false; error: string; message: string } {
-  if (!isLanguageCode(lang)) return { ok: false, error: 'invalid_language', message: 'Use a two- or three-letter language code, e.g. en or fi.' }
-  if (lang === ORIGINAL_LANGUAGE) return { ok: false, error: 'original_language', message: 'Swedish is the original: change the exercise\'s name instead (PATCH the exercise).' }
-  if (!body || typeof body !== 'object') return { ok: false, error: 'invalid_body', message: 'Send { "name": "…", "description"?: "…" }.' }
-  const b = body as Record<string, unknown>
-  const name = typeof b.name === 'string' ? b.name.trim() : ''
-  if (!name || name.length > EXERCISE_NAME_MAX) return { ok: false, error: 'invalid_name', message: `name is required, at most ${EXERCISE_NAME_MAX} characters.` }
-  if (b.description !== undefined && b.description !== null && typeof b.description !== 'string') {
-    return { ok: false, error: 'invalid_description', message: 'description must be text.' }
-  }
-  const description = typeof b.description === 'string' ? b.description.trim() : ''
-  if (description.length > EXERCISE_DESCRIPTION_MAX) return { ok: false, error: 'invalid_description', message: `description is at most ${EXERCISE_DESCRIPTION_MAX} characters.` }
-  return { ok: true, value: description ? { name, description } : { name } }
+export function normalizeTranslation(lang: string, body: unknown) {
+  return normalizeAny(lang, body, LIMITS)
 }
 
 async function writeTranslations(supabase: SupabaseClient, exerciseId: string, translations: ExerciseTranslations): Promise<TranslationResult> {
@@ -95,22 +62,9 @@ async function writeTranslations(supabase: SupabaseClient, exerciseId: string, t
   return { ok: true, exercise: toExerciseDto(data as unknown as ExerciseRow) }
 }
 
-/**
- * The whole `translations` object of a create / PATCH body (the owner's editor sends every
- * language at once): { "<code>": { name, description? } }. An entry with an empty name is dropped
- * (= that language removed).
- */
-export function normalizeTranslationMap(raw: unknown): { ok: true; value: ExerciseTranslations } | { ok: false; error: string; message: string } {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'invalid_translations', message: 'translations is an object: { "en": { "name": "…" }, "fi": { … } }.' }
-  const out: ExerciseTranslations = {}
-  for (const [lang, entry] of Object.entries(raw as Record<string, unknown>)) {
-    if (entry && typeof entry === 'object' && typeof (entry as { name?: unknown }).name === 'string' && !(entry as { name: string }).name.trim()) continue
-    const v = normalizeTranslation(lang, entry)
-    if (!v.ok) return v
-    out[lang] = v.value
-  }
-  if (Object.keys(out).length > MAX_TRANSLATIONS) return { ok: false, error: 'too_many_translations', message: `At most ${MAX_TRANSLATIONS} languages per exercise.` }
-  return { ok: true, value: out }
+/** The whole `translations` object of an exercise's create / PATCH body. */
+export function normalizeTranslationMap(raw: unknown) {
+  return normalizeAnyMap(raw, LIMITS)
 }
 
 /** Adds or replaces the exercise in one language. */

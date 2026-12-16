@@ -1,4 +1,14 @@
 {
+  "categories": {
+    "cykling": "Pyöräily",
+    "kondition": "Kunto",
+    "löpning": "Juoksu",
+    "rörlighet": "Liikkuvuus",
+    "simning": "Uinti",
+    "skidor": "Laskettelu",
+    "styrka": "Voima",
+    "uthållighet": "Kestävyys"
+  },
   "days": {
     "add": "Lisää treeni",
     "addRest": "Lisää lepopäivä",

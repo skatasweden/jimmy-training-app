@@ -1,3 +1,4 @@
+import type { Translations } from '@/lib/content-name'
 import { useEffect } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { apiJson, sendWhileUnloading } from '@/lib/api-client'
@@ -49,8 +50,8 @@ export interface Post {
   session_id: string | null
   author: Person
   is_own: boolean
-  workout: { name: string } | null
-  program: { name: string } | null
+  workout: { name: string; translations?: Translations } | null
+  program: { name: string; translations?: Translations } | null
   description: string | null
   /** Session posts: when it was finished; null for a free post. */
   completed_at: string | null

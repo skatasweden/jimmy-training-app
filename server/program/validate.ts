@@ -5,6 +5,7 @@
  * slips past. Pure functions — the DB-backed binds (workouts, day ids, current mode) live in
  * days.ts / update.ts.
  */
+import { normalizeTranslationMap, type Translations } from '../lib/translations.js'
 
 export const SCHEDULE_MODES = ['sequence', 'weekly'] as const
 export type ScheduleMode = (typeof SCHEDULE_MODES)[number]
@@ -20,13 +21,15 @@ export const LENGTH_WEEKS_MAX = 52
 export const LENGTH_WEEKS_DEFAULT = 4
 export const DAYS_MAX = 400
 export const DAY_LABEL_MAX = 80
+const PROGRAM_TRANSLATION_LIMITS = { nameMax: PROGRAM_NAME_MAX, descriptionMax: PROGRAM_DESCRIPTION_MAX, what: 'program', originalHint: 'PATCH the program\'s name' }
+const DAY_TRANSLATION_LIMITS = { nameMax: DAY_LABEL_MAX, descriptionMax: 0, what: 'day', originalHint: 'the day\'s label' }
 export const DAY_NOTES_MAX = 1000
 export const WEEKDAY_MIN = 1
 export const WEEKDAY_MAX = 7
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Client-writable program meta (G5). Server-owned: id, org_id, slug, cover, visibility-on-create, source_program_id, created_by, timestamps, deleted_at. */
-export const WRITABLE_FIELDS = ['name', 'description', 'category', 'schedule_mode', 'length_weeks', 'is_template'] as const
+export const WRITABLE_FIELDS = ['name', 'description', 'category', 'schedule_mode', 'length_weeks', 'is_template', 'translations'] as const
 export type WritableField = (typeof WRITABLE_FIELDS)[number]
 
 /** PATCH additionally allows visibility (publish/unpublish — update.ts enforces the >=1-day rule). */
@@ -37,7 +40,7 @@ export const PATCH_WRITABLE_FIELDS = [...WRITABLE_FIELDS, 'visibility'] as const
  * slot (= ordinal within the cell), timestamps. `week_number` / `weekday` are only meaningful in
  * weekly mode (a sequence payload carrying them is refused — D3).
  */
-export const DAY_WRITABLE_FIELDS = ['id', 'workout_id', 'week_number', 'weekday', 'label', 'notes', 'is_optional'] as const
+export const DAY_WRITABLE_FIELDS = ['id', 'workout_id', 'week_number', 'weekday', 'label', 'notes', 'is_optional', 'translations'] as const
 
 export interface ProgramInput {
   name: string
@@ -46,6 +49,8 @@ export interface ProgramInput {
   schedule_mode: ScheduleMode
   length_weeks: number | null
   is_template: boolean
+  /** The name/description in other languages (server/lib/translations.ts). */
+  translations: Translations
 }
 
 /** Partial patch as validated by the pure normaliser; the mode/length/publish cross-checks that need the current row live in update.ts. */
@@ -57,6 +62,7 @@ export interface ProgramPatch {
   length_weeks?: number | null
   is_template?: boolean
   visibility?: ProgramVisibility
+  translations?: Translations
 }
 
 /** A normalised day ready for the RPC. `id` is present only when the client sent one (checked against the program by days.ts). */
@@ -70,6 +76,8 @@ export interface DayInput {
   label: string | null
   notes: string | null
   is_optional: boolean
+  /** The label in other languages (`name` = the label). */
+  translations: Translations
 }
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -136,7 +144,9 @@ export function normalizeProgramInput(body: unknown): ValidationResult<ProgramIn
   if (!resolved.ok) return resolved
   const tpl = bool(b.is_template, 'is_template', false)
   if (!tpl.ok) return tpl
-  return { ok: true, value: { name: n.value, description: d.value, category: cat.value, schedule_mode: m.value, length_weeks: resolved.value, is_template: tpl.value } }
+  const tr = b.translations === undefined || b.translations === null ? { ok: true as const, value: {} } : normalizeTranslationMap(b.translations, PROGRAM_TRANSLATION_LIMITS)
+  if (!tr.ok) return { ok: false, error: tr.error }
+  return { ok: true, value: { name: n.value, description: d.value, category: cat.value, schedule_mode: m.value, length_weeks: resolved.value, is_template: tpl.value, translations: tr.value } }
 }
 
 /** Partial validation for PATCH: only present keys. `name` may not be cleared. Mode ↔ length consistency is resolved by update.ts against the current row. */
@@ -176,6 +186,11 @@ export function normalizeProgramPatch(body: unknown): ValidationResult<ProgramPa
   if ('visibility' in b) {
     if (typeof b.visibility !== 'string' || !(PROGRAM_VISIBILITIES as readonly string[]).includes(b.visibility)) return { ok: false, error: 'invalid_visibility' }
     out.visibility = b.visibility as ProgramVisibility
+  }
+  if ('translations' in b) {
+    const tr = normalizeTranslationMap(b.translations ?? {}, PROGRAM_TRANSLATION_LIMITS)
+    if (!tr.ok) return { ok: false, error: tr.error }
+    out.translations = tr.value
   }
   if (Object.keys(out).length === 0) return { ok: false, error: 'no_valid_fields' }
   return { ok: true, value: out }
@@ -220,13 +235,15 @@ export function normalizeDays(m: ScheduleMode, lengthWeeks: number | null, v: un
     const optional = bool(day.is_optional, 'is_optional', false)
     if (!optional.ok) return optional
     if (workoutId === null && label.value === null) return { ok: false, error: 'invalid_day' }
+    const tr = day.translations === undefined || day.translations === null ? { ok: true as const, value: {} } : normalizeTranslationMap(day.translations, DAY_TRANSLATION_LIMITS)
+    if (!tr.ok) return { ok: false, error: tr.error }
 
     const hasWeek = day.week_number !== undefined && day.week_number !== null
     const hasWeekday = day.weekday !== undefined && day.weekday !== null
 
     if (m === 'sequence') {
       if (hasWeek || hasWeekday) return { ok: false, error: 'invalid_day_shape' }
-      out.push({ ...(id ? { id } : {}), workout_id: workoutId, sequence_index: i + 1, week_number: null, weekday: null, slot: 1, label: label.value, notes: notes.value, is_optional: optional.value })
+      out.push({ ...(id ? { id } : {}), workout_id: workoutId, sequence_index: i + 1, week_number: null, weekday: null, slot: 1, label: label.value, notes: notes.value, is_optional: optional.value, translations: tr.value })
       continue
     }
 
@@ -237,7 +254,7 @@ export function normalizeDays(m: ScheduleMode, lengthWeeks: number | null, v: un
     const cellKey = `${day.week_number}:${day.weekday}`
     const slot = (cellCount.get(cellKey) ?? 0) + 1
     cellCount.set(cellKey, slot)
-    out.push({ ...(id ? { id } : {}), workout_id: workoutId, sequence_index: null, week_number: day.week_number, weekday: day.weekday, slot, label: label.value, notes: notes.value, is_optional: optional.value })
+    out.push({ ...(id ? { id } : {}), workout_id: workoutId, sequence_index: null, week_number: day.week_number, weekday: day.weekday, slot, label: label.value, notes: notes.value, is_optional: optional.value, translations: tr.value })
   }
   return { ok: true, value: out }
 }

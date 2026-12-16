@@ -12,6 +12,7 @@ import { useMySkippedItems } from '@/hooks/usePlan'
 import type { SkippedItem } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/history` — my sessions AND skipped plan items merged into one chronological timeline
@@ -21,6 +22,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
  */
 export function HistoryPage() {
   const { t } = useTranslation(['sessions', 'assignments', 'common'])
+  const names = useContentName()
   const { orgId } = useActiveOrg()
   const list = useMySessions(orgId, { limit: '100' })
   const skipped = useMySkippedItems(orgId)
@@ -53,6 +55,7 @@ export function HistoryPage() {
 /** "Passet raderades · Ångra" — shown once after a delete (the record page navigates here with the id). */
 function UndoDelete({ orgId }: { orgId: string }) {
   const { t } = useTranslation(['sessions'])
+  const names = useContentName()
   const location = useLocation()
   const navigate = useNavigate()
   const restore = useRestoreSession(orgId)
@@ -70,6 +73,7 @@ function UndoDelete({ orgId }: { orgId: string }) {
 /** "Raderade pass" — closed by default; each one can be brought back. */
 function DeletedSessions({ orgId }: { orgId: string }) {
   const { t, i18n } = useTranslation(['sessions'])
+  const names = useContentName()
   const [open, setOpen] = useState(false)
   const deleted = useDeletedSessions(open ? orgId : undefined)
   const restore = useRestoreSession(orgId)
@@ -82,7 +86,7 @@ function DeletedSessions({ orgId }: { orgId: string }) {
             {deleted.data.map((s) => (
               <li key={s.id} className="flex min-h-[56px] items-center justify-between gap-4 border-b border-line py-3">
                 <span className="min-w-0">
-                  <span className="block text-[0.95rem] text-muted">{sessionTitle(s, t)}</span>
+                  <span className="block text-[0.95rem] text-muted">{sessionTitle(s, t, names)}</span>
                   <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{formatDate(s.started_at, i18n.language)}</span>
                 </span>
                 <Button type="button" variant="ghost" loading={restore.isPending && restore.variables === s.id} onClick={() => void restore.mutateAsync(s.id).catch(() => undefined)}>{t('sessions:delete.restore')}</Button>
@@ -97,6 +101,7 @@ function DeletedSessions({ orgId }: { orgId: string }) {
 
 function HistoryRow({ session: s }: { orgId: string; session: SessionListItem }) {
   const { t, i18n } = useTranslation(['sessions'])
+  const names = useContentName()
   const href = useOrgHref()
   const to = s.status === 'in_progress' ? href(`/train/session/${s.id}`) : href(`/train/history/${s.id}`)
   return (
@@ -104,10 +109,10 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
       <Link to={to} className="flex min-h-[64px] items-center justify-between gap-4 py-4 [touch-action:manipulation]">
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-display text-[1.15rem] leading-[1.2] text-ink">{sessionTitle(s, t)}</span>
+            <span className="font-display text-[1.15rem] leading-[1.2] text-ink">{sessionTitle(s, t, names)}</span>
             {s.status !== 'completed' ? <Badge variant={s.status === 'in_progress' ? 'accent' : 'faint'}>{t(`sessions:status.${s.status}`)}</Badge> : null}
           </span>
-          <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{formatDate(s.started_at, i18n.language)}{s.program ? ` · ${s.program.name}` : ''}</span>
+          <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{formatDate(s.started_at, i18n.language)}{s.program ? ` · ${names.program(s.program)}` : ''}</span>
         </span>
         <span className="shrink-0 font-mono text-[0.8rem] text-muted">{summaryLabel(s.summary, t)}</span>
       </Link>
@@ -118,16 +123,17 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
 /** Quiet "Hoppade över · Träning 5" row with the reason on its own line ("Ont – knät") — merged into the timeline, never a session, never a link. */
 function SkippedRow({ item }: { item: SkippedItem }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions'])
+  const names = useContentName()
   return (
     <li className="border-b border-line" data-testid="skipped-row">
       <div className="flex min-h-[56px] items-center justify-between gap-4 py-4 opacity-70">
         <span className="min-w-0">
           <span className="text-[0.95rem] text-muted">
-            {t('assignments:queue.skippedRow')} · {itemName(item, t)}
+            {t('assignments:queue.skippedRow')} · {itemName(item, t, names)}
           </span>
           {item.skip_note ? <span className="mt-0.5 block break-words text-[0.95rem] text-ink" data-testid="skip-note">{item.skip_note}</span> : null}
           <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">
-            {item.status_changed_at ? formatDate(item.status_changed_at, i18n.language) : ''}{item.program ? ` · ${item.program.name}` : ''}
+            {item.status_changed_at ? formatDate(item.status_changed_at, i18n.language) : ''}{item.program ? ` · ${names.program(item.program)}` : ''}
           </span>
         </span>
       </div>

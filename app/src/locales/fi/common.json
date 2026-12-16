@@ -30,7 +30,9 @@
     "network": "Ei yhteyttä — yritä uudelleen."
   },
   "language": {
-    "label": "Kieli"
+    "descriptionIn": "Kuvaus: {{language}}",
+    "label": "Kieli",
+    "nameIn": "Nimi: {{language}}"
   },
   "loading": "Ladataan …",
   "media": {

@@ -6,8 +6,9 @@
 import { buildCoachScript, type CoachScript } from '../coach/script.js'
 import type { Prescription } from './prescription.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
+import { cleanTranslations, type Translations } from '../lib/translations.js'
 
-export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, est_duration_min, tags, cover, created_by, created_at, updated_at, deleted_at'
+export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, translations, est_duration_min, tags, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Rows with an embedded exercise summary (PostgREST resource embedding over the FK). */
 export const ROW_SELECT = 'id, position, exercise_id, superset_group, prescription, exercise:exercises(id, name, load_type, movement_pattern, deleted_at)'
@@ -24,6 +25,7 @@ export interface WorkoutRowRecord {
   slug: string
   name: string
   description: string | null
+  translations?: unknown
   est_duration_min: number | null
   tags: string[]
   /** Server-owned (server/media/cover.ts) — never writable through PATCH. */
@@ -67,6 +69,8 @@ export interface WorkoutDto {
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). */
+  translations: Translations
   est_duration_min: number | null
   tags: string[]
   cover: MediaSummary | null
@@ -86,6 +90,7 @@ export interface WorkoutSummaryDto {
   slug: string
   name: string
   description: string | null
+  translations: Translations
   est_duration_min: number | null
   tags: string[]
   cover: MediaSummary | null
@@ -129,6 +134,7 @@ export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRec
     slug: row.slug,
     name: row.name,
     description: row.description,
+    translations: cleanTranslations(row.translations),
     est_duration_min: row.est_duration_min,
     tags: row.tags ?? [],
     cover: toMediaSummary(row.cover),
@@ -148,6 +154,7 @@ export function toWorkoutSummaryDto(row: WorkoutRowRecord & { rows?: Array<{ cou
     slug: row.slug,
     name: row.name,
     description: row.description,
+    translations: cleanTranslations(row.translations),
     est_duration_min: row.est_duration_min,
     tags: row.tags ?? [],
     cover: toMediaSummary(row.cover),

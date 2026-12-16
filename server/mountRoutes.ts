@@ -17,6 +17,7 @@ import { authMiddleware } from './middleware/auth.js'
 import { createUserRoutes } from './user/routes.js'
 import { createOrganizationRoutes } from './organization/routes.js'
 import { createExerciseRoutes } from './exercise/routes.js'
+import { createNameRoutes } from './names/routes.js'
 import { createWorkoutRoutes } from './workout/routes.js'
 import { createProgramRoutes } from './program/routes.js'
 import { createAssignmentRoutes } from './assignment/routes.js'
@@ -73,6 +74,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   app.route('/api/user', createUserRoutes(deps))
   app.route('/api/organizations', createOrganizationRoutes(deps))
   app.route('/api/exercises', createExerciseRoutes(deps))
+  app.route('/api/names', createNameRoutes(deps))
   app.route('/api/workouts', createWorkoutRoutes(deps))
   app.route('/api/programs', createProgramRoutes(deps))
   app.route('/api/assignments', createAssignmentRoutes(deps))

@@ -17,6 +17,7 @@ import type { ScheduleMode } from '../program/validate.js'
 import { likeEscape } from '../program/read.js'
 import { personSummaries } from '../social/people.js'
 import { ratingSummaries, type RatingSummaryDto } from '../review/engine.js'
+import { cleanTranslations } from '../lib/translations.js'
 import {
   EXPLORE_LIMIT_DEFAULT, EXPLORE_LIMIT_MAX, EXPLORE_RATING_SORT_WINDOW,
   type ExploreCategoryDto, type ExploreCreator, type ExploreDayDto, type ExploreProgramDto, type ExploreProgramSummaryDto,
@@ -28,16 +29,16 @@ const CATEGORY_MAX = 40
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface OrgEmbed { id: string; name: string; is_personal: boolean; created_by: string | null; deleted_at: string | null }
-interface ExerciseEmbed { id: string; org_id: string | null; name: string; description: string | null; video_url: string | null; media: ExerciseMedia; deleted_at: string | null }
+interface ExerciseEmbed { id: string; org_id: string | null; name: string; description: string | null; translations?: unknown; video_url: string | null; media: ExerciseMedia; deleted_at: string | null }
 interface RowEmbed { id: string; position: number; exercise_id: string; superset_group: string | null; prescription: Prescription; exercise: ExerciseEmbed | ExerciseEmbed[] | null }
-interface WorkoutEmbed { id: string; org_id: string; name: string; est_duration_min: number | null; cover: MediaObject | null; deleted_at: string | null; rows: RowEmbed[] }
+interface WorkoutEmbed { id: string; org_id: string; name: string; translations?: unknown; est_duration_min: number | null; cover: MediaObject | null; deleted_at: string | null; rows: RowEmbed[] }
 interface DayEmbed {
   id: string; workout_id: string | null; sequence_index: number | null; week_number: number | null
-  weekday: number | null; slot: number; label: string | null; notes: string | null; is_optional: boolean
+  weekday: number | null; slot: number; label: string | null; notes: string | null; is_optional: boolean; translations?: unknown
   workout: WorkoutEmbed | WorkoutEmbed[] | null
 }
 interface ProgramEmbed {
-  id: string; org_id: string; name: string; description: string | null; category: string | null
+  id: string; org_id: string; name: string; description: string | null; translations?: unknown; category: string | null
   schedule_mode: ScheduleMode; length_weeks: number | null; cover: MediaObject | null
   org: OrgEmbed | OrgEmbed[] | null
 }
@@ -66,7 +67,7 @@ async function creators(supabase: SupabaseClient, orgs: OrgEmbed[]): Promise<Map
 const NO_RATING: RatingSummaryDto = { average: null, count: 0 }
 
 const LIST_SELECT =
-  'id, org_id, name, description, category, schedule_mode, length_weeks, cover, updated_at, ' +
+  'id, org_id, name, description, translations, category, schedule_mode, length_weeks, cover, updated_at, ' +
   'days:program_days(count), org:organizations!inner(id, name, is_personal, created_by, deleted_at)'
 
 export const EXPLORE_SCOPES = ['all', 'friends'] as const
@@ -175,6 +176,7 @@ export async function listExplorePrograms(supabase: SupabaseClient, filters: Exp
       id: r.id,
       name: r.name,
       description: r.description,
+      translations: cleanTranslations(r.translations),
       category: r.category ?? null,
       schedule_mode: r.schedule_mode,
       length_weeks: r.length_weeks ?? null,
@@ -219,11 +221,11 @@ export async function listExploreCategories(supabase: SupabaseClient): Promise<E
 }
 
 const DETAIL_SELECT =
-  'id, org_id, name, description, category, schedule_mode, length_weeks, visibility, source_program_id, cover, ' +
-  'days:program_days(id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, ' +
-  'workout:workouts(id, org_id, name, est_duration_min, cover, deleted_at, ' +
+  'id, org_id, name, description, translations, category, schedule_mode, length_weeks, visibility, source_program_id, cover, ' +
+  'days:program_days(id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, translations, ' +
+  'workout:workouts(id, org_id, name, translations, est_duration_min, cover, deleted_at, ' +
   'rows:workout_exercises(id, position, exercise_id, superset_group, prescription, ' +
-  'exercise:exercises(id, org_id, name, description, video_url, media, deleted_at)))), ' +
+  'exercise:exercises(id, org_id, name, description, translations, video_url, media, deleted_at)))), ' +
   'org:organizations!inner(id, name, is_personal, created_by, deleted_at)'
 
 /** The full closure of ONE public program, or null (missing / private / soft-deleted / dead org — indistinguishable). */
@@ -309,11 +311,13 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
     weekday: d.weekday ?? null,
     slot: d.slot,
     label: d.label ?? null,
+    translations: cleanTranslations(d.translations),
     notes: d.notes ?? null,
     is_optional: !!d.is_optional,
     workout: d.workout
       ? {
           name: d.workout.name,
+          translations: cleanTranslations(d.workout.translations),
           est_duration_min: d.workout.est_duration_min ?? null,
           cover_url: coverUrlOf(d.workout.cover, coverUrls),
           rows: [...(d.workout.rows ?? [])]
@@ -326,7 +330,9 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
                 superset_group: r.superset_group ?? null,
                 prescription: r.prescription,
                 exercise: {
+                  id: ex.id,
                   name: ex.name,
+                  translations: cleanTranslations(ex.translations),
                   description: ex.description ?? null,
                   video_url: ex.video_url ?? null,
                   media: {
@@ -344,6 +350,7 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
     id: row.id,
     name: row.name,
     description: row.description,
+    translations: cleanTranslations(row.translations),
     category: row.category ?? null,
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
