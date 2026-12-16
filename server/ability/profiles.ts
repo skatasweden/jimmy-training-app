@@ -1,6 +1,6 @@
 /**
  * Requirement profiles (the owner's list 2026-12-16 §6): what a sport asks of the body, ability
- * by ability, per level (recreational / competitive / elite) — and the person's gap to it.
+ * by ability, per level (starter / recreational / competitive / elite) — and the person's gap to it.
  *
  *   system profiles   made by the app (Puckelpist, Klättring …); their targets are drafts until
  *                     reviewed ("Utkast – inte granskat"); read-only — copy one to change it
@@ -20,7 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { comparableValue, readCatalogRows, readCurrentValues, toNumber, type CatalogRow } from './catalog.js'
 import { readAbilityRows } from './read.js'
 
-export const LEVELS = ['recreational', 'competitive', 'elite'] as const
+export const LEVELS = ['starter', 'recreational', 'competitive', 'elite'] as const
 export type Level = (typeof LEVELS)[number]
 const SOURCES = ['research', 'coach', 'ai'] as const
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -295,7 +295,7 @@ async function normalizeItems(supabase: SupabaseClient, userId: string, raw: unk
     if (isLift !== (typeof exerciseId === 'string' && UUID_RE.test(exerciseId))) return { ok: false, status: 400, error: 'invalid_exercise_id', message: `${at}: one_rm_kg needs exercise_id (a lift); any other ability has none.` }
     const perBw = it.per_body_weight === true
     if (perBw && !isLift) return { ok: false, status: 400, error: 'invalid_per_body_weight', message: `${at}: per_body_weight is for one_rm_kg only (target 1.5 = 1.5 × body weight).` }
-    if (typeof it.level !== 'string' || !(LEVELS as readonly string[]).includes(it.level)) return { ok: false, status: 400, error: 'invalid_level', message: `${at}.level is recreational, competitive or elite.` }
+    if (typeof it.level !== 'string' || !(LEVELS as readonly string[]).includes(it.level)) return { ok: false, status: 400, error: 'invalid_level', message: `${at}.level is starter, recreational, competitive or elite.` }
     const target = it.target_value
     if (target !== null && (typeof target !== 'number' || !Number.isFinite(target) || Math.abs(target) > 99_999_999)) return { ok: false, status: 400, error: 'invalid_target', message: `${at}.target_value is a number in ${perBw ? '× body weight' : cat.unit}, or null.` }
     const weight = it.weight === undefined ? 3 : it.weight

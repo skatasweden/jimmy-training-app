@@ -83,7 +83,8 @@
   "levels": {
     "competitive": "Kilpailu",
     "elite": "Huippu",
-    "recreational": "Kuntoilu"
+    "recreational": "Kuntoilu",
+    "starter": "Aloitus"
   },
   "list": {
     "app": "Sovelluksen profiilit",

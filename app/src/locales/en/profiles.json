@@ -83,7 +83,8 @@
   "levels": {
     "competitive": "Competitive",
     "elite": "Elite",
-    "recreational": "Recreational"
+    "recreational": "Recreational",
+    "starter": "Start"
   },
   "list": {
     "app": "The app's profiles",

@@ -83,7 +83,8 @@
   "levels": {
     "competitive": "Tävling",
     "elite": "Elit",
-    "recreational": "Motion"
+    "recreational": "Motion",
+    "starter": "Start"
   },
   "list": {
     "app": "Appens profiler",

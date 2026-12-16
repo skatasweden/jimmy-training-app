@@ -33,7 +33,7 @@ describe('requirement profiles', () => {
     const { profiles } = await json<{ profiles: Summary[] }>(await api('GET', `/api/abilities/${orgId}/profiles`, alva.token))
     moguls = profiles.find((p) => p.name === 'Puckelpist')!
     expect(moguls).toMatchObject({ kind: 'system', own: false, status: 'draft' })
-    expect(moguls.levels).toEqual(['recreational', 'competitive'])
+    expect(moguls.levels).toEqual(['starter', 'recreational', 'competitive'])
     expect(profiles.some((p) => p.name === 'Klättring')).toBe(true)
     expect((await api('PATCH', `/api/abilities/${orgId}/profiles/${moguls.id}`, alva.token, { name: 'x' })).status).toBe(404)
   })

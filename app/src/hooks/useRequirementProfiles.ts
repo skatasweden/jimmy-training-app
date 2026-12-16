@@ -10,7 +10,7 @@ import type { Translations } from '@/lib/content-name'
  * any write refreshes the list, the gaps and the editor.
  */
 
-export const PROFILE_LEVELS = ['recreational', 'competitive', 'elite'] as const
+export const PROFILE_LEVELS = ['starter', 'recreational', 'competitive', 'elite'] as const
 export type ProfileLevel = (typeof PROFILE_LEVELS)[number]
 export const PROFILE_SOURCES = ['research', 'coach', 'ai'] as const
 export type ProfileSource = (typeof PROFILE_SOURCES)[number]
