@@ -1,7 +1,6 @@
 {
   "actions": {
     "abandon": "Avbryt passet",
-    "abandonConfirm": "Avbryta passet? Det du loggat sparas som ej klart.",
     "abandonMedia": "Bilderna och filmerna du lagt till tas bort.",
     "back": "Tillbaka",
     "close": "Stäng",
@@ -86,7 +85,6 @@
     "notesHint": "Bara du ser den – den visas aldrig i flödet.",
     "notesPlaceholder": "Hur kändes det?",
     "rpe": "Hur tungt var passet? (1–10)",
-    "title": "Slutför passet",
     "waitingForUpload": "Väntar på uppladdningen …"
   },
   "delete": {
@@ -161,6 +159,34 @@
       "openImage": "Visa bilden i helskärm"
     }
   },
+  "player": {
+    "back": "Föregående övning",
+    "discard": "Släng passet",
+    "discardConfirm": "Släng passet? Det försvinner från historiken och statistiken. Du kan återställa det bland raderade pass.",
+    "discardYes": "Släng",
+    "end": "Avsluta passet",
+    "endSet": "Avsluta setet nu",
+    "later": "Fortsätt senare",
+    "laterExercise": "Gör övningen senare",
+    "next": "Nästa övning",
+    "pauseClock": "Pausa klockan",
+    "resumeClock": "Fortsätt klockan",
+    "save": "Spara och avsluta",
+    "staleBody": "Du startade det {{date}}. Vad vill du göra med det?",
+    "staleResume": "Fortsätt träna nu",
+    "staleSave": "Spara som klart ({{date}})",
+    "staleTitle": "Passet har stått öppet",
+    "swap": "Byt övning",
+    "swapBack": "Tillbaka till {{name}}",
+    "swapTitle": "Byt ut {{name}}",
+    "swappedFrom": "I stället för {{name}}",
+    "toFinish": "Till avslutet",
+    "toastLater": "{{name}} görs sist",
+    "toastSaved": "{{done}} av {{total}} sparat",
+    "toastSkipped": "Resten av {{name}} hoppades över",
+    "toastSwapped": "Bytt till {{name}}",
+    "undo": "Ångra"
+  },
   "record": {
     "adjustedFrom": "Planerat: {{planned}}",
     "correctedFrom": "Rättat pass",
@@ -194,10 +220,14 @@
   },
   "switch": {
     "cancel": "Avbryt",
-    "finish": "Avsluta",
-    "finishHint": "Sparas som klart",
-    "pause": "Pausa",
-    "pauseHint": "Sparas som ej klart",
+    "discard": "Släng det",
+    "discardHint": "Försvinner från historiken, sedan startar det nya",
+    "finish": "Spara det",
+    "finishHint": "Sparas som klart, sedan startar det nya",
+    "question": "Fortsätta, spara eller slänga det?",
+    "resume": "Fortsätt det",
+    "resumeHint": "Öppnar passet som är igång",
+    "startedAt": "Startat {{date}}",
     "title": "Du har ett pass igång"
   },
   "verdict": {

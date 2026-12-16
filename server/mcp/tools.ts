@@ -155,6 +155,19 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   },
   { name: 'complete_session', title: 'Finish the session', route: 'post /sessions/:id/complete', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Finish the session in progress. It becomes a permanent record and the plan item it was started from is done. Optional: rpe_session (how hard the whole session felt, 1–10), athlete_notes (the person\'s secret note — only they see it) and description (the post the people who follow them see in their feed); a note or rating you leave out keeps what the session holds (a correction keeps the original\'s). Answers the short form (status, summary, progress); read the record with get_session.' },
   { name: 'abandon_session', title: 'Abandon the session', route: 'post /sessions/:id/abandon', path: id('session_id', 'The session in progress.'), fixedQuery: COMPACT, description: 'Stop the session in progress without finishing it. What was logged is kept; the plan item stays planned. Ask the person first.' },
+  {
+    name: 'skip_rest_of_exercise', title: 'Skip the rest of an exercise', route: 'post /sessions/:id/rows/:position/skip-rest',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' } },
+    fixedQuery: COMPACT,
+    description: 'The person goes on to the next exercise before this one is finished (tired, the equipment is taken, it hurts). What is logged stays; every planned set of the row not logged yet is marked skipped — never done. block: true does it for the whole superset / circuit (end the circuit after round 3 of 5). Log an interrupted timed set first with log_set and the actual time_s (40 of 60 s). remove_set_log on a skipped set takes it back. Answers the short form with `next`.',
+  },
+  { name: 'reorder_session', title: 'Change the order of the exercises', route: 'put /sessions/:id/order', path: id('session_id', 'The session in progress.'), description: 'The person does the exercises in another order (this one later — the rack is taken). order = every row position of the session once, in the new order; a superset moves as one block. coach.steps follows it. order null = the plan\'s order again.' },
+  {
+    name: 'swap_exercise', title: 'Swap an exercise during the session', route: 'put /sessions/:id/rows/:position/exercise',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row to swap.' } },
+    description: 'Do another exercise instead of the planned one in one row (search_exercises for its id). The prescription stays; sets logged from now on count for the new exercise. exercise_id null puts the planned one back.',
+  },
+  { name: 'discard_session', title: 'Throw the session away', route: 'post /sessions/:id/discard', path: id('session_id', 'The session in progress.'), description: 'Throw away the session in progress: it is abandoned and removed from the history at once (soft — restore_session brings it back). To keep what was logged instead, use complete_session or abandon_session. Ask the person first.' },
   { name: 'update_session_notes', title: 'Change a session\'s note or effort', route: 'patch /sessions/:id', path: id('session_id', 'The session.'), description: 'Change the person\'s own note (athlete_notes) and how hard the session felt (rpe_session, 1–10) directly — no correction needed; the sets and the date stay. Leave a field out to keep it, null to clear it.' },
   { name: 'delete_session', title: 'Delete a session', route: 'delete /sessions/:id', path: id('session_id', 'The session to delete.'), description: 'Delete a finished or abandoned session from the history (soft — restore_session undoes it). It stops counting in statistics, the feed and the estimated max at once. Confirm with the person first.' },
   { name: 'restore_session', title: 'Restore a deleted session', route: 'post /sessions/:id/restore', path: id('session_id', 'The deleted session (from list_deleted_sessions).'), description: 'Undo a delete: the session counts again everywhere.' },
@@ -247,7 +260,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
     annotations: {
       title: spec.title,
       readOnlyHint: !write,
-      destructiveHint: method === 'DELETE' || spec.name === 'abandon_session',
+      destructiveHint: method === 'DELETE' || spec.name === 'abandon_session' || spec.name === 'discard_session',
       idempotentHint: method === 'GET' || method === 'PUT' || method === 'DELETE',
       openWorldHint: false,
     },

@@ -15,8 +15,8 @@ import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { isEmptyExtraSet, logForSet, logsForVerdict, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
-import { readSnapshot, type Snapshot, type SnapshotRow } from './snapshot.js'
-import { LOG_COLUMNS, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
+import type { Snapshot, SnapshotRow } from './snapshot.js'
+import { LOG_COLUMNS, sessionSnapshot, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
 import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from './validate.js'
 
 export type VerdictResult =
@@ -41,7 +41,7 @@ export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, 
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshot = sessionSnapshot(row)
   const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
@@ -93,7 +93,7 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshot = sessionSnapshot(row)
   const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
@@ -111,6 +111,56 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
     return { ok: false, status: 500, error: 'update_failed' }
   }
   if (data !== true) return { ok: false, status: 409, error: 'not_in_progress' }
+  const dto = await readSession(supabase, orgId, sessionId)
+  if (!dto) return { ok: false, status: 404, error: 'not_found' }
+  return { ok: true, session: dto }
+}
+
+/** Client-writable on POST …/rows/:position/skip-rest. */
+export const SKIP_REST_FIELDS = ['block'] as const
+
+/**
+ * "Nästa" in the middle of an exercise (2026-12-17, the owner's list §10): what is done stays
+ * done, every planned set of the row that is not logged yet becomes `skipped` — never done.
+ * `{ block: true }` does the same for the whole superset / circuit the row is in ("end the
+ * circuit after round 3 of 5"). One statement under the session lock (RPC
+ * session_skip_open_sets): a set logged meanwhile is never overwritten. Skipped sets never feed
+ * the estimated max (server/ability/learn.ts reads sets that are not skipped). Undo = un-log the
+ * skipped sets (logSet with null), as for any set.
+ */
+export async function skipRest(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, body: unknown): Promise<VerdictResult> {
+  const raw = body === null || body === undefined ? {} : body
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, status: 400, error: 'invalid_body' }
+  const picked = pickAllowed(raw as Record<string, unknown>, SKIP_REST_FIELDS)
+  if (picked.block !== undefined && typeof picked.block !== 'boolean') return { ok: false, status: 400, error: 'invalid_body' }
+
+  const row = await readSessionRow(supabase, orgId, sessionId)
+  if (!row) return { ok: false, status: 404, error: 'not_found' }
+  if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
+  const snapshot = sessionSnapshot(row)
+  const target = snapshot.rows.find((r) => r.position === position)
+  if (!target) return { ok: false, status: 404, error: 'not_found' }
+  const group = (target.superset_group ?? '').trim().toUpperCase()
+  const rows = picked.block === true && group ? snapshot.rows.filter((r) => (r.superset_group ?? '').trim().toUpperCase() === group) : [target]
+
+  const { data: logged, error: lErr } = await supabase.from('set_logs').select('position, set_number').eq('session_id', sessionId).in('position', rows.map((r) => r.position))
+  if (lErr) {
+    console.error('[session] skip-rest read failed', lErr.message)
+    return { ok: false, status: 500, error: 'update_failed' }
+  }
+  const have = new Set(((logged ?? []) as Array<{ position: number; set_number: number }>).map((l) => `${l.position}:${l.set_number}`))
+  const skips = rows.flatMap((r) => (Array.isArray(r.prescription?.sets) ? r.prescription.sets : [])
+    .map((p, i) => ({ exercise_id: r.exercise_id, workout_exercise_id: r.workout_exercise_id ?? null, position: r.position, set_number: i + 1, prescribed: p }))
+    .filter((l) => !have.has(`${l.position}:${l.set_number}`)))
+
+  if (skips.length > 0) {
+    const { data, error } = await supabase.rpc('session_skip_open_sets', { p_session_id: sessionId, p_org_id: orgId, p_logs: skips })
+    if (error) {
+      console.error('[session] skip-rest failed', error.message)
+      return { ok: false, status: 500, error: 'update_failed' }
+    }
+    if (data !== true) return { ok: false, status: 409, error: 'not_in_progress' }
+  }
   const dto = await readSession(supabase, orgId, sessionId)
   if (!dto) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true, session: dto }

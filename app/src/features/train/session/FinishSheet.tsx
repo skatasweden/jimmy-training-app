@@ -4,8 +4,9 @@ import { POST_LIMITS, SESSION_LIMITS, useSession, type Session } from '@/hooks/u
 import { formatClock, formatNumber } from '@/lib/coach'
 import { Sheet } from '@/components/ui/Sheet'
 import { Textarea } from '@/components/ui/Textarea'
-import { PRIMARY } from '@/components/soft/soft'
+import { DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
 import { SessionMediaPicker } from './media/SessionMediaPicker'
+import { isStale, lastActivity } from './stale'
 
 /**
  * "Slutför passet" (spec 2026-11-26 social §5.4): what the session came to (time, sets, kilos
@@ -17,14 +18,21 @@ import { SessionMediaPicker } from './media/SessionMediaPicker'
  * description filled in, so the person sees what is already published and can change or clear
  * it; the field is sent as it stands. Until the original's description has loaded (or if it
  * cannot be read) an untouched field is left out, which keeps the original's.
+ *
+ * Ending a session has three ways out (2026-12-17, the owner's list §10): "Spara och avsluta"
+ * (the green button), "Fortsätt senare" (the session stays open — back to Idag) and "Släng
+ * passet" — the only one that asks first (abandoned and deleted; restorable from history).
  */
-export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onComplete }: {
+export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onComplete, onLater, onDiscard, discarding = false }: {
   orgId: string
   session: Session
   allDone: boolean
   pending: boolean
   onClose: () => void
   onComplete: (input: { rpe_session: number | null; athlete_notes: string | null; description?: string | null }) => void
+  onLater: () => void
+  onDiscard: () => void
+  discarding?: boolean
 }) {
   const { t, i18n } = useTranslation(['sessions', 'common'])
   const [rpe, setRpe] = useState<number | null>(s.rpe_session ?? null)
@@ -36,17 +44,18 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
   const description = edited ?? originalDescription ?? ''
   const descriptionKnown = !s.corrects_session_id || edited !== null || original.isSuccess
   const [uploading, setUploading] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const onBusy = useCallback((busy: boolean) => setUploading(busy), [])
   const performed = s.logs.filter((l) => l.outcome !== 'skipped')
   const lifted = performed.reduce((sum, l) => sum + (l.reps ?? 0) * (l.weight_kg ?? 0), 0)
-  const seconds = Math.max(0, Math.round((Date.now() - new Date(s.started_at).getTime()) / 1000))
+  const seconds = trainingSeconds(s)
   const stats: Array<[string, string]> = [
     [t('sessions:finish.time'), formatClock(seconds)],
     [t('sessions:finish.sets'), String(performed.length)],
     ...(lifted > 0 ? [[t('sessions:finish.lifted'), `${formatNumber(Math.round(lifted), i18n.language)} kg`] as [string, string]] : []),
   ]
   return (
-    <Sheet label={t('sessions:complete.title')} closeLabel={t('sessions:actions.close')} onClose={onClose}>
+    <Sheet label={t('sessions:player.end')} closeLabel={t('sessions:actions.close')} onClose={onClose}>
       <div className="space-y-5 pt-4" data-testid="complete-sheet">
         {/* The sheet's own title row already says "Slutför passet" — the big line is only the praise. */}
         {allDone
@@ -93,12 +102,41 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
           onClick={() => onComplete({ rpe_session: rpe, athlete_notes: notes.trim() || null, ...(descriptionKnown ? { description: description.trim() || null } : {}) })}
           className={PRIMARY}
         >
-          {pending ? t('common:loading') : uploading ? t('sessions:complete.waitingForUpload') : t('sessions:actions.complete')}
+          {pending ? t('common:loading') : uploading ? t('sessions:complete.waitingForUpload') : t('sessions:player.save')}
         </button>
+        <div className="space-y-2" data-testid="finish-other-ways">
+          <button type="button" onClick={onLater} className={`${QUIET} w-full`}>{t('sessions:player.later')}</button>
+          {!confirmDiscard ? (
+            <button type="button" onClick={() => setConfirmDiscard(true)} className="block min-h-[44px] w-full text-center text-[0.95rem] text-muted underline decoration-line underline-offset-4 [touch-action:manipulation]">{t('sessions:player.discard')}</button>
+          ) : (
+            // the question opens at the foot of a long sheet — bring it into view so the answer is on screen
+            <div ref={intoView} className="rounded-control bg-danger/10 p-4" data-testid="discard-confirm">
+              <p className="text-[0.95rem] text-ink">{t('sessions:player.discardConfirm')}</p>
+              {(s.media?.length ?? 0) > 0 ? <p className="mt-1 text-[0.95rem] text-ink" data-testid="abandon-media-note">{t('sessions:actions.abandonMedia')}</p> : null}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setConfirmDiscard(false)} className={QUIET_SMALL}>{t('common:actions.cancel')}</button>
+                <button type="button" onClick={onDiscard} disabled={discarding} className={DANGER_SMALL}>{t('sessions:player.discardYes')}</button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </Sheet>
   )
 }
+
+/**
+ * The time the session came to: start to now — or, for a session that stood open, start to its
+ * last set (the server dates it the same way: server/session/times.ts).
+ */
+function trainingSeconds(s: Session): number {
+  const start = new Date(s.started_at).getTime()
+  const end = isStale(s) ? lastActivity(s) : Date.now()
+  return Math.max(0, Math.round((end - start) / 1000))
+}
+
+/** A stable ref callback: runs once when the element mounts. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
 
 /** A small padlock beside the secret note's name. */
 function LockIcon() {

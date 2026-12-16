@@ -10,10 +10,9 @@ import { signCovers } from '../media/cover.js'
 import type { MediaObject } from '../media/engine.js'
 import { readSessionSocial } from '../social/media.js'
 import {
-  LOG_COLUMNS, SESSION_COLUMNS, toSessionDto, toSessionSummaryDto,
+  LOG_COLUMNS, SESSION_COLUMNS, sessionSnapshot, toSessionDto, toSessionSummaryDto,
   type PreviousSets, type SessionDto, type SessionRowRecord, type SessionSummaryDto, type SetLogRecord,
 } from './shared.js'
-import { readSnapshot } from './snapshot.js'
 import type { SessionStatus } from './validate.js'
 
 export interface SessionListFilters {
@@ -148,8 +147,8 @@ interface PreviousLogRow {
  * and could leave half a session's sets). The session a correction replaces is not "last time".
  * A DB error answers nothing (a quiet line, not a gate).
  */
-export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
-  const exerciseIds = [...new Set(readSnapshot(row.prescription_snapshot).rows.map((r) => r.exercise_id))]
+export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'row_swaps' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
+  const exerciseIds = [...new Set(sessionSnapshot(row).rows.map((r) => r.exercise_id))]
   if (exerciseIds.length === 0) return {}
   let sessionsQuery = supabase
     .from('workout_sessions')

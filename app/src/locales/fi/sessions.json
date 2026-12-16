@@ -1,7 +1,6 @@
 {
   "actions": {
     "abandon": "Keskeytä treeni",
-    "abandonConfirm": "Keskeytetäänkö treeni? Kirjaamasi tallennetaan keskeneräisenä.",
     "abandonMedia": "Lisäämäsi kuvat ja videot poistetaan.",
     "back": "Takaisin",
     "close": "Sulje",
@@ -86,7 +85,6 @@
     "notesHint": "Vain sinä näet sen – se ei näy koskaan syötteessä.",
     "notesPlaceholder": "Miltä tuntui?",
     "rpe": "Kuinka raskas treeni oli? (1–10)",
-    "title": "Päätä treeni",
     "waitingForUpload": "Odotetaan latausta …"
   },
   "delete": {
@@ -161,6 +159,34 @@
       "openImage": "Näytä kuva koko näytöllä"
     }
   },
+  "player": {
+    "back": "Edellinen liike",
+    "discard": "Hylkää treeni",
+    "discardConfirm": "Hylätäänkö treeni? Se katoaa historiasta ja tilastoista. Voit palauttaa sen poistetuista treeneistä.",
+    "discardYes": "Hylkää",
+    "end": "Lopeta treeni",
+    "endSet": "Lopeta sarja nyt",
+    "later": "Jatka myöhemmin",
+    "laterExercise": "Tee liike myöhemmin",
+    "next": "Seuraava liike",
+    "pauseClock": "Pysäytä kello",
+    "resumeClock": "Jatka kelloa",
+    "save": "Tallenna ja lopeta",
+    "staleBody": "Aloitit sen {{date}}. Mitä haluat tehdä sillä?",
+    "staleResume": "Jatka treeniä nyt",
+    "staleSave": "Tallenna valmiina ({{date}})",
+    "staleTitle": "Treeni on jäänyt kesken",
+    "swap": "Vaihda liike",
+    "swapBack": "Takaisin: {{name}}",
+    "swapTitle": "Vaihda: {{name}}",
+    "swappedFrom": "Liikkeen {{name}} tilalla",
+    "toFinish": "Lopetukseen",
+    "toastLater": "{{name}} tehdään viimeisenä",
+    "toastSaved": "{{done}} / {{total}} tallennettu",
+    "toastSkipped": "Loput liikkeestä {{name}} ohitettiin",
+    "toastSwapped": "Vaihdettu: {{name}}",
+    "undo": "Kumoa"
+  },
   "record": {
     "adjustedFrom": "Suunniteltu: {{planned}}",
     "correctedFrom": "Korjattu treeni",
@@ -194,10 +220,14 @@
   },
   "switch": {
     "cancel": "Peruuta",
-    "finish": "Päätä",
-    "finishHint": "Tallennetaan valmiina",
-    "pause": "Tauko",
-    "pauseHint": "Tallennetaan keskeneräisenä",
+    "discard": "Hylkää se",
+    "discardHint": "Katoaa historiasta, sitten uusi alkaa",
+    "finish": "Tallenna se",
+    "finishHint": "Tallennetaan valmiina, sitten uusi alkaa",
+    "question": "Jatketaanko, tallennetaanko vai hylätäänkö se?",
+    "resume": "Jatka sitä",
+    "resumeHint": "Avaa käynnissä olevan treenin",
+    "startedAt": "Aloitettu {{date}}",
     "title": "Sinulla on treeni käynnissä"
   },
   "verdict": {

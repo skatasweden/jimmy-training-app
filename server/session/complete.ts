@@ -23,6 +23,7 @@ import { pickAllowed } from '../middleware/org-access.js'
 import { readPostDescription } from '../social/post.js'
 import { readSession, readSessionRow } from './read.js'
 import type { SessionDto } from './shared.js'
+import { finishTimes } from './times.js'
 import { COMPLETE_FIELDS, normalizeComplete } from './validate.js'
 
 export type CompleteResult =
@@ -31,7 +32,8 @@ export type CompleteResult =
 
 /**
  * `trainedOn` (YYYY-MM-DD, only the open API's import): the day the session was trained — it is
- * started and finished at noon UTC that day instead of now. A live session never takes it.
+ * started and finished at noon UTC that day instead of now. A live session never takes it; a
+ * live session that stood open for hours is dated by its logged sets instead (times.ts).
  */
 export async function completeSession(supabase: SupabaseClient, orgId: string, sessionId: string, body: unknown, date: string | null, trainedOn: string | null = null): Promise<CompleteResult> {
   const raw = body === null || body === undefined ? {} : body
@@ -68,6 +70,22 @@ export async function completeSession(supabase: SupabaseClient, orgId: string, s
     if (dErr) {
       console.error('[session] import date failed', dErr.message)
       return { ok: false, status: 500, error: 'update_failed' }
+    }
+  } else if (!row.corrects_session_id) {
+    // A session that stood open gets the day it was trained (times.ts) — a correction keeps the original's.
+    const { data: moments, error: mErr } = await supabase.from('set_logs').select('logged_at, time_s, outcome').eq('session_id', sessionId)
+    if (mErr) {
+      console.error('[session] finish times read failed', mErr.message)
+      return { ok: false, status: 500, error: 'update_failed' }
+    }
+    const times = finishTimes(row.started_at, (moments ?? []) as Array<{ logged_at: string; time_s: number | null; outcome: string | null }>, new Date())
+    completedAt = times.completed_at
+    if (times.started_at) {
+      const { error: sErr } = await supabase.from('workout_sessions').update({ started_at: times.started_at }).eq('id', sessionId).eq('org_id', orgId).eq('status', 'in_progress')
+      if (sErr) {
+        console.error('[session] finish start failed', sErr.message)
+        return { ok: false, status: 500, error: 'update_failed' }
+      }
     }
   }
 

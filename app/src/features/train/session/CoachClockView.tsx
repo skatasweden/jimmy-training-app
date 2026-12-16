@@ -3,7 +3,7 @@ import type { CoachStep } from '@/hooks/useSessions'
 import { formatClock, guideChips, levelWord, targetOnly, targetText } from '@/lib/coach'
 import { ZoneBars } from '@/components/ui/ZoneBars'
 import type { CoachClock } from './coach/useCoachClock'
-import { ChevronDownIcon, CloseIcon, ForwardIcon, PauseIcon, PlayIcon, SoundOffIcon, SoundOnIcon } from './icons'
+import { ChevronDownIcon, CloseIcon, ForwardIcon, MoreIcon, NextIcon, PauseIcon, PlayIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { Ring } from './Ring'
 import { useExerciseName } from '@/hooks/useExerciseName'
 
@@ -27,11 +27,30 @@ function stepLine(step: CoachStep, t: ReturnType<typeof useTranslation>['t'], ba
 }
 
 /**
- * The clock, small: a dark bar that floats over the bottom of the session while a rest (or a
- * minimised work clock) runs. The time, what it is, what comes next; +15 s and skip for a rest.
- * Tapping it opens the full clock.
+ * What the clock's buttons do — the player passes them through its tap guard (a double tap moves
+ * one step), so nothing here talks to the clock directly except ±15 s.
  */
-export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachClock; scene: ClockScene; onExpand: () => void; onSkip: () => void }) {
+export interface ClockActions {
+  /** Pause or resume (work or a count-down rest). */
+  togglePause: () => void
+  /** Rest: skip the rest of it. */
+  skip: () => void
+  /** Work: end the set now, saved with the time actually done. */
+  endSet: () => void
+  /** The rest of this exercise is skipped (what is done is kept) and the next one comes up. Always there. */
+  next: () => void
+  /** The one menu with every other way out. */
+  menu: () => void
+  /** "Nästa övning", or "Till avslutet" on the last one. */
+  nextLabel: string
+}
+
+/**
+ * The clock, small: a dark bar that floats over the bottom of the session while a rest (or a
+ * minimised work clock) runs. The time, what it is, what comes next; pause (work) or skip (rest),
+ * +15 s for a rest, and "Nästa" — always. Tapping it opens the full clock.
+ */
+export function CoachDock({ clock, scene, onExpand, actions }: { clock: CoachClock; scene: ClockScene; onExpand: () => void; actions: ClockActions }) {
   const exName = useExerciseName()
   const { t } = useTranslation(['sessions', 'workouts'])
   const s = clock.state
@@ -61,14 +80,17 @@ export function CoachDock({ clock, scene, onExpand, onSkip }: { clock: CoachCloc
           <button type="button" onClick={() => clock.add(15)} className="hidden h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 min-[360px]:flex [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
         ) : null}
         {work ? (
-          <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
+          <button type="button" onClick={actions.togglePause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
             {clock.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
           </button>
         ) : (
-          <button type="button" onClick={onSkip} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper text-ink active:scale-95 [touch-action:manipulation]" aria-label={countUp ? t('sessions:coach.closeRest') : t('sessions:coach.skipRest')}>
+          <button type="button" onClick={actions.skip} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper text-ink active:scale-95 [touch-action:manipulation]" aria-label={countUp ? t('sessions:coach.closeRest') : t('sessions:coach.skipRest')}>
             {countUp ? <CloseIcon size={20} /> : <ForwardIcon size={20} />}
           </button>
         )}
+        <button type="button" onClick={actions.next} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={actions.nextLabel} data-testid="dock-next">
+          <NextIcon size={20} />
+        </button>
       </div>
     </div>
   )
@@ -83,18 +105,19 @@ const GAP = 'mt-[min(1.5rem,2.8dvh)]'
  * what this bout asks for, a segment per bout of the block, and "Sedan" — what the clock hands
  * over to: the next bout's ask when it is the same exercise (also across rows: warm-up →
  * intervals → cool-down of one run), the exercise's name when it is another one. Work can be paused or ended early; a rest can be shortened, lengthened or skipped.
+ * "Nästa övning" sits under the buttons in every phase, the menu (every other way out) top right.
  *
  * A zone set says how hard instead of "Kör": the phase word is its level word ("Lätt", "Hårt")
  * with the zone bars, and the person's own targets sit under it as chips. During a rest the chips
  * of the set that comes next sit under its line.
  */
-export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, onSkip }: {
+export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, actions }: {
   clock: CoachClock
   scene: ClockScene
   sound: boolean
   onToggleSound: () => void
   onCollapse: () => void
-  onSkip: () => void
+  actions: ClockActions
 }) {
   const exName = useExerciseName()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
@@ -122,9 +145,12 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
     >
       <div className="mx-auto flex w-full max-w-[520px] items-center justify-between">
         <button type="button" onClick={onCollapse} className={round} aria-label={t('sessions:coach.minimize')}><ChevronDownIcon /></button>
-        <button type="button" onClick={onToggleSound} className={round} aria-label={sound ? t('sessions:coach.soundOn') : t('sessions:coach.soundOff')} aria-pressed={sound}>
-          {sound ? <SoundOnIcon size={22} /> : <SoundOffIcon size={22} />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onToggleSound} className={round} aria-label={sound ? t('sessions:coach.soundOn') : t('sessions:coach.soundOff')} aria-pressed={sound}>
+            {sound ? <SoundOnIcon size={22} /> : <SoundOffIcon size={22} />}
+          </button>
+          <button type="button" onClick={actions.menu} className={round} aria-label={t('sessions:coach.menu')} data-testid="clock-menu"><MoreIcon size={22} /></button>
+        </div>
       </div>
 
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col items-center justify-center text-center">
@@ -166,21 +192,27 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, on
       <div className="mx-auto flex w-full max-w-[520px] items-center justify-center gap-3">
         {work ? (
           <>
-            <button type="button" onClick={clock.paused ? clock.resume : clock.pause} className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-paper text-accent transition-transform active:scale-95 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
+            <button type="button" onClick={actions.togglePause} className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-paper text-accent transition-transform active:scale-95 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
               {clock.paused ? <PlayIcon size={30} /> : <PauseIcon size={30} />}
             </button>
-            <button type="button" onClick={clock.finishWork} className={`flex h-14 items-center rounded-full px-6 text-[1rem] font-medium ${soft} [touch-action:manipulation]`}>{t('sessions:coach.finishEarly')}</button>
+            <button type="button" onClick={actions.endSet} className={`flex h-14 items-center rounded-full px-6 text-[1rem] font-medium ${soft} [touch-action:manipulation]`}>{t('sessions:coach.finishEarly')}</button>
           </>
         ) : (
           <>
             {/* three in a row at 320px: the side pills are tighter and the icon steps aside, so "Hoppa över" is never cut */}
             {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
-            <button type="button" onClick={onSkip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-2 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] min-[360px]:px-4 [touch-action:manipulation]">
+            <button type="button" onClick={actions.skip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-2 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] min-[360px]:px-4 [touch-action:manipulation]">
               <ForwardIcon size={20} className={countUp ? '' : 'hidden min-[360px]:block'} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
             </button>
             {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
           </>
         )}
+      </div>
+      {/* "Nästa" is always on the clock: the rest of this exercise is skipped, what is done is kept */}
+      <div className="mx-auto mt-2 flex w-full max-w-[520px] justify-center">
+        <button type="button" onClick={actions.next} className="flex min-h-[48px] min-w-0 max-w-full items-center gap-2 rounded-full px-4 text-[1rem] font-medium underline decoration-current/40 underline-offset-4 [touch-action:manipulation]" data-testid="clock-next">
+          <span className="truncate">{actions.nextLabel}</span><NextIcon size={18} className="shrink-0" />
+        </button>
       </div>
     </div>
   )
