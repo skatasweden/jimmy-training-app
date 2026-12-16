@@ -394,6 +394,58 @@ export function useCorrectSession(orgId: string) {
   })
 }
 
+/** Your deleted sessions (restorable), newest first. */
+export function useDeletedSessions(orgId: string | undefined) {
+  return useQuery({
+    queryKey: [...qk.sessionsRoot(orgId ?? ''), 'deleted'] as const,
+    queryFn: () => apiJson<SessionListItem[]>(`/api/sessions/${orgId}/deleted`),
+    enabled: !!orgId,
+  })
+}
+
+/** Deleting or restoring a session changes what counts: the estimated max, the profile's numbers. */
+function invalidateCounted(qc: ReturnType<typeof useQueryClient>, orgId: string) {
+  invalidateAll(qc, orgId)
+  void qc.invalidateQueries({ queryKey: qk.abilities(orgId) })
+  void qc.invalidateQueries({ queryKey: ['social'] })
+}
+
+/** Delete a session from history — soft, undone by useRestoreSession. */
+export function useDeleteSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => apiJson<{ id: string }>(`/api/sessions/${orgId}/${sessionId}`, { method: 'DELETE' }),
+    onSuccess: (_r, sessionId) => {
+      qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
+      invalidateCounted(qc, orgId)
+    },
+  })
+}
+
+export function useRestoreSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/restore`, { method: 'POST' }),
+    onSuccess: (s) => {
+      qc.setQueryData(qk.session(orgId, s.id), s)
+      invalidateCounted(qc, orgId)
+    },
+  })
+}
+
+/** The note and the effort, changed directly — no correction. */
+export function useUpdateSessionNotes(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { athlete_notes?: string | null; rpe_session?: number | null }) =>
+      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: (s) => {
+      qc.setQueryData(qk.session(orgId, s.id), s)
+      invalidateAll(qc, orgId)
+    },
+  })
+}
+
 /** One file to attach (already compressed / converted by the caller). */
 export interface MediaUpload { kind: 'image' | 'video'; file: Blob; poster?: Blob | null; exerciseId?: string | null; onProgress?: (fraction: number) => void }
 

@@ -22,6 +22,8 @@ export const ORIGINAL_LANGUAGE = 'sv'
 export const FALLBACK_LANGUAGE = 'en'
 
 const LANGUAGE_CODE = /^[a-z]{2,3}$/
+/** More languages than any real list — a cap so one exercise cannot grow without end. */
+export const MAX_TRANSLATIONS = 30
 
 export function isLanguageCode(v: unknown): v is string {
   return typeof v === 'string' && LANGUAGE_CODE.test(v)
@@ -107,6 +109,7 @@ export function normalizeTranslationMap(raw: unknown): { ok: true; value: Exerci
     if (!v.ok) return v
     out[lang] = v.value
   }
+  if (Object.keys(out).length > MAX_TRANSLATIONS) return { ok: false, error: 'too_many_translations', message: `At most ${MAX_TRANSLATIONS} languages per exercise.` }
   return { ok: true, value: out }
 }
 
@@ -116,7 +119,9 @@ export async function setExerciseTranslation(supabase: SupabaseClient, exerciseI
   if (!v.ok) return { ok: false, status: 400, error: v.error, message: v.message }
   const row = await readExerciseRow(supabase, exerciseId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
-  return writeTranslations(supabase, exerciseId, { ...cleanTranslations(row.translations), [lang]: v.value })
+  const next = { ...cleanTranslations(row.translations), [lang]: v.value }
+  if (Object.keys(next).length > MAX_TRANSLATIONS) return { ok: false, status: 400, error: 'too_many_translations', message: `At most ${MAX_TRANSLATIONS} languages per exercise.` }
+  return writeTranslations(supabase, exerciseId, next)
 }
 
 /** Removes one language (the name then falls back to English / the original). */

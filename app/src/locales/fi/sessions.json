@@ -89,6 +89,16 @@
     "title": "Päätä treeni",
     "waitingForUpload": "Odotetaan latausta …"
   },
+  "delete": {
+    "action": "Poista treeni",
+    "confirm": "Poistetaanko treeni historiasta? Se ei enää näy tilastoissa. Voit perua poiston.",
+    "done": "Treeni poistettiin.",
+    "listEmpty": "Ei poistettuja treenejä.",
+    "listTitle": "Poistetut treenit",
+    "restore": "Palauta",
+    "undo": "Peru",
+    "yes": "Poista"
+  },
   "detail": {
     "loading": "Haetaan liikettä …",
     "noDescription": "Ei vielä kuvausta.",
@@ -155,10 +165,13 @@
     "adjustedFrom": "Suunniteltu: {{planned}}",
     "correctedFrom": "Korjattu treeni",
     "date": "{{date}}",
+    "editNotes": "Muokkaa muistiinpanoa ja RPE:tä",
     "editPost": "Muokkaa julkaisua",
     "notes": "Muistiinpano",
     "notesSecret": "Oma muistiinpano",
     "rpe": "RPE {{n}}",
+    "rpeInvalid": "RPE on 1–10 puolen askelin.",
+    "rpeLabel": "RPE (1–10)",
     "saved": "Tallennettu",
     "setN": "Sarja {{n}}",
     "skippedNote": "Syy: {{note}}",

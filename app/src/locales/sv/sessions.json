@@ -89,6 +89,16 @@
     "title": "Slutför passet",
     "waitingForUpload": "Väntar på uppladdningen …"
   },
+  "delete": {
+    "action": "Radera passet",
+    "confirm": "Radera passet från historiken? Det slutar räknas i statistiken. Du kan ångra.",
+    "done": "Passet raderades.",
+    "listEmpty": "Inga raderade pass.",
+    "listTitle": "Raderade pass",
+    "restore": "Återställ",
+    "undo": "Ångra",
+    "yes": "Radera"
+  },
   "detail": {
     "loading": "Hämtar övningen …",
     "noDescription": "Ingen beskrivning ännu.",
@@ -155,10 +165,13 @@
     "adjustedFrom": "Planerat: {{planned}}",
     "correctedFrom": "Rättat pass",
     "date": "{{date}}",
+    "editNotes": "Ändra anteckning och RPE",
     "editPost": "Ändra inlägget",
     "notes": "Anteckning",
     "notesSecret": "Hemlig anteckning",
     "rpe": "RPE {{n}}",
+    "rpeInvalid": "RPE är 1–10 i halva steg.",
+    "rpeLabel": "RPE (1–10)",
     "saved": "Sparat",
     "setN": "Set {{n}}",
     "skippedNote": "Anledning: {{note}}",

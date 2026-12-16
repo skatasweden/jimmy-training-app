@@ -89,6 +89,16 @@
     "title": "Finish session",
     "waitingForUpload": "Waiting for the upload …"
   },
+  "delete": {
+    "action": "Delete session",
+    "confirm": "Delete the session from your history? It stops counting in your statistics. You can undo it.",
+    "done": "Session deleted.",
+    "listEmpty": "No deleted sessions.",
+    "listTitle": "Deleted sessions",
+    "restore": "Restore",
+    "undo": "Undo",
+    "yes": "Delete"
+  },
   "detail": {
     "loading": "Loading the exercise …",
     "noDescription": "No description yet.",
@@ -155,10 +165,13 @@
     "adjustedFrom": "Planned: {{planned}}",
     "correctedFrom": "Corrected session",
     "date": "{{date}}",
+    "editNotes": "Edit note and RPE",
     "editPost": "Edit the post",
     "notes": "Note",
     "notesSecret": "Secret note",
     "rpe": "RPE {{n}}",
+    "rpeInvalid": "RPE is 1–10 in half steps.",
+    "rpeLabel": "RPE (1–10)",
     "saved": "Saved",
     "setN": "Set {{n}}",
     "skippedNote": "Reason: {{note}}",

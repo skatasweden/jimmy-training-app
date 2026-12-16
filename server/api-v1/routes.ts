@@ -66,6 +66,8 @@ import { completeSession } from '../session/complete.js'
 import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession } from '../session/status.js'
 import { correctSession } from '../session/correct.js'
+import { deleteSession, listDeletedSessions, restoreSession } from '../session/remove.js'
+import { updateSessionNotes } from '../session/notes.js'
 import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
 import { addFreePostMedia, createFreePost, deleteFreePost, publishFreePost, removeFreePostMedia, setFreePostMediaPoster, updateFreePost, updateSessionPostDescription } from '../social/post.js'
 import { acceptFollower, declineFollower, listFollowers, listFollowing, parseFollowStatusFilter, removeFollower, requestFollow, unfollow } from '../social/follow.js'
@@ -751,6 +753,15 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!r.ok) return startRefused(c, r)
     return c.json({ data: r.session }, 201)
   })
+  // 1.11.0 — your deleted sessions (restorable), newest first
+  app.get('/sessions/deleted', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'A session needs a person (no service caller)')
+    const p = parsePagination(c)
+    const list = await listDeletedSessions(supabase, c.get('orgId'), userId, 200)
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, p)
+  })
   app.get('/sessions/:id', boundSession, async (c) => {
     const s = await readSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!s) return objectDeniedV1(c)
@@ -807,6 +818,26 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await correctSession(supabase, c.get('orgId'), c.req.param('id'), c.get('userId') as string)
     if (!r.ok) return r.session_id ? apiError(c, 'resource_conflict', `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
     return c.json({ data: r.session }, 201)
+  })
+  // 1.11.0 — delete a session from history (soft, undoable), restore it, change its note / RPE directly.
+  app.delete('/sessions/:id', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await deleteSession(supabase, c.get('orgId'), c.req.param('id'), c.get('userId') as string)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: r.id, deleted: true } })
+  })
+  app.post('/sessions/:id/restore', async (c) => {
+    const userId = c.get('userId')
+    if (!userId || !isUuid(c.req.param('id'))) return objectDeniedV1(c)
+    const r = await restoreSession(supabase, c.get('orgId'), c.req.param('id'), userId)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.patch('/sessions/:id', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await updateSessionNotes(supabase, c.get('orgId'), c.req.param('id'), c.get('userId') as string, await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
   })
   // The post beside a session and its images / videos (1.7.0) — the app's finish sheet, same engines.
   app.post('/sessions/:id/media', boundSession, async (c) => {

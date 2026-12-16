@@ -304,8 +304,11 @@ describe('sessions', () => {
     expect(ins.error?.message).toContain('session_completed_immutable')
     const del = await admin.from('set_logs').delete().eq('id', logs![0].id)
     expect(del.error?.message).toMatch(/hard_delete_blocked|session_completed_immutable/) // both guards refuse; the first to fire wins
-    const notes = await admin.from('workout_sessions').update({ athlete_notes: 'tampered' }).eq('id', s1)
-    expect(notes.error?.message).toContain('session_completed_immutable')
+    // 2026-12-16: the note and the effort may change on a finished session (server/session/notes.ts); its times may not
+    const notes = await admin.from('workout_sessions').update({ athlete_notes: 'changed later' }).eq('id', s1)
+    expect(notes.error).toBeNull()
+    const times = await admin.from('workout_sessions').update({ started_at: '2020-01-01T00:00:00Z' }).eq('id', s1)
+    expect(times.error?.message).toContain('session_completed_immutable')
     const status = await admin.from('workout_sessions').update({ status: 'in_progress', completed_at: null }).eq('id', s1)
     expect(status.error?.message).toContain('session_completed_immutable')
     const hard = await admin.from('workout_sessions').delete().eq('id', s1)

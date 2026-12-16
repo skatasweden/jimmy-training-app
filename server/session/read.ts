@@ -17,6 +17,8 @@ import { readSnapshot } from './snapshot.js'
 import type { SessionStatus } from './validate.js'
 
 export interface SessionListFilters {
+  /** true = the soft-deleted rows instead of the live ones. */
+  deleted?: boolean
   athleteUserId?: string
   assignmentId?: string
   status?: SessionStatus | null
@@ -59,7 +61,9 @@ async function outcomesBySession(supabase: SupabaseClient, sessionIds: string[])
  * first; in-progress rows are simply the newest by construction (one at a time).
  */
 export async function listSessions(supabase: SupabaseClient, orgId: string, filters: SessionListFilters, selfUserId: string | null): Promise<SessionSummaryDto[] | null> {
-  let query = supabase.from('workout_sessions').select(SESSION_COLUMNS).eq('org_id', orgId).is('deleted_at', null)
+  let query = supabase.from('workout_sessions').select(SESSION_COLUMNS).eq('org_id', orgId)
+  // deleted: the person's own deleted sessions (server/session/remove.ts lists them for "Ångra")
+  query = filters.deleted ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null)
   const athlete = selfUserId ?? filters.athleteUserId
   if (athlete) query = query.eq('athlete_user_id', athlete)
   if (filters.assignmentId) query = query.eq('assignment_id', filters.assignmentId)

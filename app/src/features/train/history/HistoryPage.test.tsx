@@ -10,7 +10,7 @@ const skippedRows: SkippedItem[] = []
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
 vi.mock('@/hooks/useSessions', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
-  return { ...mod, useMySessions: () => ({ data: rows, isLoading: false, isError: false }) }
+  return { ...mod, useMySessions: () => ({ data: rows, isLoading: false, isError: false }), useDeletedSessions: () => ({ data: undefined }), useRestoreSession: () => ({ isPending: false, mutateAsync: async () => undefined }) }
 })
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/usePlan')>()

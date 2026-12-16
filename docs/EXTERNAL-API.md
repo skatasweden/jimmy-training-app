@@ -16,8 +16,9 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.10.0** (2026-11-27): the image and the video of an exercise you added
-> (§3.3k). 1.9.0: program reviews, the rating on every public program, the
+> **Current version: 1.11.0** (2026-12-16): exercise names in every language, deleting and
+> restoring a session, changing its note and effort directly, a correction keeps its date
+> (§3.3l). 1.10.0: the image and the video of an exercise you added (§3.3k). 1.9.0: program reviews, the rating on every public program, the
 > friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
 > the history of abilities (§3.3i). 1.7.0: the post
 > beside a session and its images/videos, people, follow requests, notifications, your profile,
@@ -458,6 +459,25 @@ could already set an exercise's image and video; the open API could not.
 `setExerciseMedia` is the one entry for both the app route (`PUT/DELETE /api/exercises/:orgId/:id/media/:kind`)
 and `/api/v1`. Scope: `exercises:write` (or `write`). No MCP tool: a tool call carries JSON, not file bytes.
 
+### 3.3l Version 1.11.0 — languages and logged sessions (2026-12-16, additive)
+
+The owner's list of 2026-12-16 (§1 languages, §2 logged sessions).
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /exercises/names` | `server/exercise/translations.ts` `listExerciseNames` | Every live exercise's name in every language it has: `{ id: { sv, en?, fi?, … } }`. Swedish is the original (the exercise's `name`); a client shows the reader's language, else English, else Swedish. |
+| `PUT /exercises/:id/translations/:lang` | `setExerciseTranslation` | `{ name, description? }` in one language (`lang` = a 2–3 letter code, not `sv`: the Swedish name is the exercise's own `name`, changed with `PATCH`). Any account may translate — the list is shared. At most 30 languages per exercise. MCP: `translate_exercise`. |
+| `DELETE /exercises/:id/translations/:lang` | `removeExerciseTranslation` | Removes one language. |
+| `PATCH /sessions/:id` | `server/session/notes.ts` `updateSessionNotes` | `{ athlete_notes?, rpe_session? }` changed directly on your session — no correction; the sets and the date stay. MCP: `update_session_notes`. |
+| `DELETE /sessions/:id` | `server/session/remove.ts` `deleteSession` | Soft-deletes a finished or abandoned session: it stops counting in statistics, the feed and the estimated max at once. A session in progress → `resource_conflict` `session_in_progress` (abandon it). MCP: `delete_session`. |
+| `POST /sessions/:id/restore` | `restoreSession` | Undoes the delete. A session a correction replaced → `resource_conflict` `session_replaced`. MCP: `restore_session`. |
+| `GET /sessions/deleted` | `listDeletedSessions` | Your deleted sessions, newest first. MCP: `list_deleted_sessions`. |
+
+Also: `Exercise.translations` (read and write; `name_en` stays, now the English entry of
+`translations`), the profile's `locale` accepts any language code, and a correction keeps the
+original's `started_at` and `completed_at` (it used to take the day it was corrected). Error
+answers from these engines carry a sentence that says what to do instead.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -505,14 +525,15 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (59): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
+**Tools** (68 incl. `api_request`; the program-review tools are in §3.3j): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
 `explore_programs`, `get_public_program`, `follow_program`, `list_assignments`, `get_plan`,
 `list_sessions`, `get_session`, `get_current_session`, `start_session`, `log_set`,
 `remove_set_log`, `complete_session`, `abandon_session`, `import_session`, `correct_session`,
-`set_session_description`; the social routes (§3.3h): `search_people`, `get_person`,
+`update_session_notes`, `delete_session`, `restore_session`, `list_deleted_sessions`,
+`get_exercise_names`, `translate_exercise`, `set_session_description`; the social routes (§3.3h): `search_people`, `get_person`,
 `follow_person`, `unfollow_person`, `list_notifications`, `mark_notifications_read`,
 `accept_follow_request`, `decline_follow_request`, `list_followers`, `list_following`,
 `remove_follower`, `get_profile`, `update_profile`, `get_feed`, `get_person_posts`, `get_post`,

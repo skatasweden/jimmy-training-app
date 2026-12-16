@@ -97,7 +97,7 @@ export function mapEngineError(failure: EngineFailure): { code: ApiErrorCode; me
     case 404:
       return { code: 'not_found', message: 'Not found in your organization', details }
     case 409:
-      return { code: 'resource_conflict', message: `Conflict: ${reason}`, details }
+      return { code: 'resource_conflict', message: failure.message ?? `Conflict: ${reason}`, details }
     case 413:
       return { code: 'payload_too_large', message: 'Payload too large', details }
     case 415:

@@ -228,7 +228,11 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'to', schema: { type: 'string', format: 'date-time' }, description: 'started_at ≤ to (ISO 8601).' },
     ...PAGINATION,
   ] },
+  { method: 'get', path: '/sessions/deleted', summary: 'Your deleted sessions (1.11.0), newest first — the ones POST /sessions/:id/restore can bring back.', response: { schema: 'SessionSummary', list: true }, query: [...PAGINATION] },
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
+  { method: 'patch', path: '/sessions/:id', summary: 'Change the note (athlete_notes) and how hard it felt (rpe_session) of your session directly (1.11.0) — no correction needed; the sets and the date stay as they are. A key left out keeps its value, null clears it.', request: 'SessionNotes', response: { schema: 'Session' } },
+  { method: 'delete', path: '/sessions/:id', summary: 'Delete a finished or abandoned session from your history (1.11.0). Soft and undoable (POST /sessions/:id/restore): it stops counting in statistics, the feed and the estimated max at once. A session still in progress: abandon it instead.', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/sessions/:id/restore', summary: 'Undo a delete (1.11.0): the session counts again everywhere. A session that a correction replaced cannot be restored — restore the correction.', response: { schema: 'Session' } },
   // 1.7.0 — the post beside a session and its images / videos (social)
   { method: 'post', path: '/sessions/:id/media', summary: `Attach ONE image or video to your session (in progress or completed) — the raw file bytes as the body, \`?kind=image|video\`, optionally \`?exercise_id=\` (an exercise of the session) to put it on that exercise. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB, MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB (identified by its bytes); at most ${POST_MEDIA_MAX} per session (409 media_limit_reached).`, rawBody: 'media', response: { schema: 'PostMedia', status: 201 }, query: [
     { name: 'kind', schema: { type: 'string', enum: ['image', 'video'] }, description: 'What the bytes are (required).' },
@@ -245,7 +249,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
   { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done). A field the body leaves out keeps what the session holds (a correction starts with the original\'s); null clears it.', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
   { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
-  { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. Abandoning the correction leaves the original untouched. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
+  { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. The correction keeps the original\'s date (1.11.0). Abandoning the correction leaves the original untouched. To change only the note or the effort, PATCH /sessions/:id instead. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
 
   // ── abilities: what the key owner can do (1.4.0) ──
   { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },
@@ -759,6 +763,10 @@ export function buildComponentSchemas(): Record<string, Schema> {
   ;(sessionStart as { description?: string }).description = 'Exactly one of { workout_id } OR { assignment_id, plan_item_id }.'
   const loggedSet = obj({ ...(actualSet.properties as Record<string, Schema>), skipped: { type: 'boolean', description: 'true = the set was not done.' } })
   ;(loggedSet as { description?: string }).description = 'What differed from the plan. `{}` (or no body) = done as prescribed. A value you send replaces the prescribed one; the rest are copied from the plan.'
+  const sessionNotes = obj({
+    athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
+    rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5, description: 'How hard the session felt, 1–10.' }),
+  })
   const sessionComplete = obj({
     athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
     rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
@@ -946,7 +954,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
-    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
+    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete, SessionNotes: sessionNotes,
     SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
     Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,

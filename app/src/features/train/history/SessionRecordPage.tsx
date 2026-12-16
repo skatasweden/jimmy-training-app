@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
-import { POST_LIMITS, useCorrectSession, useSession, useUpdatePost, type Session } from '@/hooks/useSessions'
+import { POST_LIMITS, useCorrectSession, useDeleteSession, useSession, useUpdatePost, useUpdateSessionNotes, type Session } from '@/hooks/useSessions'
+import { NumberInput } from '@/components/ui/NumberInput'
 import { Textarea } from '@/components/ui/Textarea'
 import { SessionMediaPicker } from '@/features/train/session/media/SessionMediaPicker'
 import { useStartFlow } from '@/features/train/session/useStartFlow'
@@ -51,6 +52,7 @@ export function SessionRecordPage() {
       {s.status === 'in_progress' ? (
         <div className="mt-8"><Link to={href(`/train/session/${s.id}`)} className={buttonClass({ size: 'athlete' })}>{t('sessions:actions.resume')}</Link></div>
       ) : null}
+      {s.status === 'completed' ? <NotesEditor orgId={orgId} session={s} /> : null}
       {s.status === 'completed' ? <PostEditor orgId={orgId} session={s} /> : null}
       {s.status === 'completed' ? (
         <div className="mt-8 space-y-2">
@@ -60,7 +62,95 @@ export function SessionRecordPage() {
           {flow.sheet}
         </div>
       ) : null}
+      {s.status !== 'in_progress' ? <DeleteSession orgId={orgId} sessionId={s.id} /> : null}
     </div>
+  )
+}
+
+/** "Radera passet" — asks once, then back to the history with "Ångra" on top (the delete is soft). */
+function DeleteSession({ orgId, sessionId }: { orgId: string; sessionId: string }) {
+  const { t } = useTranslation(['sessions'])
+  const href = useOrgHref()
+  const navigate = useNavigate()
+  const del = useDeleteSession(orgId)
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onDelete() {
+    setError(null)
+    try {
+      await del.mutateAsync(sessionId)
+      navigate(href('/train/history'), { state: { deletedSessionId: sessionId } })
+    } catch {
+      setError(t('sessions:errors.generic'))
+    }
+  }
+
+  return (
+    <div className="mt-10 border-t border-line pt-6 space-y-3" data-testid="delete-session">
+      {asking ? (
+        <>
+          <p className="text-[0.95rem] text-ink">{t('sessions:delete.confirm')}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" variant="danger" onClick={() => void onDelete()} loading={del.isPending}>{t('sessions:delete.yes')}</Button>
+            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>{t('sessions:actions.back')}</Button>
+          </div>
+        </>
+      ) : (
+        <Button type="button" variant="danger" size="athlete" onClick={() => setAsking(true)}>{t('sessions:delete.action')}</Button>
+      )}
+      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+    </div>
+  )
+}
+
+/** The note and how hard it felt, changed directly — the sets and the date stay (no "Rätta"). */
+function NotesEditor({ orgId, session: s }: { orgId: string; session: Session }) {
+  const { t } = useTranslation(['sessions', 'common'])
+  const save = useUpdateSessionNotes(orgId, s.id)
+  const [open, setOpen] = useState(false)
+  const [notes, setNotes] = useState(s.athlete_notes ?? '')
+  const [rpe, setRpe] = useState(s.rpe_session === null ? '' : String(s.rpe_session))
+  const [error, setError] = useState<string | null>(null)
+
+  async function onSave() {
+    setError(null)
+    const n = rpe.trim() === '' ? null : Number(rpe.replace(',', '.'))
+    if (n !== null && (!Number.isFinite(n) || n < 1 || n > 10 || Math.round(n * 2) !== n * 2)) {
+      setError(t('sessions:record.rpeInvalid'))
+      return
+    }
+    try {
+      await save.mutateAsync({ athlete_notes: notes.trim() || null, rpe_session: n })
+      setOpen(false)
+    } catch {
+      setError(t('sessions:errors.generic'))
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="mt-8">
+        <Button type="button" variant="ghost" size="athlete" data-testid="edit-notes" onClick={() => { setNotes(s.athlete_notes ?? ''); setRpe(s.rpe_session === null ? '' : String(s.rpe_session)); setOpen(true) }}>{t('sessions:record.editNotes')}</Button>
+      </div>
+    )
+  }
+  return (
+    <section className="mt-8 space-y-5 border-t border-line pt-6" data-testid="notes-editor" aria-label={t('sessions:record.editNotes')}>
+      <label className="block">
+        <span className="mb-2 block text-[0.95rem] font-medium text-ink">{t('sessions:record.notesSecret')}</span>
+        <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </label>
+      <label className="block max-w-[12rem]">
+        <span className="mb-2 block text-[0.95rem] font-medium text-ink">{t('sessions:record.rpeLabel')}</span>
+        <NumberInput mode="decimal" widthClass="w-[88px]" value={rpe} onChange={(e) => setRpe(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" onClick={() => void onSave()} loading={save.isPending}>{t('common:actions.save')}</Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t('sessions:actions.close')}</Button>
+      </div>
+      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+    </section>
   )
 }
 
