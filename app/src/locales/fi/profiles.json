@@ -1,5 +1,4 @@
 {
-  "backToAbilities": "Kyvyt",
   "categories": {
     "balance": "Tasapaino",
     "coordination": "Koordinaatio",
@@ -45,7 +44,6 @@
     "titleNew": "Uusi vaatimusprofiili",
     "weight": "Kuinka tärkeä (1–5)"
   },
-  "entry": "Mitä laji vaatii keholta – ja kuinka lähellä olet.",
   "gap": {
     "all": "Kaikki vaatimukset",
     "back": "Kaikki vaatimusprofiilit",

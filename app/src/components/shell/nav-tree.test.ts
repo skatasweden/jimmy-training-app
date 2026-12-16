@@ -30,11 +30,12 @@ describe('nav-tree (one account = one space)', () => {
     expect(tabs.filter((l) => l.menu).map((l) => l.key)).toEqual(['account'])
   })
 
-  it('Konto opens a sheet with exactly Förmåga · Kontoinställningar · Historik · Koppla din AI', () => {
+  it('Konto opens a sheet with exactly Förmåga · Kravprofiler · Kontoinställningar · Historik · Koppla din AI', () => {
     const menu = bottomTabs(t, 's1').find((l) => l.key === 'account')!.menu!
     expect(menu).toEqual(accountMenu(t, 's1'))
     expect(menu.map((l) => [l.key, l.label, l.to])).toEqual([
       ['abilities', 'nav.abilities', '/o/s1/train/abilities'],
+      ['profiles', 'nav.profiles', '/o/s1/train/profiles'],
       ['settings', 'nav.settings', '/konto'],
       ['history', 'nav.history', '/o/s1/train/history'],
       ['connect', 'nav.connectAi', '/o/s1/train/connect'],
@@ -42,6 +43,12 @@ describe('nav-tree (one account = one space)', () => {
     expect(connectAiLink(t, 's1')).toMatchObject({ icon: 'link', to: '/o/s1/train/connect' })
     expect(menu.every((l) => l.icon)).toBe(true)
     expect(settingsLink(t)).toMatchObject({ label: 'nav.settings', to: '/konto' })
+  })
+
+  it('with the account known, Min profil comes first and opens your own profile page', () => {
+    const menu = bottomTabs(t, 's1', 'u1').find((l) => l.key === 'account')!.menu!
+    expect(menu[0]).toMatchObject({ key: 'me', label: 'nav.myProfile', to: '/o/s1/train/people/u1', icon: 'user' })
+    expect(menu.slice(1).map((l) => l.key)).toEqual(['abilities', 'profiles', 'settings', 'history', 'connect'])
   })
 
   it('no space yet: no groups, the bar offers Konto with only the settings', () => {

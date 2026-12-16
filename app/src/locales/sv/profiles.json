@@ -1,5 +1,4 @@
 {
-  "backToAbilities": "Förmåga",
   "categories": {
     "balance": "Balans",
     "coordination": "Koordination",
@@ -45,7 +44,6 @@
     "titleNew": "Ny kravprofil",
     "weight": "Hur viktigt (1–5)"
   },
-  "entry": "Vad en sport kräver av kroppen – och hur nära du är.",
   "gap": {
     "all": "Alla krav",
     "back": "Alla kravprofiler",

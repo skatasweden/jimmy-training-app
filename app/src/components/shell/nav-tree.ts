@@ -84,7 +84,7 @@ export function buildNavTree(t: T, spaceId: string | null): NavGroup[] {
 
 /** Kontoinställningar (`/konto`) — user-scoped, outside the space: a row of the Konto sheet and the desktop sidebar's footer link. */
 export function settingsLink(t: T): NavLeaf {
-  return { key: 'settings', label: t('nav.settings'), to: '/konto', icon: 'user' }
+  return { key: 'settings', label: t('nav.settings'), to: '/konto', icon: 'sliders' }
 }
 
 /**
@@ -96,16 +96,20 @@ export function connectAiLink(t: T, spaceId: string): NavLeaf {
 }
 
 /**
- * The phone's Konto sheet: Förmåga (editing lives on the desktop's `/coach/abilities` too) ·
- * Kontoinställningar · Historik (ERIK, spec §2.1) · Koppla din AI (2026-12-16 §11).
+ * The phone's Konto sheet: Min profil (your own profile page, the one others see — Erik
+ * 2026-12-16; only once the account is known) · Förmåga (editing lives on the desktop's `/coach/abilities` too) ·
+ * Kravprofiler (a place of its own, Erik 2026-12-16) · Kontoinställningar · Historik (ERIK,
+ * spec §2.1) · Koppla din AI (2026-12-16 §11).
  * No space yet → only the settings.
  */
-export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
+export function accountMenu(t: T, spaceId: string | null, userId?: string | null): NavLeaf[] {
   if (spaceId === null) return [settingsLink(t)]
   const base = `/o/${spaceId}/train`
+  const me: NavLeaf[] = userId ? [{ key: 'me', label: t('nav.myProfile'), to: `${base}/people/${userId}`, icon: 'user' }] : []
   return [
-    // Kravprofiler is reached from Förmåga, so it lights this row
-    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge', alsoActive: [`${base}/profiles`] },
+    ...me,
+    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge' },
+    { key: 'profiles', label: t('nav.profiles'), to: `${base}/profiles`, icon: 'target' },
     settingsLink(t),
     { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
     connectAiLink(t, spaceId),
@@ -116,8 +120,8 @@ export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
  * The phone's bottom bar: Idag · Program · Favoriter · Flöde · Konto — five training icons with
  * their name under them, each a fifth of the screen wide. Konto opens the `accountMenu()` sheet.
  */
-export function bottomTabs(t: T, spaceId: string | null): NavLeaf[] {
-  const account: NavLeaf = { key: 'account', label: t('nav.account'), to: '/konto', icon: 'user', menu: accountMenu(t, spaceId) }
+export function bottomTabs(t: T, spaceId: string | null, userId?: string | null): NavLeaf[] {
+  const account: NavLeaf = { key: 'account', label: t('nav.account'), to: '/konto', icon: 'user', menu: accountMenu(t, spaceId, userId) }
   if (spaceId === null) return [account]
   return [...trainLeaves(t, spaceId).filter((l) => l.key !== 'history'), account]
 }

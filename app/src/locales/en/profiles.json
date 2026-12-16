@@ -1,5 +1,4 @@
 {
-  "backToAbilities": "Abilities",
   "categories": {
     "balance": "Balance",
     "coordination": "Coordination",
@@ -45,7 +44,6 @@
     "titleNew": "New requirement profile",
     "weight": "How important (1–5)"
   },
-  "entry": "What a sport asks of the body – and how close you are.",
   "gap": {
     "all": "All requirements",
     "back": "All requirement profiles",
