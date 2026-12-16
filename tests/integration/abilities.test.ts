@@ -262,7 +262,7 @@ describe('abilities', () => {
       expect(b).toMatchObject({
         entered: null,
         estimated: { one_rm_kg: 126.5, formula: 'epley', from: { weight_kg: 100, reps: 8 }, alternatives: { brzycki: 124, lombardi: 123, oconner: 120 } },
-        effective_one_rm_kg: 126.5, suggestion: null,
+        effective_one_rm_kg: 126.5, in_use_one_rm_kg: null, suggestion: { one_rm_kg: 126.5, reason: 'no_max_yet' },
       })
       expect(b?.estimated?.from.session_id).toBe(firstSession)
       expect(Date.parse(b?.estimated?.from.date ?? '')).not.toBeNaN()
@@ -270,11 +270,13 @@ describe('abilities', () => {
       expect(a.exercises.find((e) => e.exercise.id === squat)).toMatchObject({ entered: { one_rm_kg: 140 }, estimated: { one_rm_kg: 122.5 }, effective_one_rm_kg: 140, suggestion: null })
     })
 
-    it('the estimate is used when nothing is entered: a percent_rm load turns into kilos from the logs alone', async () => {
+    // 1.12.0 (the owner's list 2026-12-16 §5): an ability never changes without the person's yes —
+    // the estimate is offered (suggestion no_max_yet, the question after the session), never used by itself.
+    it('the estimate is NOT used when nothing is entered: a percent_rm load has no kilos until a max is approved', async () => {
       const w = await json<Workout>(await api('POST', `/api/workouts/${orgId}`, alva.token, {
         name: `Bänk procent ${STAMP}`, rows: [{ exercise_id: bench, prescription: { sets: [{ reps: 5, load: { kind: 'percent_rm', value: 80 } }], rest_s: 120 } }],
       }))
-      expect(guideOf(w.coach, 0, 1)).toMatchObject({ kg: 100, from: { one_rm_kg: { value: 126.5, source: 'estimated' } } }) // 101.2 → 100
+      expect(guideOf(w.coach, 0, 1)).toBeNull()
       const bos = await json<Workout>(await api('GET', `/api/workouts/${orgId}/${w.id}`, bo.token))
       expect(guideOf(bos.coach, 0, 1)).toBeNull() // Bo has logged nothing
     })

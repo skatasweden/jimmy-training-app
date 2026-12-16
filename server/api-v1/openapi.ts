@@ -285,7 +285,9 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'q', schema: { type: 'string', minLength: SEARCH_LIMITS.min, maxLength: SEARCH_LIMITS.max }, description: 'Part of the display name (required).' },
     ...PAGINATION,
   ] },
-  { method: 'get', path: '/people/:id', summary: 'A person\'s profile (id = their user id): who they are, where you stand with each other, and — only when they have ACCEPTED you as a follower (or it is you) — `content` with their stats. Before that `can_see` is false and `content` null.', response: { schema: 'PersonProfile' } },
+  { method: 'get', path: '/people/:id', summary: 'A person\'s profile (id = their user id): who they are, where you stand with each other, and `content` — what they share with you, item by item (1.12.0: body weight, abilities, statistics, sessions; each private / followers / public). A follower gets what is shared with followers; anybody gets what is public. Something not shared is null, exactly as if never entered. `can_see` = you may see their posts.', response: { schema: 'PersonProfile' } },
+  { method: 'get', path: '/people/:id/sessions', summary: 'A person\'s completed sessions, newest first (1.12.0) — only when they share sessions with you. Never their secret note.', response: { schema: 'SessionSummary', list: true }, query: [...PAGINATION] },
+  { method: 'get', path: '/people/:id/sessions/:session_id', summary: 'One of a person\'s completed sessions set by set (1.12.0) — only when they share sessions with you. Never their secret note.', response: { schema: 'Session' } },
   { method: 'post', path: '/people/:id/follow', summary: 'Ask to follow a person: a pending request they accept or decline (201). Asking again answers the current state (200). You see their training once they accept. 400 cannot_follow_self.', response: { schema: 'FollowState', status: 201 } },
   { method: 'delete', path: '/people/:id/follow', summary: 'Cancel your request to follow a person, or stop following them. Idempotent.', response: { schema: 'FollowState' } },
   { method: 'get', path: '/followers', summary: 'The people who follow you or asked to (newest first).', response: { schema: 'Follow', list: true }, query: [
@@ -923,11 +925,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const kg = { type: 'number' }
   const liftFrom = obj({ weight_kg: kg, reps: { type: 'integer' }, date: ts })
   const profileContent = obj({
-    stats: obj({
+    stats: { ...nullable(obj({
       followers: { type: 'integer' }, following: { type: 'integer' }, sessions_completed: { type: 'integer' }, sessions_last_30_days: { type: 'integer' },
       total_time_s: { type: 'integer', description: 'Σ training time of every completed session, seconds (pauses cut out, as duration_s of a post).' },
       total_kg: { type: 'integer', description: 'Σ reps × kg of every set done.' },
-    }),
+    })), description: 'null when they do not share statistics with you (1.12.0).' } as Schema,
     best_lifts: { type: 'array', description: 'Best estimated 1RM per exercise from the logged sets of the last 90 days (Epley), heaviest first.', items: obj({ exercise: obj({ id: uuid, name: str() }), one_rm_kg: kg, from: liftFrom }) },
     abilities: {
       anyOf: [obj({
@@ -938,24 +940,28 @@ export function buildComponentSchemas(): Record<string, Schema> {
           estimated: nullable(obj({ one_rm_kg: kg, from: liftFrom })),
         }) },
       }), { type: 'null' }],
-      description: 'Their abilities (current values, never notes); null without a space.',
+      description: 'Their abilities (current values, never notes); null without a space or when they do not share abilities with you. body_weight_kg is null unless they share it.',
     },
+    sessions_shared: { type: 'boolean', description: 'true when you may read their sessions in detail: GET /people/{id}/sessions (1.12.0).' },
   })
   const personResult = obj({ ...(person.properties as Record<string, Schema>), following: followStatus('Whether you follow them: none, pending (you asked) or accepted.') })
   const personProfile = obj({
     person, is_self: { type: 'boolean' },
     following: followStatus('You → them.'),
     follows_you: followStatus('Them → you: pending = a request waiting for your answer.'),
-    can_see: { type: 'boolean', description: 'true when they accepted you as a follower (or it is you).' },
-    content: { anyOf: [profileContent, { type: 'null' }], description: 'null unless can_see. Their sessions are the posts: GET /people/{id}/posts.' },
+    can_see: { type: 'boolean', description: 'true when they accepted you as a follower (or it is you) — you may see their posts.' },
+    content: { anyOf: [profileContent, { type: 'null' }], description: 'What they share with you (1.12.0): with followers when can_see, otherwise only what they made public; null when nothing is shared with you. Their posts: GET /people/{id}/posts.' },
   })
+  const lvl: Schema = { type: 'string', enum: ['private', 'followers', 'public'] }
+  const sharingSchema: Schema = { ...obj({ body_weight: lvl, abilities: lvl, stats: lvl, sessions: lvl }), description: 'What you share, item by item (1.12.0): private = only you, followers = the people you accepted, public = anybody signed in. The person\'s AI reads it the same way. Defaults: body_weight private, abilities followers, stats followers, sessions private.' }
   const ownProfile = obj({
     id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, is_active: { type: 'boolean' },
     bio: nullable(str(PROFILE_LIMITS.bioMax)),
     avatar_url: nullable({ type: 'string', format: 'uri', description: 'Signed, 1 hour.' }),
+    sharing: sharingSchema,
     created_at: ts, updated_at: ts,
   })
-  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, bio: nullable(str(PROFILE_LIMITS.bioMax)) })
+  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, bio: nullable(str(PROFILE_LIMITS.bioMax)), sharing: { ...sharingSchema, description: 'Change what you share: give only the items to change.' } })
   const follow = obj({ person, status: { type: 'string', enum: ['pending', 'accepted'] }, created_at: ts, accepted_at: nullable(ts) })
   const followState = obj({ user_id: uuid, following: followStatus('You → them, after the call.') })
   const followerState = obj({ user_id: uuid, follows_you: followStatus('Them → you, after the call.') })

@@ -81,6 +81,7 @@ import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
 import { readAbilityHistory } from '../ability/history.js'
 import { readCatalog } from '../ability/catalog.js'
+import { listPersonSessions, readPersonSession } from '../social/person-sessions.js'
 import { answerQuestion, readOpenQuestions, readSessionQuestions } from '../ability/questions.js'
 import { createOwnTest, listTests, recordTest, removeTest, restoreTest } from '../ability/tests.js'
 import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
@@ -1035,6 +1036,24 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await readPersonProfile(supabase, me, c.req.param('id'))
     if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', NO_SUCH_PERSON) : engineError(c, r)
     return c.json({ data: r.profile })
+  })
+  // 1.12.0 — a person's sessions in detail, when they share sessions with you
+  app.get('/people/:id/sessions', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const p = parsePagination(c)
+    const r = await listPersonSessions(supabase, me, c.req.param('id'), 200, 0)
+    if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', r.message ?? NO_SUCH_PERSON) : engineError(c, r)
+    return page(c, r.sessions, p)
+  })
+  app.get('/people/:id/sessions/:session_id', async (c) => {
+    const me = personOf(c)
+    if (!me) return apiError(c, 'forbidden', NO_PERSON)
+    if (!isPersonId(c.req.param('id'))) return apiError(c, 'not_found', NO_SUCH_PERSON)
+    const r = await readPersonSession(supabase, me, c.req.param('id'), c.req.param('session_id'))
+    if (!r.ok) return r.status === 404 ? apiError(c, 'not_found', r.message ?? 'No such session shared with you.') : engineError(c, r)
+    return c.json({ data: r.session })
   })
   app.post('/people/:id/follow', async (c) => {
     const me = personOf(c)

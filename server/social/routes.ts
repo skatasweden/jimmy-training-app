@@ -18,6 +18,7 @@
  *   POST   /notifications/read        mark everything read
  *   GET    /feed?cursor=              the feed: accepted followees + yourself, 20 a page (part 4)
  *   GET    /people/:userId/posts      one person's posts (canSeeAuthor)
+ *   GET    /people/:userId/sessions[/:sessionId]   their sessions in detail, when shared (person-sessions.ts, 1.12.0)
  *   POST   /posts                     a free post { description, draft? } (no workout — §8.3)
  *   GET    /posts/:postId             one post (a session post has its session's id)
  *   PATCH  /posts/:postId             your free post's description · DELETE deletes it (for real)
@@ -40,6 +41,7 @@ import { acceptFollower, declineFollower, listFollowers, listFollowing, parseFol
 import { markAllRead, readNotifications, unreadCount } from './notifications.js'
 import { isPersonId, searchPeople } from './people.js'
 import { readPersonProfile } from './profile.js'
+import { listPersonSessions, readPersonSession } from './person-sessions.js'
 import { isMediaId, parseMediaUpload } from './media.js'
 import { addFreePostMedia, createFreePost, deleteFreePost, publishFreePost, removeFreePostMedia, setFreePostMediaPoster, updateFreePost } from './post.js'
 import { readAuthorPosts, readFeed, readPost } from './posts.js'
@@ -69,6 +71,20 @@ export function createSocialRoutes(deps: AppDeps): Hono<AppEnv> {
     const r = await readPersonProfile(supabase, me(c), userId)
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.profile)
+  })
+
+  // 1.12.0 — their sessions in detail, when they share sessions with you (sharing.ts)
+  app.get('/people/:userId/sessions', async (c) => {
+    const userId = c.req.param('userId')
+    if (!isPersonId(userId)) return c.json(NOT_FOUND, 404)
+    const r = await listPersonSessions(supabase, me(c), userId, Number(c.req.query('limit') ?? 50) || 50, Number(c.req.query('offset') ?? 0) || 0)
+    return r.ok ? c.json(r.sessions) : c.json({ error: r.error }, r.status)
+  })
+  app.get('/people/:userId/sessions/:sessionId', async (c) => {
+    const userId = c.req.param('userId')
+    if (!isPersonId(userId)) return c.json(NOT_FOUND, 404)
+    const r = await readPersonSession(supabase, me(c), userId, c.req.param('sessionId'))
+    return r.ok ? c.json(r.session) : c.json({ error: r.error }, r.status)
   })
 
   app.post('/people/:userId/follow', async (c) => {

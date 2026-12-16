@@ -91,6 +91,14 @@ export async function recordTest(
     if (row.sided) return { ok: false, status: 500, error: 'catalog_inconsistent' }
     const v = checkValue(row, body.value, 'value')
     if (!v.ok) return v
+    if (row.per_exercise) {
+      // a live exercise of the shared list (the same rule as requireBoundObject on the max route)
+      const exId = typeof body.exercise_id === 'string' ? body.exercise_id : ''
+      const { data: ex } = UUID_RE.test(exId)
+        ? await supabase.from('exercises').select('id').eq('id', exId).is('org_id', null).is('deleted_at', null).maybeSingle()
+        : { data: null }
+      if (!ex) return { ok: false, status: 400, error: 'invalid_exercise_id', message: 'A lift\'s max needs exercise_id — the id of a live exercise (search the exercise list).' }
+    }
     const write = row.per_exercise
       ? (typeof body.exercise_id === 'string' && UUID_RE.test(body.exercise_id)
           ? await setExerciseMax(supabase, orgId, userId, body.exercise_id.toLowerCase(), { one_rm_kg: v.value, measured_on: testedOn, note })
