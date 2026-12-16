@@ -42,6 +42,7 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | följa (ett publikt program) | follow (a public program) | seurata (julkista ohjelmaa) | deep copy into the personal space + self-assign |
 | förmåga | ability | kyky (sivu "Kyvyt") | what an account can do — the page "Förmåga" / "Abilities" (`/coach/abilities`), `athlete_abilities` |
 | mätdag | measured on (day) | mittauspäivä | the day an ability was measured or tested — `measured_on`; "Mätdag" / "Measured on" in the phone's edit sheets (not "Mätt": it also reads "not hungry") |
+| kravprofil | requirement profile | vaatimusprofiili | what a sport asks of the body per level (Motion / Tävling / Elit = Recreational / Competitive / Elite = Kuntoilu / Kilpailu / Huippu) — `requirement_profiles`; never "svagare"/"dålig" about a gap: "12 % kvar" |
 | zon | zone | tehoalue | an effort zone, 1–5; a workout names it by its level word |
 | mycket lätt | very easy | hyvin kevyt | zone 1 (`very_easy`) |
 | lätt | easy | kevyt | zone 2 (`easy`) |

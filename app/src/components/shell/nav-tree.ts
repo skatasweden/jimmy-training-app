@@ -62,6 +62,8 @@ function buildLeaves(t: T, spaceId: string): NavLeaf[] {
     { key: 'build-exercises', label: t('nav.exercises'), to: `${base}/exercises` },
     // the phone's read-only Förmåga (`/train/abilities`) is the same subject: on a wide screen it lights this link
     { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, alsoActive: [`/o/${spaceId}/train/abilities`] },
+    // requirement profiles live on the training side (phone first); on a wide screen they are a Bygg link of their own
+    { key: 'profiles', label: t('profiles:title'), to: `/o/${spaceId}/train/profiles` },
     { key: 'api', label: t('nav.api'), to: `${base}/api` },
   ]
 }
@@ -94,7 +96,8 @@ export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
   if (spaceId === null) return [settingsLink(t)]
   const base = `/o/${spaceId}/train`
   return [
-    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge' },
+    // Kravprofiler is reached from Förmåga, so it lights this row
+    { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge', alsoActive: [`${base}/profiles`] },
     settingsLink(t),
     { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
   ]

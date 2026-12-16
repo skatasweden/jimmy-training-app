@@ -34,6 +34,9 @@ import { SessionRecordPage } from './features/train/history/SessionRecordPage'
 import { FavoritesPage } from './features/train/favorites/FavoritesPage'
 import { FeedPage } from './features/train/feed/FeedPage'
 import { TrainAbilitiesPage } from './features/train/abilities/TrainAbilitiesPage'
+import { ProfilesPage } from './features/train/profiles/ProfilesPage'
+import { ProfileGapPage } from './features/train/profiles/ProfileGapPage'
+import { ProfileEditorPage } from './features/train/profiles/ProfileEditorPage'
 import { PersonPage } from './features/train/people/PersonPage'
 import { NotificationsPage } from './features/train/notifications/NotificationsPage'
 import { PostPage } from './features/train/post/PostPage'
@@ -105,6 +108,10 @@ function SpaceRoutes() {
         <Route path="favorites" element={<FavoritesPage />} />
         <Route path="feed" element={<FeedPage />} />
         <Route path="abilities" element={<TrainAbilitiesPage />} />
+        <Route path="profiles" element={<ProfilesPage />} />
+        <Route path="profiles/new" element={<ProfileEditorPage />} />
+        <Route path="profiles/:profileId" element={<ProfileGapPage />} />
+        <Route path="profiles/:profileId/edit" element={<ProfileEditorPage />} />
         <Route path="people/:userId" element={<PersonPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="posts/:postId" element={<PostPage />} />
