@@ -145,13 +145,13 @@ export function ProfileGapPage() {
           ) : null}
 
           {tested.length > 0 ? (
-            <section aria-labelledby="profile-all">
+            <section aria-labelledby="profile-all" className={`${CARD} p-5`}>
               <h2 id="profile-all" className={`mb-4 ${H2}`}>{t('profiles:gap.all')}</h2>
               <div className="mb-4">
                 <Segmented label={t('profiles:gap.show')} options={SHOW} value={show} onChange={setShow} render={(o) => t(`profiles:gap.shows.${o}`)} />
               </div>
-              {shown.length === 0 ? <p className={`${META} border-t border-line pt-4`} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
-                <ul className="m-0 list-none border-t border-line p-0" data-testid="profile-items">
+              {shown.length === 0 ? <p className={META} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
+                <ul className="m-0 list-none p-0" data-testid="profile-items">
                   {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data} showSource={isApp} />)}
                 </ul>
               )}
@@ -159,10 +159,10 @@ export function ProfileGapPage() {
           ) : null}
 
           {untested.length > 0 ? (
-            <section aria-labelledby="profile-untested" data-testid="profile-untested">
+            <section aria-labelledby="profile-untested" className={`${CARD} p-5`} data-testid="profile-untested">
               <h2 id="profile-untested" className={`mb-1 ${H2}`}>{t('profiles:gap.notTested')}</h2>
               <p className={`mb-4 ${META}`}>{t('profiles:gap.notTestedLead')}</p>
-              <ul className="m-0 list-none border-t border-line p-0">
+              <ul className="m-0 list-none p-0">
                 {untested.map((i) => <UntestedRow key={i.id} item={i} catalog={catalog.data} onEnter={setEntering} />)}
               </ul>
             </section>
@@ -268,7 +268,7 @@ function ItemRow({ item, catalog, showSource }: { item: GapItem; catalog: Catalo
   const name = useItemName(catalog)
   const line = useValueLine()
   return (
-    <li className="border-b border-line py-4">
+    <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0">
       <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
       <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
       <SideNote item={item} catalog={catalog} />
@@ -290,7 +290,7 @@ function UntestedRow({ item, catalog, onEnter }: { item: GapItem; catalog: Catal
   const href = useOrgHref()
   const name = useItemName(catalog)
   return (
-    <li className="border-b border-line py-4" data-testid="untested-row">
+    <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0" data-testid="untested-row">
       <p className="font-display text-[1.05rem] leading-[1.2] text-ink">{name(item)}</p>
       <TargetBar item={item} catalog={catalog} />
       <p className={`mt-2 ${META}`}>{t('gap.missing')}</p>
