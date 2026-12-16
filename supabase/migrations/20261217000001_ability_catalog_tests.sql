@@ -135,5 +135,6 @@ CREATE POLICY ability_test_results_select_own ON public.ability_test_results FOR
 
 -- ── table grants (supabase/MIGRATIONS.md "Explicit table grants") ──────────────────────────
 -- The server (service_role) reads and writes both; signed-in users read through their policies.
+REVOKE ALL ON public.ability_catalog, public.ability_test_results FROM anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.ability_catalog, public.ability_test_results TO service_role;
 GRANT SELECT ON public.ability_catalog, public.ability_test_results TO authenticated;

@@ -196,5 +196,6 @@ FROM climbing, (VALUES
 
 -- ── table grants (supabase/MIGRATIONS.md "Explicit table grants") ──────────────────────────
 -- The server (service_role) reads and writes all three; signed-in users read through their policies.
+REVOKE ALL ON public.ability_questions, public.requirement_profiles, public.requirement_profile_items FROM anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.ability_questions, public.requirement_profiles, public.requirement_profile_items TO service_role;
 GRANT SELECT ON public.ability_questions, public.requirement_profiles, public.requirement_profile_items TO authenticated;
