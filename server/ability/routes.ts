@@ -17,6 +17,8 @@
  *   GET    /:orgId/questions                open questions of the last 7 days' sessions               questions.ts
  *   GET    /:orgId/sessions/:sessionId/questions
  *   POST   /:orgId/sessions/:sessionId/questions/:exerciseId   { answer, value? }
+ *   GET    /:orgId/profiles · POST /:orgId/profiles · GET /:orgId/profiles/:id (?level=, with the gap)    profiles.ts
+ *   PATCH  /:orgId/profiles/:id · PUT /:orgId/profiles/:id/items · POST /:orgId/profiles/:id/copy · DELETE /:orgId/profiles/:id
  * Every write answers the fresh AbilitiesDto. The exercise id is bound to the shared list
  * (requireBoundObject) → 404 for an unknown one; an unknown metric is 400 invalid_metric.
  */
@@ -28,6 +30,7 @@ import { MEMBERSHIP_DENIED_BODY, requireBoundObject, requireMembership } from '.
 import { readCatalog } from './catalog.js'
 import { readAbilityHistory } from './history.js'
 import { answerQuestion, readOpenQuestions, readSessionQuestions } from './questions.js'
+import { copyProfile, createProfile, deleteProfile, getProfile, listProfiles, profileGap, setProfileItems, updateProfile } from './profiles.js'
 import { createOwnTest, listTests, recordTest, removeTest, restoreTest } from './tests.js'
 import { readAbilities } from './read.js'
 import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from './write.js'
@@ -145,6 +148,57 @@ export function createAbilityRoutes(deps: AppDeps): Hono<AppEnv> {
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
     const r = await answerQuestion(supabase, c.get('orgId'), userId, c.req.param('sessionId'), c.req.param('exerciseId'), await c.req.json().catch(() => null))
+    return r.ok ? c.json(r.value) : fail(c, r)
+  })
+
+  // requirement profiles (2026-12-17, the owner's list §6)
+  const user = (c: Context<AppEnv>) => c.get('userId') as string | undefined
+  app.get('/:orgId/profiles', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const list = await listProfiles(supabase, u)
+    return list ? c.json({ profiles: list }) : c.json({ error: 'read_failed' }, 500)
+  })
+  app.post('/:orgId/profiles', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await createProfile(supabase, c.get('orgId'), u, await c.req.json().catch(() => null))
+    return r.ok ? c.json(r.value, 201) : fail(c, r)
+  })
+  app.get('/:orgId/profiles/:id', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await profileGap(supabase, c.get('orgId'), u, c.req.param('id'), c.req.query('level'))
+    return r.ok ? c.json(r.value) : fail(c, r)
+  })
+  app.get('/:orgId/profiles/:id/items', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await getProfile(supabase, u, c.req.param('id'))
+    return r.ok ? c.json(r.value) : fail(c, r)
+  })
+  app.patch('/:orgId/profiles/:id', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await updateProfile(supabase, u, c.req.param('id'), await c.req.json().catch(() => null))
+    return r.ok ? c.json(r.value) : fail(c, r)
+  })
+  app.put('/:orgId/profiles/:id/items', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await setProfileItems(supabase, u, c.req.param('id'), await c.req.json().catch(() => null))
+    return r.ok ? c.json(r.value) : fail(c, r)
+  })
+  app.post('/:orgId/profiles/:id/copy', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await copyProfile(supabase, c.get('orgId'), u, c.req.param('id'))
+    return r.ok ? c.json(r.value, 201) : fail(c, r)
+  })
+  app.delete('/:orgId/profiles/:id', m, async (c) => {
+    const u = user(c)
+    if (!u) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await deleteProfile(supabase, u, c.req.param('id'))
     return r.ok ? c.json(r.value) : fail(c, r)
   })
 

@@ -18,6 +18,10 @@ async function gate(supabase: SupabaseClient, viewerId: string, userId: string):
   const r = await relationTo(supabase, viewerId, userId)
   if (!r) return { ok: false, status: 500, error: 'read_failed' }
   if (r.relation !== 'self' && !canSeeItem(r.sharing, 'sessions', r.relation)) return HIDDEN
+  if (r.relation !== 'self') {
+    const { data } = await supabase.from('user_profiles').select('is_active').eq('id', userId).maybeSingle()
+    if (!(data as { is_active?: boolean } | null)?.is_active) return HIDDEN
+  }
   const orgId = await personalOrgId(supabase, userId)
   if (!orgId) return HIDDEN
   return { ok: true, orgId }
@@ -38,5 +42,8 @@ export async function readPersonSession(supabase: SupabaseClient, viewerId: stri
   if (!g.ok) return g
   const s = await readSession(supabase, g.orgId, sessionId)
   if (!s || s.athlete_user_id !== userId || s.status !== 'completed') return { ok: false, status: 404, error: 'not_found' }
-  return { ok: true, session: viewerId === userId ? s : { ...s, athlete_notes: null } }
+  if (viewerId === userId) return { ok: true, session: s }
+  // another person: the training only — no note, no per-set notes, no post or media (those are read through the feed)
+  const safe = { ...s, athlete_notes: null, post: null, media: [], logs: s.logs.map((l) => ({ ...l, adjustment_note: null })) } as SessionDto
+  return { ok: true, session: safe }
 }

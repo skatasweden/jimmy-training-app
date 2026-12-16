@@ -167,7 +167,7 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
 
   it('every curated tool turns into a request of the inventory — same method, same path', () => {
     const sample: Record<string, unknown> = {
-      metric: 'ftp_w', exercise_id: 'E', result_id: 'R', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1, user_id: 'U', post_id: 'PO', comment_id: 'C', lang: 'fi',
+      metric: 'ftp_w', exercise_id: 'E', result_id: 'R', profile_id: 'RP', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1, user_id: 'U', post_id: 'PO', comment_id: 'C', lang: 'fi',
     }
     for (const t of tools.filter((x) => x.name !== 'api_request')) {
       const call = t.toCall(sample)

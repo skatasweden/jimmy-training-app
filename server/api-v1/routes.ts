@@ -81,6 +81,7 @@ import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
 import { readAbilityHistory } from '../ability/history.js'
 import { readCatalog } from '../ability/catalog.js'
+import { copyProfile, createProfile, deleteProfile, getProfile, listProfiles, profileGap, setProfileItems, updateProfile } from '../ability/profiles.js'
 import { listPersonSessions, readPersonSession } from '../social/person-sessions.js'
 import { answerQuestion, readOpenQuestions, readSessionQuestions } from '../ability/questions.js'
 import { createOwnTest, listTests, recordTest, removeTest, restoreTest } from '../ability/tests.js'
@@ -736,6 +737,56 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const userId = c.get('userId')
     if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
     const r = await answerQuestion(supabase, c.get('orgId'), userId, c.req.param('id'), c.req.param('exercise_id'), await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  // 1.12.0 — requirement profiles (the same engine as the app)
+  app.get('/requirement-profiles', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const list = await listProfiles(supabase, userId)
+    if (!list) return apiError(c, 'internal_error', '')
+    return c.json({ data: list })
+  })
+  app.post('/requirement-profiles', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await createProfile(supabase, c.get('orgId'), userId, await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }, 201) : engineError(c, r)
+  })
+  app.get('/requirement-profiles/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await getProfile(supabase, userId, c.req.param('id'))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.get('/requirement-profiles/:id/gap', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await profileGap(supabase, c.get('orgId'), userId, c.req.param('id'), c.req.query('level'))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.patch('/requirement-profiles/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await updateProfile(supabase, userId, c.req.param('id'), await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.put('/requirement-profiles/:id/items', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await setProfileItems(supabase, userId, c.req.param('id'), await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.post('/requirement-profiles/:id/copy', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await copyProfile(supabase, c.get('orgId'), userId, c.req.param('id'))
+    return r.ok ? c.json({ data: r.value }, 201) : engineError(c, r)
+  })
+  app.delete('/requirement-profiles/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await deleteProfile(supabase, userId, c.req.param('id'))
     return r.ok ? c.json({ data: r.value }) : engineError(c, r)
   })
   app.put('/abilities/metrics/:metric', async (c) => {
