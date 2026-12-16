@@ -23,6 +23,7 @@ import { personalOrgId } from '../organization/personal.js'
 import { readAbilities, type AbilitiesDto } from '../ability/read.js'
 import type { OneRmFormula } from '../ability/formulas.js'
 import type { AbilitySource, PersonMetric } from '../ability/metrics.js'
+import { isLanguageCode } from '../exercise/translations.js'
 
 export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale', 'bio'] as const
 export const PROFILE_LIMITS = { displayNameMax: 80, bioMax: 160 } as const
@@ -32,7 +33,6 @@ export const PROFILE_LIMITS = { displayNameMax: 80, bioMax: 160 } as const
  * refuses one that is larger than this — by its bytes and by the pixel size in its header.
  */
 export const AVATAR_LIMITS = { maxBytes: 2 * 1024 * 1024, maxSide: 1024 } as const
-const LOCALES = new Set(['sv', 'en'])
 const OWN_PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, created_at, updated_at, avatar, bio'
 
 /** Your own profile — what Kontoinställningar shows. Never the Storage path: a signed URL. */
@@ -40,7 +40,8 @@ export interface OwnProfileDto {
   id: string
   display_name: string
   email: string | null
-  locale: 'sv' | 'en'
+  /** The UI language code (the app's languages are its locale folders; unknown → English, then Swedish). */
+  locale: string
   is_active: boolean
   bio: string | null
   avatar_url: string | null
@@ -96,7 +97,9 @@ export async function updateOwnProfile(supabase: SupabaseClient, userId: string,
     if (name.length === 0 || name.length > PROFILE_LIMITS.displayNameMax) return { ok: false, status: 400, error: 'invalid_display_name' }
     updates.display_name = name
   }
-  if ('locale' in updates && !LOCALES.has(updates.locale as string)) return { ok: false, status: 400, error: 'invalid_locale' }
+  if ('locale' in updates) {
+    if (!isLanguageCode(updates.locale)) return { ok: false, status: 400, error: 'invalid_locale' }
+  }
   if ('bio' in updates) {
     const bio = normalizeBio(updates.bio)
     if (!bio.ok) return { ok: false, status: 400, error: bio.error }

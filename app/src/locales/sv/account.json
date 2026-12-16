@@ -58,10 +58,6 @@
     "displayName": "Namn",
     "email": "E-post",
     "language": "Språk",
-    "languages": {
-      "en": "Engelska",
-      "sv": "Svenska"
-    },
     "saved": "Sparat.",
     "title": "Profil",
     "viewProfile": "Visa din profil"

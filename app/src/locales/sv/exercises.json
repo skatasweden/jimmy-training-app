@@ -41,7 +41,7 @@
     "loadType": "Belastning",
     "movementPattern": "Rörelsemönster",
     "name": "Namn",
-    "nameEn": "Engelskt namn",
+    "nameIn": "Namn på {{language}}",
     "primaryMuscles": "Primära muskler",
     "secondaryMuscles": "Sekundära muskler",
     "tagsHint": "Separera med komma.",

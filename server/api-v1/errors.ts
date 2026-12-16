@@ -81,6 +81,8 @@ export function apiError(c: Context, code: ApiErrorCode, message: string, detail
 export interface EngineFailure {
   status: number
   error: string
+  /** What is wrong and what to do instead, in plain words — used as the message when present. */
+  message?: string
 }
 
 /** Engine status + code → v1 code + human message, the engine code preserved as details.reason. */
@@ -89,7 +91,7 @@ export function mapEngineError(failure: EngineFailure): { code: ApiErrorCode; me
   const details = { reason }
   switch (failure.status) {
     case 400:
-      return { code: 'validation_error', message: `Validation failed: ${reason}`, details }
+      return { code: 'validation_error', message: failure.message ?? `Validation failed: ${reason}`, details }
     case 403:
       return { code: 'role_denied', message: 'Your role does not allow this action', details }
     case 404:

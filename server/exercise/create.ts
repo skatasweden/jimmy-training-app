@@ -10,7 +10,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { slugify, slugSuffix, SLUG_MAX } from '../lib/slug.js'
 import { EXERCISE_COLUMNS, toExerciseDto, type ExerciseDto, type ExerciseRow } from './shared.js'
-import { normalizeExerciseInput, WRITABLE_FIELDS } from './validate.js'
+import { normalizeExerciseInput, WRITABLE_FIELDS, withoutNameEn } from './validate.js'
+import { normalizeTranslationMap, withEnglishName } from './translations.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -36,8 +37,15 @@ export async function createExercise(
   body: unknown,
 ): Promise<CreateExerciseResult> {
   if (!body || typeof body !== 'object') return { ok: false, status: 400, error: 'invalid_body' }
-  const v = normalizeExerciseInput(pickAllowed(body as Record<string, unknown>, WRITABLE_FIELDS))
+  const picked = pickAllowed(body as Record<string, unknown>, WRITABLE_FIELDS)
+  const v = normalizeExerciseInput(picked)
   if (!v.ok) return { ok: false, status: 400, error: v.error }
+  let translations = withEnglishName({}, v.value.name_en)
+  if (picked.translations !== undefined) {
+    const tr = normalizeTranslationMap(picked.translations)
+    if (!tr.ok) return { ok: false, status: 400, error: tr.error }
+    translations = v.value.name_en ? { ...tr.value, en: { ...tr.value.en, name: v.value.name_en } } : tr.value
+  }
 
   const existing = await findExerciseByName(supabase, v.value.name)
   if (existing === undefined) return { ok: false, status: 500, error: 'create_failed' }
@@ -49,7 +57,8 @@ export async function createExercise(
     const { data, error } = await supabase
       .from('exercises')
       .insert({
-        ...v.value,
+        ...withoutNameEn(v.value),
+        translations,
         slug,
         org_id: null,
         is_global: true,

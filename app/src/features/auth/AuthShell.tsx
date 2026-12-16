@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Card } from '@/components/ui/Card'
+import { LanguagePicker } from '@/components/language/LanguagePicker'
 
 /** Wordmark + one paper-2 panel on the paper ground. All four auth pages use it — start.css stays scoped to `/`. */
 export function AuthShell({ title, eyebrow, children, footer }: { title: string; eyebrow?: string; children: ReactNode; footer?: ReactNode }) {
@@ -17,6 +18,7 @@ export function AuthShell({ title, eyebrow, children, footer }: { title: string;
         {children}
       </Card>
       {footer ? <div className="mt-6 text-[0.9rem] text-muted">{footer}</div> : null}
+      <div className="mt-8"><LanguagePicker /></div>
     </main>
   )
 }

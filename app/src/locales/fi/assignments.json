@@ -1,0 +1,153 @@
+{
+  "actions": {
+    "cancel": "Peru ohjelma",
+    "cancelConfirm": "Perutaanko {{name}} urheilijalta {{athlete}}? Tätä ei voi kumota.",
+    "complete": "Päätä ohjelma",
+    "completeConfirm": "Päätetäänkö {{name}}? Ohjelma merkitään valmiiksi.",
+    "follow": "Seuraa ohjelmaa",
+    "following": "Seurataan",
+    "openProgram": "Avaa ohjelma",
+    "pause": "Tauko",
+    "resume": "Jatka",
+    "unfollow": "Lopeta seuraaminen",
+    "viewPlan": "Näytä koko ohjelma"
+  },
+  "assign": {
+    "date": "Aloituspäivä",
+    "dateHint": "Viikko-ohjelmissa viikko 1 alkaa aloituspäivän viikon maanantaista.",
+    "noMatch": "Mikään ohjelma ei vastaa hakua.",
+    "notes": "Viesti urheilijalle",
+    "notesHint": "Näytetään urheilijalle Tänään-sivulla.",
+    "pick": "Valitse ohjelma",
+    "programsEmpty": "Ei vielä ohjelmia — luo ensin ohjelma.",
+    "search": "Hae ohjelmia …",
+    "submit": "Anna",
+    "title": "Anna ohjelma"
+  },
+  "athlete": {
+    "assignments": "Ohjelmat",
+    "empty": "Ohjelmaa ei ole vielä annettu.",
+    "history": "Päättyneet",
+    "notFound": "Jäsentä ei ole organisaatiossa.",
+    "start": "Alku {{date}}",
+    "viewPlan": "Näytä suunnitelma"
+  },
+  "athletes": {
+    "count_one": "{{count}} jäsen",
+    "count_other": "{{count}} jäsentä",
+    "empty": "Ei vielä jäseniä. Avaa organisaatio asetuksissa, niin urheilijat voivat seurata sitä.",
+    "noProgram": "Ei ohjelmaa",
+    "open": "Avaa",
+    "title": "Urheilijat"
+  },
+  "day": {
+    "exercises_one": "{{count}} liike",
+    "exercises_other": "{{count}} liikettä",
+    "minutes": "{{n}} min",
+    "optional": "Vapaaehtoinen",
+    "rest": "Lepo"
+  },
+  "errors": {
+    "already_assigned": "Ohjelma on jo annettu.",
+    "generic": "Jokin meni pieleen. Yritä uudelleen.",
+    "invalid_athlete": "Henkilö ei ole organisaation jäsen.",
+    "invalid_program": "Ohjelmaa ei ole enää olemassa.",
+    "invalid_start_date": "Virheellinen päivämäärä.",
+    "invalid_transition": "Se ei ole enää mahdollista.",
+    "not_active": "Ohjelma on tauolla."
+  },
+  "plan": {
+    "dayN": "Päivä {{n}}",
+    "done": "Valmis",
+    "empty": "Suunnitelma on vielä tyhjä.",
+    "notFound": "Ohjelmaa ei löytynyt.",
+    "startDate": "Alku {{date}}",
+    "todayMarker": "Tänään",
+    "week": "Viikko {{n}}"
+  },
+  "progress": {
+    "ended": "Valmis",
+    "sequence": "Päivä {{done}}/{{total}}",
+    "upcoming": "Alkaa {{date}}",
+    "weekly": "Viikko {{week}}/{{total}}"
+  },
+  "queue": {
+    "addToPlan": "Lisää suunnitelmaan",
+    "allWorkouts": "Kaikki treenit",
+    "changed": "Suunnitelma muuttui — ladataan uudelleen.",
+    "doneOutside": "Tehty sovelluksen ulkopuolella",
+    "doneTitle": "Valmiit",
+    "edit": "Muokkaa",
+    "editDone": "Valmis",
+    "errors": {
+      "generic": "Jokin meni pieleen. Yritä uudelleen.",
+      "item_not_planned": "Treeni on jo käsitelty — ladataan uudelleen.",
+      "item_not_removable": "Vain itse lisäämäsi treenit voi poistaa.",
+      "not_active": "Ohjelma on tauolla tai päättynyt.",
+      "plan_changed": "Suunnitelma muuttui — ladataan uudelleen."
+    },
+    "favorites": "Suosikit",
+    "findNew": "Etsi uusi ohjelma",
+    "finishedTitle": "Teit ohjelman {{name}} loppuun. Hyvää työtä!",
+    "fromDate": "alkaen {{date}}",
+    "moveDate": "Siirrä toiselle päivälle",
+    "moveDateSave": "Siirrä",
+    "moveToNext": "Siirrä seuraavaksi",
+    "next": "Seuraava",
+    "optionalTitle": "Vapaaehtoiset, milloin vain",
+    "planTitle": "Suunnitelma",
+    "progress": "{{done}}/{{total}} valmiina",
+    "removeItem": "Poista",
+    "restDone": "Valmis",
+    "restart": "Aloita alusta",
+    "showAll": "Näytä kaikki ({{count}})",
+    "skip": "Ohita",
+    "skipCommentPlaceholder": "Kommentti (vapaaehtoinen)",
+    "skipReasonLabel": "Syy",
+    "skipReasons": {
+      "annat": "Muu",
+      "ingentid": "Ei aikaa",
+      "ont": "Kipua",
+      "sjuk": "Sairas"
+    },
+    "skippedRow": "Ohitettu",
+    "somethingElse": "Tee jokin muu",
+    "startNow": "Aloita nyt",
+    "upcoming": "Tulossa",
+    "upcomingInPlan": "Tulossa suunnitelmassa"
+  },
+  "status": {
+    "active": "Käynnissä",
+    "cancelled": "Peruttu",
+    "completed": "Valmis",
+    "paused": "Tauolla"
+  },
+  "today": {
+    "aboutMinutes": "n. {{n}} min",
+    "browse": "Etsi ohjelmia",
+    "coachNote": "Jimmyltä",
+    "ended": "Ohjelma on valmis. Hyvää työtä!",
+    "moreActions": "Lisää valintoja",
+    "more_one": "+ {{count}} liike lisää",
+    "more_other": "+ {{count}} liikettä lisää",
+    "noPlan": "Ohjelmassa ei ole vielä treenejä.",
+    "paused": "Tauolla — jatka, kun olet valmis.",
+    "restDay": "Lepopäivä",
+    "sets_one": "{{count}} sarja",
+    "sets_other": "{{count}} sarjaa",
+    "title": "Tänään",
+    "upcoming": "Alkaa {{date}}"
+  },
+  "trainPrograms": {
+    "title": "Ohjelmat"
+  },
+  "weekday": {
+    "1": "maanantai",
+    "2": "tiistai",
+    "3": "keskiviikko",
+    "4": "torstai",
+    "5": "perjantai",
+    "6": "lauantai",
+    "7": "sunnuntai"
+  }
+}

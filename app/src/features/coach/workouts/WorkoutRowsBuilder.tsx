@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input'
 import { SortableRows } from '@/components/ui/SortableRows'
 import { ExercisePicker } from './ExercisePicker'
 import { PrescriptionEditor } from './PrescriptionEditor'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 /**
  * The workout builder rows: an ordered hairline list, one exercise per row with its superset
@@ -37,6 +38,7 @@ export function WorkoutRowsBuilder({
   /** Router state for the drill-down link so the exercise editor can point back here. */
   linkState?: { from: FromState }
 }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['workouts', 'common'])
   const [picking, setPicking] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
@@ -102,10 +104,10 @@ export function WorkoutRowsBuilder({
                         state={linkState}
                         className="font-display text-[1.15rem] leading-[1.15] text-ink underline-offset-4 decoration-line hover:underline"
                       >
-                        {d.exercise.name}
+                        {exName({ id: d.exercise_id, name: d.exercise.name })}
                       </Link>
                     ) : (
-                      <span className={`font-display text-[1.15rem] leading-[1.15] ${d.exercise?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{d.exercise?.name ?? '—'}</span>
+                      <span className={`font-display text-[1.15rem] leading-[1.15] ${d.exercise?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{d.exercise ? exName({ id: d.exercise_id, name: d.exercise.name }) : '—'}</span>
                     )}
                     {d.exercise?.deleted ? <Badge variant="faint">{t('workouts:rows.deletedExercise')}</Badge> : null}
                   </div>

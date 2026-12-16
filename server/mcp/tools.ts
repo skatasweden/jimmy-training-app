@@ -101,6 +101,8 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
 
   // ── exercises ──
   { name: 'search_exercises', title: 'Search exercises', route: 'get /exercises', description: 'Search the ONE exercise list every account shares. Always search before adding: a workout row needs an exercise id, and reusing the same exercise is what makes training comparable.' },
+  { name: 'get_exercise_names', title: 'Exercise names in every language', route: 'get /exercises/names', description: 'Every exercise\'s name in every language at once: { exercise id: { sv, en, fi … } }. Compact — use it to find an id by name, or to see which exercises still lack a translation.' },
+  { name: 'translate_exercise', title: 'Translate an exercise', route: 'put /exercises/:id/translations/:lang', path: { ...id('exercise_id', 'The exercise.'), lang: { arg: 'lang', description: 'Language code other than sv, e.g. en or fi.' } }, description: 'Add or correct an exercise\'s name (and optional description) in one language. The Swedish name is the original and is not changed here. Any account may translate.' },
   { name: 'add_exercise', title: 'Add an exercise', route: 'post /exercises', description: 'Add an exercise to the shared list — get-or-create by name: a name that already exists answers the existing exercise and changes nothing. Use movement_pattern "locomotion" for running, cycling, rowing and skiing.' },
 
   // ── workouts ──

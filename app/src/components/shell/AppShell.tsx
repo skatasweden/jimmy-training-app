@@ -13,6 +13,8 @@ import { NotificationBell } from './NotificationBell'
 import { PullIndicator } from './PullIndicator'
 import { usePullToRefresh } from './usePullToRefresh'
 import { useTabSwipe } from './useTabSwipe'
+import { LanguagePicker } from '@/components/language/LanguagePicker'
+import { useLanguageSync } from '@/lib/language'
 
 /**
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
@@ -33,6 +35,7 @@ import { useTabSwipe } from './useTabSwipe'
  */
 export function AppShell() {
   useScrollTopOnNavigate()
+  useLanguageSync()
   const { t } = useTranslation('common')
   const space = useMySpace()
   const spaceId = space?.id ?? null
@@ -107,6 +110,7 @@ function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNaviga
       <button type="button" onClick={() => void signOut()} className={`${row} w-full cursor-pointer text-left`}>
         {t('actions.logout')}
       </button>
+      <div className="mt-3"><LanguagePicker /></div>
     </div>
   )
 }
@@ -227,6 +231,10 @@ function MenuTab({ leaf, menu }: { leaf: NavLeaf; menu: NavLeaf[] }) {
               </li>
             ))}
           </ul>
+          <div className="mt-6" data-testid="account-menu-language">
+            <span className="eyebrow eyebrow--faint mb-2 block">{t('language.label')}</span>
+            <LanguagePicker size="lg" />
+          </div>
         </Sheet>,
         document.body,
       ) : null}

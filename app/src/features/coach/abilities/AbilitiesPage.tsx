@@ -23,6 +23,7 @@ import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { Segmented } from '@/components/ui/Segmented'
 import { ZoneBars } from '@/components/ui/ZoneBars'
 import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -242,6 +243,7 @@ const ACTION_CELL = 'md:w-[124px]'
  * the new number — "Använd" writes it; the system never changes an entered max by itself.
  */
 function Strength({ orgId, exercises }: { orgId: string; exercises: ExerciseAbility[] }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['abilities', 'common'])
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
@@ -261,7 +263,7 @@ function Strength({ orgId, exercises }: { orgId: string; exercises: ExerciseAbil
       ) : null}
       {editing?.isNew ? (
         <div className="mb-6" data-testid="new-max">
-          <p className="mb-3 font-display text-[1.2rem] leading-[1.15] text-ink">{editing.exercise.name}</p>
+          <p className="mb-3 font-display text-[1.2rem] leading-[1.15] text-ink">{exName(editing.exercise)}</p>
           <MaxForm orgId={orgId} exerciseId={editing.exercise.id} entered={null} onDone={() => setEditing(null)} />
         </div>
       ) : null}
@@ -295,6 +297,7 @@ function Strength({ orgId, exercises }: { orgId: string; exercises: ExerciseAbil
 }
 
 function StrengthRow({ orgId, item, editing, onEdit }: { orgId: string; item: ExerciseAbility; editing: boolean; onEdit: (on: boolean) => void }) {
+  const exName = useExerciseName()
   const { t, i18n } = useTranslation(['abilities', 'common'])
   const accept = useSetExerciseMax(orgId)
   const [error, setError] = useState<string | null>(null)
@@ -313,7 +316,7 @@ function StrengthRow({ orgId, item, editing, onEdit }: { orgId: string; item: Ex
   return (
     <li className="border-b border-line py-5" data-testid={`strength-${item.exercise.id}`}>
       <div className={`flex flex-col gap-4 ${STRENGTH_GRID}`}>
-        <p className="font-display text-[1.2rem] leading-[1.2] text-ink">{item.exercise.name}</p>
+        <p className="font-display text-[1.2rem] leading-[1.2] text-ink">{exName(item.exercise)}</p>
         <div>
           <span className={label}>{t('abilities:strength.entered')}</span>
           {entered ? (

@@ -14,7 +14,7 @@ describe('ExerciseForm (slice 3)', () => {
     v.equipment = ['barbell']
     v.load_type = 'weight'
     expect(toExerciseInput(v)).toEqual({
-      name: 'Marklyft', name_en: null, description: null, movement_pattern: 'other', load_type: 'weight',
+      name: 'Marklyft', translations: {}, description: null, movement_pattern: 'other', load_type: 'weight',
       equipment: ['barbell'], primary_muscles: ['hamstrings', 'glutes'], secondary_muscles: [], video_url: null,
     })
   })
@@ -32,7 +32,7 @@ describe('ExerciseForm (slice 3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skapa övning' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     expect(onSubmit.mock.calls[0]![0]).toEqual({
-      name: 'Knäböj', name_en: null, description: null, movement_pattern: 'squat', load_type: 'time',
+      name: 'Knäböj', translations: {}, description: null, movement_pattern: 'squat', load_type: 'time',
       equipment: ['box'], primary_muscles: [], secondary_muscles: [], video_url: 'https://youtu.be/x',
     })
   })

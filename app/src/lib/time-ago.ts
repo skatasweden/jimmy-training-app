@@ -1,3 +1,4 @@
+import i18next from '@/locales'
 /**
  * "5 min" / "3 tim" / "2 d" / "1 v" — how long ago something happened (notifications, posts,
  * comments), in the reader's language, in one short form for every unit (Instagram's shape). We do
@@ -14,22 +15,16 @@ const UNITS: Array<[Unit, number]> = [
   ['week', 7 * 24 * 60 * 60],
 ]
 
-const WORDS: Record<'sv' | 'en', { now: string } & Record<Unit, string>> = {
-  sv: { now: 'nu', minute: 'min', hour: 'tim', day: 'd', week: 'v' },
-  en: { now: 'now', minute: 'min', hour: 'h', day: 'd', week: 'w' },
-}
-
 export function timeAgo(iso: string, lang: string, now: number = Date.now()): string {
-  const key = lang === 'en' ? 'en' : 'sv'
-  const words = WORDS[key]
+  // the short unit words live in each language's common.json (timeAgo.*) — no list here
+  const word = (k: 'now' | Unit) => i18next.t(`common:timeAgo.${k}`, { lng: lang })
   const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))
-  if (seconds < 60) return words.now
+  if (seconds < 60) return word('now')
   if (seconds >= 28 * 24 * 60 * 60) {
-    const locale = key === 'en' ? 'en-GB' : 'sv-SE'
-    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
+    return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
   }
   let unit: Unit = 'minute'
   let size = 60
   for (const [u, s] of UNITS) if (seconds >= s) { unit = u; size = s }
-  return `${Math.floor(seconds / size)} ${words[unit]}`
+  return `${Math.floor(seconds / size)} ${word(unit)}`
 }

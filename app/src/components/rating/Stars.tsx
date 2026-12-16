@@ -35,7 +35,7 @@ export function Stars({ value, size = 16 }: { value: number; size?: number }) {
 
 /** "4,6" in the reader's language — one decimal, always. */
 export function formatAverage(average: number, lang: string): string {
-  return average.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return average.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
 /** The rating line of a program: ★★★★☆ 4,6 · 12 betyg — or "Inga betyg än". */

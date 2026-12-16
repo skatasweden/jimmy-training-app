@@ -1,0 +1,20 @@
+{
+  "all": {
+    "empty": "Seurassa ei ole vielä treenejä.",
+    "title": "Kaikki treenit"
+  },
+  "empty": "Ei vielä suosikkeja. Napauta treenin tähteä, niin se tulee tänne.",
+  "meta": {
+    "exercises_one": "{{count}} liike",
+    "exercises_other": "{{count}} liikettä",
+    "minutes": "{{count}} min"
+  },
+  "resume": "Sinulla on treeni käynnissä.",
+  "resumeLink": "Jatka treeniä",
+  "star": {
+    "add": "Tallenna suosikiksi",
+    "remove": "Poista suosikki"
+  },
+  "start": "Aloita treeni",
+  "title": "Suosikkitreenit"
+}

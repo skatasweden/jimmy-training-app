@@ -27,8 +27,8 @@ export async function listExercises(supabase: SupabaseClient, filters: ExerciseF
 
   const q = (filters.q ?? '').trim().slice(0, Q_MAX)
   if (q) {
-    const pattern = `%${likeEscape(q)}%`
-    query = query.or(`name.ilike.${pattern},name_en.ilike.${pattern},slug.ilike.${pattern}`)
+    // exercises_search = every name in every language + the slug, lowercased (generated column).
+    query = query.ilike('exercises_search', `%${likeEscape(q.toLowerCase())}%`)
   }
   if (filters.movement_pattern) {
     if (!(MOVEMENT_PATTERNS as readonly string[]).includes(filters.movement_pattern)) return []

@@ -12,6 +12,9 @@
  *   PUT    /:orgId/:exerciseId/media/:kind         raw body → sniff                        media.ts
  *   DELETE /:orgId/:exerciseId/media/:kind                                                 media.ts
  *   GET    /:orgId/:exerciseId/media-urls          signed URLs (1 h)                       media.ts
+ *   GET    /names                                  id → { sv, en, fi … } (no space needed) translations.ts
+ *   PUT    /:orgId/:exerciseId/translations/:lang  { name, description? } — anybody         translations.ts
+ *   DELETE /:orgId/:exerciseId/translations/:lang                                          translations.ts
  * A missing or deleted exercise id answers the uniform 404.
  */
 import { Hono } from 'hono'
@@ -21,6 +24,7 @@ import { requireBoundObject, requireMembership, requireRole } from '../middlewar
 import { createExercise } from './create.js'
 import { listExercises, readExercise, readExerciseRow } from './read.js'
 import { softDeleteExercise, updateExercise } from './update.js'
+import { listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from './translations.js'
 import { declaredTooLarge, isMediaKind, setExerciseMedia, signExerciseMedia } from './media.js'
 
 export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
@@ -29,6 +33,14 @@ export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
   const m = requireMembership(supabase)
   const coach = requireRole('owner', 'coach')
   const bound = requireBoundObject(supabase, 'exercise', 'exerciseId')
+
+  // id → { sv, en, fi … } for every exercise — the app shows names in the reader's language. The
+  // list is shared by everybody, so no space is needed (registered before /:orgId).
+  app.get('/names', async (c) => {
+    const names = await listExerciseNames(supabase)
+    if (!names) return c.json({ error: 'list_failed' }, 500)
+    return c.json(names)
+  })
 
   app.get('/:orgId', m, async (c) => {
     const list = await listExercises(supabase, {
@@ -39,6 +51,20 @@ export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
     })
     if (!list) return c.json({ error: 'list_failed' }, 500)
     return c.json(list)
+  })
+
+  // A translation improves the shared list for everybody: any account may add or correct one.
+  app.put('/:orgId/:exerciseId/translations/:lang', m, bound, async (c) => {
+    const body = await c.req.json().catch(() => null)
+    const r = await setExerciseTranslation(supabase, c.req.param('exerciseId'), c.req.param('lang'), body)
+    if (!r.ok) return c.json({ error: r.error, message: r.message }, r.status)
+    return c.json(r.exercise)
+  })
+
+  app.delete('/:orgId/:exerciseId/translations/:lang', m, bound, async (c) => {
+    const r = await removeExerciseTranslation(supabase, c.req.param('exerciseId'), c.req.param('lang'))
+    if (!r.ok) return c.json({ error: r.error, message: r.message }, r.status)
+    return c.json(r.exercise)
   })
 
   app.post('/:orgId', m, coach, async (c) => {

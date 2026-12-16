@@ -1,0 +1,165 @@
+{
+  "actions": {
+    "back": "Takaisin",
+    "backTo": "Takaisin: {{name}}",
+    "cancel": "Peruuta",
+    "clear": "Tyhjennä",
+    "close": "Sulje",
+    "drag": "Siirrä vetämällä",
+    "logout": "Kirjaudu ulos",
+    "moveDown": "Siirrä alas",
+    "moveUp": "Siirrä ylös",
+    "retry": "Yritä uudelleen",
+    "save": "Tallenna",
+    "saving": "Tallennetaan …"
+  },
+  "app": {
+    "name": "Finsk Sisu",
+    "tagline": "Treeniä, jolla on väliä."
+  },
+  "autosave": {
+    "error": "Tallennus ei onnistunut.",
+    "invalid": "Odottaa – korjaa virheellinen kenttä.",
+    "offline": "Ei yhteyttä – tallennus ei onnistunut.",
+    "retry": "Yritä uudelleen",
+    "saved": "Tallennettu ✓",
+    "saving": "Tallennetaan …"
+  },
+  "error": {
+    "generic": "Jokin meni pieleen. Yritä uudelleen.",
+    "network": "Ei yhteyttä — yritä uudelleen."
+  },
+  "language": {
+    "label": "Kieli"
+  },
+  "loading": "Ladataan …",
+  "media": {
+    "choose": "Valitse tiedosto",
+    "compressing": "Valmistellaan kuvaa …",
+    "cover": "Kansikuva",
+    "coverHint": "JPEG, PNG tai WebP. Vaakakuva (3:2) näyttää parhaalta. Kuva pienennetään selaimessa ennen lähetystä (enintään 8 Mt).",
+    "coverSection": "Kansi",
+    "errors": {
+      "payloadTooLarge": "Tiedosto on liian suuri. Kuvat enintään 8 Mt, videot enintään 50 Mt.",
+      "unsupportedMediaType": "Tiedostotyyppiä ei tueta. Kuva: JPEG, PNG tai WebP. Video: MP4, MOV tai WebM."
+    },
+    "remove": "Poista",
+    "replace": "Vaihda",
+    "uploading": "Lähetetään …",
+    "videoUnsupported": "Selaimesi ei voi toistaa videota tässä."
+  },
+  "nav": {
+    "abilities": "Kyvyt",
+    "account": "Tili",
+    "api": "API",
+    "buildOnComputer": "Ohjelmat rakennetaan tietokoneella.",
+    "buildSection": "Rakenna",
+    "exercises": "Liikkeet",
+    "favorites": "Suosikit",
+    "feed": "Syöte",
+    "history": "Historia",
+    "notifications": "Ilmoitukset",
+    "programs": "Ohjelmat",
+    "settings": "Tilin asetukset",
+    "today": "Tänään",
+    "trainSection": "Treenaa",
+    "workouts": "Treenit"
+  },
+  "notFound": {
+    "back": "Etusivulle",
+    "text": "Sivua ei ole olemassa, tai sinulla ei ole pääsyä siihen.",
+    "title": "Ei löytynyt"
+  },
+  "refresh": {
+    "updating": "Päivitetään …"
+  },
+  "start": {
+    "app": {
+      "eyebrow": "Sovellus",
+      "imageAlt": "Jimmy valmentaa urheilijaa telineessä sisähallissa",
+      "link": "Kirjaudu sisään",
+      "text": "Avaa treeni salilla, katso liike kerrallaan videon ja tekstin kanssa ja merkitse tehdyksi, muutetuksi tai tekemättä jääneeksi. Historia tallentuu.",
+      "title": "Päivän treeni puhelimessa."
+    },
+    "band": {
+      "caption": "Jimmy Taivaloja · Manual Therapy & Strength Coach",
+      "imageAlt": "Jimmy katsoo puhelintaan treenihallissa"
+    },
+    "coach": {
+      "eyebrow": "Jimmystä",
+      "imageAlt": "Jimmy Taivaloja seisoo juoksuradalla sisähallissa",
+      "link": "Ota yhteyttä Jimmyyn",
+      "text": "Voimavalmentaja ja manuaalinen terapeutti. Hänen urheilijansa harrastavat painonnostoa, uintia ja tavallista salitreeniä. Hän tekee ohjelmia, joita voit seurata sovelluksessa.",
+      "title": "Jimmy Taivaloja."
+    },
+    "footer": {
+      "baseLeft": "© 2026 Finsk Sisu",
+      "baseRight": "finsksisu.app",
+      "coachHeading": "Jimmy",
+      "coachLine1": "Jimmy Taivaloja",
+      "coachLine2": "Manual Therapy & Strength Coach",
+      "coachMuted1": "Voima · Liikkuvuus",
+      "coachMuted2": "Etäohjelmat",
+      "contactHeading": "Yhteystiedot",
+      "menuHeading": "Valikko",
+      "tagline": "Treeniä, jolla on väliä."
+    },
+    "hero": {
+      "ctaPrimary": "Kirjaudu sisään",
+      "ctaSecondary": "Näin se toimii",
+      "eyebrow": "Voimaharjoittelu · Ohjelmat · Finsk Sisu",
+      "imageAlt": "Jimmy auttaa urheilijaa venyttelemään juoksuradalla sisähallissa",
+      "leadLine1": "Treeniohjelmia ja treenejä Jimmy Taivalojalta.",
+      "leadLine2": "Voimavalmentaja ja manuaalinen terapeutti",
+      "titleLine1": "Treenaa suunnitelmalla.",
+      "titleLine2": "Kirjaa jokainen treeni."
+    },
+    "instagram": {
+      "closeLabel": "Sulje",
+      "eyebrow": "Instagram",
+      "lead": "Uusimmat Jimmyltä — treeniä, tekniikkaa ja urheilijoiden arkea. Klikkaa julkaisua nähdäksesi sen tällä sivulla.",
+      "link": "Seuraa @finsksisu.se",
+      "loading": "Haetaan julkaisua Instagramista …",
+      "openLabel": "Avaa julkaisu",
+      "reelBadge": "Reel",
+      "title": "@finsksisu.se"
+    },
+    "intro": {
+      "after": " rakentaa treenin. Sinä teet työn. Treenit, liikkeet ja ohjelmat löytyvät sovelluksesta. Seuraa suunnitelmaa ja kirjaa jokaisen treenin jälkeen.",
+      "emphasis": "Jimmy"
+    },
+    "menu": {
+      "closeLabel": "Sulje valikko",
+      "openLabel": "Avaa valikko",
+      "toggleLabel": "Päävalikko"
+    },
+    "nav": {
+      "coach": "Jimmy",
+      "how": "Näin se toimii",
+      "login": "Kirjaudu sisään"
+    },
+    "skip": "Siirry sisältöön",
+    "values": {
+      "meta1": "Vaihe 1/3",
+      "meta2": "Vaihe 2/3",
+      "meta3": "Vaihe 3/3",
+      "nr1": "01",
+      "nr2": "02",
+      "nr3": "03",
+      "text1": "Näet päivän treenin tai suosikkitreenisi — liikkeet, sarjat ja toistot juuri niin kuin Jimmy ne kirjoitti.",
+      "text2": "Tee treeni omaan tahtiisi. Napauta liikettä, kun tarvitset videon ja kuvauksen.",
+      "text3": "Merkitse tehdyksi, muutetuksi tai tekemättä jääneeksi. Kirjaus on sinun.",
+      "title1": "Avaa",
+      "title2": "Tee",
+      "title3": "Kirjaa"
+    },
+    "wordmarkLabel": "Finsk Sisu — etusivu"
+  },
+  "timeAgo": {
+    "day": "pv",
+    "hour": "t",
+    "minute": "min",
+    "now": "nyt",
+    "week": "vk"
+  }
+}

@@ -1,3 +1,4 @@
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -98,13 +99,14 @@ function FilterRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function ExerciseRow({ exercise, to }: { exercise: Exercise; to: string }) {
+  const exName = useExerciseName()
   const { t } = useTranslation('exercises')
   const meta = [t(`movement.${exercise.movement_pattern}`), t(`loadType.${exercise.load_type}`), ...exercise.equipment.map((e) => t(`equipment.${e}`))]
   return (
     <Row>
       <div className="min-w-0 flex flex-col gap-1">
         <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
-          {exercise.name}
+          {exName(exercise)}
         </Link>
         <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</div>
       </div>

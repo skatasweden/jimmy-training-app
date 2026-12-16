@@ -29,6 +29,9 @@
     "generic": "Något gick fel. Försök igen.",
     "network": "Ingen anslutning — försök igen."
   },
+  "language": {
+    "label": "Språk"
+  },
   "loading": "Laddar …",
   "media": {
     "choose": "Välj fil",
@@ -151,5 +154,12 @@
       "title3": "Logga"
     },
     "wordmarkLabel": "Finsk Sisu — startsida"
+  },
+  "timeAgo": {
+    "day": "d",
+    "hour": "tim",
+    "minute": "min",
+    "now": "nu",
+    "week": "v"
   }
 }

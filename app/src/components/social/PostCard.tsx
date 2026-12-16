@@ -1,3 +1,4 @@
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -51,6 +52,7 @@ export function PostCard({ post, initialComments = false, onCommentsClose, onDel
   /** Called after the author deleted this (free) post. */
   onDeleted?: () => void
 }) {
+  const exName = useExerciseName()
   const { t, i18n } = useTranslation(['social', 'common'])
   const href = useOrgHref()
   const [sheet, setSheet] = useState<'comments' | 'likers' | 'edit' | null>(initialComments ? 'comments' : null)
@@ -109,7 +111,7 @@ export function PostCard({ post, initialComments = false, onCommentsClose, onDel
       )}
       {post.media.length > 0 ? (
         <div className="relative mt-3">
-          <SessionMediaGallery media={post.media} exerciseNames={post.exercise_names} flush onDoubleTap={likeByDoubleTap} />
+          <SessionMediaGallery media={post.media} exerciseNames={Object.fromEntries(Object.entries(post.exercise_names).map(([id, name]) => [id, exName({ id, name })]))} flush onDoubleTap={likeByDoubleTap} />
           {flame('media')}
         </div>
       ) : null}

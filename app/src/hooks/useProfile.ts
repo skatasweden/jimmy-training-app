@@ -7,7 +7,8 @@ export interface Profile {
   id: string
   display_name: string
   email: string | null
-  locale: 'sv' | 'en'
+  /** The account's UI language code (see app/src/locales/languages.ts). */
+  locale: string
   is_active: boolean
   /** A short line about you (≤ 160), shown on your profile to everybody who finds you. */
   bio: string | null

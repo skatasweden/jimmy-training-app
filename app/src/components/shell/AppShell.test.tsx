@@ -9,7 +9,10 @@ const SPACE = { id: 's1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: 
 let space: typeof SPACE | null = SPACE
 const signOut = vi.fn()
 vi.mock('@/hooks/useOrganizations', () => ({ useMySpace: () => space }))
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }) }))
+vi.mock('@/lib/auth', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }),
+  useOptionalAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }),
+}))
 let unread = 0
 vi.mock('@/hooks/useSocial', () => ({ useUnreadNotifications: () => ({ data: unread }) }))
 

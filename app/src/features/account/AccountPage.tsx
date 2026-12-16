@@ -17,6 +17,7 @@ import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Segmented'
 import { PageColumn } from '@/components/shell/AppShell'
+import { LanguagePicker } from '@/components/language/LanguagePicker'
 
 /** `/konto` — "Kontoinställningar". USER-scoped (the documented exception to /o/:orgId): profile, language, password, GDPR export, activity. On the phone it is a row of the Konto sheet. */
 export function AccountPage() {
@@ -115,18 +116,6 @@ function ProfileCard() {
     setSaved(false); setError(null)
     try { await update.mutateAsync({ display_name: name.trim(), bio: bio.trim() }); setSaved(true) } catch (err) { setError(apiErrorText(err)) }
   }
-  async function onLocale(locale: 'sv' | 'en') {
-    const previous = i18next.resolvedLanguage
-    await i18next.changeLanguage(locale)
-    try {
-      await update.mutateAsync({ locale })
-    } catch (err) {
-      if (previous) await i18next.changeLanguage(previous)
-      setError(apiErrorText(err))
-    }
-  }
-
-  const locale = profile.data?.locale ?? 'sv'
   return (
     <Card>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:profile.title')}</h2>
@@ -143,13 +132,7 @@ function ProfileCard() {
         </Field>
         <div>
           <span className="eyebrow eyebrow--faint mb-2 block">{t('account:profile.language')}</span>
-          <Segmented
-            options={['sv', 'en'] as const}
-            value={locale}
-            onChange={(l) => void onLocale(l)}
-            label={t('account:profile.language')}
-            render={(l) => t(`account:profile.languages.${l}`)}
-          />
+          <LanguagePicker />
         </div>
         {/* what happened to the save sits beside the Spara button — not under one of the fields */}
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
@@ -312,7 +295,7 @@ function ActivityCard() {
   const { t, i18n } = useTranslation(['account', 'common'])
   const events = useUserEvents()
   const list = events.data ?? []
-  const fmt = new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'sv-SE', { dateStyle: 'medium', timeStyle: 'short' })
+  const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
   return (
     <Card>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:activity.title')}</h2>

@@ -12,7 +12,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { canEditExercise, EXERCISE_COLUMNS, toExerciseDto, type ExerciseDto, type ExerciseRow } from './shared.js'
 import { readExerciseRow } from './read.js'
-import { normalizeExercisePatch, WRITABLE_FIELDS } from './validate.js'
+import { normalizeExercisePatch, WRITABLE_FIELDS, withoutNameEn, type ExerciseInput } from './validate.js'
+import { normalizeTranslationMap, withEnglishName, type ExerciseTranslations } from './translations.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -27,7 +28,17 @@ export async function updateExercise(
   body: unknown,
 ): Promise<UpdateExerciseResult> {
   if (!body || typeof body !== 'object') return { ok: false, status: 400, error: 'invalid_body' }
-  const v = normalizeExercisePatch(pickAllowed(body as Record<string, unknown>, WRITABLE_FIELDS))
+  const picked = pickAllowed(body as Record<string, unknown>, WRITABLE_FIELDS)
+  let newTranslations: ExerciseTranslations | undefined
+  if (picked.translations !== undefined) {
+    const tr = normalizeTranslationMap(picked.translations)
+    if (!tr.ok) return { ok: false, status: 400, error: tr.error }
+    newTranslations = tr.value
+    delete picked.translations
+  }
+  const parsed = normalizeExercisePatch(picked)
+  // a body with only `translations` is a valid change on its own
+  const v = !parsed.ok && parsed.error === 'no_valid_fields' && newTranslations ? { ok: true as const, value: {} } : parsed
   if (!v.ok) return { ok: false, status: 400, error: v.error }
 
   const current = await readExerciseRow(supabase, exerciseId)
@@ -36,7 +47,7 @@ export async function updateExercise(
 
   const { data, error } = await supabase
     .from('exercises')
-    .update(v.value)
+    .update(writeOf(v.value, current.translations, newTranslations))
     .eq('id', exerciseId)
     .is('org_id', null)
     .is('deleted_at', null)
@@ -80,4 +91,12 @@ export async function softDeleteExercise(supabase: SupabaseClient, exerciseId: s
   }
   if (!data) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true }
+}
+
+/** The row update: name_en and translations both land in the translations column. */
+function writeOf(patch: Partial<ExerciseInput>, current: unknown, replaced: ExerciseTranslations | undefined): Record<string, unknown> {
+  const hasEn = 'name_en' in patch
+  if (!hasEn && !replaced) return patch
+  const base = replaced ?? current
+  return { ...withoutNameEn(patch), translations: hasEn ? withEnglishName(base, patch.name_en ?? null) : base }
 }

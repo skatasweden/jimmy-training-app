@@ -214,6 +214,29 @@
 .start-page .menu-toggle span { background: currentColor; width: 22px; height: 1.5px; transition: transform 0.3s, opacity 0.3s; display: block; }
 .start-page .menu-toggle[aria-expanded="true"] span:first-child { transform: translateY(3.75px) rotate(45deg); }
 .start-page .menu-toggle[aria-expanded="true"] span:nth-child(2) { transform: translateY(-3.75px) rotate(-45deg); }
+/* Language: the current language's name; the list opens under it (two taps to change). */
+.start-page .site-header__end { display: flex; align-items: center; gap: 0.75rem; }
+.start-page .site-header__bar > .nav { margin-left: auto; margin-right: clamp(1.25rem, 3vw, 2.5rem); }
+.start-page .lang-menu { position: relative; }
+.start-page .lang-menu__button {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  min-height: 44px; padding: 0 0.25rem;
+  color: inherit; background: none; border: 0; cursor: pointer;
+  font: inherit; font-size: 0.86rem; touch-action: manipulation;
+}
+.start-page .lang-menu__list {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 60;
+  min-width: 10rem; margin: 0; padding: 0.25rem 0; list-style: none;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 3px;
+}
+.start-page .lang-menu__list button {
+  display: block; width: 100%; min-height: 48px; padding: 0 1rem; text-align: left;
+  color: inherit; background: none; border: 0; cursor: pointer; font: inherit; font-size: 1rem;
+  touch-action: manipulation;
+}
+.start-page .lang-menu__list button:hover { background: var(--paper-2); }
+.start-page .lang-menu__list [aria-selected="true"] button { font-weight: 600; }
 @media (width <= 820px) {
   .start-page .menu-toggle { display: flex; }
   .start-page .nav {

@@ -1,0 +1,99 @@
+{
+  "ai": "Tekoäly voi täyttää kaiken tämän puolestasi API:n kautta.",
+  "aiLink": "API-sivulle",
+  "form": {
+    "errors": {
+      "max": "Kirjoita maksimi väliltä {{min}}–{{max}} kg.",
+      "set": "Kirjoita kuorma kiloina ja 1–{{reps}} toistoa."
+    },
+    "formula": "Kaava",
+    "mode": {
+      "label": "Tapa",
+      "max": "Anna maksimi",
+      "set": "Laske sarjasta"
+    },
+    "oneRm": "1RM (kg)",
+    "remove": "Poista",
+    "reps": "Toistot (1–{{max}})",
+    "weight": "Kuorma (kg)"
+  },
+  "formula": {
+    "brzycki": "Brzycki",
+    "epley": "Epley",
+    "lombardi": "Lombardi",
+    "oconner": "O'Conner"
+  },
+  "lead": "Mihin pystyt tänään. Treenit muuttavat kevyen, kovan ja prosentin maksimista omiksi luvuiksesi — watteina, sykkeenä, vauhtina ja kiloina.",
+  "metrics": {
+    "body_weight_kg": {
+      "hint": "Antaa watit per kilo.",
+      "label": "Paino (kg)"
+    },
+    "errors": {
+      "pace": "Kirjoita muodossa 4:10, väliltä {{min}}–{{max}}.",
+      "range": "Väliltä {{min}}–{{max}}."
+    },
+    "ftp_w": {
+      "hint": "Antaa tehoalueet watteina.",
+      "label": "FTP (wattia)"
+    },
+    "max_hr_bpm": {
+      "hint": "Antaa tehoalueet sykkeenä.",
+      "label": "Maksimisyke (lyöntiä/min)"
+    },
+    "perKm": "/km",
+    "threshold_pace_s_per_km": {
+      "hint": "Per km — vauhti, jota jaksat tunnin.",
+      "label": "Kynnysvauhti"
+    },
+    "title": "Kunto ja keho",
+    "vo2max": {
+      "hint": "Jos kellosi näyttää sen.",
+      "label": "VO2max"
+    },
+    "wPerKg": "{{n}} W/kg."
+  },
+  "phone": {
+    "editLink": "Muuta arvoja",
+    "entered": "Annettu",
+    "enteredOn": "Annettu · {{date}}",
+    "errors": {
+      "future": "Valitse päivä, joka ei ole tulevaisuudessa.",
+      "pace": "Kirjoita minuutit ja sekunnit, esim. 4,10 — väliltä {{min}}–{{max}}."
+    },
+    "fromLogs": "Kirjauksista · {{weight}} kg × {{reps}} · {{date}}",
+    "fromSetHint": "Sovellus laskee maksimisi sarjasta ({{formula}}).",
+    "lead": "Mihin pystyt tänään. Napauta riviä muuttaaksesi sitä — tai anna tekoälyn täyttää se puolestasi.",
+    "logSays": "Kirjaukset: {{kg}} kg · {{weight}} kg × {{reps}}",
+    "measuredOn": "Mittauspäivä",
+    "measuredOnHint": "Päivä, jolloin mittasit tai testasit sen."
+  },
+  "strength": {
+    "add": "Lisää maksimi",
+    "edit": "Muuta",
+    "empty": "Ei vielä maksimeja. Lisää yksi — tai kirjaa muutama treeni, niin sovellus laskee ne nostoistasi.",
+    "entered": "Annettu",
+    "exercise": "Liike",
+    "fromSet": "sarjasta {{weight}} kg × {{reps}} · {{formula}}",
+    "logged": "Kirjauksista",
+    "loggedFrom": "{{weight}} kg × {{reps}} · {{date}}",
+    "set": "Anna maksimi",
+    "suggestion": "Nostit {{weight}} kg × {{reps}} {{date}} — se viittaa {{kg}} kg:aan.",
+    "title": "Voima",
+    "use": "Käytä",
+    "used": "Käytössä"
+  },
+  "title": "Kyvyt",
+  "zones": {
+    "bpm": "Syke (lyöntiä/min)",
+    "bpmShort": "Syke",
+    "bpmUnit": "lyöntiä/min",
+    "empty": "Täytä maksimisyke, FTP tai kynnysvauhti yllä, niin tehoalueet muuttuvat omiksi luvuiksesi.",
+    "pace": "Vauhti (/km)",
+    "rpe": "Rasitus",
+    "title": "Tehoalueesi",
+    "watts": "Watit",
+    "zone": "Tehoalue",
+    "zoneN": "Tehoalue {{n}}"
+  }
+}

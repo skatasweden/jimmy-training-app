@@ -28,6 +28,7 @@ import {
 } from '../middleware/org-access.js'
 import { createExercise } from '../exercise/create.js'
 import { listExercises, readExercise } from '../exercise/read.js'
+import { listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from '../exercise/translations.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { declaredTooLarge, isMediaKind, setExerciseMedia } from '../exercise/media.js'
 import { createWorkout } from '../workout/create.js'
@@ -321,6 +322,22 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await createExercise(supabase, c.get('userId'), await jsonBody(c))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: r.exercise }, r.created ? 201 : 200)
+  })
+  // 1.11.0 — the exercise names in every language (id → { sv, en, fi … }), and writing a translation.
+  app.get('/exercises/names', async (c) => {
+    const names = await listExerciseNames(supabase)
+    if (!names) return apiError(c, 'internal_error', '')
+    return c.json({ data: names })
+  })
+  app.put('/exercises/:id/translations/:lang', boundExercise, async (c) => {
+    const r = await setExerciseTranslation(supabase, c.req.param('id'), c.req.param('lang'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise })
+  })
+  app.delete('/exercises/:id/translations/:lang', boundExercise, async (c) => {
+    const r = await removeExerciseTranslation(supabase, c.req.param('id'), c.req.param('lang'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.exercise })
   })
   app.get('/exercises/:id', boundExercise, async (c) => {
     const ex = await readExercise(supabase, c.req.param('id'))

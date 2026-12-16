@@ -29,6 +29,9 @@
     "generic": "Something went wrong. Please try again.",
     "network": "No connection — try again."
   },
+  "language": {
+    "label": "Language"
+  },
   "loading": "Loading …",
   "media": {
     "choose": "Choose file",
@@ -151,5 +154,12 @@
       "title3": "Log"
     },
     "wordmarkLabel": "Finsk Sisu — home"
+  },
+  "timeAgo": {
+    "day": "d",
+    "hour": "h",
+    "minute": "min",
+    "now": "now",
+    "week": "w"
   }
 }

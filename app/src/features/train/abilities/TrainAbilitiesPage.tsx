@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { QUIET } from '@/components/soft/soft'
 import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -149,6 +150,7 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
   usePending?: boolean
   useError?: string | null
 }) {
+  const exName = useExerciseName()
   const { t, i18n } = useTranslation('abilities')
   const n = (x: number) => formatNumber(x, i18n.language)
   const kg = (x: number) => `${n(x)} kg`
@@ -173,7 +175,7 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
       : null
   const text = (e: StrengthItem) => (
     <div className="min-w-0 flex-1">
-      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(e.exercise.name)}</p>
+      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(exName(e.exercise))}</p>
       <p className={`mt-1 ${META}`}>{source(e)}</p>
       {logSays(e) ? <p className={`mt-0.5 ${META}`} data-testid="strength-log-says">{logSays(e)}</p> : null}
     </div>

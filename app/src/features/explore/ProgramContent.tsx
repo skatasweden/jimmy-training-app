@@ -11,6 +11,7 @@ import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
 import { programMeta } from '@/hooks/usePrograms'
 import type { ExploreDay, ExploreProgram } from '@/hooks/useExplore'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 /**
  * Everything in one program, read-only — "Visa innehåll" (spec 2026-11-27 §5.3). ONE view for a
@@ -65,6 +66,7 @@ function dayGutter(d: ExploreDay, index: number, t: (k: string, o?: Record<strin
 }
 
 function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
   const [open, setOpen] = useState(false)
   const name = d.workout?.name ?? d.label ?? t('explore:detail.rest')
@@ -92,7 +94,7 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
           {d.workout.rows.map((row) => (
             <div key={row.position}>
               <p className="flex items-baseline gap-2">
-                <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(row.exercise.name)}</span>
+                <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(exName(row.exercise))}</span>
                 {row.superset_group ? <Badge variant="ink">{row.superset_group}</Badge> : null}
               </p>
               <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>

@@ -18,6 +18,7 @@ import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT }
 import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 /**
  * The athlete's home ("Idag"), as soft cards. Driven by the server-computed queue: the NEXT item
@@ -137,6 +138,7 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
 
 /** What the next workout holds: the first exercises with what each asks for — the overview before you start. */
 function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['assignments', 'workouts'])
   const q = useWorkout(orgId, workoutId)
   const rows = q.data?.rows ?? []
@@ -146,7 +148,7 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
     <ul className="m-0 mt-4 list-none space-y-2.5 rounded-control bg-paper p-4" data-testid="workout-peek">
       {shown.map((r) => (
         <li key={r.id} className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{r.exercise?.name ?? '—'}</span>
+          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{exName(r.exercise)}</span>
           <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{summarizeTargets(r.prescription, t as never)}</span>
         </li>
       ))}

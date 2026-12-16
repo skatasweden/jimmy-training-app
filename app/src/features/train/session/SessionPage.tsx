@@ -25,6 +25,7 @@ import { ExerciseDetail } from './ExerciseDetail'
 import { FinishSheet } from './FinishSheet'
 import { SessionMediaPicker } from './media/SessionMediaPicker'
 import { CloseIcon, MoreIcon, SoundOffIcon, SoundOnIcon } from './icons'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 /**
  * `/train/session/:sessionId` — one URL, two states: a session in progress is the player, any
@@ -69,6 +70,7 @@ type Overlay = null | { kind: 'finish' } | { kind: 'menu' } | { kind: 'technique
  * the last set is ticked the finish sheet opens.
  */
 function Player({ orgId, session: s }: { orgId: string; session: Session }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['sessions', 'workouts', 'common'])
   const href = useOrgHref()
   const navigate = useNavigate()
@@ -330,7 +332,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
       {overlay?.kind === 'finish' ? <FinishSheet orgId={orgId} session={s} allDone={allDone} pending={complete.isPending} onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} /> : null}
       {overlay?.kind === 'technique' ? (
-        <Sheet label={overlay.row.exercise.name} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
+        <Sheet label={exName(overlay.row.exercise)} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
           <div className="pt-4"><ExerciseDetail orgId={orgId} exerciseId={overlay.row.exercise_id} /></div>
           <div className="mt-6 border-t border-line-soft pt-5" data-testid="exercise-media">
             <p className="mb-1 text-[0.95rem] font-medium text-ink">{t('sessions:media.addToExercise')}</p>

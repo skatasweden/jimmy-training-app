@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.10.0'
+export const V1_VERSION = '1.11.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -105,6 +105,7 @@ export interface V1RouteEntry {
 }
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
+const LANG_PARAM = { schema: { type: 'string', pattern: '^[a-z]{2,3}$' }, description: 'Language code, e.g. en or fi (not sv — that is the original).' }
 const EXERCISE_MEDIA_KIND_PARAM = { schema: { type: 'string', enum: ['image', 'video'] }, description: 'image = the still shown before the video plays; video = the demo clip.' }
 const CURSOR_PARAM: V1QueryParam = { name: 'cursor', schema: { type: 'string' }, description: 'next_cursor of the previous page; leave out for the first page.' }
 const PAGINATION: V1QueryParam[] = [
@@ -133,7 +134,10 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     ...PAGINATION,
   ] },
   { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
+  { method: 'get', path: '/exercises/names', summary: 'Every exercise\'s name in every language (1.11.0): { "<exercise id>": { "sv": "Knäböj", "en": "Back squat", "fi": "Takakyykky" } }. sv is the original; a missing language falls back to en, then sv. Small enough to read in one call.', response: { schema: 'ExerciseNames' } },
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
+  { method: 'put', path: '/exercises/:id/translations/:lang', summary: 'Add or correct the exercise in one language (1.11.0) — any account may, a translation improves the shared list. lang = a language code other than sv (sv is the original: PATCH the exercise instead).', request: 'ExerciseTranslationInput', response: { schema: 'Exercise' }, params: { lang: LANG_PARAM } },
+  { method: 'delete', path: '/exercises/:id/translations/:lang', summary: 'Remove the exercise\'s translation in one language (1.11.0); its name then falls back to English, then Swedish.', response: { schema: 'Exercise' }, params: { lang: LANG_PARAM } },
   { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExercisePatch', response: { schema: 'Exercise' }, coachOnly: true },
   { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
   { method: 'put', path: '/exercises/:id/media/:kind', summary: `Set the image or the video of an exercise you added (1.10.0) — the raw file bytes as the body. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB for \`image\` (the poster/still), MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB for \`video\` (identified by its bytes; an H.264 MP4 plays everywhere). Replaces the previous one of that kind. role_denied (details.reason not_your_exercise) for anybody else's exercise.`, rawBody: 'media', response: { schema: 'Exercise' }, params: { kind: EXERCISE_MEDIA_KIND_PARAM }, coachOnly: true },
@@ -479,15 +483,21 @@ export function buildComponentSchemas(): Record<string, Schema> {
 
   const media = obj({ mime: { type: 'string' }, size_bytes: { type: 'integer' } })
   const coverUrl = nullable({ type: 'string', format: 'uri', description: 'Signed URL to the cover image, valid 1 hour, minted at read time. Read-only — covers are uploaded in the app (slice 3b, additive 2026-08-20).' })
+  const exerciseTranslation = obj({ name: str(EXERCISE_NAME_MAX), description: str(EXERCISE_DESCRIPTION_MAX) }, ['name'])
+  const exerciseNames = { type: 'object', description: 'exercise id → { language code → name }', additionalProperties: { type: 'object', additionalProperties: { type: 'string' } } } as Schema
   const exercise = obj({
-    id: uuid, org_id: nullable(uuid), slug: str(), name: str(), name_en: nullable(str()), description: nullable(str()),
+    id: uuid, org_id: nullable(uuid), slug: str(), name: { ...str(), description: 'The original name (Swedish).' }, name_en: nullable({ ...str(), description: 'The English name (= translations.en.name).' }),
+    translations: { type: 'object', additionalProperties: exerciseTranslation, description: 'The exercise in other languages (1.11.0): { "<code>": { name, description? } }. Set with PUT /exercises/:id/translations/:lang.' },
+    description: nullable({ ...str(), description: 'The original description (Swedish).' }),
     movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable(str()), media: obj({ image: nullable(media), video: nullable(media) }), code: nullable(str()),
     created_by: nullable(uuid), created_at: ts, updated_at: ts,
   })
   const exerciseInput = obj({
-    name: str(EXERCISE_NAME_MAX), name_en: nullable(str(EXERCISE_NAME_MAX)), description: nullable(str(EXERCISE_DESCRIPTION_MAX)),
+    name: { ...str(EXERCISE_NAME_MAX), description: 'The name in Swedish (the original).' }, name_en: nullable(str(EXERCISE_NAME_MAX)),
+    translations: { type: 'object', additionalProperties: exerciseTranslation, description: 'Every other language at once (1.11.0), replacing what is there: { "en": { "name": "…" }, "fi": { "name": "…" } }. To change one language, PUT /exercises/:id/translations/:lang.' },
+    description: nullable(str(EXERCISE_DESCRIPTION_MAX)),
     movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS], default: 'other' }, load_type: { type: 'string', enum: [...LOAD_TYPES], default: 'weight' },
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable({ type: 'string', format: 'uri', description: 'https link (YouTube/Vimeo/…). Uploads are app-only.' }),
@@ -867,12 +877,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     content: { anyOf: [profileContent, { type: 'null' }], description: 'null unless can_see. Their sessions are the posts: GET /people/{id}/posts.' },
   })
   const ownProfile = obj({
-    id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', enum: ['sv', 'en'] }, is_active: { type: 'boolean' },
+    id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, is_active: { type: 'boolean' },
     bio: nullable(str(PROFILE_LIMITS.bioMax)),
     avatar_url: nullable({ type: 'string', format: 'uri', description: 'Signed, 1 hour.' }),
     created_at: ts, updated_at: ts,
   })
-  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', enum: ['sv', 'en'] }, bio: nullable(str(PROFILE_LIMITS.bioMax)) })
+  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, bio: nullable(str(PROFILE_LIMITS.bioMax)) })
   const follow = obj({ person, status: { type: 'string', enum: ['pending', 'accepted'] }, created_at: ts, accepted_at: nullable(ts) })
   const followState = obj({ user_id: uuid, following: followStatus('You → them, after the call.') })
   const followerState = obj({ user_id: uuid, follows_you: followStatus('Them → you, after the call.') })
@@ -928,6 +938,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
+    ExerciseTranslationInput: exerciseTranslation, ExerciseNames: exerciseNames,
     CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,

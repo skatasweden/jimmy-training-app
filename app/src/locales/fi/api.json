@@ -1,0 +1,59 @@
+{
+  "actions": {
+    "copied": "Kopioitu",
+    "copyAll": "Kopioi ohje + avain",
+    "copyFailed": "Kopiointi ei onnistunut — valitse ja kopioi itse.",
+    "copyKey": "Kopioi avain",
+    "copyPrompt": "Kopioi ohje",
+    "done": "Valmis",
+    "revoke": "Peru"
+  },
+  "connector": {
+    "copy": "Kopioi osoite",
+    "intro": "Lisää sovellus Claudeen connectorina (MCP). Silloin Claude voi lukea ja muuttaa kaikkea tililläsi kesken keskustelun — rakentaa treenejä, täyttää kykysi ja kirjata treenejä — myös puhelimen Claude-sovelluksesta.",
+    "keyPlaceholder": "<oma-avaimesi>",
+    "messagesApi": "Claude API (Messages)",
+    "needsKey": "Osoite päättyy avaimeesi. Luo avain yllä, niin saat koko osoitteen kopioitavaksi.",
+    "otherIntro": "Ohjelmat, jotka voivat lähettää avaimen headerissa, eivät tarvitse avainta osoitteeseen.",
+    "otherTitle": "Muita tapoja yhdistää",
+    "step1": "Claudessa verkossa tai tietokoneella: Customize → Connectors → Add custom connector.",
+    "step2": "Anna nimeksi Finsk Sisu ja liitä yllä oleva osoite. Jos Claude kysyy, miten kirjaudut, valitse ”No sign-in”.",
+    "step3": "Lisää se ja salli työkalut. Sen jälkeen se on myös puhelimen Claude-sovelluksessa.",
+    "title": "Yhdistä Claude sovellukseen",
+    "warning": "Osoite sisältää avaimen: kuka tahansa, jolla on osoite, pääsee tilillesi. Jos perut avaimen, yhteys lakkaa toimimasta."
+  },
+  "errors": {
+    "generic": "Jokin meni pieleen. Yritä uudelleen."
+  },
+  "intro": "Luo avain ja liitä se Claudeen yhdessä alla olevan ohjeen kanssa. Silloin Claude voi rakentaa ohjelmia puolestasi, julkaista niitä, löytää ja seurata muiden ohjelmia ja muuttaa kopioitasi. Avain voi tehdä kaiken, mitä sinä voit tehdä sovelluksessa.",
+  "list": {
+    "confirmRevoke": "Perutaanko avain ”{{label}}”? Se lakkaa toimimasta heti.",
+    "empty": "Ei vielä avaimia. Luo avain yllä.",
+    "expired": "Vanhentunut",
+    "expires": "vanhenee {{date}}",
+    "meta": "Luotu {{created}} · viimeksi käytetty {{used}}",
+    "neverUsed": "ei koskaan",
+    "revoked": "Peruttu",
+    "title": "Avaimet"
+  },
+  "mint": {
+    "errors": {
+      "generic": "Avaimen luominen ei onnistunut. Yritä uudelleen.",
+      "label": "Anna avaimelle nimi."
+    },
+    "label": "Nimi",
+    "labelHint": "Mihin avainta käytetään. Näkyy alla olevassa listassa.",
+    "submit": "Luo avain",
+    "title": "Luo avain"
+  },
+  "minted": {
+    "title": "Avain ”{{label}}” on luotu",
+    "warning": "Avain näytetään vain nyt. Kopioi se — sitä ei voi näyttää uudelleen, mutta voit aina luoda uuden."
+  },
+  "prompt": {
+    "intro": "Tämä teksti kertoo Claudelle, miten sovellus toimii: osoite, säännöt ja esimerkki. Liitä se yhdessä avaimesi kanssa.",
+    "openapi": "Täydellinen määrittely (OpenAPI):",
+    "title": "Ohje Claudelle"
+  },
+  "title": "API"
+}

@@ -58,10 +58,6 @@
     "displayName": "Name",
     "email": "Email",
     "language": "Language",
-    "languages": {
-      "en": "English",
-      "sv": "Swedish"
-    },
     "saved": "Saved.",
     "title": "Profile",
     "viewProfile": "View your profile"
