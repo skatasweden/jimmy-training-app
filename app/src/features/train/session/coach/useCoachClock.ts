@@ -30,6 +30,12 @@ export interface CoachClock {
   add: (seconds: number) => void
   /** End timed work now: fires onWorkEnd with the seconds actually worked. */
   finishWork: () => void
+  /**
+   * Stop timed work without ticking it off (the person goes to another exercise, or back): answers
+   * the step and the whole seconds worked so far, for the player to save — 40 of 60 s. null when
+   * no work is running.
+   */
+  interrupt: () => { step: number; worked: number } | null
   stop: () => void
 }
 
@@ -94,6 +100,7 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     }
     cuedRef.current = null
     const ended = state
+    stateRef.current = IDLE // the handlers may start the next clock — never settle this one twice
     setState(IDLE)
     if (ended.mode === 'work') {
       cueRest()
@@ -109,14 +116,18 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     cuedRef.current = null
     cueGo()
     setNow(t)
-    setState({ mode: 'work', step, total, startedAt: t, endsAt: t + total * 1000, pausedLeft: null })
+    const next: ClockState = { mode: 'work', step, total, startedAt: t, endsAt: t + total * 1000, pausedLeft: null }
+    stateRef.current = next
+    setState(next)
   }, [])
 
   const startRest = useCallback((step: number, total: number | null) => {
     const t = Date.now()
     cuedRef.current = null
     setNow(t)
-    setState({ mode: 'rest', step, total, startedAt: t, endsAt: total === null ? null : t + total * 1000, pausedLeft: null })
+    const next: ClockState = { mode: 'rest', step, total, startedAt: t, endsAt: total === null ? null : t + total * 1000, pausedLeft: null }
+    stateRef.current = next
+    setState(next)
   }, [])
 
   const pause = useCallback(() => {
@@ -144,14 +155,25 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     if (s.mode !== 'work') return
     const leftMs = s.pausedLeft !== null ? s.pausedLeft : s.endsAt - Date.now()
     const worked = Math.max(1, Math.min(s.total, Math.round(s.total - leftMs / 1000)))
+    stateRef.current = IDLE
     setState(IDLE)
     cueRest()
     handlersRef.current.onWorkEnd(s.step, worked)
   }, [])
 
-  const stop = useCallback(() => setState(IDLE), [])
+  const interrupt = useCallback(() => {
+    const s = stateRef.current
+    if (s.mode !== 'work') return null
+    const leftMs = s.pausedLeft !== null ? s.pausedLeft : s.endsAt - Date.now()
+    const worked = Math.max(0, Math.min(s.total, Math.floor(s.total - leftMs / 1000)))
+    stateRef.current = IDLE
+    setState(IDLE)
+    return { step: s.step, worked }
+  }, [])
 
-  return { state, seconds, progress, paused, startWork, startRest, pause, resume, add, finishWork, stop }
+  const stop = useCallback(() => { stateRef.current = IDLE; setState(IDLE) }, [])
+
+  return { state, seconds, progress, paused, startWork, startRest, pause, resume, add, finishWork, interrupt, stop }
 }
 
 /** Keeps the screen on while a session is open (where the browser can); re-asks when the page comes back. */

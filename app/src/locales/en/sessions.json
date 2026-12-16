@@ -1,7 +1,6 @@
 {
   "actions": {
     "abandon": "Abandon session",
-    "abandonConfirm": "Stop the session? What you logged is saved as not finished.",
     "abandonMedia": "The images and videos you added are removed.",
     "back": "Back",
     "close": "Close",
@@ -86,7 +85,6 @@
     "notesHint": "Only you see it – it is never shown in the feed.",
     "notesPlaceholder": "How did it feel?",
     "rpe": "How hard was the session? (1–10)",
-    "title": "Finish session",
     "waitingForUpload": "Waiting for the upload …"
   },
   "delete": {
@@ -162,6 +160,34 @@
       "openImage": "Show the photo full screen"
     }
   },
+  "player": {
+    "back": "Previous exercise",
+    "discard": "Throw the session away",
+    "discardConfirm": "Throw the session away? It disappears from your history and statistics. You can restore it from deleted sessions.",
+    "discardYes": "Throw away",
+    "end": "End the session",
+    "endSet": "End the set now",
+    "later": "Continue later",
+    "laterExercise": "Do this exercise later",
+    "next": "Next exercise",
+    "pauseClock": "Pause the clock",
+    "resumeClock": "Resume the clock",
+    "save": "Save and finish",
+    "staleBody": "You started it on {{date}}. What do you want to do with it?",
+    "staleResume": "Keep training now",
+    "staleSave": "Save as done ({{date}})",
+    "staleTitle": "This session has been left open",
+    "swap": "Swap exercise",
+    "swapBack": "Back to {{name}}",
+    "swapTitle": "Swap {{name}}",
+    "swappedFrom": "Instead of {{name}}",
+    "toFinish": "To the finish",
+    "toastLater": "{{name}} moved to the end",
+    "toastSaved": "{{done}} of {{total}} saved",
+    "toastSkipped": "The rest of {{name}} was skipped",
+    "toastSwapped": "Swapped to {{name}}",
+    "undo": "Undo"
+  },
   "record": {
     "adjustedFrom": "Planned: {{planned}}",
     "correctedFrom": "Corrected session",
@@ -197,10 +223,14 @@
   },
   "switch": {
     "cancel": "Cancel",
-    "finish": "Finish",
-    "finishHint": "Saved as done",
-    "pause": "Pause",
-    "pauseHint": "Saved as not finished",
+    "discard": "Throw it away",
+    "discardHint": "It leaves your history, then the new one starts",
+    "finish": "Save it",
+    "finishHint": "Saved as done, then the new one starts",
+    "question": "Continue, save or throw it away?",
+    "resume": "Continue it",
+    "resumeHint": "Opens the session that is going",
+    "startedAt": "Started {{date}}",
     "title": "You have a session going"
   },
   "verdict": {

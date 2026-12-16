@@ -61,10 +61,11 @@ import { listReviews, removeReview, upsertReview } from '../review/engine.js'
 import { followProgram } from '../explore/follow.js'
 import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
-import { logSet, recordRowVerdict } from '../session/log.js'
+import { logSet, recordRowVerdict, skipRest } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { parseSessionView, toCompactSession } from '../session/compact.js'
-import { abandonSession } from '../session/status.js'
+import { abandonSession, discardSession } from '../session/status.js'
+import { reorderSession, swapExercise } from '../session/adjust.js'
 import { correctSession } from '../session/correct.js'
 import { deleteSession, listDeletedSessions, restoreSession } from '../session/remove.js'
 import { updateSessionNotes } from '../session/notes.js'
@@ -946,6 +947,40 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await abandonSession(supabase, c.get('orgId'), c.req.param('id'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  // 1.12.0 — the session player never stops you: skip the rest of an exercise, the person's own
+  // order, a swapped exercise, and throwing a session away — the app's engines, the same paths.
+  app.post('/sessions/:id/rows/:position/skip-rest', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    if (position === null) return objectDeniedV1(c)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await skipRest(supabase, c.get('orgId'), c.req.param('id'), position, body.body)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  app.put('/sessions/:id/order', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await reorderSession(supabase, c.get('orgId'), c.req.param('id'), await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.put('/sessions/:id/rows/:position/exercise', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const position = parsePosition(c.req.param('position'))
+    if (position === null) return objectDeniedV1(c)
+    const r = await swapExercise(supabase, c.get('orgId'), c.req.param('id'), position, await jsonBody(c))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session })
+  })
+  app.post('/sessions/:id/discard', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await discardSession(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { id: r.id, deleted: true } })
   })
   // Correct a completed session (1.5.0) — the app's "Rätta", through the same engine.
   app.post('/sessions/:id/correct', boundSession, async (c) => {

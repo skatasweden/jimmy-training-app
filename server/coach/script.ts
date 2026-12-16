@@ -10,7 +10,7 @@
  * prose in `notes` cannot be timed, which is what `warnings` reports back to the writer.
  *
  * Rules
- *   order      rows by position. Rows sharing a `superset_group` form ONE block placed where its
+ *   order      rows by position (a session the person reordered: its `row_order`). Rows sharing a `superset_group` form ONE block placed where its
  *              first row is, performed in rounds: round 1 = set 1 of every row, round 2 = set 2 …
  *              (a row with fewer sets simply drops out of the later rounds).
  *   work       a set with `time_s` is timed work (`work_s`); reps / distance sets are untimed.
@@ -105,8 +105,13 @@ function groupKey(row: CoachRow): string | null {
   return k ? k : null
 }
 
-/** Rows in performing order, as blocks: a straight row is a block of one, a superset a block of several. */
-function blocksOf(rows: CoachRow[]): CoachRow[][] {
+/**
+ * Rows in performing order, as blocks: a straight row is a block of one, a superset a block of
+ * several. `order` (a session's `row_order`, the person's own order) moves whole blocks: a block
+ * takes the place of its earliest row in the list; a row the list does not name keeps the plan's
+ * place after the named ones.
+ */
+function blocksOf(rows: CoachRow[], order?: readonly number[] | null): CoachRow[][] {
   const sorted = [...rows].sort((a, b) => a.position - b.position)
   const blocks: CoachRow[][] = []
   const byGroup = new Map<string, CoachRow[]>()
@@ -124,7 +129,15 @@ function blocksOf(rows: CoachRow[]): CoachRow[][] {
       blocks.push(block)
     }
   }
-  return blocks
+  if (!order || order.length === 0) return blocks
+  const rank = new Map(order.map((p, i) => [p, i]))
+  const rankOf = (b: CoachRow[]) => Math.min(...b.map((r) => rank.get(r.position) ?? order.length + r.position))
+  return blocks.map((b, i) => ({ b, i, r: rankOf(b) })).sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.b)
+}
+
+/** The row positions in performing order (blocks kept together) — what a session's `row_order` resolves to. */
+export function rowsInOrder(rows: CoachRow[], order?: readonly number[] | null): number[] {
+  return blocksOf(rows, order).flat().map((r) => r.position)
 }
 
 /**
@@ -132,11 +145,13 @@ function blocksOf(rows: CoachRow[]): CoachRow[][] {
  *                    the ones frozen in its snapshot. Omitted → no personal numbers.
  * @param logged      per row position, the sets logged so far in a session in progress (guide.ts
  *                    loggedSetsByRow) — a percent_top_set is a share of the row's top set as lifted.
+ * @param order       a session's `row_order`: the order the person chose during the session
+ *                    (blocks move whole). Omitted → the plan's order.
  */
-export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, logged?: ReadonlyMap<number, readonly LoggedSet[]>): CoachScript {
+export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, logged?: ReadonlyMap<number, readonly LoggedSet[]>, order?: readonly number[] | null): CoachScript {
   const steps: CoachStep[] = []
   const guides = new Map(rows.map((r) => [r.position, guidesOfRow(r, abilities, logged?.get(r.position))]))
-  for (const block of blocksOf(rows)) {
+  for (const block of blocksOf(rows, order)) {
     const superset = block.length > 1
     const rounds = Math.max(0, ...block.map((r) => setsOf(r.prescription).length))
     for (let round = 1; round <= rounds; round++) {

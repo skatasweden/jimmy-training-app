@@ -4,13 +4,13 @@
  * the per-row summary computed from the logs (never stored — DOMAIN §4).
  */
 import { loggedSetsByRow } from '../coach/guide.js'
-import { buildCoachScript, type CoachScript } from '../coach/script.js'
+import { buildCoachScript, rowsInOrder, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
 import type { PostMediaDto, SessionPostDto } from '../social/media.js'
-import { readSnapshot, type Snapshot } from './snapshot.js'
+import { applySwaps, readRowOrder, readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
 
-export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, is_test, deleted_at, created_at, updated_at'
+export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, is_test, row_order, row_swaps, deleted_at, created_at, updated_at'
 export const LOG_COLUMNS = 'id, session_id, exercise_id, workout_exercise_id, position, set_number, outcome, reps, weight_kg, time_s, distance_m, rpe, rir, adjustment_note, prescribed, logged_at'
 
 export interface SessionRowRecord {
@@ -29,9 +29,21 @@ export interface SessionRowRecord {
   rpe_session: number | string | null
   corrects_session_id: string | null
   is_test?: boolean
+  /** The person's own order of the rows during the session (2026-12-17); null = the plan's. */
+  row_order?: number[] | null
+  /** Exercises swapped during the session (2026-12-17): position → the exercise done instead. */
+  row_swaps?: unknown
   deleted_at: string | null
   created_at: string
   updated_at: string
+}
+
+/**
+ * The session as the person is doing it: the prescription snapshot with the exercises swapped
+ * during the session (snapshot.ts applySwaps). Every engine that writes or shows logs reads this.
+ */
+export function sessionSnapshot(row: Pick<SessionRowRecord, 'prescription_snapshot' | 'row_swaps'>): Snapshot {
+  return applySwaps(readSnapshot(row.prescription_snapshot), row.row_swaps)
 }
 
 export interface SetLogRecord {
@@ -125,7 +137,13 @@ export interface PreviousSets {
 
 /** The full record: summary + the snapshot rows + every log. */
 export interface SessionDto extends SessionSummaryDto {
+  /** The prescription snapshot, with any exercise swapped during the session (the plan's one as `swapped_from` on the row). */
   snapshot: Snapshot
+  /**
+   * The row positions in the order they are performed (2026-12-17): the plan's order, or the one
+   * the person chose during the session ("do it later"). The coach script's steps follow it.
+   */
+  row_order: number[]
   logs: SetLogDto[]
   /** Per snapshot row: sets planned / logged and the row's outcome so far. */
   progress: RowProgress[]
@@ -245,19 +263,21 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
  * The coach script of a session: the snapshot rows resolved with the abilities frozen at start;
  * a percent_top_set follows its row's top set as lifted (as planned until it is).
  */
-export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>): CoachScript {
-  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs))
+export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>, order: readonly number[] | null = null): CoachScript {
+  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs), order)
 }
 
 export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets>; post?: SessionPostDto | null; media?: PostMediaDto[] }): SessionDto {
   const logs = [...extras.logs].sort((a, b) => a.position - b.position || a.set_number - b.set_number).map(toLogDto)
-  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshot = sessionSnapshot(row)
+  const order = readRowOrder(row.row_order)
   return {
     ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }),
     snapshot,
+    row_order: rowsInOrder(snapshot.rows, order),
     logs,
     progress: progressOf(snapshot, logs),
-    coach: sessionCoachScript(snapshot, logs),
+    coach: sessionCoachScript(snapshot, logs, order),
     previous: extras.previous ?? {},
     workout_cover_url: extras.workoutCoverUrl ?? null,
     post: extras.post ?? null,

@@ -218,7 +218,24 @@ describe('TrainHomePage (plan queue)', () => {
     expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Starta passet' }).length).toBeGreaterThan(0)
   })
 
-  it('a 409 session_in_progress asks Pausa / Avsluta / Avbryt; Pausa ends the open one as paused, starts the new one again and opens it', async () => {
+  // the owner's list §10 scenario 9: an old open session is a question, never an error
+  it('scenario 9: a 409 session_in_progress asks "Fortsätt, spara eller släng?" — Fortsätt opens the old one and starts nothing', async () => {
+    mine.push(asg())
+    startImpl = async () => { throw new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's-open' }) }
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
+    expect(within(dialog).getByText('Pass PÅGÅR')).toBeTruthy()
+    expect(within(dialog).getByText('Fortsätta, spara eller slänga det?')).toBeTruthy()
+    for (const name of [/Fortsätt det/, /Spara det/, /Släng det/]) expect(within(dialog).getByRole('button', { name })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Fortsätt det/ }))
+    await waitFor(() => expect(screen.getByText('session page')).toBeTruthy())
+    expect(ended).toEqual([])
+    expect(started).toEqual([])
+  })
+
+  it('scenario 9: Släng asks once more, throws the old one away, then starts the new one and opens it', async () => {
     mine.push(asg())
     let calls = 0
     startImpl = async (p) => {
@@ -229,11 +246,11 @@ describe('TrainHomePage (plan queue)', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
     const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
-    expect(within(dialog).getByText('Pass PÅGÅR')).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: /Avsluta/ })).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('button', { name: /Pausa/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Släng det/ }))
+    expect(ended).toEqual([]) // only asked so far
+    fireEvent.click(within(screen.getByTestId('switch-discard-confirm')).getByRole('button', { name: 'Släng' }))
     await waitFor(() => expect(screen.getByText('session page')).toBeTruthy())
-    expect(ended).toEqual([{ sessionId: 's-open', how: 'pause' }])
+    expect(ended).toEqual([{ sessionId: 's-open', how: 'discard' }])
     expect(started).toEqual([{ assignment_id: 'a1', plan_item_id: expect.any(String) }])
   })
 

@@ -21,8 +21,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkBytes, isMediaKind, MEDIA_LIMITS, putObject, removeObjects, signObjectUrls, type MediaKind, type MediaObject } from '../media/engine.js'
 import { imageSize } from '../media/dimensions.js'
-import { readSnapshot } from '../session/snapshot.js'
-import type { SessionRowRecord } from '../session/shared.js'
+import { sessionSnapshot, type SessionRowRecord } from '../session/shared.js'
 
 export const SOCIAL_BUCKET = 'social'
 export const POST_MEDIA_MAX = 10
@@ -244,7 +243,7 @@ export async function addSessionMedia(
   const { session, authorId, exerciseId } = input
   if (!acceptsMedia(session)) return { ok: false, status: 409, error: 'session_not_open_for_media' }
   if (exerciseId !== null) {
-    const inSession = readSnapshot(session.prescription_snapshot).rows.some((r) => r.exercise_id.toLowerCase() === exerciseId.toLowerCase())
+    const inSession = sessionSnapshot(session).rows.some((r) => [r.exercise_id, r.swapped_from?.id].some((id) => id?.toLowerCase() === exerciseId.toLowerCase()))
     if (!inSession) return { ok: false, status: 400, error: 'invalid_exercise' }
   }
   return addPostMedia(supabase, {

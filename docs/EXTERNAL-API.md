@@ -581,6 +581,25 @@ Tables: `ability_catalog`, `ability_test_results`, `ability_questions`, `require
 `requirement_profile_items`, `user_profiles.sharing`, `workout_sessions.is_test` (migrations
 `20261217000001`–`0002`, each with a Down block).
 
+### 3.3p 1.12.0 — the session player never stops you (2026-12-17, additive)
+
+The owner's list of 2026-12-16 §10: from every state of a session there is a way on, and an agent
+has the same ways as the phone. The player's states and their ways out are in
+[`SESSION-PLAYER-STATES.md`](SESSION-PLAYER-STATES.md). `V1_VERSION` is not bumped by this track.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `POST /sessions/:id/rows/:position/skip-rest` | `server/session/log.ts` `skipRest` | Marks every planned set of the row that is not logged yet as `skipped` (never `done`); what is logged stays. `{ "block": true }` covers the row's whole superset / circuit ("end the circuit after round 3 of 5"). Idempotent. `?view=compact` as on `log-set`. MCP: `skip_rest_of_exercise`. |
+| `PUT /sessions/:id/order` | `server/session/adjust.ts` `reorderSession` | `{ "order": [positions] }` — a permutation of the snapshot's positions, the person's own order for this session ("do this exercise later"); `null` goes back to the plan's. The coach script plays blocks in that order (`buildCoachScript(rows, …, order)`); the session's `row_order` says it. MCP: `reorder_session`. |
+| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise. MCP: `swap_exercise`. |
+| `POST /sessions/:id/discard` | `server/session/status.ts` `discardSession` | Throws an open session away: abandoned and soft-deleted in one statement (its logs kept, restorable with `POST /sessions/:id/restore`); its draft post goes. `→ { data: { id, deleted: true } }`. MCP: `discard_session`. |
+
+Also: completing a session that stood open for hours (more than 4 h from the start to its first set,
+or from its last set to the finish) dates it by its sets — `started_at` = the first set minus its
+work, `completed_at` = the last set — instead of the moment it was closed
+(`server/session/times.ts` `finishTimes`). Sets marked `skipped` never feed the estimated max and
+never make the system suggest a lower ability.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

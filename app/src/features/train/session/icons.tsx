@@ -20,6 +20,7 @@ export const ChevronRightIcon = (p: P) => <Icon {...p}><path d="M9.5 6l6 6-6 6" 
 export const MoreIcon = (p: P) => <Icon {...p}><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" /></Icon>
 export const PlayIcon = (p: P) => <Icon {...p}><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></Icon>
 export const PauseIcon = (p: P) => <Icon {...p}><path d="M8.5 5.5v13M15.5 5.5v13" strokeWidth={3} /></Icon>
+export const NextIcon = (p: P) => <Icon {...p}><path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" /></Icon>
 export const ForwardIcon = (p: P) => <Icon {...p}><path d="M6 6l7 6-7 6zM17 6v12" /></Icon>
 export const ClockIcon = (p: P) => <Icon {...p}><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.5 2M9.5 2.5h5" /></Icon>
 export const SoundOnIcon = (p: P) => <Icon {...p}><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" /></Icon>

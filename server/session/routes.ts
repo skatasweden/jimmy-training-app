@@ -9,6 +9,10 @@
  *   DELETE /:orgId/:sessionId/rows/:position/sets/:setNumber  same gate; un-log ONE set                log.ts logSet(null)
  *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
  *   POST /:orgId/:sessionId/abandon       G2 + G3+G6 + SELF-ONLY                                       status.ts
+ *   POST /:orgId/:sessionId/discard       "Släng passet": abandon + soft delete, SELF-ONLY             status.ts discardSession
+ *   POST /:orgId/:sessionId/rows/:position/skip-rest  "Nästa": the row's open sets skipped, SELF-ONLY  log.ts skipRest
+ *   PUT  /:orgId/:sessionId/order         { order } the person's order of the rows, SELF-ONLY          adjust.ts reorderSession
+ *   PUT  /:orgId/:sessionId/rows/:position/exercise  { exercise_id } swap the exercise, SELF-ONLY     adjust.ts swapExercise
  *   POST /:orgId/:sessionId/correct       G2 + G3+G6 + SELF-ONLY                                       correct.ts
  *   POST /:orgId/:sessionId/media         raw body (?kind=image|video&exercise_id=) SELF-ONLY          social/media.ts
  *   PUT  /:orgId/:sessionId/media/:mediaId/poster  raw image (a video's poster frame) SELF-ONLY         social/media.ts
@@ -36,10 +40,11 @@ import { parseDateParam } from '../assignment/validate.js'
 import { readOptionalJsonBody } from '../lib/body.js'
 import { completeSession } from './complete.js'
 import { correctSession } from './correct.js'
-import { logSet, recordRowVerdict } from './log.js'
+import { logSet, recordRowVerdict, skipRest } from './log.js'
+import { reorderSession, swapExercise } from './adjust.js'
 import { listMySessions, listSessions, readSession, readSessionRow } from './read.js'
 import { startSession } from './start.js'
-import { abandonSession } from './status.js'
+import { abandonSession, discardSession } from './status.js'
 import { deleteSession, listDeletedSessions, restoreSession } from './remove.js'
 import { updateSessionNotes } from './notes.js'
 import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
@@ -165,6 +170,41 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/:orgId/:sessionId/abandon', m, bound, async (c) => {
     if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
     const r = await abandonSession(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  // ── the player never stops you (2026-12-17) ──
+  app.post('/:orgId/:sessionId/discard', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await discardSession(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json({ id: r.id, deleted: true })
+  })
+
+  app.post('/:orgId/:sessionId/rows/:position/skip-rest', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const position = parsePosition(c.req.param('position'))
+    if (position === null) return c.json({ error: 'not_found' }, 404)
+    const body = await readOptionalJsonBody(c)
+    if (!body.ok) return c.json({ error: 'invalid_body' }, 400)
+    const r = await skipRest(supabase, c.get('orgId'), c.req.param('sessionId'), position, body.body)
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.put('/:orgId/:sessionId/order', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await reorderSession(supabase, c.get('orgId'), c.req.param('sessionId'), await c.req.json().catch(() => null))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.put('/:orgId/:sessionId/rows/:position/exercise', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const position = parsePosition(c.req.param('position'))
+    if (position === null) return c.json({ error: 'not_found' }, 404)
+    const r = await swapExercise(supabase, c.get('orgId'), c.req.param('sessionId'), position, await c.req.json().catch(() => null))
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.session)
   })
