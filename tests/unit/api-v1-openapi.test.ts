@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildOpenApiDocument, honoPathToOpenApi, V1_ROUTES, V1_VERSION } from '../../server/api-v1/openapi'
+import { buildOpenApiDocument, buildOpenApiIndex, honoPathToOpenApi, normalizeDocPath, oneLine, openApiPart, tagOf, V1_ROUTES, V1_VERSION } from '../../server/api-v1/openapi'
 import { createApiV1Routes, mountedV1Routes } from '../../server/api-v1/routes'
 import { SCOPE_RESOURCES } from '../../server/api-v1/scopes'
 import { ERROR_CODE_STATUS } from '../../server/api-v1/errors'
@@ -106,5 +106,62 @@ describe('api-v1 OpenAPI ↔ V1_ROUTES ↔ mounted routes parity', () => {
       expect(op.responses['200']!.content['application/json']!.schema.properties.data).toEqual({ anyOf: [{ $ref: '#/components/schemas/Session' }, { $ref: '#/components/schemas/SessionCompact' }] })
     }
     expect(schemas.SessionCompact).toBeDefined()
+  })
+})
+
+/** 1.12.0 — the document in parts: an index, one tag, one path; each small and self-contained. */
+describe('api-v1 OpenAPI in parts', () => {
+  const doc = buildOpenApiDocument('https://finsksisu.app')
+  const PART_MAX = 140_000 // TOOL_RESULT_MAX_CHARS (server/mcp/routes.ts) — one MCP answer
+
+  function danglingRefs(part: Record<string, unknown>): string[] {
+    const schemas = (part.components as { schemas: Record<string, unknown> }).schemas
+    return [...JSON.stringify(part).matchAll(/"#\/components\/schemas\/([A-Za-z0-9_]+)"/g)].map((m) => m[1]!).filter((n) => !(n in schemas))
+  }
+
+  it('the whole document is larger than one MCP answer — which is why the parts exist', () => {
+    expect(JSON.stringify(doc).length).toBeGreaterThan(PART_MAX)
+  })
+
+  it('the index lists every route once, with a one-line summary, and is small', () => {
+    const index = buildOpenApiIndex()
+    const listed = index.tags.flatMap((t) => t.endpoints.map((e) => `${e.method.toLowerCase()} ${e.path}`))
+    expect(listed.sort()).toEqual(V1_ROUTES.map((r) => `${r.method} ${honoPathToOpenApi(r.path)}`).sort())
+    for (const e of index.tags.flatMap((t) => t.endpoints)) expect(e.summary.length).toBeLessThanOrEqual(140)
+    expect(JSON.stringify(index).length).toBeLessThan(PART_MAX / 4)
+  })
+
+  it('every tag part holds only its own paths, resolves every $ref and fits in one MCP answer', () => {
+    const tags = [...new Set(Object.keys(doc.paths as object).map(tagOf))]
+    for (const tag of tags) {
+      const part = openApiPart(doc, { tag })
+      expect(part.ok, tag).toBe(true)
+      if (!part.ok) continue
+      expect(Object.keys(part.document.paths as object).every((p) => tagOf(p) === tag), tag).toBe(true)
+      expect(danglingRefs(part.document), tag).toEqual([])
+      expect(JSON.stringify(part.document).length, tag).toBeLessThan(PART_MAX)
+    }
+  })
+
+  it('a path part takes the path as written in the document or as a route (:id), and only that path', () => {
+    for (const raw of ['/sessions/{id}/complete', '/sessions/:id/complete', 'sessions/{id}/complete/']) {
+      const part = openApiPart(doc, { path: raw })
+      expect(part.ok, raw).toBe(true)
+      if (part.ok) expect(Object.keys(part.document.paths as object)).toEqual(['/sessions/{id}/complete'])
+    }
+    expect(normalizeDocPath('/exercises/:id/media/:kind')).toBe('/exercises/{id}/media/{kind}')
+  })
+
+  it('an unknown tag or path is refused with what exists', () => {
+    const tag = openApiPart(doc, { tag: 'nope' })
+    expect(tag).toMatchObject({ ok: false, error: 'invalid_tag' })
+    if (!tag.ok) expect(tag.message).toContain('sessions')
+    expect(openApiPart(doc, { path: '/nope' })).toMatchObject({ ok: false, error: 'invalid_path' })
+    expect(openApiPart(doc, { tag: 'workouts', path: '/sessions/{id}' })).toMatchObject({ ok: false, error: 'invalid_path' })
+  })
+
+  it('oneLine keeps the first sentence and caps it', () => {
+    expect(oneLine('Read one exercise. More words.')).toBe('Read one exercise.')
+    expect(oneLine('x'.repeat(300)).length).toBe(140)
   })
 })

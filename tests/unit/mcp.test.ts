@@ -292,3 +292,24 @@ describe('the key in the MCP URL', () => {
     expect(requestCredential('/api/v1/me', 'Bearer   ')).toBeNull()
   })
 })
+
+/** 1.12.0 — the API description in parts, and the compact exercise list, as tools. */
+describe('mcp tools — 1.12.0', () => {
+  const tool = (name: string) => mcpTools().find((t) => t.name === name)!
+  it('get_api_description is GET /openapi.json with view, tag and path', () => {
+    const t = tool('get_api_description')
+    expect(Object.keys((t.inputSchema as { properties: object }).properties).sort()).toEqual(['path', 'tag', 'view'])
+    expect(t.toCall({ view: 'index' })).toEqual({ method: 'GET', path: '/openapi.json', query: { view: 'index' } })
+    expect(t.toCall({ tag: 'sessions' })).toMatchObject({ query: { tag: 'sessions' } })
+  })
+  it('search_exercises takes view, lang and has_video, and sends nothing extra by default', () => {
+    const t = tool('search_exercises')
+    const props = Object.keys((t.inputSchema as { properties: object }).properties)
+    for (const p of ['view', 'lang', 'has_video']) expect(props).toContain(p)
+    expect(t.toCall({})).toEqual({ method: 'GET', path: '/exercises', query: {} })
+    expect(t.toCall({ view: 'compact', lang: 'en', has_video: 'false' })).toMatchObject({ query: { view: 'compact', lang: 'en', has_video: 'false' } })
+  })
+  it('a missing argument says what to give', () => {
+    expect(() => tool('get_workout').toCall({})).toThrow(/^Missing argument: workout_id\. Give it: The workout\./)
+  })
+})

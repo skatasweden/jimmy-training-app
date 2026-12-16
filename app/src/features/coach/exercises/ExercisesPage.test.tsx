@@ -64,4 +64,17 @@ describe('ExercisesPage (slice 3)', () => {
     expect((lastFilters.value as { movement_pattern: string; q: string }).movement_pattern).toBe('')
     expect((lastFilters.value as { q: string }).q).toBe('')
   })
+
+  it('"Saknar video" asks for the exercises without a video (the server orders them to film); "Har video" for the rest', () => {
+    items.push(ex({}))
+    renderPage()
+    expect((lastFilters.value as { has_video?: boolean }).has_video).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Saknar video' }))
+    expect((lastFilters.value as { has_video?: boolean }).has_video).toBe(false)
+    expect(screen.getByText(/planka och armhävningar först/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Har video' }))
+    expect((lastFilters.value as { has_video?: boolean }).has_video).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }))
+    expect((lastFilters.value as { has_video?: boolean }).has_video).toBeUndefined()
+  })
 })

@@ -27,8 +27,8 @@ import {
   checkMembership, COACH_ROLES, requireBoundObject, requireBoundOwnedObject, requireRole, type OrgVariables,
 } from '../middleware/org-access.js'
 import { createExercise } from '../exercise/create.js'
-import { listExercises, readExercise } from '../exercise/read.js'
-import { listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from '../exercise/translations.js'
+import { listExercises, parseHasVideo, readExercise, toExerciseCompact } from '../exercise/read.js'
+import { isLanguageCode, listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from '../exercise/translations.js'
 import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { declaredTooLarge, isMediaKind, setExerciseMedia } from '../exercise/media.js'
 import { createWorkout } from '../workout/create.js'
@@ -89,7 +89,7 @@ import {
   claimIdempotencyKey, fingerprintRequest, IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_MAX,
   purgeStaleClaims, releaseIdempotencyClaim, storeIdempotentResponse, type IdempotencyClaimInput,
 } from './idempotency.js'
-import { buildOpenApiDocument, lifecycleHeaderFields, lifecycleOf, versionLifecycle, type RouteLifecycle } from './openapi.js'
+import { buildOpenApiDocument, buildOpenApiIndex, OPENAPI_VIEWS, openApiPart, lifecycleHeaderFields, lifecycleOf, versionLifecycle, type RouteLifecycle } from './openapi.js'
 import { buildIntegrationPrompt } from './prompt.js'
 
 export const MAX_PAGE_SIZE = 200
@@ -306,7 +306,19 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
       },
     })
   })
-  app.get('/openapi.json', (c) => c.json(buildOpenApiDocument(baseUrlOf(c))))
+  // 1.12.0 — the document in parts: ?view=index (table of contents), ?tag=…, ?path=… (openapi.ts openApiPart).
+  app.get('/openapi.json', (c) => {
+    const view = c.req.query('view')
+    if (view !== undefined && !(OPENAPI_VIEWS as readonly string[]).includes(view)) return apiError(c, 'validation_error', 'view must be full or index', { reason: 'invalid_view' }, 'view is full (the whole document) or index (a table of contents of every endpoint).')
+    if (view === 'index') return c.json(buildOpenApiIndex())
+    const tag = c.req.query('tag')
+    const path = c.req.query('path')
+    const doc = buildOpenApiDocument(baseUrlOf(c))
+    if (tag === undefined && path === undefined) return c.json(doc)
+    const part = openApiPart(doc, { tag, path })
+    if (!part.ok) return apiError(c, 'validation_error', part.message, { reason: part.error })
+    return c.json(part.document)
+  })
   app.get('/prompt', async (c) => {
     const { data: org } = await supabase.from('organizations').select('name').eq('id', c.get('orgId')).maybeSingle()
     return c.text(buildIntegrationPrompt({ baseUrl: baseUrlOf(c), orgId: c.get('orgId'), orgName: org?.name ?? null, via: c.req.query('via') === 'mcp' ? 'mcp' : 'http' }))
@@ -314,11 +326,19 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
 
   // ── exercises ──
   app.get('/exercises', async (c) => {
+    // 1.12.0 — has_video (the ones to film, in order), view=compact (+ lang): the same read engine.
+    const view = c.req.query('view') ?? 'full'
+    if (view !== 'full' && view !== 'compact') return apiError(c, 'validation_error', 'view must be full or compact', { reason: 'invalid_view' })
+    const rawHasVideo = c.req.query('has_video')
+    const has_video = parseHasVideo(rawHasVideo)
+    if (rawHasVideo !== undefined && has_video === undefined) return apiError(c, 'validation_error', 'has_video must be true or false', { reason: 'invalid_has_video' })
+    const lang = c.req.query('lang')
+    if (lang !== undefined && !isLanguageCode(lang)) return apiError(c, 'validation_error', 'lang must be a language code such as en or fi', { reason: 'invalid_language' })
     const list = await listExercises(supabase, {
-      q: c.req.query('q'), movement_pattern: c.req.query('movement_pattern'), load_type: c.req.query('load_type'), equipment: c.req.query('equipment'),
+      q: c.req.query('q'), movement_pattern: c.req.query('movement_pattern'), load_type: c.req.query('load_type'), equipment: c.req.query('equipment'), has_video,
     })
     if (!list) return apiError(c, 'internal_error', '')
-    return page(c, list, parsePagination(c))
+    return page(c, view === 'compact' ? list.map((ex) => toExerciseCompact(ex, lang)) : list, parsePagination(c))
   })
   app.post('/exercises', coach, async (c) => {
     const r = await createExercise(supabase, c.get('userId'), await jsonBody(c))
@@ -1179,7 +1199,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
 
   // A sub-app's notFound is not consulted when mounted via app.route(); the catch-all keeps the
   // envelope on unknown v1 paths (registered LAST so every real route wins).
-  app.all('*', (c) => apiError(c, 'not_found', 'No such endpoint — see GET /api/v1/openapi.json'))
+  app.all('*', (c) => apiError(c, 'not_found', 'No such endpoint — see GET /api/v1/openapi.json', undefined, 'GET /openapi.json?view=index lists every endpoint (method + path); paths are relative to /api/v1 and ids go in the path, e.g. /workouts/{id}.'))
 
   return app
 }

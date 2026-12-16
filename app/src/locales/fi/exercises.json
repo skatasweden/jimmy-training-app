@@ -57,6 +57,7 @@
     "filterEquipment": "Välineet",
     "filterLoad": "Kuorma",
     "filterMovement": "Liikemalli",
+    "filterVideo": "Demovideo",
     "hasImage": "Kuva",
     "hasVideo": "Video",
     "new": "Uusi liike",
@@ -64,7 +65,10 @@
     "search": "Hae liikettä",
     "searchPlaceholder": "Hae nimellä …",
     "sharedLead": "Yksi yhteinen lista. Kaikki käyttävät samoja liikkeitä, jotta treenejä voi verrata.",
-    "title": "Liikkeet"
+    "title": "Liikkeet",
+    "videoMissingLead": "Liikkeet ilman videota siinä järjestyksessä kuin ne pitää kuvata: ensin lankku ja punnerrukset, sitten eniten treeneissä käytetyt.",
+    "video_missing": "Ei videota",
+    "video_present": "On video"
   },
   "loadType": {
     "bodyweight": "Kehonpaino",
