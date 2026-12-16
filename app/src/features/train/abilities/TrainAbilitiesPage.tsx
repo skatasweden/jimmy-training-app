@@ -15,6 +15,7 @@ import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
 import { TestsSection } from './TestsSection'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { ProfilesEntry } from '@/features/train/profiles/ProfilesEntry'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -77,6 +78,7 @@ export function TrainAbilitiesPage() {
           <TestsSection orgId={orgId} />
         </div>
       ) : null}
+      {data ? <ProfilesEntry /> : null}
       {data && editing?.kind === 'metric' ? <MetricSheet orgId={orgId} metric={editing.metric} current={data.metrics[editing.metric]} onClose={close} /> : null}
       {data && editing?.kind === 'max' ? <MaxSheet orgId={orgId} start={editing.start} listed={data.exercises} onClose={close} /> : null}
     </>
