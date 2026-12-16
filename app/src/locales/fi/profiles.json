@@ -69,6 +69,17 @@
     "over": "{{percent}} % yli vaatimuksen",
     "overLabel": "Yli",
     "requirement": "Vaatimus {{value}}",
+    "show": "Näytä",
+    "shows": {
+      "all": "Kaikki",
+      "strong": "Vahvuudet",
+      "weak": "Heikkoudet"
+    },
+    "showsEmpty": {
+      "all": "",
+      "strong": "Mitään vaatimusta ei ole vielä täytetty.",
+      "weak": "Täytät vaatimuksen kaikessa, mitä olet testannut."
+    },
     "sideLeft": "Vasen puoli lasketaan",
     "sideRight": "Oikea puoli lasketaan",
     "source": "Lähde: {{source}}",

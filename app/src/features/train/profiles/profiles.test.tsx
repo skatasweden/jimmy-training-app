@@ -140,6 +140,15 @@ describe('Kravprofiler — the gap to one profile', () => {
     expect(pos.some((x) => x < 0.5)).toBe(true)
     expect(all.getAllByText(/under kravet/).length).toBe(2)
 
+    // the filter: my weaknesses (under, the biggest gap first), my strengths (met)
+    const show = within(screen.getByRole('group', { name: 'Visa' }))
+    fireEvent.click(show.getByRole('button', { name: 'Svagheter' }))
+    const weak = within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
+    expect(weak).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    fireEvent.click(show.getByRole('button', { name: 'Styrkor' }))
+    expect(within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual(['VO2max'])
+    fireEvent.click(show.getByRole('button', { name: 'Alla' }))
+
     const untested = within(screen.getByTestId('profile-untested'))
     expect(untested.getByRole('heading', { name: 'Inte testat' })).toBeTruthy()
     expect(untested.getByText('Hopp rakt upp')).toBeTruthy()

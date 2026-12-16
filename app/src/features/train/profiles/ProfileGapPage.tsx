@@ -21,6 +21,22 @@ import { CARD, DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/
 import { DraftTag } from './ProfilesPage'
 import { profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
 
+/** The filter over the tested items (Erik 2026-12-16): all of them, the ones under the requirement, the ones that meet it. */
+const SHOW = ['all', 'weak', 'strong'] as const
+type Show = (typeof SHOW)[number]
+
+/** Weaknesses: under the requirement, the biggest gap first. Strengths: met, the furthest over first. */
+function filterItems(items: GapItem[], show: Show, catalog: CatalogAbility[] | undefined): GapItem[] {
+  if (show === 'all') return items
+  if (show === 'weak') return items.filter((i) => i.status_vs_target === 'gap').sort((a, b) => (b.shortfall ?? 0) - (a.shortfall ?? 0))
+  const over = (i: GapItem) => {
+    if (i.value === null || i.target_value === null) return 0
+    const e = catalog?.find((c) => c.key === i.ability_key)
+    return barPlace(i.value, i.target_value, i.better, e ? e.max - e.min : 1).off
+  }
+  return items.filter((i) => i.status_vs_target === 'met').sort((a, b) => over(b) - over(a))
+}
+
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'text-[0.85rem] leading-[1.45] text-muted'
 
@@ -54,6 +70,7 @@ export function ProfileGapPage() {
   const remove = useDeleteProfile(orgId)
   const [confirming, setConfirming] = useState(false)
   const [entering, setEntering] = useState<GapItem | null>(null)
+  const [show, setShow] = useState<Show>('all')
   const [actionError, setActionError] = useState<string | null>(null)
 
   const data = gap.data
@@ -75,6 +92,7 @@ export function ProfileGapPage() {
   const focus = data.focus.map((id) => byId.get(id)).filter((i): i is GapItem => !!i)
   const tested = data.items.filter((i) => i.status_vs_target !== 'not_tested')
   const untested = data.items.filter((i) => i.status_vs_target === 'not_tested')
+  const shown = filterItems(tested, show, catalog.data)
 
   async function onCopy() {
     setActionError(null)
@@ -129,9 +147,14 @@ export function ProfileGapPage() {
           {tested.length > 0 ? (
             <section aria-labelledby="profile-all">
               <h2 id="profile-all" className={`mb-4 ${H2}`}>{t('profiles:gap.all')}</h2>
-              <ul className="m-0 list-none border-t border-line p-0" data-testid="profile-items">
-                {tested.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data} showSource={isApp} />)}
-              </ul>
+              <div className="mb-4">
+                <Segmented label={t('profiles:gap.show')} options={SHOW} value={show} onChange={setShow} render={(o) => t(`profiles:gap.shows.${o}`)} />
+              </div>
+              {shown.length === 0 ? <p className={`${META} border-t border-line pt-4`} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
+                <ul className="m-0 list-none border-t border-line p-0" data-testid="profile-items">
+                  {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data} showSource={isApp} />)}
+                </ul>
+              )}
             </section>
           ) : null}
 

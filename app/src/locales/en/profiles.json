@@ -69,6 +69,17 @@
     "over": "{{percent}} % over the requirement",
     "overLabel": "Over",
     "requirement": "Requirement {{value}}",
+    "show": "Show",
+    "shows": {
+      "all": "All",
+      "strong": "Strengths",
+      "weak": "Weaknesses"
+    },
+    "showsEmpty": {
+      "all": "",
+      "strong": "No requirement is met yet.",
+      "weak": "You meet the requirement in everything you have tested."
+    },
     "sideLeft": "Left side counts",
     "sideRight": "Right side counts",
     "source": "Source: {{source}}",

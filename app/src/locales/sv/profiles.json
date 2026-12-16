@@ -69,6 +69,17 @@
     "over": "{{percent}} % över kravet",
     "overLabel": "Över",
     "requirement": "Krav {{value}}",
+    "show": "Visa",
+    "shows": {
+      "all": "Alla",
+      "strong": "Styrkor",
+      "weak": "Svagheter"
+    },
+    "showsEmpty": {
+      "all": "",
+      "strong": "Inget krav är nått än.",
+      "weak": "Du når kravet i allt du har testat."
+    },
     "sideLeft": "Vänster sida räknas",
     "sideRight": "Höger sida räknas",
     "source": "Källa: {{source}}",
