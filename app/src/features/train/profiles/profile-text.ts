@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatClock, formatNumber } from '@/lib/coach'
+import { isClock } from '@/lib/test-time'
 import { pickDescription, pickName } from '@/lib/content-name'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import type { CatalogAbility, ProfileItem, ProfileLevel, ProfileSummary } from '@/hooks/useRequirementProfiles'
@@ -57,7 +58,7 @@ export function useValueText() {
   const unitText = useUnit()
   // no-break spaces: "1,25 × kroppsvikt" never breaks inside itself
   return useCallback((value: number, unit: string): string => {
-    const text = unit === 's/km' ? `${formatClock(value)} /km` : `${formatNumber(value, lang)} ${unitText(unit)}`
+    const text = unit === 's/km' ? `${formatClock(value)} /km` : isClock(value, unit) ? formatClock(value) : `${formatNumber(value, lang)} ${unitText(unit)}`
     return text.replace(/ /g, '\u00a0')
   }, [lang, unitText])
 }
