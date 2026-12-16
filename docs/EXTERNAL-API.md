@@ -66,8 +66,9 @@ themselves (§3.6). REST stays the contract; MCP is a second door to the same ro
 ### 3.1 Keys — `api_keys`
 
 - Columns: `id, org_id (FK), user_id (FK), label, token_hash (UNIQUE, sha256), token_prefix,
-  scopes text[], expires_at, last_used_at, revoked_at, created_at`. Only the hash is stored; the
-  raw key is shown once at mint. RLS owner-only; the server reads it with service role.
+  scopes text[], expires_at, last_used_at, revoked_at, created_at, kind, raw_key`. Only the hash is
+  stored; the raw key is shown once at mint — except for the connect link (`kind =
+  'connect_link'`, §3.3m), whose raw key is kept so its owner can copy it again. RLS owner-only; the server reads it with service role.
 - Prefix **`fs_live_`** (decided at build time, 2026-08-19 — the product is finsksisu.app, so the
   product prefix, like keyholder's `kh_live_`; ONE constant `API_KEY_PREFIX` in
   `server/api-keys/generate.ts`. Confirmed final by Erik 2026-08-19 — never changes once a production key exists).
@@ -489,6 +490,34 @@ the translations of the workout and the program it was trained from. The app rea
 space's names in one call, `GET /api/names/:orgId` (in-app only, `server/names/read.ts`), and
 fills missing names from the repo file `scripts/translations/*.json` with
 `scripts/translations/apply.mjs` (through this API, never overwriting).
+
+### 3.3m Connect your AI from the phone (2026-12-16 — in-app only, no `/api/v1` change)
+
+The owner's list of 2026-12-16 (§11): the page **"Koppla din AI"** (`/o/:orgId/train/connect`,
+the Konto sheet on the phone, the sidebar footer on the computer) makes a **connect link** — the
+ready-made MCP address `<origin>/api/v1/mcp/<key>` (§3.6) — with one tap, and copies it again any
+day.
+
+- A connect link is an `api_keys` row with `kind = 'connect_link'`, minted by the ONE engine
+  `server/api-keys/mint.ts` (`createConnectLink` / `getConnectLink` / `deleteConnectLink`): full
+  access (`read` + `write`, like "Full access" on the desktop page), label "Koppla din AI", no
+  expiry. **At most one live link per account** (partial UNIQUE); "Skapa ny" revokes the old one
+  first (it answers 404 on the MCP endpoint at once) and makes a new one; "Radera" revokes it.
+  Keys made on the desktop page (`kind = 'key'`) are never touched; the link shows up in the
+  desktop key list as metadata and can be revoked there too.
+- In-app routes (JWT, `requireMembership`, the caller's OWN link only): `GET`, `POST`, `DELETE
+  /api/api-keys/:orgId/connect-link`. The raw key is returned only to its signed-in owner.
+- **Not in `/api/v1` or MCP, on purpose:** key management was never part of the open API (§3.5 —
+  keys are made in the app), and an AI that holds a key has no use for reading or rotating the
+  link it is connected through — rotating it would cut itself off. API keys are confined to
+  `/api/v1`, so no key can reach these routes.
+- **Security, later (owner: "Säkerhet, skitsamma. Det tar vi sista vi gör.").** The raw key of a
+  live link is kept as plain text in `api_keys.raw_key` (cleared on revoke by a trigger), so it can
+  be copied again. The later step: encrypt it with a key held outside the database (a Worker
+  secret), keep it out of logs, and — better — OAuth login from the AI app, so everybody pastes the
+  same address and no secret lives in a link. Nothing here blocks that: the bare `/api/v1/mcp`
+  endpoint and the `/.well-known/*` OAuth probes stay as they are (§3.6), and the connect link is
+  only one `kind` of key.
 
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 

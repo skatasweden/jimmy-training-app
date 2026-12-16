@@ -8,6 +8,22 @@
     "done": "Done",
     "revoke": "Revoke"
   },
+  "connect": {
+    "confirmDelete": "Delete the link? It stops working at once.",
+    "confirmRenew": "The old link will stop working. Create a new one?",
+    "copied": "Copied",
+    "copy": "Copy link",
+    "copyFailed": "Could not copy. Try again.",
+    "create": "Create link",
+    "delete": "Delete",
+    "hidden": "The link is hidden",
+    "howTo": "How it works",
+    "renew": "Create new",
+    "title": "Connect your AI",
+    "warning": "Don't share the link. It gives full access to your account.",
+    "yesDelete": "Yes, delete",
+    "yesRenew": "Yes, create new"
+  },
   "connector": {
     "copy": "Copy the address",
     "intro": "Add the app as a connector in Claude (MCP). Then Claude can read and change everything in your account in the middle of a conversation — build workouts, fill in your abilities and log training — from the Claude app on your phone too.",

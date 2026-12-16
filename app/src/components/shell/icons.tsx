@@ -21,12 +21,13 @@
  *   gauge     Förmåga    — what you can do, as a dial
  *   user      Kontoinställningar
  *   chart     Historik   — what you have done, as rising bars
+ *   link      Koppla din AI — two chain links (your AI hooked to your account); solid = a heavier stroke
  *
  * One 24-unit grid, 1.75 stroke, `currentColor`. Each icon has two states: outline when idle,
  * solid when it is the page you are on. Details inside a solid shape are drawn in the paper
  * colour. Drawn for this app; no icon library.
  */
-export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell'
+export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell' | 'link'
 
 const PAPER = '#f6f5f1'
 const base = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
@@ -74,6 +75,13 @@ export function NavIcon({ name, active = false }: { name: NavIconName; active?: 
           <path {...shape} d="M3.5 17.5a8.5 8.5 0 1 1 17 0v.5a1.25 1.25 0 0 1-1.25 1.25H4.75A1.25 1.25 0 0 1 3.5 18v-.5Z" />
           <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="m12 15.5 3.6-4.6M7.4 12.6l.9.5M12 8.4v1M16.6 12.6l-.9.5" />
           <circle cx="12" cy="15.5" r="1.3" fill={active ? PAPER : 'currentColor'} />
+        </svg>
+      )
+    case 'link':
+      return (
+        <svg {...base} {...marker}>
+          <path {...stroke} strokeWidth={active ? 2.75 : 1.75} d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
+          <path {...stroke} strokeWidth={active ? 2.75 : 1.75} d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />
         </svg>
       )
     case 'chart':

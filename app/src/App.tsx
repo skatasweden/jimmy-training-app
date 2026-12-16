@@ -37,6 +37,7 @@ import { TrainAbilitiesPage } from './features/train/abilities/TrainAbilitiesPag
 import { PersonPage } from './features/train/people/PersonPage'
 import { NotificationsPage } from './features/train/notifications/NotificationsPage'
 import { PostPage } from './features/train/post/PostPage'
+import { ConnectAiPage } from './features/train/connect/ConnectAiPage'
 import { ExploreProgramPage } from './features/explore/ExploreProgramPage'
 
 /**
@@ -105,6 +106,7 @@ function SpaceRoutes() {
         <Route path="favorites" element={<FavoritesPage />} />
         <Route path="feed" element={<FeedPage />} />
         <Route path="abilities" element={<TrainAbilitiesPage />} />
+        <Route path="connect" element={<ConnectAiPage />} />
         <Route path="people/:userId" element={<PersonPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="posts/:postId" element={<PostPage />} />

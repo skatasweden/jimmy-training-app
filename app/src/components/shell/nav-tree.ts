@@ -86,8 +86,16 @@ export function settingsLink(t: T): NavLeaf {
 }
 
 /**
- * The phone's Konto sheet: Förmåga (the read-only phone view — editing lives on the desktop's
- * `/coach/abilities`) · Kontoinställningar · Historik. Exactly these three (ERIK, spec §2.1).
+ * Koppla din AI (`/o/:id/train/connect`, owner list 2026-12-16 §11) — the same page on the phone
+ * (a row of the Konto sheet) and on the computer (the sidebar's footer, above the settings).
+ */
+export function connectAiLink(t: T, spaceId: string): NavLeaf {
+  return { key: 'connect', label: t('nav.connectAi'), to: `/o/${spaceId}/train/connect`, icon: 'link' }
+}
+
+/**
+ * The phone's Konto sheet: Förmåga (editing lives on the desktop's `/coach/abilities` too) ·
+ * Kontoinställningar · Historik (ERIK, spec §2.1) · Koppla din AI (2026-12-16 §11).
  * No space yet → only the settings.
  */
 export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
@@ -97,6 +105,7 @@ export function accountMenu(t: T, spaceId: string | null): NavLeaf[] {
     { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge' },
     settingsLink(t),
     { key: 'history', label: t('nav.history'), to: `${base}/history`, icon: 'chart' },
+    connectAiLink(t, spaceId),
   ]
 }
 

@@ -16,13 +16,16 @@ import { generateApiKey } from './generate.js'
 
 export const LABEL_MAX = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const KEY_COLUMNS = 'id, org_id, user_id, label, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
+/** Never `token_hash`, never `raw_key` — a list shows metadata only. */
+export const KEY_COLUMNS = 'id, org_id, user_id, label, kind, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
 
 export interface ApiKeyRecord {
   id: string
   org_id: string
   user_id: string
   label: string
+  /** 'key' (the desktop API page) or 'connect_link' (the "Koppla din AI" page). */
+  kind: 'key' | 'connect_link'
   token_prefix: string
   scopes: string[]
   expires_at: string | null
@@ -83,10 +86,18 @@ export async function mintApiKey(
     expiresAt = new Date(input.expires_at).toISOString()
   }
 
+  return insertKey(supabase, { org_id: orgId, user_id: userId, label, scopes: scopes.value, expires_at: expiresAt, kind: 'key' })
+}
+
+/** THE one insert: generate, store the hash (and, for a connect link only, the raw key). */
+async function insertKey(
+  supabase: SupabaseClient,
+  row: { org_id: string; user_id: string; label: string; scopes: string[]; expires_at: string | null; kind: ApiKeyRecord['kind'] },
+): Promise<MintOutcome> {
   const { raw, hash, prefix } = await generateApiKey()
   const { data, error } = await supabase
     .from('api_keys')
-    .insert({ org_id: orgId, user_id: userId, label, token_hash: hash, token_prefix: prefix, scopes: scopes.value, expires_at: expiresAt })
+    .insert({ ...row, token_hash: hash, token_prefix: prefix, raw_key: row.kind === 'connect_link' ? raw : null })
     .select(KEY_COLUMNS)
     .single()
   if (error || !data) {
@@ -94,6 +105,85 @@ export async function mintApiKey(
     return { ok: false, status: 500, error: 'mint_failed' }
   }
   return { ok: true, raw, record: data as unknown as ApiKeyRecord }
+}
+
+// ── The connect link ("Koppla din AI", owner list 2026-12-16 §11) ───────────────────────────
+// A full-access key (read + write, like "Full access" on the desktop page) whose raw value is kept
+// so its owner can copy the ready-made address again any day. At most ONE live link per account
+// (partial UNIQUE in the DB); a new one replaces the old, which stops working at once. Only ever
+// read back for the signed-in owner (`userId` filter on every query). The raw key is plain text by
+// the owner's decision ("security last"); encryption outside the DB / OAuth is the later step.
+
+/** The label every connect link carries — shown on the desktop page's key list. */
+export const CONNECT_LINK_LABEL = 'Koppla din AI'
+const CONNECT_LINK_SCOPES = ['read', 'write']
+
+export type ConnectLinkRead =
+  | { ok: true; link: { raw: string; record: ApiKeyRecord } | null }
+  | { ok: false; status: 500; error: string }
+
+/** The caller's live connect link (raw key + metadata), or null. */
+export async function getConnectLink(supabase: SupabaseClient, params: { orgId: string; userId: string }): Promise<ConnectLinkRead> {
+  const { data, error } = await supabase
+    .from('api_keys')
+    .select(`${KEY_COLUMNS}, raw_key`)
+    .eq('org_id', params.orgId)
+    .eq('user_id', params.userId)
+    .eq('kind', 'connect_link')
+    .is('revoked_at', null)
+    .maybeSingle()
+  if (error) {
+    console.error('[api-keys] connect link read failed', error.message)
+    return { ok: false, status: 500, error: 'read_failed' }
+  }
+  if (!data) return { ok: true, link: null }
+  const { raw_key, ...record } = data as unknown as ApiKeyRecord & { raw_key: string | null }
+  // an expired link (none are minted with an expiry, but the column exists) is no link
+  if (!raw_key || (record.expires_at && Date.parse(record.expires_at) <= Date.now())) return { ok: true, link: null }
+  return { ok: true, link: { raw: raw_key, record } }
+}
+
+/** Revoke the caller's live connect link (if any). Returns the revoked row, or null when there was none. */
+async function revokeConnectLink(supabase: SupabaseClient, params: { orgId: string; userId: string }): Promise<{ ok: true; record: ApiKeyRecord | null } | { ok: false }> {
+  const { data, error } = await supabase
+    .from('api_keys')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('org_id', params.orgId)
+    .eq('user_id', params.userId)
+    .eq('kind', 'connect_link')
+    .is('revoked_at', null)
+    .select(KEY_COLUMNS)
+  if (error) {
+    console.error('[api-keys] connect link revoke failed', error.message)
+    return { ok: false }
+  }
+  return { ok: true, record: ((data ?? [])[0] as unknown as ApiKeyRecord | undefined) ?? null }
+}
+
+/** Make a new connect link; the old one (if any) stops working first. */
+export async function createConnectLink(
+  supabase: SupabaseClient,
+  params: { orgId: string; userId: string; role: MemberRole },
+): Promise<MintOutcome & { replaced?: ApiKeyRecord | null }> {
+  const { orgId, userId, role } = params
+  if (requiresCoachRole(CONNECT_LINK_SCOPES) && !(COACH_ROLES as readonly string[]).includes(role)) {
+    return { ok: false, status: 403, error: 'write_key_requires_coach' }
+  }
+  const old = await revokeConnectLink(supabase, { orgId, userId })
+  if (!old.ok) return { ok: false, status: 500, error: 'mint_failed' }
+  const r = await insertKey(supabase, { org_id: orgId, user_id: userId, label: CONNECT_LINK_LABEL, scopes: CONNECT_LINK_SCOPES, expires_at: null, kind: 'connect_link' })
+  return r.ok ? { ...r, replaced: old.record } : r
+}
+
+/** Delete (revoke) the caller's connect link — it stops working at once. No link → 404. */
+export async function deleteConnectLink(
+  supabase: SupabaseClient,
+  params: { orgId: string; userId: string },
+): Promise<{ ok: true; record: ApiKeyRecord } | { ok: false; status: 404 | 500; error: string }> {
+  const r = await revokeConnectLink(supabase, params)
+  if (!r.ok) return { ok: false, status: 500, error: 'revoke_failed' }
+  if (!r.record) return { ok: false, status: 404, error: 'not_found' }
+  return { ok: true, record: r.record }
 }
 
 /** The org's keys (coach) or only the caller's (athlete) — metadata + creator name, never the hash. */
