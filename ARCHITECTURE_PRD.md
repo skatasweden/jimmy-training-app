@@ -22,7 +22,7 @@
 >   only); the sidebar's account footer is Kontoinställningar. Phone (2026-11-26, spec
 >   `docs/superpowers/specs/2026-11-26-social-feed-design.md` §5.1): a five-tab bottom bar with
 >   training icons and labels (Idag · Program · Favoriter · Flöde · Konto); Konto opens a sheet
->   with Förmåga (read-only) · Kontoinställningar · Historik (`accountMenu()`); a sideways swipe
+>   with Min profil · Förmåga · Kravprofiler · Kontoinställningar · Historik · Koppla din AI (`accountMenu()`); a sideways swipe
 >   on Idag/Program/Favoriter/Flöde moves to the neighbouring tab (`shell/useTabSwipe.ts`, §8.2) —
 >   `app/DESIGN_SYSTEM.md` "The phone".
 > - **Program page** (`/o/:orgId/train/programs`, redesigned 2026-11-27): every program as a post
@@ -157,8 +157,8 @@ surface is mobile-first (few words, big targets). Both must be usable on both.
 **One chrome — `app/src/components/shell/AppShell.tsx` (2026-08-23; one space 2026-11-22; the Konto sheet 2026-11-26).** Every signed-in page
 (`/konto`, `/utforska/:id`, coach, train) renders inside it: desktop ≥ `lg` a paper sidebar (wordmark →
 Träna → Bygg → Kontoinställningar/Logga ut), phone a sticky wordmark row and a five-tab bottom bar
-(Idag · Program · Favoriter · Flöde · Konto) whose Konto tab opens a `Sheet` with Förmåga ·
-Kontoinställningar · Historik; on the four tab pages a horizontal swipe moves to the neighbouring
+(Idag · Program · Favoriter · Flöde · Konto) whose Konto tab opens a `Sheet` with Min profil · Förmåga ·
+Kravprofiler · Kontoinställningar · Historik · Koppla din AI; on the four tab pages a horizontal swipe moves to the neighbouring
 tab in `bottomTabs()` order (`components/shell/useTabSwipe.ts`, spec social §8.2 — never on a
 sub-page or with a dialog open). The tree is declared ONCE in `components/shell/nav-tree.ts`
 (`buildNavTree` / `bottomTabs` / `accountMenu` / `settingsLink`) — a new page gets its link there,

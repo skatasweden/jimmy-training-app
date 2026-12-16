@@ -35,7 +35,6 @@ export function ProfilesPage() {
 
   return (
     <>
-      <p className="mt-4"><Link to={href('/train/abilities')} className="link-arrow inline-flex min-h-[44px] items-center">{t('profiles:backToAbilities')}</Link></p>
       <h1 className="mb-3 mt-2 text-[clamp(2rem,1.5rem+2vw,2.6rem)]">{t('profiles:title')}</h1>
       <p className="mb-8 text-[0.95rem] leading-[1.6] text-muted">{t('profiles:list.lead')}</p>
       {list.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}

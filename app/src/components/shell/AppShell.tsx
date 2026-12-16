@@ -40,7 +40,8 @@ export function AppShell() {
   const space = useMySpace()
   const spaceId = space?.id ?? null
   const groups = useMemo<NavGroup[]>(() => buildNavTree(t, spaceId), [t, spaceId])
-  const tabs = useMemo(() => bottomTabs(t, spaceId), [t, spaceId])
+  const { user } = useAuth()
+  const tabs = useMemo(() => bottomTabs(t, spaceId, user?.id), [t, spaceId, user?.id])
   const swipe = useTabSwipe(tabs)
   const qc = useQueryClient()
   // everything is marked out of date; what is on the screen is asked for again (and awaited)

@@ -27,7 +27,7 @@
  * solid when it is the page you are on. Details inside a solid shape are drawn in the paper
  * colour. Drawn for this app; no icon library.
  */
-export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell' | 'link'
+export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell' | 'link' | 'target' | 'sliders'
 
 const PAPER = '#f6f5f1'
 const base = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
@@ -75,6 +75,23 @@ export function NavIcon({ name, active = false }: { name: NavIconName; active?: 
           <path {...shape} d="M3.5 17.5a8.5 8.5 0 1 1 17 0v.5a1.25 1.25 0 0 1-1.25 1.25H4.75A1.25 1.25 0 0 1 3.5 18v-.5Z" />
           <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="m12 15.5 3.6-4.6M7.4 12.6l.9.5M12 8.4v1M16.6 12.6l-.9.5" />
           <circle cx="12" cy="15.5" r="1.3" fill={active ? PAPER : 'currentColor'} />
+        </svg>
+      )
+    case 'sliders':
+      return (
+        <svg {...base} {...marker}>
+          <path {...stroke} strokeWidth={active ? 2.75 : 1.75} d="M4 7h16M4 12h16M4 17h16" />
+          <circle {...shape} fill={active ? 'currentColor' : PAPER} cx="9" cy="7" r="2.1" />
+          <circle {...shape} fill={active ? 'currentColor' : PAPER} cx="15.5" cy="12" r="2.1" />
+          <circle {...shape} fill={active ? 'currentColor' : PAPER} cx="7.5" cy="17" r="2.1" />
+        </svg>
+      )
+    case 'target':
+      return (
+        <svg {...base} {...marker}>
+          <circle {...shape} cx="12" cy="12" r="8.75" />
+          <circle {...stroke} stroke={active ? PAPER : 'currentColor'} cx="12" cy="12" r="5" />
+          <circle cx="12" cy="12" r="1.5" fill={active ? PAPER : 'currentColor'} />
         </svg>
       )
     case 'link':
