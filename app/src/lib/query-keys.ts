@@ -41,6 +41,7 @@ export const qk = {
   /** The org's API keys + the generated integration prompt (slice 8). */
   apiKeys: (orgId: string) => ['org', orgId, 'api-keys'] as const,
   apiPrompt: (orgId: string) => ['org', orgId, 'api-prompt'] as const,
+  connectLink: (orgId: string) => ['org', orgId, 'connect-link'] as const,
   /** What the signed-in person can do (max heart rate, FTP, pace, a max per exercise) + their zone table. */
   abilities: (orgId: string) => ['org', orgId, 'abilities'] as const,
   profile: () => ['me', 'profile'] as const,

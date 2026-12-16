@@ -37,7 +37,7 @@ const MEMBERSHIP_COLUMNS = 'org_id, role, created_at'
 const EVENT_COLUMNS = 'event_type, occurred_at, org_id, details, performed_by_display_name, ip_address, user_agent'
 const FAVORITE_COLUMNS = 'org_id, workout_id, created_at'
 // Never token_hash: the export lists the key's metadata, not a credential.
-const API_KEY_COLUMNS = 'org_id, label, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
+const API_KEY_COLUMNS = 'org_id, label, kind, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
 // Raw columns only, no workout embed — skip_note is personal data (an athlete's reason for skipping a session).
 const PLAN_ITEM_COLUMNS =
   'id, org_id, assignment_id, program_day_id, workout_id, position, scheduled_date, scheduled_date_overridden, is_optional, label, notes, status, skip_note, session_id, source, status_changed_at, created_at, updated_at'

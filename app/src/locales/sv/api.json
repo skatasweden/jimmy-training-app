@@ -8,6 +8,22 @@
     "done": "Klar",
     "revoke": "Återkalla"
   },
+  "connect": {
+    "confirmDelete": "Radera länken? Den slutar fungera direkt.",
+    "confirmRenew": "Den gamla länken slutar fungera. Skapa ny?",
+    "copied": "Kopierad",
+    "copy": "Kopiera länk",
+    "copyFailed": "Kunde inte kopiera. Försök igen.",
+    "create": "Skapa länk",
+    "delete": "Radera",
+    "hidden": "Länken är dold",
+    "howTo": "Så här gör du",
+    "renew": "Skapa ny",
+    "title": "Koppla din AI",
+    "warning": "Dela inte länken. Den ger full tillgång till ditt konto.",
+    "yesDelete": "Ja, radera",
+    "yesRenew": "Ja, skapa ny"
+  },
   "connector": {
     "copy": "Kopiera adressen",
     "intro": "Lägg till appen som en connector i Claude (MCP). Då kan Claude läsa och ändra allt i ditt konto mitt i ett samtal — bygga pass, fylla i din förmåga och logga träning — även från Claude-appen i telefonen.",

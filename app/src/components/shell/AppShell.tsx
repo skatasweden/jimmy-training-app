@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
 import { useMySpace } from '@/hooks/useOrganizations'
 import { Sheet } from '@/components/ui/Sheet'
-import { bottomTabs, buildNavTree, isLeafActive, settingsLink, type NavGroup, type NavLeaf } from './nav-tree'
+import { bottomTabs, buildNavTree, connectAiLink, isLeafActive, settingsLink, type NavGroup, type NavLeaf } from './nav-tree'
 import { NavGroups } from './NavLinks'
 import { NavIcon } from './icons'
 import { NotificationBell } from './NotificationBell'
@@ -95,15 +95,21 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** User-scoped rows under every tree: Kontoinställningar · Logga ut. */
-function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNavigate?: () => void }) {
+/** User-scoped rows under every tree: Koppla din AI · Kontoinställningar · Logga ut. */
+function AccountLinks({ spaceId, dense = false, onNavigate }: { spaceId: string | null; dense?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation('common')
   const { user, signOut } = useAuth()
   const settings = settingsLink(t)
+  const connect = spaceId ? connectAiLink(t, spaceId) : null
   const row = `flex items-center ${dense ? 'min-h-[40px] text-[0.95rem]' : 'min-h-[44px] text-[1rem]'} text-muted transition-colors duration-200 hover:text-ink`
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
+      {connect ? (
+        <NavLink to={connect.to} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+          {connect.label}
+        </NavLink>
+      ) : null}
       <NavLink to={settings.to} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {settings.label}
       </NavLink>
@@ -127,7 +133,7 @@ function Sidebar({ groups, spaceId }: { groups: NavGroup[]; spaceId: string | nu
         <NavGroups groups={groups} dense />
       </nav>
       <div className="mt-6 border-t border-line-soft pt-4">
-        <AccountLinks dense />
+        <AccountLinks spaceId={spaceId} dense />
       </div>
     </aside>
   )

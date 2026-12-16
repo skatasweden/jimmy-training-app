@@ -10,6 +10,8 @@ export interface ApiKeyRecord {
   org_id: string
   user_id: string
   label: string
+  /** 'key' (made on the API page) or 'connect_link' (the "Koppla din AI" page). */
+  kind: 'key' | 'connect_link'
   token_prefix: string
   scopes: string[]
   expires_at: string | null
@@ -43,6 +45,40 @@ export function useRevokeApiKey(orgId: string) {
   return useMutation({
     mutationFn: (keyId: string) => apiJson<{ id: string; revoked_at: string }>(`/api/api-keys/${orgId}/${keyId}`, { method: 'DELETE' }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) }),
+  })
+}
+
+/** Your connect link ("Koppla din AI"): the raw key — only ever returned to you — and its metadata. */
+export interface ConnectLink { key: string; record: Omit<ApiKeyRecord, 'created_by_name'> }
+
+export function useConnectLink(orgId: string | undefined) {
+  return useQuery({
+    queryKey: qk.connectLink(orgId ?? ''),
+    queryFn: async () => (await apiJson<{ link: ConnectLink | null }>(`/api/api-keys/${orgId}/connect-link`)).link,
+    enabled: !!orgId,
+  })
+}
+
+/** Make a link; an existing one stops working at once ("Skapa ny"). */
+export function useCreateConnectLink(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => (await apiJson<{ link: ConnectLink }>(`/api/api-keys/${orgId}/connect-link`, { method: 'POST' })).link,
+    onSuccess: (link) => {
+      qc.setQueryData(qk.connectLink(orgId), link)
+      void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) })
+    },
+  })
+}
+
+export function useDeleteConnectLink(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiJson<{ id: string; revoked_at: string }>(`/api/api-keys/${orgId}/connect-link`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.setQueryData(qk.connectLink(orgId), null)
+      void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) })
+    },
   })
 }
 

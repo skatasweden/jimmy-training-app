@@ -8,6 +8,22 @@
     "done": "Valmis",
     "revoke": "Peru"
   },
+  "connect": {
+    "confirmDelete": "Poistetaanko linkki? Se lakkaa toimimasta heti.",
+    "confirmRenew": "Vanha linkki lakkaa toimimasta. Luodaanko uusi?",
+    "copied": "Kopioitu",
+    "copy": "Kopioi linkki",
+    "copyFailed": "Kopiointi ei onnistunut. Yritä uudelleen.",
+    "create": "Luo linkki",
+    "delete": "Poista",
+    "hidden": "Linkki on piilotettu",
+    "howTo": "Näin se toimii",
+    "renew": "Luo uusi",
+    "title": "Yhdistä tekoälysi",
+    "warning": "Älä jaa linkkiä. Se antaa täyden pääsyn tiliisi.",
+    "yesDelete": "Kyllä, poista",
+    "yesRenew": "Kyllä, luo uusi"
+  },
   "connector": {
     "copy": "Kopioi osoite",
     "intro": "Lisää sovellus Claudeen connectorina (MCP). Silloin Claude voi lukea ja muuttaa kaikkea tililläsi kesken keskustelun — rakentaa treenejä, täyttää kykysi ja kirjata treenejä — myös puhelimen Claude-sovelluksesta.",

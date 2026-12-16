@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { copyToClipboard } from '@/lib/clipboard'
+import { connectorUrl } from '@/lib/connector'
 import { apiErrorText } from '@/lib/api-errors'
 import { FULL_ACCESS, useApiKeys, useApiPrompt, useMintApiKey, useRevokeApiKey, type ApiKeyRecord, type MintedKey } from '@/hooks/useApiKeys'
 import { Badge } from '@/components/ui/Badge'
@@ -62,10 +63,7 @@ export function ApiKeysPage() {
   )
 }
 
-/** The MCP endpoint of this origin; with a key, the secret URL Claude's connector dialog takes (it has no field for a header). */
-export function connectorUrl(key?: string | null): string {
-  return `${window.location.origin}/api/v1/mcp${key ? `/${key}` : ''}`
-}
+export { connectorUrl }
 
 /**
  * Claude as a connector (MCP): the URL to paste and the three steps. A key can only be read right
