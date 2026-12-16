@@ -236,8 +236,8 @@ function ItemHead({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] 
 
 /**
  * The requirement as the middle of a bar, its value under the line: your dot lands left of it when
- * you are under, right of it when you are over. The distance stands on the dot's side — red under
- * ("−20 %"), green over ("+9 %") — so the bar explains itself without words (Erik 2026-12-16).
+ * you are under, right of it when you are over. The distance stands on the dot's side — calm ink under
+ * ("−20 %"), green over ("+9 %") — never red, under is a direction, not a failure — so the bar explains itself without words (Erik 2026-12-16).
  * Without a value the bar is drawn empty, so the requirement still shows where it sits.
  */
 function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
@@ -251,7 +251,7 @@ function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[]
   const percent = place ? Math.round(Math.abs(place.off) * 100) : 0
   const from = place ? Math.min(place.pos, 0.5) : 0.5
   const to = place ? Math.max(place.pos, 0.5) : 0.5
-  const tone = met ? 'bg-accent' : 'bg-danger'
+  const tone = met ? 'bg-accent' : 'bg-ink'
   return (
     <div className="mt-3" data-testid="target-bar" data-pos={place ? place.pos.toFixed(2) : undefined}>
       <div className="relative h-5" aria-hidden="true">
@@ -261,7 +261,7 @@ function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[]
         {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${tone}`} style={{ left: `${place.pos * 100}%` }} /> : null}
       </div>
       <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.85rem] font-semibold leading-[1.3] tabular-nums">
-        <span className="text-danger" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
+        <span className="text-ink" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
         <span className="text-center font-medium text-ink" aria-label={t('gap.requirement', { value: text(item.target_value, item.unit) })}>{text(item.target_value, item.unit)}</span>
         <span className="text-right text-accent" data-testid={place && met ? 'target-word' : undefined}>{place && met ? (percent === 0 ? '✓' : t('gap.plus', { percent })) : ''}</span>
       </div>
