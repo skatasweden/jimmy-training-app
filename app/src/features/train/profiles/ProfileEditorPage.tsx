@@ -8,7 +8,7 @@ import { parseNum } from '@/lib/session'
 import {
   OWN_TEST_CATEGORIES, PROFILE_LEVELS, PROFILE_SOURCES,
   useAbilityCatalog, useCreateOwnTest, useCreateProfile, useProfileItems, useSaveProfile,
-  type CatalogAbility, type OwnTestCategory, type ProfileItem, type ProfileItemInput, type ProfileLevel, type ProfileSource,
+  type CatalogAbility, type OwnTestCategory, type ProfileSummary, type ProfileItem, type ProfileItemInput, type ProfileLevel, type ProfileSource,
 } from '@/hooks/useRequirementProfiles'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { Input } from '@/components/ui/Input'
@@ -18,7 +18,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
 import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
-import { abilityName, profileName, useLang, useUnit } from './profile-text'
+import { abilityName, levelName, profileName, useLang, useUnit } from './profile-text'
 
 const LABEL = 'mb-2 block text-[0.95rem] font-medium text-ink'
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
@@ -98,12 +98,12 @@ export function ProfileEditorPage() {
   const href = useOrgHref()
   const lang = useLang()
   const existing = useProfileItems(orgId, profileId)
-  const [start, setStart] = useState<{ name: string; description: string; status: 'draft' | 'approved'; items: DraftItem[] } | null>(profileId ? null : { name: '', description: '', status: 'draft', items: [] })
+  const [start, setStart] = useState<{ name: string; description: string; status: 'draft' | 'approved'; items: DraftItem[]; level_names?: ProfileSummary['level_names'] } | null>(profileId ? null : { name: '', description: '', status: 'draft', items: [] })
 
   useEffect(() => {
     if (start || !existing.data) return
     const p = existing.data
-    setStart({ name: p.name, description: p.description ?? '', status: p.status, items: p.items_list.map((i) => fromItem(i, lang)) })
+    setStart({ name: p.name, description: p.description ?? '', status: p.status, items: p.items_list.map((i) => fromItem(i, lang)), level_names: p.level_names })
   }, [existing.data, start, lang])
 
   const back = profileId ? `/train/profiles/${profileId}` : '/train/profiles'
@@ -134,7 +134,7 @@ export function ProfileEditorPage() {
 export function ProfileForm({ orgId, profileId, start }: {
   orgId: string
   profileId: string | null
-  start: { name: string; description: string; status: 'draft' | 'approved'; items: DraftItem[] }
+  start: { name: string; description: string; status: 'draft' | 'approved'; items: DraftItem[]; level_names?: ProfileSummary['level_names'] }
 }) {
   const { t } = useTranslation(['profiles', 'common'])
   const href = useOrgHref()
@@ -208,7 +208,7 @@ export function ProfileForm({ orgId, profileId, start }: {
       <section aria-labelledby="profile-items-head" className="space-y-4">
         <h2 id="profile-items-head" className={H2}>{t('profiles:editor.items')}</h2>
         <Pills label={t('profiles:gap.level')} options={PROFILE_LEVELS} value={level} onChange={setLevel}
-          render={(l) => (count(l) ? `${t(`profiles:levels.${l}`)} (${count(l)})` : t(`profiles:levels.${l}`))} />
+          render={(l) => (count(l) ? `${levelName(start, l, t)} (${count(l)})` : levelName(start, l, t))} />
         {shown.length === 0 ? <p className="text-[0.9rem] text-muted">{t('profiles:editor.levelEmpty')}</p> : (
           <ol className="m-0 list-none space-y-4 p-0" data-testid="profile-editor-items">
             {shown.map((d, n) => (

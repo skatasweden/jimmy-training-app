@@ -19,7 +19,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CARD, DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/components/soft/soft'
 import { DraftTag } from './ProfilesPage'
-import { profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
+import { levelName, profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
 
 /** The filter over the tested items (Erik 2026-12-16): all of them, the ones under the requirement, the ones that meet it. */
 const SHOW = ['all', 'weak', 'strong'] as const
@@ -119,10 +119,10 @@ export function ProfileGapPage() {
 
       {p.levels.length > 1 ? (
         <div className="mb-6">
-          <Segmented size="lg" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => t(`profiles:levels.${l}`)} />
+          <Segmented size="lg" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => levelName(p, l, t)} />
         </div>
       ) : (
-        <p className={`mb-6 ${META}`}>{t('profiles:gap.level')}: {t(`profiles:levels.${data.level}`)}</p>
+        <p className={`mb-6 ${META}`}>{t('profiles:gap.level')}: {levelName(p, data.level, t)}</p>
       )}
 
       {data.items.length === 0 ? <EmptyState text={t('profiles:gap.empty')} /> : (

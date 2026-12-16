@@ -68,6 +68,10 @@ describe('requirement profiles', () => {
     copyId = c.id
     expect(c).toMatchObject({ kind: 'user', own: true, status: 'draft', items: moguls.items })
     expect((await api('PATCH', `/api/abilities/${orgId}/profiles/${copyId}`, alva.token, { name: 'Min puckel', status: 'approved' })).status).toBe(200)
+    // own names of the levels (a climbing grade band), checked
+    const named = await json<Summary & { level_names: Record<string, string> }>(await api('PATCH', `/api/abilities/${orgId}/profiles/${copyId}`, alva.token, { level_names: { starter: 'V0–V2', recreational: ' V3–V5 ' } }))
+    expect(named.level_names).toEqual({ starter: 'V0–V2', recreational: 'V3–V5' })
+    expect((await api('PATCH', `/api/abilities/${orgId}/profiles/${copyId}`, alva.token, { level_names: { pro: 'V10' } })).status).toBe(400)
     const replaced = await json<Summary>(await api('PUT', `/api/abilities/${orgId}/profiles/${copyId}/items`, alva.token, {
       items: [{ ability_key: 'vertical_jump_cm', level: 'recreational', target_value: 40, weight: 5 }],
     }))

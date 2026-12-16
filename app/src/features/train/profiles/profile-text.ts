@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { formatClock, formatNumber } from '@/lib/coach'
 import { pickDescription, pickName } from '@/lib/content-name'
 import { useExerciseName } from '@/hooks/useExerciseName'
-import type { CatalogAbility, ProfileItem, ProfileSummary } from '@/hooks/useRequirementProfiles'
+import type { CatalogAbility, ProfileItem, ProfileLevel, ProfileSummary } from '@/hooks/useRequirementProfiles'
 
 /**
  * Words for the requirement-profile pages: a profile's name in the reader's language (the
@@ -21,6 +21,11 @@ export function useLang(): string {
 
 export function profileName(p: Pick<ProfileSummary, 'name' | 'translations'>, lang: string): string {
   return pickName(p.name, p.translations, undefined, lang)
+}
+
+/** A level's name in one profile: its own (a climbing grade band, "V0–V2") or the app's word. */
+export function levelName(p: { level_names?: ProfileSummary['level_names'] } | null | undefined, level: ProfileLevel, t: (key: string) => string): string {
+  return p?.level_names?.[level] ?? t(`profiles:levels.${level}`)
 }
 
 export function profileDescription(p: Pick<ProfileSummary, 'description' | 'translations'>, lang: string): string | null {

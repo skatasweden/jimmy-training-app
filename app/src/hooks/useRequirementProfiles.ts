@@ -27,6 +27,8 @@ export interface ProfileSummary {
   status: 'draft' | 'approved'
   copied_from: string | null
   levels: ProfileLevel[]
+  /** The profile's own names of its levels (a climbing grade band); a missing one = the app's word. */
+  level_names: Partial<Record<ProfileLevel, string>>
   items: number
   updated_at: string
 }

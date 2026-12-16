@@ -40,6 +40,7 @@ interface ProfileRow {
   status: 'draft' | 'approved'
   visibility: 'private' | 'followers' | 'public'
   copied_from: string | null
+  level_names: Partial<Record<Level, string>> | null
   created_at: string
   updated_at: string
 }
@@ -62,7 +63,7 @@ interface ItemRow {
   exercises?: { id: string; name: string; translations: Tr | null } | Array<{ id: string; name: string; translations: Tr | null }> | null
 }
 
-const PROFILE_COLUMNS = 'id, kind, owner_user_id, name, description, translations, status, visibility, copied_from, created_at, updated_at'
+const PROFILE_COLUMNS = 'id, kind, owner_user_id, name, description, translations, status, visibility, copied_from, level_names, created_at, updated_at'
 const ITEM_COLUMNS = 'id, ability_key, exercise_id, per_body_weight, level, target_value, weight, source, source_note, sex, age_min, age_max, status, sort, exercises(id, name, translations)'
 
 export interface ProfileSummaryDto {
@@ -78,6 +79,8 @@ export interface ProfileSummaryDto {
   copied_from: string | null
   /** The levels the profile has targets for. */
   levels: Level[]
+  /** The profile's own names of its levels (a climbing grade band, "V0–V2"); a missing one = the app's word. */
+  level_names: Partial<Record<Level, string>>
   items: number
   updated_at: string
 }
@@ -144,7 +147,7 @@ function toSummary(p: ProfileRow, items: Array<{ level: Level }>, userId: string
   const levels = LEVELS.filter((l) => items.some((i) => i.level === l))
   return {
     id: p.id, kind: p.kind, own: p.owner_user_id === userId, name: p.name, description: p.description, translations: p.translations ?? {},
-    status: p.status, copied_from: p.copied_from, levels, items: items.length, updated_at: p.updated_at,
+    status: p.status, copied_from: p.copied_from, levels, level_names: p.level_names ?? {}, items: items.length, updated_at: p.updated_at,
   }
 }
 
@@ -271,6 +274,13 @@ function normalizeMeta(body: Record<string, unknown>, partial: boolean): { ok: t
     }
     out.translations = t
   }
+  if ('level_names' in body) {
+    const n = body.level_names
+    if (!isObject(n) || Object.entries(n).some(([k, v]) => !(LEVELS as readonly string[]).includes(k) || typeof v !== 'string' || !v.trim() || v.length > 24)) {
+      return { ok: false, status: 400, error: 'invalid_level_names', message: `level_names is { "<level>": "<name of at most 24 characters>" } for the levels ${LEVELS.join(', ')}.` }
+    }
+    out.level_names = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, (v as string).trim()]))
+  }
   if ('status' in body) {
     if (body.status !== 'draft' && body.status !== 'approved') return { ok: false, status: 400, error: 'invalid_status', message: 'status is "draft" or "approved".' }
     out.status = body.status
@@ -377,7 +387,7 @@ export async function copyProfile(supabase: SupabaseClient, orgId: string, userI
   if (!p) return { ok: false, status: 404, error: 'not_found' }
   const { data, error } = await supabase.from('requirement_profiles').insert({
     kind: 'user', org_id: orgId, owner_user_id: userId, name: p.row.name.slice(0, 120), description: p.row.description,
-    translations: p.row.translations ?? {}, status: 'draft', copied_from: p.row.id,
+    translations: p.row.translations ?? {}, level_names: p.row.level_names ?? {}, status: 'draft', copied_from: p.row.id,
   }).select('id').single()
   if (error || !data) return { ok: false, status: 500, error: 'write_failed' }
   const newId = (data as { id: string }).id

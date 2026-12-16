@@ -47,7 +47,7 @@ import { ProfileForm, toItemInputs, type DraftItem } from './ProfileEditorPage'
 
 const summary = (over: Partial<ProfileSummary>): ProfileSummary => ({
   id: 'p', kind: 'system', own: false, name: 'Profil', description: null, translations: {}, status: 'draft', copied_from: null,
-  levels: ['recreational', 'competitive'], items: 3, updated_at: '2026-12-16T00:00:00Z', ...over,
+  levels: ['recreational', 'competitive'], level_names: {}, items: 3, updated_at: '2026-12-16T00:00:00Z', ...over,
 })
 
 const item = (over: Partial<GapItem>): GapItem => ({
@@ -163,6 +163,16 @@ describe('Kravprofiler — the gap to one profile', () => {
     // an app profile: copy, never edit or delete
     expect(screen.getByRole('button', { name: 'Skapa egen kravprofil utifrån den här' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Redigera' })).toBeNull()
+  })
+
+  it('a profile with its own level names (climbing grades) shows them instead of the app\'s words', () => {
+    gapState.data = {
+      profile: summary({ id: 'c1', name: 'Klättring', levels: ['starter', 'recreational', 'competitive', 'elite'], level_names: { starter: 'V0–V2', recreational: 'V3–V5', competitive: 'V6–V9', elite: 'V10–V17' } }),
+      level: 'starter', items: [], focus: [], met_share: null, tested: 0, not_tested: 0, note: 'physical_prerequisites_not_skill',
+    }
+    renderGap()
+    const levels = within(screen.getByRole('group', { name: 'Nivå' }))
+    expect(levels.getAllByRole('button').map((b) => b.textContent)).toEqual(['V0–V2', 'V3–V5', 'V6–V9', 'V10–V17'])
   })
 
   it('an own profile offers Redigera and Radera, and Radera asks first', () => {

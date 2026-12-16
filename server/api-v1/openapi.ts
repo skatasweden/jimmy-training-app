@@ -916,7 +916,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     id: uuid, kind: { type: 'string', enum: ['system', 'user'], description: 'system = made by the app (read-only, copy it to change it); user = your own.' }, own: { type: 'boolean' },
     name: str(), description: nullable(str()), translations: trMap,
     status: { type: 'string', enum: ['draft', 'approved'], description: 'draft = the targets are not reviewed yet — say so to the person.' },
-    copied_from: nullable(uuid), levels: { type: 'array', items: levelEnum }, items: { type: 'integer' }, updated_at: ts,
+    copied_from: nullable(uuid), levels: { type: 'array', items: levelEnum },
+    level_names: { type: 'object', additionalProperties: str(), description: 'The profile\'s own names of its levels, { "<level>": "<name>" } — a climbing grade band ("V0–V2"). A missing level uses the app\'s word (Start / Motion / Tävling / Elit). Writable on your own profile (≤ 24 characters each).' },
+    items: { type: 'integer' }, updated_at: ts,
   })
   const profileItemProps = {
     ability_key: { type: 'string', description: 'A catalog key (GET /abilities/catalog).' },
@@ -930,8 +932,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const profileItem = obj({ id: uuid, exercise: nullable(obj({ id: uuid, name: str(), translations: trMap })), ...profileItemProps })
   const profileFull = obj({ ...(profileSummary.properties as Record<string, Schema>), items_list: { type: 'array', items: profileItem } })
   const profileItemInput = obj({ ...profileItemProps, exercise_id: { ...uuid, description: 'one_rm_kg only: the lift.' } }, ['ability_key', 'level', 'target_value'])
-  const profileInput = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['name'])
-  const profilePatch = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, status: { type: 'string', enum: ['draft', 'approved'] } })
+  const levelNames: Schema = { type: 'object', additionalProperties: str(24), description: '{ "<level>": "<name>" } — your own names of the levels, e.g. climbing grades { "starter": "V0–V2" }.' }
+  const profileInput = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, level_names: levelNames, items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['name'])
+  const profilePatch = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, level_names: levelNames, status: { type: 'string', enum: ['draft', 'approved'] } })
   const profileItemsInput = obj({ items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['items'])
   const gapItem = obj({
     ...(profileItem.properties as Record<string, Schema>), unit: str(), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' },
