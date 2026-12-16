@@ -120,17 +120,24 @@ const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', forma
 
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
-  { method: 'get', path: '/openapi.json', summary: 'This document.', response: { schema: 'OpenApiDocument' } },
+  { method: 'get', path: '/openapi.json', summary: 'This document — or a part of it (1.12.0): the whole document is larger than one MCP answer.', response: { schema: 'OpenApiDocument' }, query: [
+    { name: 'view', schema: { type: 'string', enum: ['full', 'index'], default: 'full' }, description: 'index = a small table of contents instead of the document: every tag with its endpoints (method, path, one-line summary). Start here, then fetch the part you need with tag or path.' },
+    { name: 'tag', schema: { type: 'string' }, description: 'Only the endpoints of this tag (the first path segment, e.g. workouts, sessions) and the schemas they use — a valid OpenAPI document of its own.' },
+    { name: 'path', schema: { type: 'string' }, description: 'Only this path (every method), written as in the document, e.g. /sessions/{id}/complete, and the schemas it uses.' },
+  ] },
   { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' }, query: [
     { name: 'via', schema: { type: 'string', enum: ['http', 'mcp'], default: 'http' }, description: 'mcp = the same rules worded for a reader that uses the MCP tools (1.4.0).' },
   ] },
 
   // ── exercises ──
-  { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true }, query: [
-    { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring).' },
+  { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true, compact: 'ExerciseCompact' }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring, every language).' },
     { name: 'movement_pattern', schema: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, description: 'Filter by movement pattern.' },
     { name: 'load_type', schema: { type: 'string', enum: [...LOAD_TYPES] }, description: 'Filter by load type.' },
     { name: 'equipment', schema: { type: 'string', enum: [...EQUIPMENT] }, description: 'Filter by one equipment tag.' },
+    { name: 'has_video', schema: { type: 'string', enum: ['true', 'false'] }, description: 'true = only exercises with a video (uploaded or linked); false = only those WITHOUT one, in the order to film them (plank and push-ups first, then the most used in workouts) (1.12.0).' },
+    { name: 'view', schema: { type: 'string', enum: ['full', 'compact'], default: 'full' }, description: 'compact = each exercise as { id, name, movement_pattern, load_type, equipment } only (`ExerciseCompact`, about 120 characters each): 200 fit in one answer. For picking exercises; read one in full with GET /exercises/{id} (1.12.0).' },
+    { name: 'lang', schema: { type: 'string', pattern: '^[a-z]{2,3}$' }, description: 'With view=compact: `name` in this language (e.g. en, fi) when the exercise has it, else English, else the Swedish original (1.12.0).' },
     ...PAGINATION,
   ] },
   { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
@@ -519,6 +526,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     video_url: nullable(str()), media: obj({ image: nullable(media), video: nullable(media) }), code: nullable(str()),
     created_by: nullable(uuid), created_at: ts, updated_at: ts,
   })
+  const exerciseCompact = obj({
+    id: uuid, name: { ...str(), description: 'In the `lang` asked for when the exercise has it, else English, else the Swedish original.' },
+    movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
+    equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } },
+  }, ['id', 'name', 'movement_pattern', 'load_type', 'equipment'])
+  ;(exerciseCompact as { description?: string }).description = 'An exercise in short (1.12.0, `?view=compact`): enough to pick one for a workout row.'
   const exerciseInput = obj({
     name: { ...str(EXERCISE_NAME_MAX), description: 'The name in Swedish (the original).' }, name_en: nullable(str(EXERCISE_NAME_MAX)),
     translations: { type: 'object', additionalProperties: exerciseTranslation, description: 'Every other language at once (1.11.0), replacing what is there: { "en": { "name": "…" }, "fi": { "name": "…" } }. To change one language, PUT /exercises/:id/translations/:lang.' },
@@ -959,6 +972,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     error: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS), description: 'Same value as `code`.' },
     code: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS) },
     message: str(), details: { type: 'object', additionalProperties: true, description: '`reason` carries the engine\'s specific code when applicable.' },
+    hint: { type: 'string', description: 'What to do instead (1.12.0): which endpoint to call or which value to send — specific to details.reason when there is one.' },
     request_id: uuid,
   }, ['error', 'code', 'message', 'request_id'])
 
@@ -1064,7 +1078,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
-    ExerciseTranslationInput: exerciseTranslation, ExerciseNames: exerciseNames,
+    ExerciseTranslationInput: exerciseTranslation, ExerciseNames: exerciseNames, ExerciseCompact: exerciseCompact,
     CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
@@ -1109,7 +1123,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
     }
     const okStatus = r.response.status ?? 200
     const dataSchema = r.response.list
-      ? { type: 'object', properties: { data: { type: 'array', items: ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
+      ? { type: 'object', properties: { data: { type: 'array', items: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
       : r.response.schema === 'PromptText' || r.response.schema === 'OpenApiDocument'
         ? ref(r.response.schema)
         : { type: 'object', properties: { data: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, required: ['data'] }
@@ -1165,4 +1179,115 @@ function scopeOf(r: V1RouteEntry): string {
   const segment = r.path.split('/').filter(Boolean)[0] ?? ''
   if (segment === 'me' || segment === 'openapi.json' || segment === 'prompt') return 'any'
   return `${RESOURCE_BY_SEGMENT[segment] ?? segment}:${r.method === 'get' ? 'read' : 'write'}`
+}
+
+// ── The document in parts (1.12.0) ───────────────────────────────────────────────────────────
+/**
+ * The whole document is ~340 000 characters — more than one MCP tool answer (140 000) and more
+ * than an AI should read to find one endpoint. So it can be read in parts: a small index (every
+ * tag with its endpoints and a one-line summary), then one tag or one path at a time — each part
+ * a valid OpenAPI document with only the schemas its endpoints use.
+ */
+export const OPENAPI_VIEWS = ['full', 'index'] as const
+const SUMMARY_LINE_MAX = 140
+
+/** The tag of a route: its first path segment (the same rule the document uses). */
+export function tagOf(path: string): string {
+  return path.split('/').filter(Boolean)[0] ?? 'root'
+}
+
+/** The first sentence of a summary, at most SUMMARY_LINE_MAX characters. */
+export function oneLine(summary: string): string {
+  const first = summary.split(/(?<=\.)\s/)[0].trim()
+  return first.length > SUMMARY_LINE_MAX ? `${first.slice(0, SUMMARY_LINE_MAX - 1).trimEnd()}…` : first
+}
+
+export interface OpenApiIndex {
+  version: string
+  how_to_read: string
+  tags: Array<{ name: string; endpoints: Array<{ method: string; path: string; summary: string }> }>
+}
+
+export function buildOpenApiIndex(): OpenApiIndex {
+  const tags = new Map<string, OpenApiIndex['tags'][number]['endpoints']>()
+  for (const r of V1_ROUTES) {
+    const list = tags.get(tagOf(r.path)) ?? []
+    list.push({ method: r.method.toUpperCase(), path: honoPathToOpenApi(r.path), summary: oneLine(r.summary) })
+    tags.set(tagOf(r.path), list)
+  }
+  return {
+    version: V1_VERSION,
+    how_to_read: 'GET /openapi.json?tag=<name> = the endpoints of one tag with their parameters, bodies and schemas; ?path=<path> = one path. Both are valid OpenAPI documents. Without parameters: the whole document (large).',
+    tags: [...tags].map(([name, endpoints]) => ({ name, endpoints })),
+  }
+}
+
+/** Every `#/components/schemas/<name>` the value refers to. */
+function refsIn(value: unknown, out: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const v of value) refsIn(v, out)
+  } else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if (k === '$ref' && typeof v === 'string' && v.startsWith('#/components/schemas/')) out.add(v.slice('#/components/schemas/'.length))
+      else refsIn(v, out)
+    }
+  }
+}
+
+/** `/sessions/:id`, `/sessions/{id}/` or `sessions/{id}` → `/sessions/{id}`. */
+export function normalizeDocPath(raw: string): string {
+  const p = honoPathToOpenApi(raw.trim()).replace(/\/+$/, '')
+  return p.startsWith('/') ? p : `/${p}`
+}
+
+export type OpenApiPartResult =
+  | { ok: true; document: Record<string, unknown> }
+  | { ok: false; error: 'invalid_tag' | 'invalid_path'; message: string }
+
+/**
+ * One part of the full document: the paths of `tag` and/or the one `path` (both = the path, if it
+ * is in the tag), with only the component schemas those paths reach. Pure.
+ */
+export function openApiPart(full: Record<string, unknown>, filter: { tag?: string; path?: string }): OpenApiPartResult {
+  const paths = full.paths as Record<string, Record<string, { tags?: string[] }>>
+  let keep = Object.keys(paths)
+  if (filter.tag !== undefined) {
+    const tag = filter.tag.trim().toLowerCase()
+    keep = keep.filter((p) => tagOf(p) === tag)
+    if (keep.length === 0) {
+      const known = [...new Set(Object.keys(paths).map(tagOf))]
+      return { ok: false, error: 'invalid_tag', message: `Unknown tag "${filter.tag}". Tags: ${known.join(', ')}.` }
+    }
+  }
+  if (filter.path !== undefined) {
+    const wanted = normalizeDocPath(filter.path)
+    keep = keep.filter((p) => p === wanted)
+    if (keep.length === 0) {
+      return { ok: false, error: 'invalid_path', message: `No endpoint at "${filter.path}"${filter.tag !== undefined ? ` in tag ${filter.tag}` : ''}. Paths are written like /sessions/{id}/complete.` }
+    }
+  }
+  const partPaths = Object.fromEntries(keep.map((p) => [p, paths[p]]))
+  const components = full.components as { schemas: Record<string, unknown>; [k: string]: unknown }
+  const needed = new Set<string>()
+  refsIn(partPaths, needed)
+  const queue = [...needed]
+  while (queue.length > 0) {
+    const name = queue.pop() as string
+    const found = new Set<string>()
+    refsIn(components.schemas[name], found)
+    for (const n of found) if (!needed.has(n)) {
+      needed.add(n)
+      queue.push(n)
+    }
+  }
+  const usedTags = new Set(keep.map(tagOf))
+  return {
+    ok: true,
+    document: {
+      ...full,
+      tags: ((full.tags as Array<{ name: string }>) ?? []).filter((t) => usedTags.has(t.name)),
+      paths: partPaths,
+      components: { ...components, schemas: Object.fromEntries(Object.entries(components.schemas).filter(([n]) => needed.has(n))) },
+    },
+  }
 }

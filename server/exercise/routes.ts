@@ -2,7 +2,8 @@
  * /api/exercises — the ONE shared exercise list (spec 2026-11-22 §4.4). The `:orgId` in the path
  * is the caller's own space (membership check = "you are signed in and this is your space"); the
  * exercises themselves belong to nobody.
- *   GET    /:orgId                                 the whole list (search + filters)       read.ts
+ *   GET    /:orgId                                 the whole list (search + filters;       read.ts
+ *                                                  has_video=false = the ones to film, in order)
  *   POST   /:orgId                                 get-or-create by name (201 new / 200 existing) create.ts
  *   GET    /:orgId/:exerciseId                                                             read.ts
  *   PATCH  /:orgId/:exerciseId                     409 exercise_exists on a name clash     update.ts
@@ -22,7 +23,7 @@ import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { requireBoundObject, requireMembership, requireRole } from '../middleware/org-access.js'
 import { createExercise } from './create.js'
-import { listExercises, readExercise, readExerciseRow } from './read.js'
+import { listExercises, parseHasVideo, readExercise, readExerciseRow } from './read.js'
 import { softDeleteExercise, updateExercise } from './update.js'
 import { listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from './translations.js'
 import { declaredTooLarge, isMediaKind, setExerciseMedia, signExerciseMedia } from './media.js'
@@ -48,6 +49,7 @@ export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
       movement_pattern: c.req.query('movement_pattern'),
       load_type: c.req.query('load_type'),
       equipment: c.req.query('equipment'),
+      has_video: parseHasVideo(c.req.query('has_video')),
     })
     if (!list) return c.json({ error: 'list_failed' }, 500)
     return c.json(list)

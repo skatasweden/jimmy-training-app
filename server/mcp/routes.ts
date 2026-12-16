@@ -28,7 +28,7 @@ import { describeTools, mcpTools, ToolInputError, type V1Call } from './tools.js
 /**
  * Claude takes about 150 000 characters per tool result; past this the model is told to ask for
  * less. (The whole OpenAPI document is larger than that — which is why the guide lists every
- * endpoint itself, see prompt.ts endpointIndex.)
+ * endpoint itself, see prompt.ts endpointIndex, and get_api_description reads it in parts.)
  */
 export const TOOL_RESULT_MAX_CHARS = 140_000
 
@@ -80,7 +80,7 @@ export function createMcpRoutes(deps: AppDeps, root: Hono<AppEnv>): Hono<AppEnv>
     )
     const text = await res.text()
     if (text.length > TOOL_RESULT_MAX_CHARS) {
-      return { isError: true, text: `The answer is ${text.length} characters — too large for one tool result. Ask for less: a smaller limit with offset, a narrower search, or one object at a time.` }
+      return { isError: true, text: `The answer is ${text.length} characters — too large for one tool result. Ask for less: view compact where the tool offers it (search_exercises), a smaller limit with offset, a narrower search, or one object at a time; the API description comes in parts (get_api_description: view index, then one tag or path).` }
     }
     return { isError: res.status >= 400, text: text.length > 0 ? text : `HTTP ${res.status}` }
   }

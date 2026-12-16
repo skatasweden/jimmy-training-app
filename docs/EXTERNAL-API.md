@@ -16,7 +16,8 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.11.0** (2026-12-16): exercise names in every language, deleting and
+> **Current version: 1.11.0** (2026-12-16) — 1.12.0 pending (§3.3m: the compact exercise list, the
+> exercises without a video, the API description in parts, `hint` on every error): exercise names in every language, deleting and
 > restoring a session, changing its note and effort directly, a correction keeps its date
 > (§3.3l). 1.10.0: the image and the video of an exercise you added (§3.3k). 1.9.0: program reviews, the rating on every public program, the
 > friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
@@ -519,6 +520,40 @@ day.
   endpoint and the `/.well-known/*` OAuth probes stay as they are (§3.6), and the connect link is
   only one `kind` of key.
 
+### 3.3n 1.12.0 — compact lists, the API description in parts, errors that help (2026-12-17, additive)
+
+The owner's list of 2026-12-16 (§8 exercises, §9 API for AI): the exercise list (200 at a time)
+and `openapi.json` were too large for one MCP answer (`TOOL_RESULT_MAX_CHARS` = 140 000), and an
+error said what was wrong but not what to do. No new route — new query parameters on two existing
+ones and one new field on every error. `V1_VERSION` is set at merge.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /exercises?view=compact` (+ `lang`) | `server/exercise/read.ts` `listExercises` → `toExerciseCompact` | Each exercise as `ExerciseCompact` `{ id, name, movement_pattern, load_type, equipment }` — ~140 characters a row against ~590 (locally; more in prod, where Sara's exercises carry descriptions), so a page of 200 is ~28 000 characters. `lang` (e.g. `en`, `fi`) names each exercise in that language, else English, else the Swedish original. Default `view=full` is unchanged. Unknown `view` / `lang` → `validation_error` (`invalid_view` / `invalid_language`). |
+| `GET /exercises?has_video=false` / `true` | `listExercises` (`has_video`) | `false` = only exercises without a video (no uploaded clip and no `video_url`), in the order to film them: `VIDEO_PRIORITY` first (`planka`, `armhavningar`), then by how many workout rows use the exercise, then by name. `true` = only those with one. Also on the in-app list (`GET /api/exercises/:orgId?has_video=`, the "Demovideo" filter on Övningar). Anything else → `validation_error` `invalid_has_video` (in-app: no filter). |
+| `GET /openapi.json?view=index` | `server/api-v1/openapi.ts` `buildOpenApiIndex` | A table of contents, ~16 000 characters: `{ version, how_to_read, tags: [{ name, endpoints: [{ method, path, summary }] }] }`, the summary cut to its first sentence (≤ 140 characters). |
+| `GET /openapi.json?tag=<tag>` / `?path=<path>` | `openApiPart` | One part of the document: the paths of one tag (the first path segment, e.g. `sessions`) and/or one path (`/sessions/{id}/complete`, or written as a route, `/sessions/:id/complete`), with only the component schemas those paths reach — a valid OpenAPI 3.1 document. The whole document is ~340 000 characters; the largest tag part (`sessions`) ~69 000, the largest path part ~30 000. Unknown tag / path → `validation_error` `invalid_tag` / `invalid_path` (the message lists the tags). Without parameters: the whole document, as before. |
+
+**Errors that help.** Every error body carries `hint` — what to do instead, in words an AI can act
+on (which endpoint to call, which value to send): the hint for `details.reason` when
+`REASON_HINTS` has one (`invalid_exercise`, `invalid_prescription`, `session_in_progress`,
+`mode_locked`, `program_in_use`, `not_your_exercise`, `plan_changed`, …), else the hint for the
+`code` (`ERROR_CODE_HINTS`, typed so a new code without a hint does not compile). The envelope is
+now `{ error, code, message, hint, details?, request_id }`; nothing was removed or renamed. A tool
+call that fails answers the same body (MCP: `isError`), and a missing tool argument says what to
+give ("Missing argument: workout_id. Give it: The workout.").
+
+**MCP.** `get_api_description` = `GET /openapi.json` with `view` / `tag` / `path`.
+`search_exercises` takes `view`, `lang` and `has_video` (its default answer is unchanged). The
+"too large for one tool result" answer points at both. The integration prompt and the MCP
+instructions say all three.
+
+**Exercises added** (migration `20261217300001_more_shared_exercises.sql`, data only): Burpees,
+Thrusters, Wall balls, Double unders, Toes-to-bar, Pull-ups, Bänkpress (barbell), Löpning,
+Roddmaskin, Cykel — each inserted only when no live shared exercise has that name, with English
+and Finnish in `translations` and fixed ids so its Down block removes exactly these rows (and only
+when nothing uses them).
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -566,7 +601,7 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (68 incl. `api_request`; the program-review tools are in §3.3j): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
+**Tools** (74 incl. `api_request`; the program-review tools are in §3.3j): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
@@ -574,7 +609,7 @@ would need the key anyway).
 `list_sessions`, `get_session`, `get_current_session`, `start_session`, `log_set`,
 `remove_set_log`, `complete_session`, `abandon_session`, `import_session`, `correct_session`,
 `update_session_notes`, `delete_session`, `restore_session`, `list_deleted_sessions`,
-`get_exercise_names`, `translate_exercise`, `set_session_description`; the social routes (§3.3h): `search_people`, `get_person`,
+`get_exercise_names`, `translate_exercise`, `set_session_description`, `get_api_description` (1.12.0); the social routes (§3.3h): `search_people`, `get_person`,
 `follow_person`, `unfollow_person`, `list_notifications`, `mark_notifications_read`,
 `accept_follow_request`, `decline_follow_request`, `list_followers`, `list_following`,
 `remove_follower`, `get_profile`, `update_profile`, `get_feed`, `get_person_posts`, `get_post`,

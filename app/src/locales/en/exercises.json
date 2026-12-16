@@ -57,6 +57,7 @@
     "filterEquipment": "Equipment",
     "filterLoad": "Load",
     "filterMovement": "Movement pattern",
+    "filterVideo": "Demo video",
     "hasImage": "Image",
     "hasVideo": "Video",
     "new": "New exercise",
@@ -64,7 +65,10 @@
     "search": "Search exercises",
     "searchPlaceholder": "Search by name …",
     "sharedLead": "One shared list. Everybody uses the same exercises, so training can be compared.",
-    "title": "Exercises"
+    "title": "Exercises",
+    "videoMissingLead": "The exercises without a video, in the order they need filming: plank and push-ups first, then the ones used in the most workouts.",
+    "video_missing": "No video",
+    "video_present": "Has video"
   },
   "loadType": {
     "bodyweight": "Bodyweight",

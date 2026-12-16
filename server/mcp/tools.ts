@@ -90,6 +90,8 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'whoami', title: 'Who am I', route: 'get /me', description: 'Check the connection: whose account and space this is (user_id, space name) and what the key may do. Call it first.' },
   { name: 'get_guide', title: 'The full guide', route: 'get /prompt', fixedQuery: { via: 'mcp' }, description: 'The complete rulebook of the app, as text: how workouts, programs, abilities, zones and sessions work, how to write a workout so the app\'s clocks run it, worked examples, the error codes, and a list of every endpoint (for api_request). Read it once before you build or change a workout or a program.' },
 
+  { name: 'get_api_description', title: 'The API description, in parts', route: 'get /openapi.json', description: 'The OpenAPI description of the HTTP API, a part at a time (the whole is too large for one answer). Start with view "index": every tag with its endpoints and a one-line summary. Then ask for one tag (e.g. "workouts") or one path (e.g. "/sessions/{id}/complete"): its parameters, body and every schema it uses. Use it when get_guide does not say enough about a field.' },
+
   // ── abilities ──
   { name: 'get_onboarding', title: 'Onboarding questions', route: 'get /onboarding', description: 'The questions to ask a new person about what they can do (body weight, main lifts, max heart rate, FTP, running pace, VO2max) — one at a time, with which are already answered and exactly how to save each answer. Use it before building the first program for somebody whose `complete` is false.' },
   { name: 'get_abilities', title: 'Read abilities', route: 'get /abilities', description: 'What the person can do: the entered values, what their logged training says (estimated max per lift, and a `suggestion` when the logs point higher than the entered max — tell the person), and their own zone table in heart rate, watts and pace.' },
@@ -112,7 +114,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'remove_exercise_max', title: 'Remove the max in a lift', route: 'delete /abilities/exercises/:id', path: id('exercise_id', 'The exercise whose entered max to remove.'), description: 'Remove the entered max of one exercise. The estimate from the logs, if there is one, is used instead.' },
 
   // ── exercises ──
-  { name: 'search_exercises', title: 'Search exercises', route: 'get /exercises', description: 'Search the ONE exercise list every account shares. Always search before adding: a workout row needs an exercise id, and reusing the same exercise is what makes training comparable.' },
+  { name: 'search_exercises', title: 'Search exercises', route: 'get /exercises', description: 'Search the ONE exercise list every account shares. Always search before adding: a workout row needs an exercise id, and reusing the same exercise is what makes training comparable. Use view "compact" (with lang, e.g. "en") for long lists — id, name, movement_pattern, load_type and equipment only, so 200 fit in one answer. has_video false = the exercises that still lack a video, in the order to film them.' },
   { name: 'get_exercise_names', title: 'Exercise names in every language', route: 'get /exercises/names', description: 'Every exercise\'s name in every language at once: { exercise id: { sv, en, fi … } }. Compact — use it to find an id by name, or to see which exercises still lack a translation.' },
   { name: 'translate_exercise', title: 'Translate an exercise', route: 'put /exercises/:id/translations/:lang', path: { ...id('exercise_id', 'The exercise.'), lang: { arg: 'lang', description: 'Language code other than sv, e.g. en or fi.' } }, description: 'Add or correct an exercise\'s name (and optional description) in one language. The Swedish name is the original and is not changed here. Any account may translate.' },
   { name: 'add_exercise', title: 'Add an exercise', route: 'post /exercises', description: 'Add an exercise to the shared list — get-or-create by name: a name that already exists answers the existing exercise and changes nothing. Use movement_pattern "locomotion" for running, cycling, rowing and skiing.' },
@@ -269,7 +271,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
       let path = route.path
       for (const { param, arg } of pathArgs) {
         const value = args[arg]
-        if ((typeof value !== 'string' || value.length === 0) && !(typeof value === 'number' && Number.isInteger(value))) throw new ToolInputError(`Missing argument: ${arg}`)
+        if ((typeof value !== 'string' || value.length === 0) && !(typeof value === 'number' && Number.isInteger(value))) throw new ToolInputError(`Missing argument: ${arg}. Give it: ${String(properties[arg]?.description ?? arg)}`)
         path = path.replace(`:${param}`, encodeURIComponent(String(value)))
       }
       const query: Record<string, string> = { ...spec.fixedQuery }
@@ -308,7 +310,7 @@ const API_REQUEST: McpTool = {
   toCall(args) {
     const method = typeof args.method === 'string' ? (args.method.toUpperCase() as HttpMethod) : null
     if (!method || !HTTP_METHODS.includes(method)) throw new ToolInputError(`method must be one of ${HTTP_METHODS.join(', ')}`)
-    if (typeof args.path !== 'string' || !args.path.startsWith('/')) throw new ToolInputError('path must start with "/" and is relative to /api/v1, e.g. "/workouts"')
+    if (typeof args.path !== 'string' || !args.path.startsWith('/')) throw new ToolInputError('path must start with "/" and is relative to /api/v1, e.g. "/workouts". Every path: get_api_description with view "index".')
     const query: Record<string, string> = {}
     if (args.query !== undefined && args.query !== null) {
       if (typeof args.query !== 'object' || Array.isArray(args.query)) throw new ToolInputError('query must be an object of name → value')

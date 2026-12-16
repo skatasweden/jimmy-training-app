@@ -58,6 +58,8 @@ export interface ExerciseFilters {
   movement_pattern?: MovementPattern | ''
   load_type?: LoadType | ''
   equipment?: Equipment | ''
+  /** true = only with a video; false = only without one, in the order to film them. */
+  has_video?: boolean
 }
 
 export interface MediaUrls { image: string | null; video: string | null; expires_in: number }
@@ -69,12 +71,13 @@ function toSearch(filters: ExerciseFilters): string {
   if (filters.movement_pattern) p.set('movement_pattern', filters.movement_pattern)
   if (filters.load_type) p.set('load_type', filters.load_type)
   if (filters.equipment) p.set('equipment', filters.equipment)
+  if (filters.has_video !== undefined) p.set('has_video', String(filters.has_video))
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 export function useExercises(orgId: string | undefined, filters: ExerciseFilters = {}) {
-  const key = { q: filters.q?.trim() || undefined, movement_pattern: filters.movement_pattern || undefined, load_type: filters.load_type || undefined, equipment: filters.equipment || undefined }
+  const key = { q: filters.q?.trim() || undefined, movement_pattern: filters.movement_pattern || undefined, load_type: filters.load_type || undefined, equipment: filters.equipment || undefined, has_video: filters.has_video === undefined ? undefined : String(filters.has_video) }
   return useQuery({
     queryKey: qk.exercises(orgId ?? '', key),
     queryFn: () => apiJson<Exercise[]>(`/api/exercises/${orgId}${toSearch(filters)}`),

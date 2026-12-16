@@ -151,6 +151,27 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(res.raw).toContain('too large for one tool result')
   })
 
+  it('1.12.0 — get_api_description reads the API description in parts, each small enough for one answer', async () => {
+    const index = await call<{ tags: Array<{ name: string; endpoints: unknown[] }> }>(key, 'get_api_description', { view: 'index' })
+    expect(index.isError).toBe(false)
+    expect(index.body.tags.map((t) => t.name)).toContain('sessions')
+    const part = await call<{ paths: Record<string, unknown> }>(key, 'get_api_description', { tag: 'sessions' })
+    expect(part.isError).toBe(false)
+    expect(Object.keys(part.body.paths).every((p) => p.startsWith('/sessions'))).toBe(true)
+    const one = await call<{ paths: Record<string, unknown> }>(key, 'get_api_description', { path: '/sessions/{id}/complete' })
+    expect(Object.keys(one.body.paths)).toEqual(['/sessions/{id}/complete'])
+    const bad = await call<{ code: string; details: { reason: string }; hint: string }>(key, 'get_api_description', { tag: 'nope' })
+    expect(bad).toMatchObject({ isError: true, body: { code: 'validation_error', details: { reason: 'invalid_tag' } } })
+    expect(bad.body.hint).toContain('view=index')
+  })
+
+  it('1.12.0 — search_exercises in the compact view: id, name, type and equipment only', async () => {
+    const res = await call<{ data: Array<Record<string, unknown>> }>(key, 'search_exercises', { view: 'compact', limit: 200 })
+    expect(res.isError).toBe(false)
+    expect(res.body.data.length).toBeGreaterThan(0)
+    for (const ex of res.body.data) expect(Object.keys(ex).sort()).toEqual(['equipment', 'id', 'load_type', 'movement_pattern', 'name'])
+  })
+
   it('api_request cannot leave /api/v1 and cannot call the MCP endpoint itself', async () => {
     // percent-escapes are read the way the router reads them: "/%6Dcp" is "/mcp"; a path that does not decode is refused
     for (const path of ['/../user/profile', '/mcp', `/mcp/${key}`, '/../../api/health', '/%6Dcp', '/%6dc%70/x', '/%2e%2e/user/profile', '/%zz']) {
@@ -165,9 +186,13 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(bad.isError).toBe(true)
     expect(bad.body).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_value' } })
     const missing = await call<string>(key, 'get_workout', {})
-    expect(missing).toMatchObject({ isError: true, raw: 'Missing argument: workout_id' })
-    const gone = await call<{ code: string }>(key, 'get_workout', { workout_id: crypto.randomUUID() })
+    expect(missing.isError).toBe(true)
+    expect(missing.raw.startsWith('Missing argument: workout_id. Give it: ')).toBe(true)
+    const gone = await call<{ code: string; hint: string }>(key, 'get_workout', { workout_id: crypto.randomUUID() })
     expect(gone).toMatchObject({ isError: true, body: { code: 'not_found' } })
+    // 1.12.0 — every error also says what to do instead
+    expect(gone.body.hint).toContain('GET /workouts')
+    expect((bad.body as { hint?: string }).hint).toBeTruthy()
     // an unknown tool is a protocol error, not a tool result
     const res = await rpc(key, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'nope', arguments: {} } })
     expect(((await res.json()) as Rpc).error).toEqual({ code: -32602, message: 'Unknown tool: nope' })
