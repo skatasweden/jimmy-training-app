@@ -76,7 +76,6 @@
       "weak": "Heikkoudet"
     },
     "showsEmpty": {
-      "all": "",
       "strong": "Mitään vaatimusta ei ole vielä täytetty.",
       "weak": "Täytät vaatimuksen kaikessa, mitä olet testannut."
     },

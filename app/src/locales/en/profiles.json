@@ -76,7 +76,6 @@
       "weak": "Weaknesses"
     },
     "showsEmpty": {
-      "all": "",
       "strong": "No requirement is met yet.",
       "weak": "You meet the requirement in everything you have tested."
     },
