@@ -78,7 +78,7 @@ const step = (index: number, position: number, set_number: number, set_count: nu
 /** Knäböj 2 × 5 @ 80 kg (rest 120) then Planka 2 × 45 s (rest 30) — as the server would script it. */
 const base = (): Session => ({
   id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: new Date().toISOString(), completed_at: null,
-  athlete_notes: null, rpe_session: null, corrects_session_id: null,
+  athlete_notes: null, rpe_session: null, corrects_session_id: null, is_test: false,
   workout: { id: 'w1', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 },
   day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
   program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },

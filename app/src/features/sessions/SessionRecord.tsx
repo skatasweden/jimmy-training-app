@@ -27,6 +27,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
         <h1 className="text-[clamp(1.6rem,1.2rem+1.5vw,2.2rem)] leading-[1.1]">{sessionTitle(s, t, names)}</h1>
         {s.status !== 'completed' ? <Badge variant="faint">{t(`sessions:status.${s.status}`)}</Badge> : null}
         {s.corrects_session_id ? <Badge variant="faint">{t('sessions:record.correctedFrom')}</Badge> : null}
+        {s.is_test ? <Badge variant="faint">{t('sessions:history.testBadge')}</Badge> : null}
       </div>
       <p className="mt-2 font-mono text-[0.8rem] tracking-[0.04em] uppercase text-faint">
         {formatDate(s.started_at, i18n.language)} · {formatTime(s.started_at, i18n.language)}

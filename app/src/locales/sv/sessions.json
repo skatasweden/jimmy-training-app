@@ -122,6 +122,7 @@
   "history": {
     "empty": "Inga pass ännu. Starta ditt första från Idag.",
     "notFound": "Passet hittades inte.",
+    "testBadge": "Test",
     "title": "Historik"
   },
   "media": {
@@ -167,6 +168,8 @@
     "date": "{{date}}",
     "editNotes": "Ändra anteckning och RPE",
     "editPost": "Ändra inlägget",
+    "isTest": "Det här var ett test",
+    "isTestHint": "Räknas inte i statistik, förmågor eller flödet.",
     "notes": "Anteckning",
     "notesSecret": "Hemlig anteckning",
     "rpe": "RPE {{n}}",

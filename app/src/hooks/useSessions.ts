@@ -131,6 +131,8 @@ export interface SessionListItem {
   athlete_notes: string | null
   rpe_session: number | null
   corrects_session_id: string | null
+  /** A test run: kept, never counted in statistics, abilities or the feed. */
+  is_test: boolean
   workout: Snapshot['workout']
   day: Snapshot['day']
   program: Snapshot['program']
@@ -433,15 +435,17 @@ export function useRestoreSession(orgId: string) {
   })
 }
 
-/** The note and the effort, changed directly — no correction. */
+/** The note, the effort and "this was a test", changed directly — no correction. */
 export function useUpdateSessionNotes(orgId: string, sessionId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { athlete_notes?: string | null; rpe_session?: number | null }) =>
+    mutationFn: (body: { athlete_notes?: string | null; rpe_session?: number | null; is_test?: boolean }) =>
       apiJson<Session>(`/api/sessions/${orgId}/${sessionId}`, { method: 'PATCH', body: JSON.stringify(body) }),
-    onSuccess: (s) => {
+    onSuccess: (s, body) => {
       qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
+      // a test session counts in nothing: the estimates from the logs and the questions after it change
+      if ('is_test' in body) void qc.invalidateQueries({ queryKey: qk.abilities(orgId) })
     },
   })
 }

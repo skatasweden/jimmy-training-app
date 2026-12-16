@@ -111,6 +111,7 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-display text-[1.15rem] leading-[1.2] text-ink">{sessionTitle(s, t, names)}</span>
             {s.status !== 'completed' ? <Badge variant={s.status === 'in_progress' ? 'accent' : 'faint'}>{t(`sessions:status.${s.status}`)}</Badge> : null}
+            {s.is_test ? <Badge variant="faint">{t('sessions:history.testBadge')}</Badge> : null}
           </span>
           <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{formatDate(s.started_at, i18n.language)}{s.program ? ` · ${names.program(s.program)}` : ''}</span>
         </span>

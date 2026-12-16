@@ -6,7 +6,7 @@ import { SessionRecord } from './SessionRecord'
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: null, program_day_id: null, plan_item_id: null, workout_id: 'w1', status: 'completed',
-  started_at: '2026-11-26T08:00:00Z', completed_at: '2026-11-26T09:00:00Z', athlete_notes: 'Knät kändes', rpe_session: 8, corrects_session_id: null,
+  started_at: '2026-11-26T08:00:00Z', completed_at: '2026-11-26T09:00:00Z', athlete_notes: 'Knät kändes', rpe_session: 8, corrects_session_id: null, is_test: false,
   workout: { id: 'w1', name: 'Ben', slug: 'ben', description: null, est_duration_min: null }, day: null, program: null,
   summary: { rows_total: 1, rows_logged: 1, done: 1, adjusted: 0, skipped: 0 }, athlete: { user_id: 'u1', display_name: 'Alva' }, created_at: '', updated_at: '',
   workout_cover_url: null,

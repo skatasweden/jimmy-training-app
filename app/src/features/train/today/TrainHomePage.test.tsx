@@ -48,6 +48,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     useEndSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { ended.push(p) } }),
   }
 })
+const openQuestions: { data: unknown[] } = { data: [] }
+vi.mock('@/hooks/useAbilityTests', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/hooks/useAbilityTests')>()), useOpenQuestions: () => openQuestions }))
 vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: [{ workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } }] }) }))
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
@@ -88,7 +90,7 @@ const asg = (over: Partial<Assignment> = {}): Assignment => ({
 })
 const openSession = (): SessionListItem => ({
   id: 's-open', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: null, plan_item_id: 'a', workout_id: 'w-a',
-  status: 'in_progress', started_at: '2026-08-19T10:00:00Z', completed_at: null, athlete_notes: null, rpe_session: null, corrects_session_id: null,
+  status: 'in_progress', started_at: '2026-08-19T10:00:00Z', completed_at: null, athlete_notes: null, rpe_session: null, corrects_session_id: null, is_test: false,
   workout: { id: 'w-a', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 }, day: null,
   program: { id: 'p1', name: 'Friåkaren', schedule_mode: 'sequence' }, summary: { rows_total: 3, rows_logged: 1, done: 1, adjusted: 0, skipped: 0 },
   athlete: { user_id: 'u1', display_name: 'Alva' }, created_at: '', updated_at: '',

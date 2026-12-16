@@ -62,5 +62,33 @@
     "title": "Profil",
     "viewProfile": "Visa din profil"
   },
+  "sharing": {
+    "ai": "Den som kan se något kan också låta sin AI läsa det.",
+    "items": {
+      "abilities": {
+        "hint": "Maxvärden, zoner och tester.",
+        "label": "Förmågor"
+      },
+      "body_weight": {
+        "hint": "Din vikt bland förmågorna.",
+        "label": "Kroppsvikt"
+      },
+      "sessions": {
+        "hint": "Varje pass i detalj, set för set. Aldrig din anteckning.",
+        "label": "Pass"
+      },
+      "stats": {
+        "hint": "Antal pass, tid och kilo på din profil.",
+        "label": "Statistik"
+      }
+    },
+    "lead": "Välj för varje sak vem som får se den. Det du inte delar syns inte alls för andra.",
+    "levels": {
+      "followers": "Följare",
+      "private": "Bara jag",
+      "public": "Alla"
+    },
+    "title": "Vad du delar"
+  },
   "title": "Kontoinställningar"
 }

@@ -68,6 +68,14 @@
     "new": "Uusi",
     "requests": "Pyynnöt",
     "requestsHint": "He näkevät treenisi vasta, kun hyväksyt.",
+    "sees": {
+      "abilities": "kykysi",
+      "body_weight": "painosi",
+      "posts": "julkaisusi",
+      "sessions": "treenisi yksityiskohtaisesti",
+      "stats": "tilastosi"
+    },
+    "seesWith": "Jos hyväksyt, {{name}} näkee {{items}} — ja voi antaa tekoälynsä lukea ne.",
     "title": "Ilmoitukset"
   },
   "person": {
@@ -81,6 +89,10 @@
     "removeFollowerHint": "{{name}} ei enää näe treenejäsi. {{name}} ei saa siitä ilmoitusta, mutta voi lähettää uuden pyynnön.",
     "requestTitle": "{{name}} haluaa seurata sinua",
     "self": "Näin muut näkevät profiilisi.",
+    "sessions": "Treenit",
+    "sessionsEmpty": "Ei vielä treenejä.",
+    "sessionsHidden": "Treenejä ei jaeta kanssasi.",
+    "sessionsHint": "Jokainen treeni yksityiskohtaisesti, sarja sarjalta.",
     "stats": {
       "followers": "Seuraajat",
       "following": "Seurattavat",

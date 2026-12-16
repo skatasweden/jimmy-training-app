@@ -68,6 +68,37 @@
     "measuredOn": "Mätdag",
     "measuredOnHint": "Dagen du mätte eller testade det."
   },
+  "questions": {
+    "answer": "Svara · {{exercises}}",
+    "cardText_one": "Ett av dina senaste pass väckte en fråga. Inget ändras förrän du svarat.",
+    "cardText_other": "Dina senaste pass väckte {{count}} frågor. Inget ändras förrän du svarat.",
+    "cardTitle": "Frågor efter passet",
+    "done": {
+      "lighterStart": "Okej. De närmaste två veckorna börjar {{exercise}} lite lättare.",
+      "pain": "Vila {{exercise}} ett tag. Om det fortsätter göra ont, prata med en fysioterapeut eller läkare. Inget ändras.",
+      "saved": "Klart. Ditt max i {{exercise}} är nu {{kg}} kg.",
+      "unchanged": "Okej. Inget ändras."
+    },
+    "errors": {
+      "kg": "Skriv ett max mellan 1 och 1000 kg."
+    },
+    "firstMax": "Passet tyder på att ditt max i {{exercise}} är ungefär {{kg}} kg. Vill du spara det som ditt max?",
+    "logged": "Du loggade {{weight}} kg × {{reps}}.",
+    "newMax": "Ditt max",
+    "options": {
+      "correct": "Rätta setet",
+      "heavy_day": "Bara en tung dag",
+      "keep": "Behåll {{kg}} kg",
+      "lighter_start": "Lättare start",
+      "lower": "Sänk förmågan",
+      "notNow": "Inte nu",
+      "pain": "Jag har ont",
+      "saveMax": "Spara som max",
+      "update": "Uppdatera"
+    },
+    "over": "Passet tyder på att ditt max i {{exercise}} är ungefär {{kg}} kg (nu {{current}} kg). Uppdatera?",
+    "under": "Tyngre än vanligt idag? Planen var {{planned}} kg, du loggade {{logged}} kg."
+  },
   "strength": {
     "add": "Lägg till max",
     "edit": "Ändra",
@@ -82,6 +113,40 @@
     "title": "Styrka",
     "use": "Använd",
     "used": "Används"
+  },
+  "tests": {
+    "categories": {
+      "balance": "Balans",
+      "body": "Kropp",
+      "coordination": "Koordination",
+      "endurance": "Kondition",
+      "explosiveness": "Explosivitet",
+      "mobility": "Rörlighet",
+      "strength": "Styrka"
+    },
+    "errors": {
+      "range": "Skriv ett tal mellan {{min}} och {{max}} {{unit}}.",
+      "side": "Skriv resultatet för minst en sida."
+    },
+    "history": "Tidigare resultat",
+    "historyEmpty": "Inga resultat än.",
+    "lead": "De vanliga testerna tar ungefär 30 minuter tillsammans. Tryck på ett test för att se hur du gör och skriva in resultatet.",
+    "left": "Vänster ({{unit}})",
+    "leftShort": "V",
+    "leftWord": "vänster",
+    "notTested": "Inte testat",
+    "points": "poäng",
+    "remove": "Ta bort",
+    "removeLabel": "Ta bort {{value}} från {{date}}",
+    "result": "Resultat ({{unit}})",
+    "retest": "Testa igen {{date}}",
+    "right": "Höger ({{unit}})",
+    "rightShort": "H",
+    "rightWord": "höger",
+    "sidedHint": "Fyll i en sida eller båda.",
+    "testedOn": "Testat {{date}}",
+    "title": "Tester",
+    "undo": "Ångra"
   },
   "title": "Förmåga",
   "zones": {

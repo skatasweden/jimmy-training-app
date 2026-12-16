@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Segmented'
 import { PageColumn } from '@/components/shell/AppShell'
 import { LanguagePicker } from '@/components/language/LanguagePicker'
+import { SharingCard } from './SharingCard'
 
 /** `/konto` — "Kontoinställningar". USER-scoped (the documented exception to /o/:orgId): profile, language, password, GDPR export, activity. On the phone it is a row of the Konto sheet. */
 export function AccountPage() {
@@ -29,6 +30,7 @@ export function AccountPage() {
           <div className="space-y-6">
             <InstallCard />
             <ProfileCard />
+            <SharingCard />
             <PasswordCard />
             <GdprCard />
             <ActivityCard />

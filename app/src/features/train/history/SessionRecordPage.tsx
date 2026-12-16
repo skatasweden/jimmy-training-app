@@ -13,6 +13,7 @@ import { Button, buttonClass } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
 import { FavoriteStar } from '@/features/train/favorites/FavoriteStar'
+import { SessionQuestions } from './SessionQuestions'
 
 /**
  * `/train/history/:sessionId` — the record + "Rätta passet" for a completed session (POST correct
@@ -49,6 +50,8 @@ export function SessionRecordPage() {
         {s.workout_id ? <FavoriteStar orgId={orgId} workoutId={s.workout_id} onError={() => setError(t('sessions:errors.generic'))} /> : null}
       </div>
       <div className="mt-4"><SessionRecord session={s} /></div>
+      {s.status === 'completed' && !s.is_test ? <SessionQuestions orgId={orgId} sessionId={s.id} onCorrect={() => void onCorrect()} /> : null}
+      {s.status === 'completed' ? <TestToggle orgId={orgId} session={s} /> : null}
       {s.status === 'in_progress' ? (
         <div className="mt-8"><Link to={href(`/train/session/${s.id}`)} className={buttonClass({ size: 'athlete' })}>{t('sessions:actions.resume')}</Link></div>
       ) : null}
@@ -63,6 +66,38 @@ export function SessionRecordPage() {
         </div>
       ) : null}
       {s.status !== 'in_progress' ? <DeleteSession orgId={orgId} sessionId={s.id} /> : null}
+    </div>
+  )
+}
+
+/**
+ * "Det här var ett test" — a test run is kept but counts in nothing: not in the statistics, not in
+ * the abilities (no question, no estimate from its sets) and not in the feed. A switch, saved at once.
+ */
+export function TestToggle({ orgId, session: s }: { orgId: string; session: Session }) {
+  const { t } = useTranslation(['sessions'])
+  const save = useUpdateSessionNotes(orgId, s.id)
+  const [error, setError] = useState<string | null>(null)
+  const on = s.is_test
+  async function toggle() {
+    setError(null)
+    try { await save.mutateAsync({ is_test: !on }) } catch { setError(t('sessions:errors.generic')) }
+  }
+  return (
+    <div className="mt-8 border-t border-line pt-2" data-testid="test-toggle">
+      <button
+        type="button" role="switch" aria-checked={on} disabled={save.isPending} onClick={() => void toggle()}
+        className="flex min-h-[64px] w-full cursor-pointer items-center gap-4 py-3 text-left [touch-action:manipulation] active:bg-paper-2 disabled:opacity-60"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.98rem] font-medium text-ink">{t('sessions:record.isTest')}</span>
+          <span className="mt-0.5 block text-[0.85rem] leading-[1.45] text-muted">{t('sessions:record.isTestHint')}</span>
+        </span>
+        <span aria-hidden="true" className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${on ? 'bg-accent' : 'bg-paper-3'}`}>
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-surface shadow-card transition-[left] duration-200 ${on ? 'left-6' : 'left-1'}`} />
+        </span>
+      </button>
+      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
     </div>
   )
 }
