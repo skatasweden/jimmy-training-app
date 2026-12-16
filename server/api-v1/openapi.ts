@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.11.0'
+export const V1_VERSION = '1.12.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'

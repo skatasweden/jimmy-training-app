@@ -525,7 +525,7 @@ day.
 The owner's list of 2026-12-16 (§8 exercises, §9 API for AI): the exercise list (200 at a time)
 and `openapi.json` were too large for one MCP answer (`TOOL_RESULT_MAX_CHARS` = 140 000), and an
 error said what was wrong but not what to do. No new route — new query parameters on two existing
-ones and one new field on every error. `V1_VERSION` is set at merge.
+ones and one new field on every error. `V1_VERSION` is 1.12.0 (merged with §3.3o).
 
 | Route | Engine | What it does |
 |---|---|---|
@@ -553,6 +553,33 @@ Thrusters, Wall balls, Double unders, Toes-to-bar, Pull-ups, Bänkpress (barbell
 Roddmaskin, Cykel — each inserted only when no live shared exercise has that name, with English
 and Finnish in `translations` and fixed ids so its Down block removes exactly these rows (and only
 when nothing uses them).
+
+### 3.3o 1.12.0 — abilities you approve, tests, requirement profiles, sharing (2026-12-17, additive)
+
+The owner's list of 2026-12-16 (§2–7). All additive; one behaviour change, stated plainly:
+**the kilos of a percent-based set now come from an approved max only** (an entered max, a test,
+or an estimate the person said yes to). The estimate from the logs is still in `GET /abilities`
+(`estimated`, `effective_one_rm_kg` kept for 1.4.0 readers) but is no longer used by itself; the
+new `in_use_one_rm_kg` is the max in use, and `suggestion.reason` may be `no_max_yet`.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /abilities/catalog` | `server/ability/catalog.ts` | Every ability described once: category, kind (intensity / guide / body), storage, unit, better, sided, `texts {lang:{name,instructions}}`, `retest_weeks`, `is_standard`; `current` null = never measured. |
+| `GET`/`POST /abilities/tests`, `DELETE /abilities/tests/:id`, `POST …/:id/restore`, `POST /abilities/tests/own` | `server/ability/tests.ts` | A test result `{ability, value}` or `{ability, left, right}`; range-checked with the range in the message; an ability stored as one value (max HR, FTP, a lift's max) is set directly. Every result kept (soft delete). Own tests are private. |
+| `GET /abilities/questions`, `GET /sessions/:id/questions`, `POST /sessions/:id/questions/:exercise_id` | `server/ability/questions.ts` | The questions after a session: `over` (> 10 % at once; 2.5–10 % only after two sessions in a row), `first_max`, `under` (every planned set ≥ 10 % under the plan; "lower" only after 3 in a row, "lighter start" after > 21 days' break). At most one per exercise and session, never again once answered; test sessions raise none. |
+| `PATCH /sessions/:id` `{is_test}` | `server/session/notes.ts` | A test run: kept, never counted in statistics, the estimate, the questions or the feed. `is_test` on every Session. |
+| `GET`/`POST /requirement-profiles`, `GET`/`PATCH`/`DELETE /requirement-profiles/:id`, `PUT …/:id/items`, `POST …/:id/copy`, `GET …/:id/gap?level=` | `server/ability/profiles.ts` | Requirement profiles (the app's — Puckelpist, Klättring, draft targets — and your own) and the gap: approved values only, the weaker side of a sided test, × body weight for lifts, "not tested" never zero, `focus` = the three biggest weighted gaps; `note: physical_prerequisites_not_skill`. |
+| `PATCH /profile` `{sharing}`, `GET /people/:id` | `server/social/sharing.ts`, `server/social/profile.ts` | Sharing item by item — `body_weight` (default private), `abilities`, `stats` (followers), `sessions` (private) — each private / followers / public. Something not shared is null, as if never entered; `content.stats` may be null; `content.sessions_shared`. |
+| `GET /people/:id/sessions`, `GET /people/:id/sessions/:session_id` | `server/social/person-sessions.ts` | Another person's completed sessions set by set when they share sessions with you — never the note, the per-set notes, the post or the media. |
+
+MCP: `get_ability_catalog`, `record_test`, `list_test_results`, `delete_test_result`,
+`get_ability_questions`, `answer_ability_question`, `list_requirement_profiles`,
+`get_requirement_profile`, `get_requirement_gap`, `create_requirement_profile`,
+`copy_requirement_profile`, `set_requirement_items`, `list_person_sessions`,
+`get_person_session`; `update_session_notes` takes `is_test`, `update_profile` takes `sharing`.
+Tables: `ability_catalog`, `ability_test_results`, `ability_questions`, `requirement_profiles`,
+`requirement_profile_items`, `user_profiles.sharing`, `workout_sessions.is_test` (migrations
+`20261217000001`–`0002`, each with a Down block).
 
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
