@@ -71,6 +71,7 @@ interface SessionEmbed {
   started_at: string
   completed_at: string | null
   corrects_session_id: string | null
+  is_test?: boolean
   workout_name: string | null
   program_name: string | null
   workouts: { translations: unknown } | { translations: unknown }[] | null
@@ -91,7 +92,7 @@ export interface PostRow {
 }
 
 const POST_SELECT =
-  'id, author_id, session_id, description, published_at, created_at, updated_at, workout_sessions(started_at, completed_at, corrects_session_id, workout_name:prescription_snapshot->workout->>name, program_name:prescription_snapshot->program->>name, workouts(translations), program_assignments(programs(translations)))'
+  'id, author_id, session_id, description, published_at, created_at, updated_at, workout_sessions(started_at, completed_at, corrects_session_id, is_test, workout_name:prescription_snapshot->workout->>name, program_name:prescription_snapshot->program->>name, workouts(translations), program_assignments(programs(translations)))'
 
 /** The post rows with their session (if any). Which of them may be seen is decided before. */
 function postsQuery(supabase: SupabaseClient) {
@@ -177,6 +178,8 @@ async function buildPosts(supabase: SupabaseClient, viewerId: string, rows: Post
     if (!author) return []
     const s = embedOf(r)
     if (r.session_id !== null && !s) return []
+    // a session marked as a test never reaches the feed (the owner's list 2026-12-16 §2)
+    if (s?.is_test) return []
     const list = media.get(r.id) ?? []
     const exerciseNames: Record<string, string> = {}
     for (const m of list) if (m.exercise_id && names.has(m.exercise_id)) exerciseNames[m.exercise_id] = names.get(m.exercise_id)!

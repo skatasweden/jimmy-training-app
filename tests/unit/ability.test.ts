@@ -114,7 +114,8 @@ describe('learning from the logs', () => {
     expect(suggestionFor(100, 102.5)).toEqual({ one_rm_kg: 102.5, reason: 'logged_more' }) // exactly 2.5 %
     expect(suggestionFor(100, 102)).toBeNull()
     expect(suggestionFor(120, 100)).toBeNull()
-    expect(suggestionFor(null, 100)).toBeNull()
+    // 1.12.0: nothing approved yet — the estimate is offered, never used by itself
+    expect(suggestionFor(null, 100)).toEqual({ one_rm_kg: 100, reason: 'no_max_yet' })
     expect(suggestionFor(100, null)).toBeNull()
   })
 })

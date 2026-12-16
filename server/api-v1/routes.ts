@@ -80,6 +80,9 @@ import { parsePosition, parseSetNumber, parseStatusFilter as parseSessionStatus 
 import { buildOnboarding } from '../ability/onboarding.js'
 import { readAbilities } from '../ability/read.js'
 import { readAbilityHistory } from '../ability/history.js'
+import { readCatalog } from '../ability/catalog.js'
+import { answerQuestion, readOpenQuestions, readSessionQuestions } from '../ability/questions.js'
+import { createOwnTest, listTests, recordTest, removeTest, restoreTest } from '../ability/tests.js'
 import { deleteExerciseMax, deleteMetric, setExerciseMax, setMetric, type AbilityResult } from '../ability/write.js'
 import { listMembers } from '../organization/members.js'
 import { readOptionalJsonBody } from '../lib/body.js'
@@ -673,6 +676,66 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await readAbilityHistory(supabase, c.get('orgId'), userId, { metric: c.req.query('metric'), exercise_id: c.req.query('exercise_id') })
     if (!r.ok) return engineError(c, r)
     return page(c, r.entries, parsePagination(c))
+  })
+  // 1.12.0 — the catalog, tests and the questions after a session (the same engines as the app)
+  app.get('/abilities/catalog', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const catalog = await readCatalog(supabase, c.get('orgId'), userId)
+    if (!catalog) return apiError(c, 'internal_error', '')
+    return c.json({ data: { abilities: catalog } })
+  })
+  app.get('/abilities/tests', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await listTests(supabase, c.get('orgId'), userId, c.req.query('ability'))
+    if (!r.ok) return engineError(c, r)
+    return page(c, r.value, parsePagination(c))
+  })
+  app.post('/abilities/tests/own', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await createOwnTest(supabase, userId, await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }, 201) : engineError(c, r)
+  })
+  app.post('/abilities/tests', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await recordTest(supabase, c.get('orgId'), userId, await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }, 201) : engineError(c, r)
+  })
+  app.delete('/abilities/tests/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await removeTest(supabase, c.get('orgId'), userId, c.req.param('id'))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.post('/abilities/tests/:id/restore', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await restoreTest(supabase, c.get('orgId'), userId, c.req.param('id'))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
+  })
+  app.get('/abilities/questions', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const q = await readOpenQuestions(supabase, c.get('orgId'), userId)
+    if (!q) return apiError(c, 'internal_error', '')
+    return c.json({ data: { questions: q } })
+  })
+  app.get('/sessions/:id/questions', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const q = await readSessionQuestions(supabase, c.get('orgId'), userId, c.req.param('id'))
+    if (q === undefined) return apiError(c, 'internal_error', '')
+    if (q === null) return apiError(c, 'not_found', 'No completed session of yours with that id.')
+    return c.json({ data: { questions: q } })
+  })
+  app.post('/sessions/:id/questions/:exercise_id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    const r = await answerQuestion(supabase, c.get('orgId'), userId, c.req.param('id'), c.req.param('exercise_id'), await jsonBody(c))
+    return r.ok ? c.json({ data: r.value }) : engineError(c, r)
   })
   app.put('/abilities/metrics/:metric', async (c) => {
     const userId = c.get('userId')

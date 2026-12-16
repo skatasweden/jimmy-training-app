@@ -230,7 +230,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   ] },
   { method: 'get', path: '/sessions/deleted', summary: 'Your deleted sessions (1.11.0), newest first — the ones POST /sessions/:id/restore can bring back.', response: { schema: 'SessionSummary', list: true }, query: [...PAGINATION] },
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
-  { method: 'patch', path: '/sessions/:id', summary: 'Change the note (athlete_notes) and how hard it felt (rpe_session) of your session directly (1.11.0) — no correction needed; the sets and the date stay as they are. A key left out keeps its value, null clears it.', request: 'SessionNotes', response: { schema: 'Session' } },
+  { method: 'patch', path: '/sessions/:id', summary: 'Change the note (athlete_notes), how hard it felt (rpe_session) and whether it was a test run (is_test, 1.12.0) of your session directly (1.11.0) — no correction needed; the sets and the date stay as they are. A key left out keeps its value, null clears it.', request: 'SessionNotes', response: { schema: 'Session' } },
   { method: 'delete', path: '/sessions/:id', summary: 'Delete a finished or abandoned session from your history (1.11.0). Soft and undoable (POST /sessions/:id/restore): it stops counting in statistics, the feed and the estimated max at once. A session still in progress: abandon it instead.', response: { schema: 'Deleted' } },
   { method: 'post', path: '/sessions/:id/restore', summary: 'Undo a delete (1.11.0): the session counts again everywhere. A session that a correction replaced cannot be restored — restore the correction.', response: { schema: 'Session' } },
   // 1.7.0 — the post beside a session and its images / videos (social)
@@ -258,6 +258,16 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'exercise_id', schema: { type: 'string', format: 'uuid' }, description: 'Only the max in this exercise.' },
     ...PAGINATION,
   ] },
+  // ── the ability catalog, tests, the questions after a session (1.12.0) ──
+  { method: 'get', path: '/abilities/catalog', summary: 'Every ability described once (1.12.0): category, what it is for (intensity / guide / body), unit, whether higher or lower is better, sides, how to test it (texts per language), when to test again — and the person\'s current value (null = never measured, never zero). The standard tests (is_standard) take about 30 minutes in all.', response: { schema: 'AbilityCatalog' } },
+  { method: 'get', path: '/abilities/tests', summary: 'Every test result, newest first (1.12.0) — the development over time. Filter with ability.', response: { schema: 'TestResult', list: true }, query: [{ name: 'ability', schema: { type: 'string' }, description: 'Only this catalog key.' }, ...PAGINATION] },
+  { method: 'post', path: '/abilities/tests', summary: 'Record a test (1.12.0): { ability, value } or for a sided test { ability, left?, right? }; tested_on defaults to today. A test is the person\'s own number: an ability stored as one value (max_hr_bpm, ftp_w, one_rm_kg with exercise_id, …) is set by it directly. A value outside the entry\'s range is refused with the range in the message.', request: 'TestInput', response: { schema: 'TestRecorded', status: 201 } },
+  { method: 'delete', path: '/abilities/tests/:id', summary: 'Delete one test result (1.12.0). Soft and undoable (POST /abilities/tests/:id/restore).', response: { schema: 'TestResult' } },
+  { method: 'post', path: '/abilities/tests/:id/restore', summary: 'Undo the deletion of a test result (1.12.0).', response: { schema: 'TestResult' } },
+  { method: 'post', path: '/abilities/tests/own', summary: 'Add a test of your own (1.12.0) — for a requirement profile that needs a sport-specific test. Private to you; record results with POST /abilities/tests.', request: 'OwnTestInput', response: { schema: 'CatalogEntry', status: 201 } },
+  { method: 'get', path: '/abilities/questions', summary: 'The open questions after the person\'s sessions of the last 7 days (1.12.0). An ability never changes without the person\'s yes: when a session points to a higher max, to a first max, or was clearly lighter than the plan, a question waits here. Put it to the person and send their answer.', response: { schema: 'AbilityQuestions' } },
+  { method: 'get', path: '/sessions/:id/questions', summary: 'The open questions of one completed session (1.12.0) — at most one per exercise, never again once answered.', response: { schema: 'AbilityQuestions' } },
+  { method: 'post', path: '/sessions/:id/questions/:exercise_id', summary: 'Answer the question of one exercise of a session (1.12.0). answer is one of the question\'s options: update / lower save the max (value, default suggested_kg); keep, heavy_day, correct (then correct the set with correct_session), lighter_start (lighter kilos for 2 weeks) and pain (advice, no change) change nothing.', request: 'AnswerInput', response: { schema: 'AnswerResult' } },
   { method: 'put', path: '/abilities/metrics/:metric', summary: 'Set one person-level ability (max heart rate, FTP, threshold pace, VO2max, body weight). Replaces the current value.', request: 'AbilityMetricInput', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'delete', path: '/abilities/metrics/:metric', summary: 'Remove one person-level ability. Idempotent.', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
@@ -641,6 +651,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     id: uuid, org_id: uuid, athlete_user_id: uuid, assignment_id: nullable(uuid), program_day_id: nullable(uuid), workout_id: nullable(uuid),
     status: { type: 'string', enum: [...SESSION_STATUSES] }, started_at: ts, completed_at: nullable(ts), athlete_notes: nullable(str()),
     rpe_session: nullable({ type: 'number' }), corrects_session_id: nullable(uuid),
+    is_test: { type: 'boolean', description: 'A test run (1.12.0): kept in the history, never counted in statistics, the estimated max, the questions after a session or the feed.' },
     workout: { type: 'object', additionalProperties: true, description: 'Snapshot of the workout at start.' },
     day: nullable({ type: 'object', additionalProperties: true }), program: nullable({ type: 'object', additionalProperties: true }),
     summary: obj({ rows_total: { type: 'integer' }, rows_logged: { type: 'integer' }, done: { type: 'integer' }, adjusted: { type: 'integer' }, skipped: { type: 'integer' } }),
@@ -771,6 +782,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const sessionNotes = obj({
     athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
     rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5, description: 'How hard the session felt, 1–10.' }),
+    is_test: { type: 'boolean', description: 'true marks the session as a test run (1.12.0): it stays in the history but never counts in statistics, abilities or the feed. false counts it again.' },
   })
   const sessionComplete = obj({
     athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
@@ -817,6 +829,54 @@ export function buildComponentSchemas(): Record<string, Schema> {
     source: nullable({ type: 'string', enum: [...ABILITY_SOURCES] }), basis: nullable({ ...heavySet, description: 'from_set only: the set the max was worked out from.' }),
     measured_on: nullable(day0), note: nullable(str()), recorded_at: { ...ts, description: 'When the change was made.' },
   })
+  // ── the ability catalog, tests and the questions after a session (1.12.0) ──
+  const catalogText = obj({ name: str(), instructions: str() })
+  const currentValue = obj({
+    value: nullable({ type: 'number', description: 'The value of an ability without sides.' }),
+    left: nullable({ type: 'number' }), right: nullable({ type: 'number' }),
+    measured_on: nullable(day0), retest_due_on: nullable({ ...day0, description: 'When to test again (measured_on + retest_weeks).' }),
+  })
+  const catalogEntry = obj({
+    key: str(), category: { type: 'string', enum: ['strength', 'endurance', 'explosiveness', 'mobility', 'balance', 'coordination', 'body'] },
+    kind: { type: 'string', enum: ['intensity', 'guide', 'body'], description: 'intensity: sets the intensity of a workout (zones, %1RM). guide: a test that tells what to train. body: body weight.' },
+    storage: { type: 'string', enum: ['ability', 'test'], description: 'ability: one current value (GET /abilities). test: every result kept (GET /abilities/tests).' },
+    unit: str(), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean', description: 'Tested on each side (left / right); a requirement compares with the weaker side.' },
+    per_exercise: { type: 'boolean', description: 'one_rm_kg: one value per exercise — read them from GET /abilities.' },
+    is_standard: { type: 'boolean', description: 'One of the standard tests everybody is offered (about 30 minutes in all).' },
+    min: { type: 'number' }, max: { type: 'number' }, decimals: { type: 'integer' }, retest_weeks: nullable({ type: 'integer' }), video_url: nullable(str()),
+    texts: { type: 'object', additionalProperties: catalogText, description: '{ "<language>": { name, instructions } }. Swedish (sv) is the original; pick the reader\'s language, else en, else sv.' },
+    own: { type: 'boolean', description: 'A test this account added.' },
+    current: nullable({ ...currentValue, description: 'null when never measured — never read it as zero.' }),
+  })
+  const abilityCatalog = obj({ abilities: { type: 'array', items: catalogEntry } })
+  const testResult = obj({ id: uuid, ability_key: str(), side: nullable({ type: 'string', enum: ['left', 'right'] }), value: { type: 'number' }, tested_on: day0, note: nullable(str()), created_at: ts })
+  const testInput = obj({
+    ability: { type: 'string', description: 'The key of a catalog entry (GET /abilities/catalog), e.g. vertical_jump_cm.' },
+    value: { type: 'number', description: 'The result, in the entry\'s unit and range — for a test without sides.' },
+    left: { type: 'number', description: 'A sided test: the left side.' }, right: { type: 'number', description: 'A sided test: the right side.' },
+    exercise_id: { ...uuid, description: 'one_rm_kg only: the exercise.' },
+    tested_on: nullable({ ...day0, description: 'The day of the test; default today.' }), note: nullable(str(280)),
+  }, ['ability'])
+  const testRecorded = obj({ results: { type: 'array', items: testResult, description: 'Empty for an ability stored as one value (max HR, FTP, a lift\'s max): that value was set instead.' }, entry: nullable(catalogEntry) })
+  const ownTestInput = obj({
+    name: str(120), instructions: str(2000), category: { type: 'string', enum: ['strength', 'endurance', 'explosiveness', 'mobility', 'balance', 'coordination'] },
+    unit: str(20), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' }, min: { type: 'number' }, max: { type: 'number' }, decimals: { type: 'integer', enum: [0, 1, 2] },
+  }, ['name', 'category', 'unit', 'better', 'min', 'max'])
+  const answerEnum = ['update', 'keep', 'correct', 'heavy_day', 'lower', 'pain', 'lighter_start']
+  const abilityQuestion = obj({
+    session_id: uuid, exercise: obj({ id: uuid, name: str() }),
+    kind: { type: 'string', enum: ['over', 'under', 'first_max'], description: 'over: the session points to a higher max. first_max: no max saved yet. under: clearly lighter than the plan.' },
+    logged: obj({ weight_kg: { type: 'number' }, reps: { type: 'integer' }, set_number: { type: 'integer' }, position: { type: 'integer' } }),
+    planned: nullable(obj({ weight_kg: { type: 'number' }, reps: nullable({ type: 'integer' }) })),
+    estimate_kg: nullable({ type: 'number' }), current_kg: nullable({ type: 'number', description: 'The approved max in use now.' }),
+    suggested_kg: nullable({ type: 'number', description: 'What update / lower saves unless another value is sent.' }),
+    streak: { type: 'integer', description: 'under: sessions in a row under the plan.' },
+    options: { type: 'array', items: { type: 'string', enum: answerEnum }, description: 'The answers that may be given, the default first.' },
+    message: { type: 'string', description: 'The question in one English sentence, to put to the person in their own words.' },
+  })
+  const abilityQuestions = obj({ questions: { type: 'array', items: abilityQuestion } })
+  const answerInput = obj({ answer: { type: 'string', enum: answerEnum }, value: { type: 'number', description: 'update / lower: the max in kg (default suggested_kg).' } }, ['answer'])
+  const answerResult = obj({ answer: { type: 'string', enum: answerEnum }, one_rm_kg: nullable({ type: 'number', description: 'The max saved (update / lower).' }), advice: nullable({ type: 'string', enum: ['see_care'], description: 'pain: tell the person to rest the movement and see a physiotherapist or doctor if it stays. The ability is never changed.' }) })
   const abilityMetricInput = obj({
     value: { type: 'number', description: `In the metric's own unit and range: ${PERSON_METRICS.map((m) => `${m} ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit}`).join('; ')}.` },
     measured_on: nullable({ ...day0, description: 'When it was measured.' }), note: nullable(str(ABILITY_NOTE_MAX)),
@@ -961,7 +1021,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
     CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete, SessionNotes: sessionNotes,
     SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
-    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
+    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityCatalog: abilityCatalog, TestResult: testResult, TestInput: testInput, TestRecorded: testRecorded, OwnTestInput: ownTestInput, CatalogEntry: catalogEntry, AbilityQuestions: abilityQuestions, AnswerInput: answerInput, AnswerResult: answerResult, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     ExploreCategory: exploreCategory, ProgramReviews: programReviews, ReviewInput: reviewInput, ReviewWritten: reviewWritten, ReviewRemoved: reviewRemoved, OwnProgramContent: ownProgramContent,

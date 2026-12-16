@@ -37,7 +37,8 @@ export interface OneRmEstimate {
 
 export interface OneRmSuggestion {
   one_rm_kg: number
-  reason: 'logged_more'
+  /** logged_more: the logs point above the approved max; no_max_yet (1.12.0): nothing approved yet — approve the estimate to use it. */
+  reason: 'logged_more' | 'no_max_yet'
 }
 
 /** Per exercise: the estimate from its best set (highest Epley value; the newest set wins a tie). Pure. */
@@ -73,7 +74,8 @@ export function effectiveOneRm(entered: number | null, estimated: number | null)
 
 /** The logs say clearly more than the entered value → suggest the estimate. Pure. */
 export function suggestionFor(entered: number | null, estimated: number | null): OneRmSuggestion | null {
-  if (entered === null || estimated === null) return null
+  if (estimated === null) return null
+  if (entered === null) return { one_rm_kg: estimated, reason: 'no_max_yet' }
   return estimated >= entered * SUGGEST_FACTOR ? { one_rm_kg: estimated, reason: 'logged_more' } : null
 }
 
@@ -109,6 +111,7 @@ export async function readLoggedSets(
       .eq('workout_sessions.athlete_user_id', userId)
       .eq('workout_sessions.status', 'completed')
       .is('workout_sessions.deleted_at', null)
+      .eq('workout_sessions.is_test', false)
       .gte('workout_sessions.completed_at', since)
       .neq('outcome', 'skipped')
       .gt('weight_kg', 0)

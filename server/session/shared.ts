@@ -10,7 +10,7 @@ import type { PostMediaDto, SessionPostDto } from '../social/media.js'
 import { readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
 
-export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, deleted_at, created_at, updated_at'
+export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, is_test, deleted_at, created_at, updated_at'
 export const LOG_COLUMNS = 'id, session_id, exercise_id, workout_exercise_id, position, set_number, outcome, reps, weight_kg, time_s, distance_m, rpe, rir, adjustment_note, prescribed, logged_at'
 
 export interface SessionRowRecord {
@@ -28,6 +28,7 @@ export interface SessionRowRecord {
   athlete_notes: string | null
   rpe_session: number | string | null
   corrects_session_id: string | null
+  is_test?: boolean
   deleted_at: string | null
   created_at: string
   updated_at: string
@@ -103,6 +104,8 @@ export interface SessionSummaryDto {
   athlete_notes: string | null
   rpe_session: number | null
   corrects_session_id: string | null
+  /** A test run: kept, never counted in statistics, abilities or the feed (1.12.0). */
+  is_test: boolean
   workout: Snapshot['workout']
   day: Snapshot['day']
   program: Snapshot['program']
@@ -227,6 +230,7 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
     athlete_notes: row.athlete_notes ?? null,
     rpe_session: numOrNull(row.rpe_session),
     corrects_session_id: row.corrects_session_id ?? null,
+    is_test: row.is_test === true,
     workout: snapshot.workout,
     day: snapshot.day,
     program: snapshot.program,
