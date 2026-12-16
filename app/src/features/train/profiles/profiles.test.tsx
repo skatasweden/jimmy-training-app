@@ -157,7 +157,7 @@ describe('Kravprofiler — the gap to one profile', () => {
     expect(untested.getByText('Krav 40 cm')).toBeTruthy()
 
     // an app profile: copy, never edit or delete
-    expect(screen.getByRole('button', { name: 'Kopiera till mina profiler' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Skapa egen kravprofil utifrån den här' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Redigera' })).toBeNull()
   })
 
