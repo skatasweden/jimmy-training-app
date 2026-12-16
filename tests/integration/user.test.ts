@@ -38,7 +38,8 @@ describe('/api/user', () => {
   })
 
   it('PATCH /profile rejects a bad locale / empty display name / no fields with 400', async () => {
-    expect((await api('PATCH', '/api/user/profile', u.token, { locale: 'de' })).status).toBe(400)
+    expect((await api('PATCH', '/api/user/profile', u.token, { locale: 'Deutsch' })).status).toBe(400)
+    expect((await api('PATCH', '/api/user/profile', u.token, { locale: '' })).status).toBe(400)
     expect((await api('PATCH', '/api/user/profile', u.token, { display_name: '   ' })).status).toBe(400)
     expect((await api('PATCH', '/api/user/profile', u.token, { is_active: false })).status).toBe(400)
   })

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
-import { categoriesOf, programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
+import { categoriesOf, categoryName, programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
 import { Badge } from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
 import { ChipGroup } from '@/components/ui/ChipGroup'
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Row, Rows } from '@/components/ui/Rows'
 import { CoverImage } from '@/components/media/CoverImage'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The program list (coach): search + category chips over the org's live programs. Mobile: an
@@ -51,7 +52,7 @@ export function ProgramsPage() {
           {filtered ? <button type="button" onClick={() => { setQ(''); setCategory(null) }} className="link-arrow cursor-pointer">{t('programs:list.clearFilters')}</button> : null}
         </div>
         {categories.length > 0 ? (
-          <ChipGroup options={categories} value={activeCategory} onChange={setCategory} label={t('programs:list.filterCategory')} render={(c) => c} />
+          <ChipGroup options={categories} value={activeCategory} onChange={setCategory} label={t('programs:list.filterCategory')} render={(c) => categoryName(c, (k, o) => t(`programs:${k}`, o) as string)} />
         ) : null}
       </div>
 
@@ -86,15 +87,16 @@ export function ProgramsPage() {
 }
 
 function ProgramCard({ program, to }: { program: ProgramSummary; to: string }) {
+  const names = useContentName()
   const { t } = useTranslation('programs')
   return (
     <article className="group relative flex flex-col gap-3">
-      <CoverImage variant="card" url={program.cover_url} name={program.name} />
+      <CoverImage variant="card" url={program.cover_url} name={names.program(program)} />
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-3">
           {/* Stretched link: the whole card is clickable while the accessible name stays the program name. */}
           <Link to={to} className="font-display text-[1.45rem] leading-[1.15] text-ink transition-colors duration-[250ms] group-hover:text-accent after:absolute after:inset-0">
-            {program.name}
+            {names.program(program)}
           </Link>
           {program.visibility === 'public' ? <Badge variant="accent">{t('list.publicBadge')}</Badge> : null}
           {program.is_template ? <Badge variant="faint">{t('list.template')}</Badge> : null}
@@ -106,14 +108,15 @@ function ProgramCard({ program, to }: { program: ProgramSummary; to: string }) {
 }
 
 function ProgramRow({ program, to }: { program: ProgramSummary; to: string }) {
+  const names = useContentName()
   const { t } = useTranslation('programs')
   return (
     <Row>
       <div className="flex min-w-0 items-center gap-4">
-        <CoverImage variant="thumb" url={program.cover_url} name={program.name} />
+        <CoverImage variant="thumb" url={program.cover_url} name={names.program(program)} />
         <div className="min-w-0 flex flex-col gap-1">
           <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
-            {program.name}
+            {names.program(program)}
           </Link>
           <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{programMeta(program, t)}</div>
         </div>

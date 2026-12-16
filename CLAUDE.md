@@ -397,9 +397,13 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
 ## Language Rules
 
 - **Frontend UI text: translatable, Swedish as source.** All UI text is `t('feature.x.y')` with
-  the Swedish text in `app/src/locales/sv/*.json`; the English translation is added in the same
-  PR (AI-generated, glossary-checked, `app/src/locales/GLOSSARY.md`). Proper å/ä/ö. Set up from
-  the very first page — keyholder retrofitted i18n and it cost a full report's worth of work.
+  the Swedish text in `app/src/locales/sv/*.json`; every other language (today `en`, `fi`) gets
+  its translation in the same PR (AI-generated, glossary-checked, `app/src/locales/GLOSSARY.md`).
+  Proper å/ä/ö. Languages are discovered from the folders: a new language = a folder with
+  `_language.json` (`{ name, order }`) and every namespace — no code change
+  (`app/src/locales/languages.ts`). Dates and numbers go through `Intl` with the current
+  language; never hardcode a word in a component. Exercise names are data, not UI text: show
+  them with `useExerciseName()` (the reader's language → English → Swedish).
 - **Database: English.** Table names, column names, RPC names, migration comments.
 - **Code: English.** Variable names, function names, types, comments.
 - **CLAUDE.md and docs: English.**

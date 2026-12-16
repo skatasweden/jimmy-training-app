@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
+import { refreshExerciseNames } from '@/hooks/useExerciseName'
 
 /** Mirrors server/exercise/validate.ts — the closed lists (the DB CHECKs are the third copy). */
 export const MOVEMENT_PATTERNS = ['squat', 'hinge', 'push_h', 'push_v', 'pull_h', 'pull_v', 'carry', 'core', 'locomotion', 'other'] as const
@@ -19,7 +20,10 @@ export interface Exercise {
   org_id: string | null
   slug: string
   name: string
+  /** The English name (= translations.en.name). */
   name_en: string | null
+  /** The exercise in other languages; `name` / `description` are the Swedish original. */
+  translations: Record<string, { name: string; description?: string }>
   description: string | null
   movement_pattern: MovementPattern
   primary_muscles: string[]
@@ -38,6 +42,7 @@ export interface Exercise {
 export interface ExerciseInput {
   name: string
   name_en?: string | null
+  translations?: Record<string, { name: string; description?: string }>
   description?: string | null
   movement_pattern?: MovementPattern
   load_type?: LoadType
@@ -53,6 +58,8 @@ export interface ExerciseFilters {
   movement_pattern?: MovementPattern | ''
   load_type?: LoadType | ''
   equipment?: Equipment | ''
+  /** true = only with a video; false = only without one, in the order to film them. */
+  has_video?: boolean
 }
 
 export interface MediaUrls { image: string | null; video: string | null; expires_in: number }
@@ -64,12 +71,13 @@ function toSearch(filters: ExerciseFilters): string {
   if (filters.movement_pattern) p.set('movement_pattern', filters.movement_pattern)
   if (filters.load_type) p.set('load_type', filters.load_type)
   if (filters.equipment) p.set('equipment', filters.equipment)
+  if (filters.has_video !== undefined) p.set('has_video', String(filters.has_video))
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 export function useExercises(orgId: string | undefined, filters: ExerciseFilters = {}) {
-  const key = { q: filters.q?.trim() || undefined, movement_pattern: filters.movement_pattern || undefined, load_type: filters.load_type || undefined, equipment: filters.equipment || undefined }
+  const key = { q: filters.q?.trim() || undefined, movement_pattern: filters.movement_pattern || undefined, load_type: filters.load_type || undefined, equipment: filters.equipment || undefined, has_video: filters.has_video === undefined ? undefined : String(filters.has_video) }
   return useQuery({
     queryKey: qk.exercises(orgId ?? '', key),
     queryFn: () => apiJson<Exercise[]>(`/api/exercises/${orgId}${toSearch(filters)}`),
@@ -105,6 +113,7 @@ export function useCreateExercise(orgId: string) {
     onSuccess: (ex) => {
       qc.setQueryData(qk.exercise(orgId, ex.id), ex)
       void qc.invalidateQueries({ queryKey: qk.exercises(orgId) })
+      refreshExerciseNames()
     },
   })
 }
@@ -116,6 +125,7 @@ export function useUpdateExercise(orgId: string, exerciseId: string) {
     onSuccess: (ex) => {
       qc.setQueryData(qk.exercise(orgId, exerciseId), ex)
       void qc.invalidateQueries({ queryKey: qk.exercises(orgId) })
+      refreshExerciseNames()
     },
   })
 }
@@ -168,6 +178,21 @@ export function useRemoveExerciseMedia(orgId: string, exerciseId: string) {
       qc.setQueryData(qk.exercise(orgId, exerciseId), ex)
       void qc.invalidateQueries({ queryKey: qk.exerciseMedia(orgId, exerciseId) })
       void qc.invalidateQueries({ queryKey: qk.exercises(orgId) })
+    },
+  })
+}
+
+/** Save the exercise's name (and description) in one language — any account may. */
+export function useSetExerciseTranslation(orgId: string, exerciseId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ lang, name, description }: { lang: string; name: string; description?: string | null }) =>
+      name.trim()
+        ? apiJson<Exercise>(`/api/exercises/${orgId}/${exerciseId}/translations/${lang}`, { method: 'PUT', body: JSON.stringify({ name, description: description ?? undefined }) })
+        : apiJson<Exercise>(`/api/exercises/${orgId}/${exerciseId}/translations/${lang}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['org', orgId, 'exercises'] })
+      refreshExerciseNames()
     },
   })
 }

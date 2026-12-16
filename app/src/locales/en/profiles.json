@@ -1,0 +1,130 @@
+{
+  "backToAbilities": "Abilities",
+  "categories": {
+    "balance": "Balance",
+    "coordination": "Coordination",
+    "endurance": "Endurance",
+    "explosiveness": "Explosiveness",
+    "mobility": "Mobility",
+    "strength": "Strength"
+  },
+  "draftTag": "Draft – not reviewed",
+  "editor": {
+    "ability": "Ability",
+    "addItem": "Add requirement",
+    "base": "Target in",
+    "bases": {
+      "bw": "Per body weight",
+      "kg": "Kilos"
+    },
+    "description": "Description",
+    "errors": {
+      "ability": "Choose an ability.",
+      "exercise": "Choose a lift.",
+      "name": "Give the profile a name.",
+      "target": "Write the target as a number."
+    },
+    "exercise": "Lift",
+    "itemN": "Requirement {{n}}",
+    "items": "Requirements",
+    "levelEmpty": "No requirements at this level yet.",
+    "name": "Name",
+    "notOwn": "The app's profiles cannot be changed. Copy the profile to your own first.",
+    "note": "About the source",
+    "pickAbility": "Choose ability",
+    "pickExercise": "Choose lift",
+    "remove": "Remove requirement",
+    "source": "Source",
+    "status": "Status",
+    "statuses": {
+      "approved": "Approved",
+      "draft": "Draft"
+    },
+    "target": "Target",
+    "targetUnit": "Target ({{unit}})",
+    "titleNew": "New requirement profile",
+    "weight": "How important (1–5)"
+  },
+  "entry": "What a sport asks of the body – and how close you are.",
+  "gap": {
+    "all": "All requirements",
+    "back": "All requirement profiles",
+    "confirmDelete": "Delete the profile? It cannot be brought back.",
+    "confirmYes": "Yes, delete",
+    "copy": "Copy to my profiles",
+    "delete": "Delete",
+    "draftNote": "The targets are a draft and have not been reviewed yet.",
+    "edit": "Edit",
+    "empty": "The profile has no requirements at this level.",
+    "focus": "What gives the most right now",
+    "focusEmpty": "You meet the target in everything you have tested.",
+    "left": "{{percent}} % to go",
+    "level": "Level",
+    "met": "Met",
+    "metShare": "{{percent}} % of what you tested meets the target",
+    "noTarget": "No target set",
+    "notTested": "Not tested",
+    "notTestedLead": "Test them to see how close you are. They do not count until they are tested.",
+    "note": "The profile measures physical prerequisites, not skill.",
+    "sideLeft": "Left side counts",
+    "sideRight": "Right side counts",
+    "source": "Source: {{source}}",
+    "target": "Target",
+    "test": "Test",
+    "tested": "Tested: {{tested}} of {{total}}",
+    "weight": "Weight {{weight}} of 5",
+    "you": "You"
+  },
+  "levels": {
+    "competitive": "Competitive",
+    "elite": "Elite",
+    "recreational": "Recreational"
+  },
+  "list": {
+    "app": "The app's profiles",
+    "appEmpty": "The app has no profiles yet.",
+    "items_one": "{{count}} requirement",
+    "items_other": "{{count}} requirements",
+    "lead": "What a sport asks of the body, level by level. Open a profile to see how close you are.",
+    "mine": "My profiles",
+    "mineEmpty": "You have no profiles of your own yet. Copy one of the app's or make a new one.",
+    "new": "New profile"
+  },
+  "ownTest": {
+    "better": "What is better",
+    "category": "Category",
+    "errors": {
+      "category": "Choose a category.",
+      "name": "Give the test a name.",
+      "range": "The lowest must be less than the highest.",
+      "unit": "Write a unit."
+    },
+    "higher": "Higher value",
+    "lower": "Lower value",
+    "max": "Highest possible",
+    "min": "Lowest possible",
+    "name": "Name",
+    "open": "Own test …",
+    "save": "Create the test",
+    "side": {
+      "both": "Left and right",
+      "one": "One value"
+    },
+    "sides": "Sides",
+    "title": "Own test",
+    "unit": "Unit",
+    "unitHint": "For example cm, s or reps."
+  },
+  "perBw": "× body weight",
+  "sources": {
+    "ai": "AI",
+    "coach": "Coach",
+    "research": "Research"
+  },
+  "title": "Requirement profiles",
+  "units": {
+    "bpm": "bpm",
+    "points": "points",
+    "reps": "reps"
+  }
+}

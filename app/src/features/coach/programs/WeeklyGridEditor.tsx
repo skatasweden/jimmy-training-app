@@ -11,6 +11,7 @@ import { ChipGroup } from '@/components/ui/ChipGroup'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { DayFields } from './DayFields'
 import { WorkoutPicker } from './WorkoutPicker'
+import { useContentName } from '@/hooks/useContentName'
 
 type Cell = { week_number: number; weekday: number }
 const WEEKDAY_KEYS = WEEKDAYS.map(String) as unknown as readonly ('1' | '2' | '3' | '4' | '5' | '6' | '7')[]
@@ -233,6 +234,7 @@ function DayEditor({
   onRemove: () => void
   onClose: () => void
 }) {
+  const names = useContentName()
   const { t } = useTranslation(['programs', 'common'])
   const [weekText, setWeekText] = useState(String(draft.week_number ?? 1))
   const week = draft.week_number ?? 1
@@ -264,7 +266,7 @@ function DayEditor({
                 state={linkState}
                 className="font-display text-[1.15rem] leading-[1.15] text-ink underline-offset-4 decoration-line hover:underline"
               >
-                {draft.workout.name}
+                {names.workout(draft.workout)}
               </Link>
             ) : (
               <span className={`font-display text-[1.15rem] leading-[1.15] ${draft.workout?.deleted ? 'text-faint line-through' : 'text-ink'}`}>{draft.workout?.name ?? t('programs:days.rest')}</span>

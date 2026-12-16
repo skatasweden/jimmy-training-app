@@ -15,9 +15,33 @@ const listeners = new Set<() => void>()
 const setSession = (next: Session) => { session = next; listeners.forEach((l) => l()) }
 const writes: Array<{ position: number; setNumber: number; input: SetLogInput | null }> = []
 const verdicts: unknown[] = []
+/** The player's adjustments (skip-rest / order / swap) and discards, as sent. */
+const adjustments: unknown[] = []
+const discarded: string[] = []
 const completed: unknown[] = []
 const uploads: unknown[] = []
 const removals: string[] = []
+
+type Adjust = { kind: 'skip-rest'; position: number; block?: boolean } | { kind: 'order'; order: number[] | null } | { kind: 'swap'; position: number; exerciseId: string | null }
+/** The server's skip-rest and order, enough for the player to move on as it does with the real cache. */
+function applyAdjust(p: Adjust) {
+  adjustments.push(p)
+  if (p.kind === 'skip-rest') {
+    const target = session.snapshot.rows.find((r) => r.position === p.position)!
+    const rows = session.snapshot.rows.filter((r) => r.position === p.position || (p.block && r.superset_group && r.superset_group === target.superset_group))
+    const has = new Set(session.logs.map((l) => `${l.position}:${l.set_number}`))
+    const added: SetLog[] = rows.flatMap((r) => (r.prescription.sets ?? []).map((_, i) => ({
+      id: `k-${r.position}-${i + 1}`, exercise_id: r.exercise_id, workout_exercise_id: r.workout_exercise_id, position: r.position, set_number: i + 1, outcome: 'skipped' as const,
+      reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '',
+    })).filter((l) => !has.has(`${l.position}:${l.set_number}`)))
+    setSession({ ...session, logs: [...session.logs, ...added] })
+  }
+  if (p.kind === 'order') {
+    const order = p.order ?? session.snapshot.rows.map((r) => r.position)
+    const steps = [...session.coach.steps].sort((a, b) => order.indexOf(a.position) - order.indexOf(b.position) || a.index - b.index).map((st, index) => ({ ...st, index }))
+    setSession({ ...session, row_order: order, coach: { ...session.coach, steps } })
+  }
+}
 
 function applyWrite(p: { position: number; setNumber: number; input: SetLogInput | null }) {
   writes.push(p)
@@ -50,6 +74,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
     useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { completed.push(p); return session } }),
     useAbandonSession: () => ({ isPending: false, mutateAsync: async () => session }),
+    useAdjustSession: () => ({ isPending: false, mutate: applyAdjust }),
+    useDiscardSession: () => ({ isPending: false, mutateAsync: async (id: string) => { discarded.push(id); return { id, deleted: true } } }),
     useAddSessionMedia: () => ({ isPending: false, mutateAsync: async (p: { kind: string; exerciseId?: string | null }) => { uploads.push(p); return null } }),
     useRemoveSessionMedia: () => ({ isPending: false, mutateAsync: async (id: string) => { removals.push(id) } }),
   }
@@ -67,7 +93,17 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
   }
 })
 
+// the exercise list behind "Byt övning" — two exercises to pick from
+vi.mock('@/features/coach/workouts/ExercisePicker', () => ({
+  ExercisePicker: ({ onPick }: { onPick: (ex: { id: string; name: string }) => void }) => (
+    <div data-testid="exercise-picker">
+      {[{ id: 'ex9', name: 'Benpress' }, { id: 'ex8', name: 'Utfall' }].map((ex) => <button key={ex.id} type="button" onClick={() => onPick(ex)}>{ex.name}</button>)}
+    </div>
+  ),
+}))
+
 import { SessionPage } from './SessionPage'
+import { tapGuard } from './coach/tapGuard'
 import { UNDO_MS } from './media/SessionMediaPicker'
 
 const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg' as const, value } })
@@ -78,7 +114,7 @@ const step = (index: number, position: number, set_number: number, set_count: nu
 /** Knäböj 2 × 5 @ 80 kg (rest 120) then Planka 2 × 45 s (rest 30) — as the server would script it. */
 const base = (): Session => ({
   id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: 'd1', workout_id: 'w1', status: 'in_progress', started_at: new Date().toISOString(), completed_at: null,
-  athlete_notes: null, rpe_session: null, corrects_session_id: null,
+  athlete_notes: null, rpe_session: null, corrects_session_id: null, is_test: false,
   workout: { id: 'w1', name: 'Pass A', slug: 'pass-a', description: null, est_duration_min: 45 },
   day: { id: 'd1', label: 'Dag 1 — Ben', notes: 'Lugnt tempo.', sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null },
   program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
@@ -126,6 +162,8 @@ describe('SessionPage — the player', () => {
     await i18n.changeLanguage('sv')
     localStorage.clear()
     session = base(); original = null; refreshFailed = false; writes.length = 0; verdicts.length = 0; completed.length = 0; uploads.length = 0; removals.length = 0
+    adjustments.length = 0; discarded.length = 0
+    tapGuard.ms = 0 // tests tap through a workout at once; the double-tap test turns the guard on
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -211,7 +249,10 @@ describe('SessionPage — the player', () => {
     expect(within(screen.getByRole('dialog')).getByText('Djupt, kontrollerat.')).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stäng' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hoppa över övningen' }))
-    await waitFor(() => expect(verdicts).toEqual([{ position: 0, verdict: { outcome: 'skipped' } }]))
+    await waitFor(() => expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }]))
+    // the next exercise is in hand, and "Ångra" is offered instead of a question
+    expect(screen.getAllByTestId('exercise-card')[1].getAttribute('data-open')).toBe('true')
+    expect(within(screen.getByTestId('player-toast')).getByText('Resten av Knäböj hoppades över')).toBeTruthy()
   })
 
   it('a timed set runs on the clock: Starta opens the full-screen clock, the clock ticks the set off when it runs out, rests, and starts the next bout by itself', () => {
@@ -407,21 +448,21 @@ describe('SessionPage — the player', () => {
 
   it('the finish sheet: what the session came to, RPE in one tap, a note → complete → Idag', async () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
     const sheet = screen.getByTestId('complete-sheet')
     expect(within(sheet).getByText('Du har inte svarat på alla övningar än. Du kan slutföra ändå.')).toBeTruthy()
-    // the sheet's title row names it once — no second "Slutför passet" heading under it
-    expect(within(screen.getByRole('dialog')).getAllByText('Slutför passet', { selector: 'p, span' })).toHaveLength(1)
+    // the sheet's title row names it once — no second "Avsluta passet" heading under it
+    expect(within(screen.getByRole('dialog')).getAllByText('Avsluta passet', { selector: 'p, span' })).toHaveLength(1)
     fireEvent.click(within(sheet).getByRole('radio', { name: '8' }))
     fireEvent.change(within(sheet).getByPlaceholderText('Hur kändes det?'), { target: { value: 'Bra!' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Spara och avsluta' }))
     await waitFor(() => expect(completed).toEqual([{ rpe_session: 8, athlete_notes: 'Bra!', description: null }]))
     await waitFor(() => expect(screen.getByText('today page')).toBeTruthy())
   })
 
   it('the finish sheet (social): a description for the feed, the secret note says only you see it, and photos/videos upload at once', async () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
     const sheet = screen.getByTestId('complete-sheet')
     expect(within(sheet).getByText('Beskrivning')).toBeTruthy()
     expect(within(sheet).getByText('Syns i flödet för dem som följer dig.')).toBeTruthy()
@@ -437,8 +478,8 @@ describe('SessionPage — the player', () => {
     await waitFor(() => expect(uploads).toHaveLength(1))
     expect(uploads[0]).toMatchObject({ kind: 'image', exerciseId: null })
     fireEvent.change(within(sheet).getByTestId('finish-description'), { target: { value: '  Tungt men bra  ' } })
-    await waitFor(() => expect((within(sheet).getByRole('button', { name: 'Slutför passet' }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    await waitFor(() => expect((within(sheet).getByRole('button', { name: 'Spara och avsluta' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Spara och avsluta' }))
     await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: 'Tungt men bra' }]))
   })
 
@@ -446,13 +487,13 @@ describe('SessionPage — the player', () => {
     original = { ...base(), id: 'orig', status: 'completed', completed_at: new Date().toISOString(), post: { description: 'Tungt idag', created_at: '', updated_at: '' } }
     setSession({ ...base(), corrects_session_id: 'orig' })
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
     const sheet = screen.getByTestId('complete-sheet')
     const field = within(sheet).getByTestId('finish-description') as HTMLTextAreaElement
     expect(field.value).toBe('Tungt idag')
     // clearing it clears the published text
     fireEvent.change(field, { target: { value: '' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Spara och avsluta' }))
     await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: null }]))
   })
 
@@ -460,9 +501,9 @@ describe('SessionPage — the player', () => {
     original = { ...base(), id: 'orig', status: 'completed', completed_at: new Date().toISOString(), post: { description: 'Tungt idag', created_at: '', updated_at: '' } }
     setSession({ ...base(), corrects_session_id: 'orig' })
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
     const sheet = screen.getByTestId('complete-sheet')
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Slutför passet' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Spara och avsluta' }))
     await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null, description: 'Tungt idag' }]))
   })
 
@@ -505,16 +546,16 @@ describe('SessionPage — the player', () => {
     }
   })
 
-  it('abandoning says the images and videos go too — only when there are any', () => {
+  it('throwing the session away says the images and videos go too — only when there are any', () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Mer' }))
-    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Avbryt passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    fireEvent.click(within(screen.getByTestId('complete-sheet')).getByRole('button', { name: 'Släng passet' }))
     expect(screen.queryByTestId('abandon-media-note')).toBeNull()
     cleanup()
     setSession({ ...base(), media: [{ id: 'm1', post_id: 's1', exercise_id: null, kind: 'image', mime: 'image/jpeg', size_bytes: 10, position: 0, url: 'https://x/a.jpg', poster_url: null, created_at: '' }] })
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Mer' }))
-    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Avbryt passet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    fireEvent.click(within(screen.getByTestId('complete-sheet')).getByRole('button', { name: 'Släng passet' }))
     expect(screen.getByTestId('abandon-media-note').textContent).toBe('Bilderna och filmerna du lagt till tas bort.')
   })
 
@@ -541,5 +582,290 @@ describe('SessionPage — the player', () => {
     expect(within(rows[0]).getByText('4 × 82.5 kg · RPE 9')).toBeTruthy()
     expect(within(rows[0]).getByText('Tungt')).toBeTruthy()
     expect(within(rows[1]).getByText('Ej besvarad')).toBeTruthy()
+  })
+})
+
+// ── the owner's list §10: you never get stuck in a session (docs/SESSION-PLAYER-STATES.md) ──
+
+const free = { kind: 'free' as const }
+const timed = (time_s: number) => ({ time_s, load: free })
+type RowSpec = { name: string; sets: CoachStep['set'][]; rest_s: number; group?: string }
+/** A session from rows, with the coach script the server would give it (straight rows in order). */
+function sessionOf(specs: RowSpec[]): Session {
+  const b = base()
+  const rows = specs.map((r, position) => ({
+    position, workout_exercise_id: `we${position + 1}`, exercise_id: `ex${position + 1}`,
+    exercise: { id: `ex${position + 1}`, name: r.name, load_type: r.sets.every((x) => x.time_s) ? 'time' : 'weight', movement_pattern: 'other' },
+    superset_group: r.group ?? null, prescription: { sets: r.sets, rest_s: r.rest_s },
+  }))
+  const steps: CoachStep[] = []
+  rows.forEach((r, position) => r.prescription.sets.forEach((set, i) => steps.push(step(steps.length, position, i + 1, r.prescription.sets.length, specs[position].name, set, set.time_s ?? null, r.prescription.rest_s))))
+  if (steps.length > 0) steps[steps.length - 1].rest_after_s = null
+  return {
+    ...b,
+    snapshot: { ...b.snapshot, rows },
+    progress: rows.map((r) => ({ position: r.position, sets_planned: r.prescription.sets.length, sets_logged: 0, outcome: null })),
+    coach: { ...b.coach, steps, totals: { ...b.coach.totals, steps: steps.length } },
+  }
+}
+/** Intervaller 8 × 60 s (rest 30), Knäböj 2 × 5 @ 80 kg, Rodd 2 × 8 @ 40 kg. */
+const intervals = () => sessionOf([
+  { name: 'Intervaller', sets: Array.from({ length: 8 }, () => timed(60)), rest_s: 30 },
+  { name: 'Knäböj', sets: [kg(5, 80), kg(5, 80)], rest_s: 120 },
+  { name: 'Rodd', sets: [kg(8, 40), kg(8, 40)], rest_s: 90 },
+])
+const done = (position: number, set_number: number, extra: Partial<SetLog> = {}): SetLog => ({
+  id: `d-${position}-${set_number}`, exercise_id: `ex${position + 1}`, workout_exercise_id: `we${position + 1}`, position, set_number, outcome: 'done',
+  reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '', ...extra,
+})
+const openCard = () => screen.getAllByTestId('exercise-card').find((c) => c.getAttribute('data-open') === 'true')
+const openName = () => openCard()?.querySelector('.font-display')?.textContent
+const bar = () => screen.getByTestId('player-bar')
+const toast = () => screen.getByTestId('player-toast')
+
+describe('SessionPage — you never get stuck (the owner\'s list §10)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv')
+    localStorage.clear()
+    session = base(); original = null; refreshFailed = false; writes.length = 0; completed.length = 0; adjustments.length = 0; discarded.length = 0
+    tapGuard.ms = 0
+  })
+  afterEach(() => { vi.useRealTimers(); tapGuard.ms = 0 })
+
+  it('the bug, reproduced and fixed — scenario 1: interval 3 of 8 stopped at 40 of 60 s, "Nästa" on the running clock: the 40 s are saved, the rest is skipped (never done), the next exercise is in hand; Ångra takes the skip back', () => {
+    session = { ...intervals(), logs: [done(0, 1, { time_s: 60 }), done(0, 2, { time_s: 60 })] }
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 1:00' }))
+    const clock = screen.getByTestId('coach-screen')
+    expect(clock.getAttribute('data-mode')).toBe('work')
+    act(() => { vi.advanceTimersByTime(40_000) })
+    // "Nästa" is on the running clock — one tap
+    fireEvent.click(within(clock).getByTestId('clock-next'))
+    expect(writes).toEqual([{ position: 0, setNumber: 3, input: { time_s: 40 } }])
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+    expect(screen.queryByTestId('coach-screen')).toBeNull()
+    expect(openName()).toBe('Knäböj')
+    expect(within(screen.getByTestId('set-editor')).getByText('Set 1 av 2')).toBeTruthy()
+    expect(within(toast()).getByText('0:40 av 1:00 sparat · Resten av Intervaller hoppades över')).toBeTruthy()
+    // the skipped sets read as skipped, not done
+    const skipped = session.logs.filter((l) => l.position === 0 && l.outcome === 'skipped').map((l) => l.set_number)
+    expect(skipped).toEqual([4, 5, 6, 7, 8])
+    fireEvent.click(within(toast()).getByRole('button', { name: 'Ångra' }))
+    expect(writes.slice(1)).toEqual([4, 5, 6, 7, 8].map((n) => ({ position: 0, setNumber: n, input: null })))
+    expect(openName()).toBe('Intervaller')
+  })
+
+  it('scenario 1 (paused): the clock minimised and paused — "Nästa" is still on the dock and saves the time done before the pause', () => {
+    session = intervals()
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 1:00' }))
+    act(() => { vi.advanceTimersByTime(25_000) })
+    fireEvent.click(screen.getByRole('button', { name: 'Visa passet' }))
+    const dock = screen.getByTestId('coach-dock')
+    fireEvent.click(within(dock).getByRole('button', { name: 'Pausa' }))
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(within(dock).getByText('Pausad')).toBeTruthy()
+    fireEvent.click(within(dock).getByRole('button', { name: 'Nästa övning' }))
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { time_s: 25 } }])
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+    expect(openName()).toBe('Knäböj')
+  })
+
+  it('the second dead end, fixed: ticking another set while a timed set runs (clock minimised) saves the running set with its time instead of dropping it', () => {
+    session = intervals()
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 1:00' }))
+    act(() => { vi.advanceTimersByTime(30_000) })
+    fireEvent.click(screen.getByRole('button', { name: 'Visa passet' }))
+    fireEvent.click(within(screen.getAllByTestId('exercise-card')[1]).getAllByRole('button')[0]) // open Knäböj
+    fireEvent.click(klar())
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { time_s: 30 } }, { position: 1, setNumber: 1, input: { reps: 5, weight_kg: 80 } }])
+  })
+
+  it('"Nästa" is one tap away in every state: no clock, work, work minimised, paused, rest, rest minimised — and the menu holds every other way out', () => {
+    session = intervals()
+    vi.useFakeTimers()
+    renderPage()
+    const nextButtons = () => [screen.queryByTestId('player-next'), screen.queryByTestId('dock-next'), screen.queryByTestId('clock-next')].filter(Boolean)
+    expect(nextButtons()).toHaveLength(1) // no clock: the bar
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 1:00' }))
+    expect(nextButtons()).toHaveLength(1) // work, full clock
+    fireEvent.click(within(screen.getByTestId('coach-screen')).getByRole('button', { name: 'Pausa' }))
+    expect(nextButtons()).toHaveLength(1) // paused
+    fireEvent.click(screen.getByRole('button', { name: 'Visa passet' }))
+    expect(nextButtons()).toHaveLength(1) // paused, minimised
+    fireEvent.click(within(screen.getByTestId('coach-dock')).getByRole('button', { name: 'Fortsätt' }))
+    act(() => { vi.advanceTimersByTime(61_000) })
+    expect(screen.getByTestId('coach-dock').getAttribute('data-mode')).toBe('rest')
+    expect(nextButtons()).toHaveLength(1) // rest, minimised
+    fireEvent.click(screen.getByTestId('coach-dock').querySelector('button')!) // open the full clock
+    expect(nextButtons()).toHaveLength(1) // rest, full clock
+    // the menu from the full clock: pause, skip the rest, next, previous, later, swap, end
+    fireEvent.click(screen.getByTestId('clock-menu'))
+    const menu = screen.getByTestId('session-menu')
+    for (const name of ['Pausa klockan', 'Hoppa över vilan', 'Nästa övning', 'Föregående övning', 'Gör övningen senare', 'Byt övning', 'Avsluta passet']) expect(within(menu).getByRole('button', { name: new RegExp(name) })).toBeTruthy()
+  })
+
+  it('scenario 2: an exercise done later (the rack is taken) — nothing is skipped, it moves last, the next one is in hand; Ångra puts it back', () => {
+    renderPage()
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Mer' }))
+    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Gör övningen senare' }))
+    expect(adjustments).toEqual([{ kind: 'order', order: [1, 0] }])
+    expect(writes).toEqual([])
+    expect(screen.getAllByTestId('exercise-card').map((c) => c.querySelector('.font-display')?.textContent)).toEqual(['Planka', 'Knäböj'])
+    expect(openName()).toBe('Planka')
+    expect(within(toast()).getByText('Knäböj görs sist')).toBeTruthy()
+    fireEvent.click(within(toast()).getByRole('button', { name: 'Ångra' }))
+    expect(adjustments[1]).toEqual({ kind: 'order', order: [0, 1] })
+  })
+
+  it('scenario 2: a whole exercise skipped, then taken back up with "Föregående övning" — a skipped set is done after all and rests like a new one', () => {
+    renderPage()
+    fireEvent.click(screen.getByTestId('player-next'))
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+    expect(openName()).toBe('Planka')
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Föregående övning' }))
+    expect(openName()).toBe('Knäböj')
+    const editor = screen.getByTestId('set-editor')
+    expect(within(editor).getByRole('button', { name: 'Ångra' })).toBeTruthy() // un-skip
+    fireEvent.click(within(editor).getByRole('button', { name: 'Klar' }))
+    expect(writes).toEqual([{ position: 0, setNumber: 2, input: { reps: 5, weight_kg: 80 } }])
+    expect(screen.getByTestId('coach-dock').getAttribute('data-mode')).toBe('rest')
+  })
+
+  it('scenario 3: an exercise swapped during the session — picked from the list, Ångra puts the planned one back; the card says what it replaced', () => {
+    renderPage()
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Mer' }))
+    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Byt övning' }))
+    fireEvent.click(within(screen.getByTestId('swap-sheet')).getByRole('button', { name: 'Benpress' }))
+    expect(adjustments).toEqual([{ kind: 'swap', position: 0, exerciseId: 'ex9' }])
+    expect(within(toast()).getByText('Bytt till Benpress')).toBeTruthy()
+    fireEvent.click(within(toast()).getByRole('button', { name: 'Ångra' }))
+    expect(adjustments[1]).toEqual({ kind: 'swap', position: 0, exerciseId: null })
+    cleanup()
+    const b = base()
+    setSession({ ...b, snapshot: { ...b.snapshot, rows: [{ ...b.snapshot.rows[0], exercise_id: 'ex9', exercise: { id: 'ex9', name: 'Benpress', load_type: 'weight', movement_pattern: 'squat' }, swapped_from: b.snapshot.rows[0].exercise }, b.snapshot.rows[1]] } })
+    renderPage()
+    expect(screen.getByTestId('swapped-from').textContent).toBe('I stället för Knäböj')
+  })
+
+  it('scenario 4: a circuit ended after round 2 of 3 — "Nästa" skips the rest of the whole block; one exercise skipped in one round skips only that set', () => {
+    const s0 = sessionOf([
+      { name: 'Bänk', sets: [kg(10, 20), kg(10, 20), kg(10, 20)], rest_s: 0, group: 'a' },
+      { name: 'Rodd', sets: [kg(10, 20), kg(10, 20), kg(10, 20)], rest_s: 60, group: 'a' },
+      { name: 'Planka', sets: [timed(45)], rest_s: 30 },
+    ])
+    // the server's superset order: A1 1, A2 1, A1 2, A2 2, …
+    const order = [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3], [2, 1]]
+    s0.coach.steps = order.map(([p, n], i) => ({ ...s0.coach.steps.find((st) => st.position === p && st.set_number === n)!, index: i, group: p < 2 ? 'A' : null, round: p < 2 ? n : null }))
+    session = { ...s0, logs: [done(0, 1), done(1, 1), done(0, 2)] }
+    renderPage()
+    // round 2: Rodd is skipped in this round only
+    fireEvent.click(within(screen.getByTestId('set-editor')).getByRole('button', { name: 'Hoppa över' }))
+    expect(writes).toEqual([{ position: 1, setNumber: 2, input: { skipped: true } }])
+    // end the circuit after round 2
+    fireEvent.click(screen.getByTestId('player-next'))
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: true }])
+    expect(openName()).toBe('Planka')
+  })
+
+  it('scenario 5: more sets than planned survive a reload; fewer — "Nästa" after set 1 of 2 skips the rest', () => {
+    const { unmount } = renderPage()
+    fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Lägg till set' }))
+    expect(within(screen.getByTestId('set-editor')).getByText('Extra set 3')).toBeTruthy()
+    unmount() // the page is reloaded
+    renderPage()
+    fireEvent.click(screen.getAllByTestId('exercise-card')[0].querySelector('button')!)
+    expect(screen.getAllByTestId('set-row').length + 1).toBe(3) // two rows + the one in hand
+    cleanup()
+    session = { ...base(), logs: [done(0, 1, { reps: 5, weight_kg: 80 })] }
+    renderPage()
+    fireEvent.click(screen.getByTestId('player-next'))
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+  })
+
+  it('scenario 6: forgot to stop the clock — the time of a logged set is corrected afterwards', () => {
+    session = { ...intervals(), logs: [done(0, 1, { time_s: 180 })] }
+    renderPage()
+    fireEvent.click(screen.getAllByTestId('set-row')[0])
+    const editor = screen.getByTestId('set-editor')
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Tid (s)' }), { target: { value: '60' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Spara' }))
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { time_s: 60 } }])
+  })
+
+  it('scenarios 7 and 8: the screen locked, the app killed — the clock shows the right time when the player comes back', () => {
+    session = intervals()
+    vi.useFakeTimers()
+    const { unmount } = renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Starta 1:00' }))
+    act(() => { vi.advanceTimersByTime(5_000) })
+    unmount() // locked / another app / crashed
+    vi.advanceTimersByTime(15_000)
+    renderPage()
+    expect(within(screen.getByTestId('coach-dock')).getByRole('timer').textContent).toBe('0:40')
+    expect(screen.getByTestId('dock-next')).toBeTruthy()
+  })
+
+  it('scenario 10: a session open for days asks what to do — go on now, or save it dated by its last set', async () => {
+    const start = Date.now() - 3 * 86_400_000
+    session = { ...base(), started_at: new Date(start).toISOString(), logs: [done(0, 1, { reps: 5, weight_kg: 80, logged_at: new Date(start + 30 * 60_000).toISOString() })] }
+    const { unmount } = renderPage()
+    const sheet = screen.getByTestId('stale-sheet')
+    expect(within(sheet).getByText(/Du startade det/)).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Fortsätt träna nu' }))
+    expect(screen.queryByTestId('stale-sheet')).toBeNull()
+    // the finish sheet counts start → last set, not three days
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    expect(within(screen.getByTestId('complete-sheet')).getByText('30:00')).toBeTruthy()
+    unmount()
+    renderPage()
+    fireEvent.click(within(screen.getByTestId('stale-sheet')).getByRole('button', { name: /Spara som klart/ }))
+    await waitFor(() => expect(completed).toEqual([{ rpe_session: null, athlete_notes: null }]))
+  })
+
+  it('scenario 11: "Nästa" on the last exercise goes to the finish: Spara och avsluta / Fortsätt senare / Släng passet — only Släng asks', async () => {
+    session = { ...base(), logs: [done(0, 1), done(0, 2)] }
+    renderPage()
+    expect(within(bar()).getByTestId('player-next').textContent).toBe('Till avslutet')
+    fireEvent.click(screen.getByTestId('player-next'))
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 1, block: false }])
+    const sheet = screen.getByTestId('complete-sheet')
+    expect(within(sheet).getByRole('button', { name: 'Spara och avsluta' })).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Släng passet' }))
+    expect(discarded).toEqual([])
+    fireEvent.click(within(screen.getByTestId('discard-confirm')).getByRole('button', { name: 'Släng' }))
+    await waitFor(() => expect(discarded).toEqual(['s1']))
+    await waitFor(() => expect(screen.getByText('today page')).toBeTruthy())
+  })
+
+  it('scenario 11: "Fortsätt senare" leaves the session open and goes to Idag', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    fireEvent.click(within(screen.getByTestId('complete-sheet')).getByRole('button', { name: 'Fortsätt senare' }))
+    await waitFor(() => expect(screen.getByText('today page')).toBeTruthy())
+    expect(completed).toEqual([])
+    expect(discarded).toEqual([])
+  })
+
+  it('scenario 12: a double tap moves one step — Klar ticks one set, Nästa skips one exercise', () => {
+    tapGuard.ms = 450
+    renderPage()
+    const button = klar()
+    fireEvent.click(button)
+    fireEvent.click(klar())
+    expect(writes).toHaveLength(1)
+    expect(within(screen.getByTestId('set-editor')).getByText('Set 2 av 2')).toBeTruthy()
+    cleanup()
+    localStorage.clear() // the rest clock of the first part
+    session = intervals()
+    renderPage()
+    fireEvent.click(screen.getByTestId('player-next'))
+    fireEvent.click(screen.getByTestId('player-next'))
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+    expect(openName()).toBe('Knäböj')
   })
 })

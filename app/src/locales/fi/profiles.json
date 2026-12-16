@@ -1,0 +1,130 @@
+{
+  "backToAbilities": "Kyvyt",
+  "categories": {
+    "balance": "Tasapaino",
+    "coordination": "Koordinaatio",
+    "endurance": "Kestävyys",
+    "explosiveness": "Räjähtävyys",
+    "mobility": "Liikkuvuus",
+    "strength": "Voima"
+  },
+  "draftTag": "Luonnos – ei tarkistettu",
+  "editor": {
+    "ability": "Kyky",
+    "addItem": "Lisää vaatimus",
+    "base": "Tavoite",
+    "bases": {
+      "bw": "Suhteessa painoon",
+      "kg": "Kiloina"
+    },
+    "description": "Kuvaus",
+    "errors": {
+      "ability": "Valitse kyky.",
+      "exercise": "Valitse liike.",
+      "name": "Anna profiilille nimi.",
+      "target": "Kirjoita tavoite numerona."
+    },
+    "exercise": "Liike",
+    "itemN": "Vaatimus {{n}}",
+    "items": "Vaatimukset",
+    "levelEmpty": "Tällä tasolla ei ole vielä vaatimuksia.",
+    "name": "Nimi",
+    "notOwn": "Sovelluksen profiileja ei voi muuttaa. Kopioi profiili ensin omiisi.",
+    "note": "Lähteestä",
+    "pickAbility": "Valitse kyky",
+    "pickExercise": "Valitse liike",
+    "remove": "Poista vaatimus",
+    "source": "Lähde",
+    "status": "Tila",
+    "statuses": {
+      "approved": "Hyväksytty",
+      "draft": "Luonnos"
+    },
+    "target": "Tavoite",
+    "targetUnit": "Tavoite ({{unit}})",
+    "titleNew": "Uusi vaatimusprofiili",
+    "weight": "Kuinka tärkeä (1–5)"
+  },
+  "entry": "Mitä laji vaatii keholta – ja kuinka lähellä olet.",
+  "gap": {
+    "all": "Kaikki vaatimukset",
+    "back": "Kaikki vaatimusprofiilit",
+    "confirmDelete": "Poistetaanko profiili? Sitä ei saa takaisin.",
+    "confirmYes": "Kyllä, poista",
+    "copy": "Kopioi omiin profiileihin",
+    "delete": "Poista",
+    "draftNote": "Tavoitearvot ovat luonnos, eikä niitä ole vielä tarkistettu.",
+    "edit": "Muokkaa",
+    "empty": "Profiilissa ei ole vaatimuksia tällä tasolla.",
+    "focus": "Tästä on eniten hyötyä juuri nyt",
+    "focusEmpty": "Saavutat tavoitteen kaikessa, mitä olet testannut.",
+    "left": "{{percent}} % jäljellä",
+    "level": "Taso",
+    "met": "Saavutettu",
+    "metShare": "{{percent}} % testatuista saavuttaa tavoitteen",
+    "noTarget": "Ei tavoitetta",
+    "notTested": "Testaamatta",
+    "notTestedLead": "Testaa ne nähdäksesi, kuinka lähellä olet. Niitä ei lasketa ennen kuin ne on testattu.",
+    "note": "Profiili mittaa fyysisiä edellytyksiä, ei taitoa.",
+    "sideLeft": "Vasen puoli lasketaan",
+    "sideRight": "Oikea puoli lasketaan",
+    "source": "Lähde: {{source}}",
+    "target": "Tavoite",
+    "test": "Testaa",
+    "tested": "Testattu: {{tested}}/{{total}}",
+    "weight": "Paino {{weight}}/5",
+    "you": "Sinä"
+  },
+  "levels": {
+    "competitive": "Kilpailu",
+    "elite": "Huippu",
+    "recreational": "Kuntoilu"
+  },
+  "list": {
+    "app": "Sovelluksen profiilit",
+    "appEmpty": "Sovelluksessa ei ole vielä profiileja.",
+    "items_one": "{{count}} vaatimus",
+    "items_other": "{{count}} vaatimusta",
+    "lead": "Mitä laji vaatii keholta, taso tasolta. Avaa profiili nähdäksesi, kuinka lähellä olet.",
+    "mine": "Omat profiilit",
+    "mineEmpty": "Sinulla ei ole vielä omia profiileja. Kopioi jokin sovelluksen profiileista tai tee uusi.",
+    "new": "Uusi profiili"
+  },
+  "ownTest": {
+    "better": "Mikä on parempi",
+    "category": "Luokka",
+    "errors": {
+      "category": "Valitse luokka.",
+      "name": "Anna testille nimi.",
+      "range": "Pienimmän on oltava pienempi kuin suurimman.",
+      "unit": "Kirjoita yksikkö."
+    },
+    "higher": "Suurempi arvo",
+    "lower": "Pienempi arvo",
+    "max": "Suurin mahdollinen",
+    "min": "Pienin mahdollinen",
+    "name": "Nimi",
+    "open": "Oma testi …",
+    "save": "Luo testi",
+    "side": {
+      "both": "Vasen ja oikea",
+      "one": "Yksi arvo"
+    },
+    "sides": "Puolet",
+    "title": "Oma testi",
+    "unit": "Yksikkö",
+    "unitHint": "Esimerkiksi cm, s tai kpl."
+  },
+  "perBw": "× paino",
+  "sources": {
+    "ai": "Tekoäly",
+    "coach": "Valmentaja",
+    "research": "Tutkimus"
+  },
+  "title": "Vaatimusprofiilit",
+  "units": {
+    "bpm": "lyöntiä/min",
+    "points": "pistettä",
+    "reps": "kpl"
+  }
+}

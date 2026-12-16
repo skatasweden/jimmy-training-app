@@ -8,6 +8,7 @@ import { itemName } from '@/lib/schedule'
 import { SortableRows } from '@/components/ui/SortableRows'
 import { PlanItemRow } from './PlanItemRow'
 import { PlanItemPanel } from './PlanItemPanel'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The grouped plan (spec §4.2, C3): Klara (collapsed) · Nästa · Kommande · Valfria. "Ändra" flips
@@ -26,6 +27,7 @@ export function PlanList({
   sessionHref: (sessionId: string) => string
 }) {
   const { t } = useTranslation(['assignments', 'common'])
+  const names = useContentName()
   const reorder = useReorderPlan(orgId, assignmentId)
   const [editing, setEditing] = useState(false)
   const [showDone, setShowDone] = useState(false)
@@ -73,12 +75,12 @@ export function PlanList({
                   {item.status === 'done' && item.session_id ? (
                     <Link to={sessionHref(item.session_id)} className="flex items-center gap-2 min-h-[44px]">
                       <span className="text-accent font-mono text-[0.8rem]">✓</span>
-                      <span className="text-[0.95rem] text-ink">{itemName(item, t)}</span>
+                      <span className="text-[0.95rem] text-ink">{itemName(item, t, names)}</span>
                     </Link>
                   ) : (
                     <p className="flex flex-wrap items-center gap-2 text-[0.9rem] text-muted">
                       {item.status === 'done' ? <span className="text-accent font-mono text-[0.8rem]">✓</span> : <span>{t('assignments:queue.skippedRow')} ·</span>}
-                      <span>{itemName(item, t)}</span>
+                      <span>{itemName(item, t, names)}</span>
                       {item.skip_note ? <span>· {item.skip_note}</span> : null}
                     </p>
                   )}

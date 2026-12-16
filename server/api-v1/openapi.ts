@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.10.0'
+export const V1_VERSION = '1.12.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -105,6 +105,7 @@ export interface V1RouteEntry {
 }
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
+const LANG_PARAM = { schema: { type: 'string', pattern: '^[a-z]{2,3}$' }, description: 'Language code, e.g. en or fi (not sv — that is the original).' }
 const EXERCISE_MEDIA_KIND_PARAM = { schema: { type: 'string', enum: ['image', 'video'] }, description: 'image = the still shown before the video plays; video = the demo clip.' }
 const CURSOR_PARAM: V1QueryParam = { name: 'cursor', schema: { type: 'string' }, description: 'next_cursor of the previous page; leave out for the first page.' }
 const PAGINATION: V1QueryParam[] = [
@@ -119,21 +120,31 @@ const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', forma
 
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
-  { method: 'get', path: '/openapi.json', summary: 'This document.', response: { schema: 'OpenApiDocument' } },
+  { method: 'get', path: '/openapi.json', summary: 'This document — or a part of it (1.12.0): the whole document is larger than one MCP answer.', response: { schema: 'OpenApiDocument' }, query: [
+    { name: 'view', schema: { type: 'string', enum: ['full', 'index'], default: 'full' }, description: 'index = a small table of contents instead of the document: every tag with its endpoints (method, path, one-line summary). Start here, then fetch the part you need with tag or path.' },
+    { name: 'tag', schema: { type: 'string' }, description: 'Only the endpoints of this tag (the first path segment, e.g. workouts, sessions) and the schemas they use — a valid OpenAPI document of its own.' },
+    { name: 'path', schema: { type: 'string' }, description: 'Only this path (every method), written as in the document, e.g. /sessions/{id}/complete, and the schemas it uses.' },
+  ] },
   { method: 'get', path: '/prompt', summary: 'The integration prompt (plain text) for the key\'s organization.', response: { schema: 'PromptText' }, query: [
     { name: 'via', schema: { type: 'string', enum: ['http', 'mcp'], default: 'http' }, description: 'mcp = the same rules worded for a reader that uses the MCP tools (1.4.0).' },
   ] },
 
   // ── exercises ──
-  { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true }, query: [
-    { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring).' },
+  { method: 'get', path: '/exercises', summary: 'List the shared exercise list (the same for every account).', response: { schema: 'Exercise', list: true, compact: 'ExerciseCompact' }, query: [
+    { name: 'q', schema: { type: 'string' }, description: 'Name search (case-insensitive substring, every language).' },
     { name: 'movement_pattern', schema: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, description: 'Filter by movement pattern.' },
     { name: 'load_type', schema: { type: 'string', enum: [...LOAD_TYPES] }, description: 'Filter by load type.' },
     { name: 'equipment', schema: { type: 'string', enum: [...EQUIPMENT] }, description: 'Filter by one equipment tag.' },
+    { name: 'has_video', schema: { type: 'string', enum: ['true', 'false'] }, description: 'true = only exercises with a video (uploaded or linked); false = only those WITHOUT one, in the order to film them (plank and push-ups first, then the most used in workouts) (1.12.0).' },
+    { name: 'view', schema: { type: 'string', enum: ['full', 'compact'], default: 'full' }, description: 'compact = each exercise as { id, name, movement_pattern, load_type, equipment } only (`ExerciseCompact`, about 120 characters each): 200 fit in one answer. For picking exercises; read one in full with GET /exercises/{id} (1.12.0).' },
+    { name: 'lang', schema: { type: 'string', pattern: '^[a-z]{2,3}$' }, description: 'With view=compact: `name` in this language (e.g. en, fi) when the exercise has it, else English, else the Swedish original (1.12.0).' },
     ...PAGINATION,
   ] },
   { method: 'post', path: '/exercises', summary: 'Add an exercise to the shared list — get-or-create by name: 201 for a new name, 200 with the existing exercise when the name is taken.', request: 'ExerciseInput', response: { schema: 'Exercise', status: 201 }, coachOnly: true },
+  { method: 'get', path: '/exercises/names', summary: 'Every exercise\'s name in every language (1.11.0): { "<exercise id>": { "sv": "Knäböj", "en": "Back squat", "fi": "Takakyykky" } }. sv is the original; a missing language falls back to en, then sv. Small enough to read in one call.', response: { schema: 'ExerciseNames' } },
   { method: 'get', path: '/exercises/:id', summary: 'Read one exercise.', response: { schema: 'Exercise' } },
+  { method: 'put', path: '/exercises/:id/translations/:lang', summary: 'Add or correct the exercise in one language (1.11.0) — any account may, a translation improves the shared list. lang = a language code other than sv (sv is the original: PATCH the exercise instead).', request: 'ExerciseTranslationInput', response: { schema: 'Exercise' }, params: { lang: LANG_PARAM } },
+  { method: 'delete', path: '/exercises/:id/translations/:lang', summary: 'Remove the exercise\'s translation in one language (1.11.0); its name then falls back to English, then Swedish.', response: { schema: 'Exercise' }, params: { lang: LANG_PARAM } },
   { method: 'patch', path: '/exercises/:id', summary: 'Update an exercise you added (partial). 403 not_your_exercise for anybody else\'s; 409 exercise_exists on a name clash.', request: 'ExercisePatch', response: { schema: 'Exercise' }, coachOnly: true },
   { method: 'delete', path: '/exercises/:id', summary: 'Soft-delete an exercise you added. 409 exercise_in_use while any workout uses it.', response: { schema: 'Deleted' }, coachOnly: true },
   { method: 'put', path: '/exercises/:id/media/:kind', summary: `Set the image or the video of an exercise you added (1.10.0) — the raw file bytes as the body. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB for \`image\` (the poster/still), MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB for \`video\` (identified by its bytes; an H.264 MP4 plays everywhere). Replaces the previous one of that kind. role_denied (details.reason not_your_exercise) for anybody else's exercise.`, rawBody: 'media', response: { schema: 'Exercise' }, params: { kind: EXERCISE_MEDIA_KIND_PARAM }, coachOnly: true },
@@ -224,7 +235,11 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'to', schema: { type: 'string', format: 'date-time' }, description: 'started_at ≤ to (ISO 8601).' },
     ...PAGINATION,
   ] },
+  { method: 'get', path: '/sessions/deleted', summary: 'Your deleted sessions (1.11.0), newest first — the ones POST /sessions/:id/restore can bring back.', response: { schema: 'SessionSummary', list: true }, query: [...PAGINATION] },
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
+  { method: 'patch', path: '/sessions/:id', summary: 'Change the note (athlete_notes), how hard it felt (rpe_session) and whether it was a test run (is_test, 1.12.0) of your session directly (1.11.0) — no correction needed; the sets and the date stay as they are. A key left out keeps its value, null clears it.', request: 'SessionNotes', response: { schema: 'Session' } },
+  { method: 'delete', path: '/sessions/:id', summary: 'Delete a finished or abandoned session from your history (1.11.0). Soft and undoable (POST /sessions/:id/restore): it stops counting in statistics, the feed and the estimated max at once. A session still in progress: abandon it instead.', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/sessions/:id/restore', summary: 'Undo a delete (1.11.0): the session counts again everywhere. A session that a correction replaced cannot be restored — restore the correction.', response: { schema: 'Session' } },
   // 1.7.0 — the post beside a session and its images / videos (social)
   { method: 'post', path: '/sessions/:id/media', summary: `Attach ONE image or video to your session (in progress or completed) — the raw file bytes as the body, \`?kind=image|video\`, optionally \`?exercise_id=\` (an exercise of the session) to put it on that exercise. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB, MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB (identified by its bytes); at most ${POST_MEDIA_MAX} per session (409 media_limit_reached).`, rawBody: 'media', response: { schema: 'PostMedia', status: 201 }, query: [
     { name: 'kind', schema: { type: 'string', enum: ['image', 'video'] }, description: 'What the bytes are (required).' },
@@ -233,7 +248,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'put', path: '/sessions/:id/media/:mediaId/poster', summary: 'Set the poster frame (an image) of a video of your session. Replaces the previous one.', rawBody: 'image', response: { schema: 'PostMedia' } },
   { method: 'delete', path: '/sessions/:id/media/:mediaId', summary: 'Remove one image or video of your session.', response: { schema: 'Deleted' } },
   { method: 'put', path: '/sessions/:id/post', summary: 'Change the description of the post of your COMPLETED session — what the people who follow you see (never athlete_notes). 409 session_not_completed before it is finished.', request: 'SessionPostInput', response: { schema: 'SessionPost' } },
-  { method: 'post', path: '/sessions', summary: 'Import a COMPLETED session for the key owner (start → verdict per row → complete, through the same engines as the app).', request: 'SessionImport', response: { schema: 'Session', status: 201 }, query: [DATE_PARAM] },
+  { method: 'post', path: '/sessions', summary: 'Import a COMPLETED session for the key owner (start → verdict per row → complete, through the same engines as the app).', request: 'SessionImport', response: { schema: 'Session', status: 201 }, query: [{ name: 'date', schema: { type: 'string', format: 'date' }, description: 'The day the session was trained (YYYY-MM-DD, 1.11.0): it is dated that day (noon UTC). Left out: now.' }] },
   // the live session (1.4.0) — what the training page does while the person trains
   { method: 'get', path: '/sessions/current', summary: 'The key owner\'s session in progress, or null when nothing is started.', response: { schema: 'CurrentSession' } },
   { method: 'post', path: '/sessions/start', summary: 'Start a session for the key owner: an ad hoc workout, or a planned item of an assignment. One session at a time — 409 session_in_progress carries details.session_id.', request: 'SessionStart', response: { schema: 'Session', status: 201 } },
@@ -241,7 +256,11 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'delete', path: '/sessions/:id/rows/:position/sets/:setNumber', summary: 'Un-log one set of a session in progress.', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM, setNumber: SET_NUMBER_PARAM } },
   { method: 'post', path: '/sessions/:id/complete', summary: 'Finish the session in progress (it becomes immutable; the plan item it was started from is done). A field the body leaves out keeps what the session holds (a correction starts with the original\'s); null clears it.', request: 'SessionComplete', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [DATE_PARAM, VIEW_PARAM] },
   { method: 'post', path: '/sessions/:id/abandon', summary: 'Abandon the session in progress (what was logged is kept; the plan item stays planned).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM] },
-  { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. Abandoning the correction leaves the original untouched. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
+  { method: 'post', path: '/sessions/:id/rows/:position/skip-rest', summary: 'Go on to the next exercise in the middle of this one (1.12.0): what is logged stays, every planned set of the row not logged yet becomes skipped — never done. { "block": true } does it for the whole superset / circuit the row is in (end the circuit after round 3 of 5). A set logged meanwhile is never overwritten; un-log a skipped set (DELETE …/sets/:setNumber) to take it back. Skipped sets never feed the estimated max.', request: 'SkipRest', bodyOptional: true, response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { position: POSITION_PARAM } },
+  { method: 'put', path: '/sessions/:id/order', summary: 'Do the exercises of the session in progress in another order (1.12.0): `order` = every row position of the snapshot once, in the order the person does them; a superset moves as one block. `coach.steps` and `row_order` follow it. null = the plan\'s order again.', request: 'SessionOrder', response: { schema: 'Session' } },
+  { method: 'put', path: '/sessions/:id/rows/:position/exercise', summary: 'Swap the exercise of one row of the session in progress for another of the shared list (1.12.0) — the machine is taken, something hurts. The prescription stays; sets logged from now on carry the new exercise (the row says `swapped_from`). null (or the planned exercise) undoes the swap.', request: 'SessionSwap', response: { schema: 'Session' }, params: { position: POSITION_PARAM } },
+  { method: 'post', path: '/sessions/:id/discard', summary: 'Throw away the session in progress (1.12.0): abandoned and deleted at once — gone from history and statistics. Soft and undoable: POST /sessions/:id/restore brings it back as an abandoned session. Ask the person first.', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. The correction keeps the original\'s date (1.11.0). Abandoning the correction leaves the original untouched. To change only the note or the effort, PATCH /sessions/:id instead. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
 
   // ── abilities: what the key owner can do (1.4.0) ──
   { method: 'get', path: '/abilities', summary: 'Read your abilities: the entered values, what the logs say (estimated 1RM per exercise, suggestions) and your own zone table.', response: { schema: 'Abilities' } },
@@ -250,6 +269,25 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'exercise_id', schema: { type: 'string', format: 'uuid' }, description: 'Only the max in this exercise.' },
     ...PAGINATION,
   ] },
+  // ── the ability catalog, tests, the questions after a session (1.12.0) ──
+  { method: 'get', path: '/abilities/catalog', summary: 'Every ability described once (1.12.0): category, what it is for (intensity / guide / body), unit, whether higher or lower is better, sides, how to test it (texts per language), when to test again — and the person\'s current value (null = never measured, never zero). The standard tests (is_standard) take about 30 minutes in all.', response: { schema: 'AbilityCatalog' } },
+  { method: 'get', path: '/abilities/tests', summary: 'Every test result, newest first (1.12.0) — the development over time. Filter with ability.', response: { schema: 'TestResult', list: true }, query: [{ name: 'ability', schema: { type: 'string' }, description: 'Only this catalog key.' }, ...PAGINATION] },
+  { method: 'post', path: '/abilities/tests', summary: 'Record a test (1.12.0): { ability, value } or for a sided test { ability, left?, right? }; tested_on defaults to today. A test is the person\'s own number: an ability stored as one value (max_hr_bpm, ftp_w, one_rm_kg with exercise_id, …) is set by it directly. A value outside the entry\'s range is refused with the range in the message.', request: 'TestInput', response: { schema: 'TestRecorded', status: 201 } },
+  { method: 'delete', path: '/abilities/tests/:id', summary: 'Delete one test result (1.12.0). Soft and undoable (POST /abilities/tests/:id/restore).', response: { schema: 'TestResult' } },
+  { method: 'post', path: '/abilities/tests/:id/restore', summary: 'Undo the deletion of a test result (1.12.0).', response: { schema: 'TestResult' } },
+  { method: 'post', path: '/abilities/tests/own', summary: 'Add a test of your own (1.12.0) — for a requirement profile that needs a sport-specific test. Private to you; record results with POST /abilities/tests.', request: 'OwnTestInput', response: { schema: 'CatalogEntry', status: 201 } },
+  { method: 'get', path: '/abilities/questions', summary: 'The open questions after the person\'s sessions of the last 7 days (1.12.0). An ability never changes without the person\'s yes: when a session points to a higher max, to a first max, or was clearly lighter than the plan, a question waits here. Put it to the person and send their answer.', response: { schema: 'AbilityQuestions' } },
+  { method: 'get', path: '/sessions/:id/questions', summary: 'The open questions of one completed session (1.12.0) — at most one per exercise, never again once answered.', response: { schema: 'AbilityQuestions' } },
+  { method: 'post', path: '/sessions/:id/questions/:exercise_id', summary: 'Answer the question of one exercise of a session (1.12.0). answer is one of the question\'s options: update / lower save the max (value, default suggested_kg); keep, heavy_day, correct (then correct the set with correct_session), lighter_start (lighter kilos for 2 weeks) and pain (advice, no change) change nothing.', request: 'AnswerInput', response: { schema: 'AnswerResult' } },
+  // ── requirement profiles (1.12.0) ──
+  { method: 'get', path: '/requirement-profiles', summary: 'The requirement profiles you can use (1.12.0): the app\'s own (kind system — targets may be drafts) and yours. A profile says what a sport asks of the body, ability by ability, per level.', response: { schema: 'RequirementProfile', list: true } },
+  { method: 'post', path: '/requirement-profiles', summary: 'Create a requirement profile of your own (1.12.0), optionally with its items. Your own tests (POST /abilities/tests/own) can be in it.', request: 'RequirementProfileInput', response: { schema: 'RequirementProfileFull', status: 201 } },
+  { method: 'get', path: '/requirement-profiles/:id', summary: 'One requirement profile with every item at every level (1.12.0).', response: { schema: 'RequirementProfileFull' } },
+  { method: 'get', path: '/requirement-profiles/:id/gap', summary: 'Your gap to a requirement profile at one level (1.12.0; default its lowest): each item with your approved value (weaker side for sided tests), met / gap / not tested, the shortfall, and `focus` — the three biggest weighted gaps. Not tested is never counted as zero. It measures physical prerequisites, not skill.', response: { schema: 'RequirementProfileGap' }, query: [{ name: 'level', schema: { type: 'string', enum: ['recreational', 'competitive', 'elite'] }, description: 'The level to compare with.' }] },
+  { method: 'patch', path: '/requirement-profiles/:id', summary: 'Change your own profile\'s name, description, translations or status (1.12.0). The app\'s profiles are read-only: copy one first.', request: 'RequirementProfilePatch', response: { schema: 'RequirementProfileFull' } },
+  { method: 'put', path: '/requirement-profiles/:id/items', summary: 'Replace every item of your own profile (1.12.0).', request: 'RequirementProfileItems', response: { schema: 'RequirementProfileFull' } },
+  { method: 'post', path: '/requirement-profiles/:id/copy', summary: 'Copy a profile (the app\'s or yours) into a new profile of your own, items and all (1.12.0).', response: { schema: 'RequirementProfileFull', status: 201 } },
+  { method: 'delete', path: '/requirement-profiles/:id', summary: 'Delete your own profile (1.12.0).', response: { schema: 'Deleted' } },
   { method: 'put', path: '/abilities/metrics/:metric', summary: 'Set one person-level ability (max heart rate, FTP, threshold pace, VO2max, body weight). Replaces the current value.', request: 'AbilityMetricInput', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'delete', path: '/abilities/metrics/:metric', summary: 'Remove one person-level ability. Idempotent.', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
@@ -267,7 +305,9 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     { name: 'q', schema: { type: 'string', minLength: SEARCH_LIMITS.min, maxLength: SEARCH_LIMITS.max }, description: 'Part of the display name (required).' },
     ...PAGINATION,
   ] },
-  { method: 'get', path: '/people/:id', summary: 'A person\'s profile (id = their user id): who they are, where you stand with each other, and — only when they have ACCEPTED you as a follower (or it is you) — `content` with their stats. Before that `can_see` is false and `content` null.', response: { schema: 'PersonProfile' } },
+  { method: 'get', path: '/people/:id', summary: 'A person\'s profile (id = their user id): who they are, where you stand with each other, and `content` — what they share with you, item by item (1.12.0: body weight, abilities, statistics, sessions; each private / followers / public). A follower gets what is shared with followers; anybody gets what is public. Something not shared is null, exactly as if never entered. `can_see` = you may see their posts.', response: { schema: 'PersonProfile' } },
+  { method: 'get', path: '/people/:id/sessions', summary: 'A person\'s completed sessions, newest first (1.12.0) — only when they share sessions with you. Never their secret note.', response: { schema: 'SessionSummary', list: true }, query: [...PAGINATION] },
+  { method: 'get', path: '/people/:id/sessions/:session_id', summary: 'One of a person\'s completed sessions set by set (1.12.0) — only when they share sessions with you. Never their secret note.', response: { schema: 'Session' } },
   { method: 'post', path: '/people/:id/follow', summary: 'Ask to follow a person: a pending request they accept or decline (201). Asking again answers the current state (200). You see their training once they accept. 400 cannot_follow_self.', response: { schema: 'FollowState', status: 201 } },
   { method: 'delete', path: '/people/:id/follow', summary: 'Cancel your request to follow a person, or stop following them. Idempotent.', response: { schema: 'FollowState' } },
   { method: 'get', path: '/followers', summary: 'The people who follow you or asked to (newest first).', response: { schema: 'Follow', list: true }, query: [
@@ -479,15 +519,27 @@ export function buildComponentSchemas(): Record<string, Schema> {
 
   const media = obj({ mime: { type: 'string' }, size_bytes: { type: 'integer' } })
   const coverUrl = nullable({ type: 'string', format: 'uri', description: 'Signed URL to the cover image, valid 1 hour, minted at read time. Read-only — covers are uploaded in the app (slice 3b, additive 2026-08-20).' })
+  const exerciseTranslation = obj({ name: str(EXERCISE_NAME_MAX), description: str(EXERCISE_DESCRIPTION_MAX) }, ['name'])
+  const exerciseNames = { type: 'object', description: 'exercise id → { language code → name }', additionalProperties: { type: 'object', additionalProperties: { type: 'string' } } } as Schema
   const exercise = obj({
-    id: uuid, org_id: nullable(uuid), slug: str(), name: str(), name_en: nullable(str()), description: nullable(str()),
+    id: uuid, org_id: nullable(uuid), slug: str(), name: { ...str(), description: 'The original name (Swedish).' }, name_en: nullable({ ...str(), description: 'The English name (= translations.en.name).' }),
+    translations: { type: 'object', additionalProperties: exerciseTranslation, description: 'The exercise in other languages (1.11.0): { "<code>": { name, description? } }. Set with PUT /exercises/:id/translations/:lang.' },
+    description: nullable({ ...str(), description: 'The original description (Swedish).' }),
     movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable(str()), media: obj({ image: nullable(media), video: nullable(media) }), code: nullable(str()),
     created_by: nullable(uuid), created_at: ts, updated_at: ts,
   })
+  const exerciseCompact = obj({
+    id: uuid, name: { ...str(), description: 'In the `lang` asked for when the exercise has it, else English, else the Swedish original.' },
+    movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS] }, load_type: { type: 'string', enum: [...LOAD_TYPES] },
+    equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } },
+  }, ['id', 'name', 'movement_pattern', 'load_type', 'equipment'])
+  ;(exerciseCompact as { description?: string }).description = 'An exercise in short (1.12.0, `?view=compact`): enough to pick one for a workout row.'
   const exerciseInput = obj({
-    name: str(EXERCISE_NAME_MAX), name_en: nullable(str(EXERCISE_NAME_MAX)), description: nullable(str(EXERCISE_DESCRIPTION_MAX)),
+    name: { ...str(EXERCISE_NAME_MAX), description: 'The name in Swedish (the original).' }, name_en: nullable(str(EXERCISE_NAME_MAX)),
+    translations: { type: 'object', additionalProperties: exerciseTranslation, description: 'Every other language at once (1.11.0), replacing what is there: { "en": { "name": "…" }, "fi": { "name": "…" } }. To change one language, PUT /exercises/:id/translations/:lang.' },
+    description: nullable(str(EXERCISE_DESCRIPTION_MAX)),
     movement_pattern: { type: 'string', enum: [...MOVEMENT_PATTERNS], default: 'other' }, load_type: { type: 'string', enum: [...LOAD_TYPES], default: 'weight' },
     equipment: { type: 'array', items: { type: 'string', enum: [...EQUIPMENT] } }, primary_muscles: strArr, secondary_muscles: strArr,
     video_url: nullable({ type: 'string', format: 'uri', description: 'https link (YouTube/Vimeo/…). Uploads are app-only.' }),
@@ -506,9 +558,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
     id: uuid, position: { type: 'integer' }, exercise_id: uuid, superset_group: nullable(str()), prescription,
     exercise: nullable(obj({ id: uuid, name: str(), load_type: str(), movement_pattern: str(), deleted: { type: 'boolean' } })),
   })
+  const textTranslations = (what: string) => ({ type: 'object', additionalProperties: obj({ name: str(), description: str() }, ['name']), description: `The ${what} in other languages (1.11.0): { "<code>": { "name": "…", "description"?: "…" } } — the own field is the original (Swedish). Send every language at once; an empty name removes that language.` })
   const workoutMeta = {
     name: str(WORKOUT_NAME_MAX), description: nullable(str(WORKOUT_DESCRIPTION_MAX)),
     est_duration_min: nullable({ type: 'integer', minimum: EST_DURATION_MIN, maximum: EST_DURATION_MAX }), tags: strArr,
+    translations: textTranslations('workout name and description'),
   }
   const workoutBase = { id: uuid, org_id: uuid, slug: str(), ...workoutMeta, cover: nullable(media), cover_url: coverUrl, created_by: nullable(uuid), created_at: ts, updated_at: ts }
   // The guide of a step: a relative load (zone, % of FTP / max heart rate / 1RM / the top set) in the reader's own numbers (server/coach/guide.ts)
@@ -564,17 +618,20 @@ export function buildComponentSchemas(): Record<string, Schema> {
     week_number: { type: 'integer', minimum: 1, maximum: LENGTH_WEEKS_MAX, description: 'weekly mode only.' },
     weekday: { type: 'integer', minimum: 1, maximum: 7, description: 'weekly mode only (1 = Monday … 7 = Sunday).' },
     label: nullable(str(80)), notes: nullable(str(1000)), is_optional: { type: 'boolean', default: false },
+    translations: textTranslations('label (as `name`)'),
   })
   const day = obj({
     id: uuid, workout_id: nullable(uuid), sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }),
     weekday: nullable({ type: 'integer' }), slot: { type: 'integer' }, label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
-    workout: nullable(obj({ id: uuid, name: str(), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' }, cover_url: coverUrl })),
+    translations: textTranslations('label (as `name`)'),
+    workout: nullable(obj({ id: uuid, name: str(), translations: textTranslations('workout name'), est_duration_min: nullable({ type: 'integer' }), exercise_count: { type: 'integer' }, deleted: { type: 'boolean' }, cover_url: coverUrl })),
   })
   const programMeta = {
     name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
     schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
     length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
     category: nullable(str(60)),
+    translations: textTranslations('program name and description'),
   }
   const visibility = { type: 'string', enum: ['private', 'public'], description: 'public = listed under GET /explore/programs for every account to follow. Set with PATCH /programs/{id} (needs at least one day).' }
   const programBase = {
@@ -622,6 +679,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     id: uuid, org_id: uuid, athlete_user_id: uuid, assignment_id: nullable(uuid), program_day_id: nullable(uuid), workout_id: nullable(uuid),
     status: { type: 'string', enum: [...SESSION_STATUSES] }, started_at: ts, completed_at: nullable(ts), athlete_notes: nullable(str()),
     rpe_session: nullable({ type: 'number' }), corrects_session_id: nullable(uuid),
+    is_test: { type: 'boolean', description: 'A test run (1.12.0): kept in the history, never counted in statistics, the estimated max, the questions after a session or the feed.' },
     workout: { type: 'object', additionalProperties: true, description: 'Snapshot of the workout at start.' },
     day: nullable({ type: 'object', additionalProperties: true }), program: nullable({ type: 'object', additionalProperties: true }),
     summary: obj({ rows_total: { type: 'integer' }, rows_logged: { type: 'integer' }, done: { type: 'integer' }, adjusted: { type: 'integer' }, skipped: { type: 'integer' } }),
@@ -646,7 +704,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     height: nullable({ type: 'integer', description: 'The pixel height, as width.' }),
     created_at: ts,
   })
-  const session = obj({ ...sessionBase, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program) and `abilities` — the person\'s abilities frozen when the session started, which the guides of `coach` are computed from.' }, logs: { type: 'array', items: setLog },
+  const session = obj({ ...sessionBase, row_order: { type: 'array', items: { type: 'integer' }, description: 'The row positions in the order they are performed (1.12.0): the plan\'s order, or the one the person chose during the session (PUT /sessions/{id}/order).' }, snapshot: { type: 'object', additionalProperties: true, description: 'The immutable prescription snapshot (workout, rows, day, program) and `abilities` — the person\'s abilities frozen when the session started, which the guides of `coach` are computed from.' }, logs: { type: 'array', items: setLog },
     previous: { type: 'object', additionalProperties: previousSets, description: 'A session in progress: per exercise id of the snapshot, the sets the person logged the last time they did that exercise. `{}` for a session that is not in progress; no key for an exercise never logged before.' },
     progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
     coach: coachScript, workout_cover_url: coverUrl,
@@ -700,7 +758,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   })
   const ratingSummary = obj({ average: nullable({ type: 'number', minimum: 1, maximum: 5, description: 'One decimal; null before the first review.' }), count: { type: 'integer' } }, ['average', 'count'])
   const exploreSummaryProps = {
-    id: uuid, name: str(), description: nullable(str()), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
+    id: uuid, name: str(), description: nullable(str()), translations: textTranslations('program name and description'), category: nullable(str()), schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES] },
     length_weeks: nullable({ type: 'integer' }), day_count: { type: 'integer' }, cover_url: coverUrl, creator: exploreCreator,
     rating: { ...ratingSummary, description: 'Calculated from the reviews (1.9.0).' },
   }
@@ -720,12 +778,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const exploreProgramSummary = obj(exploreSummaryProps)
   const exploreDay = obj({
     sequence_index: nullable({ type: 'integer' }), week_number: nullable({ type: 'integer' }), weekday: nullable({ type: 'integer' }), slot: { type: 'integer' },
-    label: nullable(str()), notes: nullable(str()), is_optional: { type: 'boolean' },
+    label: nullable(str()), translations: textTranslations('label (as `name`)'), notes: nullable(str()), is_optional: { type: 'boolean' },
     workout: nullable(obj({
-      name: str(), est_duration_min: nullable({ type: 'integer' }), cover_url: coverUrl,
+      name: str(), translations: textTranslations('workout name'), est_duration_min: nullable({ type: 'integer' }), cover_url: coverUrl,
       rows: { type: 'array', items: obj({
         position: { type: 'integer' }, superset_group: nullable(str()), prescription,
-        exercise: obj({ name: str(), description: nullable(str()), video_url: nullable(str()), media: obj({ image_url: nullable(str()), video_url: nullable(str()) }) }),
+        exercise: obj({ id: uuid, name: str(), translations: textTranslations('exercise'), description: nullable(str()), video_url: nullable(str()), media: obj({ image_url: nullable(str()), video_url: nullable(str()) }) }),
       }) },
     })),
   })
@@ -749,11 +807,20 @@ export function buildComponentSchemas(): Record<string, Schema> {
   ;(sessionStart as { description?: string }).description = 'Exactly one of { workout_id } OR { assignment_id, plan_item_id }.'
   const loggedSet = obj({ ...(actualSet.properties as Record<string, Schema>), skipped: { type: 'boolean', description: 'true = the set was not done.' } })
   ;(loggedSet as { description?: string }).description = 'What differed from the plan. `{}` (or no body) = done as prescribed. A value you send replaces the prescribed one; the rest are copied from the plan.'
+  const sessionNotes = obj({
+    athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
+    rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5, description: 'How hard the session felt, 1–10.' }),
+    is_test: { type: 'boolean', description: 'true marks the session as a test run (1.12.0): it stays in the history but never counts in statistics, abilities or the feed. false counts it again.' },
+  })
   const sessionComplete = obj({
     athlete_notes: nullable({ ...str(S.athleteNotesMax), description: 'The secret note — only the person sees it.' }),
     rpe_session: nullable({ type: 'number', minimum: S.rpeMin, maximum: S.rpeMax, multipleOf: 0.5 }),
     description: nullable({ ...str(POST_LIMITS.descriptionMax), description: 'The post shown to the people who follow you (1.7.0). Left out: empty (a correction keeps the original\'s).' }),
   })
+  const skipRestInput = obj({ block: { type: 'boolean', description: 'true = every row of the superset / circuit the row is in.' } })
+  ;(skipRestInput as { description?: string }).description = 'No body (or {}) = only this row.'
+  const sessionOrder = obj({ order: nullable({ type: 'array', items: { type: 'integer', minimum: 0 }, description: 'Every row position of the snapshot exactly once.' }) }, ['order'])
+  const sessionSwap = obj({ exercise_id: nullable({ ...uuid, description: 'An exercise of the shared list (search_exercises); null = the planned exercise again.' }) }, ['exercise_id'])
   const currentSession: Schema = { anyOf: [{ $ref: '#/components/schemas/Session' }, { type: 'null' }], description: 'The session in progress; null when nothing is started.' }
 
   const day0 = { type: 'string', format: 'date' }
@@ -794,6 +861,92 @@ export function buildComponentSchemas(): Record<string, Schema> {
     source: nullable({ type: 'string', enum: [...ABILITY_SOURCES] }), basis: nullable({ ...heavySet, description: 'from_set only: the set the max was worked out from.' }),
     measured_on: nullable(day0), note: nullable(str()), recorded_at: { ...ts, description: 'When the change was made.' },
   })
+  // ── the ability catalog, tests and the questions after a session (1.12.0) ──
+  const catalogText = obj({ name: str(), instructions: str() })
+  const currentValue = obj({
+    value: nullable({ type: 'number', description: 'The value of an ability without sides.' }),
+    left: nullable({ type: 'number' }), right: nullable({ type: 'number' }),
+    measured_on: nullable(day0), retest_due_on: nullable({ ...day0, description: 'When to test again (measured_on + retest_weeks).' }),
+  })
+  const catalogEntry = obj({
+    key: str(), category: { type: 'string', enum: ['strength', 'endurance', 'explosiveness', 'mobility', 'balance', 'coordination', 'body'] },
+    kind: { type: 'string', enum: ['intensity', 'guide', 'body'], description: 'intensity: sets the intensity of a workout (zones, %1RM). guide: a test that tells what to train. body: body weight.' },
+    storage: { type: 'string', enum: ['ability', 'test'], description: 'ability: one current value (GET /abilities). test: every result kept (GET /abilities/tests).' },
+    unit: str(), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean', description: 'Tested on each side (left / right); a requirement compares with the weaker side.' },
+    per_exercise: { type: 'boolean', description: 'one_rm_kg: one value per exercise — read them from GET /abilities.' },
+    is_standard: { type: 'boolean', description: 'One of the standard tests everybody is offered (about 30 minutes in all).' },
+    min: { type: 'number' }, max: { type: 'number' }, decimals: { type: 'integer' }, retest_weeks: nullable({ type: 'integer' }), video_url: nullable(str()),
+    texts: { type: 'object', additionalProperties: catalogText, description: '{ "<language>": { name, instructions } }. Swedish (sv) is the original; pick the reader\'s language, else en, else sv.' },
+    own: { type: 'boolean', description: 'A test this account added.' },
+    current: nullable({ ...currentValue, description: 'null when never measured — never read it as zero.' }),
+  })
+  const abilityCatalog = obj({ abilities: { type: 'array', items: catalogEntry } })
+  const testResult = obj({ id: uuid, ability_key: str(), side: nullable({ type: 'string', enum: ['left', 'right'] }), value: { type: 'number' }, tested_on: day0, note: nullable(str()), created_at: ts })
+  const testInput = obj({
+    ability: { type: 'string', description: 'The key of a catalog entry (GET /abilities/catalog), e.g. vertical_jump_cm.' },
+    value: { type: 'number', description: 'The result, in the entry\'s unit and range — for a test without sides.' },
+    left: { type: 'number', description: 'A sided test: the left side.' }, right: { type: 'number', description: 'A sided test: the right side.' },
+    exercise_id: { ...uuid, description: 'one_rm_kg only: the exercise.' },
+    tested_on: nullable({ ...day0, description: 'The day of the test; default today.' }), note: nullable(str(280)),
+  }, ['ability'])
+  const testRecorded = obj({ results: { type: 'array', items: testResult, description: 'Empty for an ability stored as one value (max HR, FTP, a lift\'s max): that value was set instead.' }, entry: nullable(catalogEntry) })
+  const ownTestInput = obj({
+    name: str(120), instructions: str(2000), category: { type: 'string', enum: ['strength', 'endurance', 'explosiveness', 'mobility', 'balance', 'coordination'] },
+    unit: str(20), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' }, min: { type: 'number' }, max: { type: 'number' }, decimals: { type: 'integer', enum: [0, 1, 2] },
+  }, ['name', 'category', 'unit', 'better', 'min', 'max'])
+  const answerEnum = ['update', 'keep', 'correct', 'heavy_day', 'lower', 'pain', 'lighter_start']
+  const abilityQuestion = obj({
+    session_id: uuid, exercise: obj({ id: uuid, name: str() }),
+    kind: { type: 'string', enum: ['over', 'under', 'first_max'], description: 'over: the session points to a higher max. first_max: no max saved yet. under: clearly lighter than the plan.' },
+    logged: obj({ weight_kg: { type: 'number' }, reps: { type: 'integer' }, set_number: { type: 'integer' }, position: { type: 'integer' } }),
+    planned: nullable(obj({ weight_kg: { type: 'number' }, reps: nullable({ type: 'integer' }) })),
+    estimate_kg: nullable({ type: 'number' }), current_kg: nullable({ type: 'number', description: 'The approved max in use now.' }),
+    suggested_kg: nullable({ type: 'number', description: 'What update / lower saves unless another value is sent.' }),
+    streak: { type: 'integer', description: 'under: sessions in a row under the plan.' },
+    options: { type: 'array', items: { type: 'string', enum: answerEnum }, description: 'The answers that may be given, the default first.' },
+    message: { type: 'string', description: 'The question in one English sentence, to put to the person in their own words.' },
+  })
+  const abilityQuestions = obj({ questions: { type: 'array', items: abilityQuestion } })
+  const answerInput = obj({ answer: { type: 'string', enum: answerEnum }, value: { type: 'number', description: 'update / lower: the max in kg (default suggested_kg).' } }, ['answer'])
+  const answerResult = obj({ answer: { type: 'string', enum: answerEnum }, one_rm_kg: nullable({ type: 'number', description: 'The max saved (update / lower).' }), advice: nullable({ type: 'string', enum: ['see_care'], description: 'pain: tell the person to rest the movement and see a physiotherapist or doctor if it stays. The ability is never changed.' }) })
+  // ── requirement profiles (1.12.0) ──
+  const trMap: Schema = { type: 'object', additionalProperties: obj({ name: str(), description: str() }), description: '{ "<language>": { name, description? } } — sv is the name itself.' }
+  const levelEnum: Schema = { type: 'string', enum: ['recreational', 'competitive', 'elite'] }
+  const profileSummary = obj({
+    id: uuid, kind: { type: 'string', enum: ['system', 'user'], description: 'system = made by the app (read-only, copy it to change it); user = your own.' }, own: { type: 'boolean' },
+    name: str(), description: nullable(str()), translations: trMap,
+    status: { type: 'string', enum: ['draft', 'approved'], description: 'draft = the targets are not reviewed yet — say so to the person.' },
+    copied_from: nullable(uuid), levels: { type: 'array', items: levelEnum }, items: { type: 'integer' }, updated_at: ts,
+  })
+  const profileItemProps = {
+    ability_key: { type: 'string', description: 'A catalog key (GET /abilities/catalog).' },
+    per_body_weight: { type: 'boolean', description: 'one_rm_kg only: target_value is × body weight (1.5 = one and a half times).' },
+    level: levelEnum, target_value: nullable({ type: 'number', description: 'In the ability\'s unit (or × body weight).' }),
+    weight: { type: 'integer', minimum: 1, maximum: 5, description: 'How much it matters for the sport.' },
+    source: { type: 'string', enum: ['research', 'coach', 'ai'] }, source_note: nullable(str(500)),
+    sex: { type: 'string', enum: ['any', 'female', 'male'] }, age_min: nullable({ type: 'integer' }), age_max: nullable({ type: 'integer' }),
+    status: { type: 'string', enum: ['draft', 'approved'] },
+  }
+  const profileItem = obj({ id: uuid, exercise: nullable(obj({ id: uuid, name: str(), translations: trMap })), ...profileItemProps })
+  const profileFull = obj({ ...(profileSummary.properties as Record<string, Schema>), items_list: { type: 'array', items: profileItem } })
+  const profileItemInput = obj({ ...profileItemProps, exercise_id: { ...uuid, description: 'one_rm_kg only: the lift.' } }, ['ability_key', 'level', 'target_value'])
+  const profileInput = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['name'])
+  const profilePatch = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, status: { type: 'string', enum: ['draft', 'approved'] } })
+  const profileItemsInput = obj({ items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['items'])
+  const gapItem = obj({
+    ...(profileItem.properties as Record<string, Schema>), unit: str(), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' },
+    value: nullable({ type: 'number', description: 'The approved value compared (the weaker side; × body weight when asked). null = not tested — never zero.' }),
+    measured_on: nullable(day0),
+    status_vs_target: { type: 'string', enum: ['met', 'gap', 'not_tested', 'no_target'] },
+    shortfall: nullable({ type: 'number', description: '0 = met; 0.25 = 25 % short of the target.' }), weighted: nullable({ type: 'number' }),
+  })
+  const profileGapSchema = obj({
+    profile: profileSummary, level: levelEnum, items: { type: 'array', items: gapItem },
+    focus: { type: 'array', items: uuid, description: 'The three biggest weighted gaps (item ids), biggest first — what to train first.' },
+    met_share: nullable({ type: 'number', description: 'Weighted share of the tested items that meet the target (0–1).' }),
+    tested: { type: 'integer' }, not_tested: { type: 'integer', description: 'Offer the test (record_test) — never count these as zero.' },
+    note: { type: 'string', enum: ['physical_prerequisites_not_skill'], description: 'Always tell the person: the profile measures physical prerequisites, not skill.' },
+  })
   const abilityMetricInput = obj({
     value: { type: 'number', description: `In the metric's own unit and range: ${PERSON_METRICS.map((m) => `${m} ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit}`).join('; ')}.` },
     measured_on: nullable({ ...day0, description: 'When it was measured.' }), note: nullable(str(ABILITY_NOTE_MAX)),
@@ -827,6 +980,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     error: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS), description: 'Same value as `code`.' },
     code: { type: 'string', enum: Object.keys(ERROR_CODE_STATUS) },
     message: str(), details: { type: 'object', additionalProperties: true, description: '`reason` carries the engine\'s specific code when applicable.' },
+    hint: { type: 'string', description: 'What to do instead (1.12.0): which endpoint to call or which value to send — specific to details.reason when there is one.' },
     request_id: uuid,
   }, ['error', 'code', 'message', 'request_id'])
 
@@ -840,11 +994,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const kg = { type: 'number' }
   const liftFrom = obj({ weight_kg: kg, reps: { type: 'integer' }, date: ts })
   const profileContent = obj({
-    stats: obj({
+    stats: { ...nullable(obj({
       followers: { type: 'integer' }, following: { type: 'integer' }, sessions_completed: { type: 'integer' }, sessions_last_30_days: { type: 'integer' },
       total_time_s: { type: 'integer', description: 'Σ training time of every completed session, seconds (pauses cut out, as duration_s of a post).' },
       total_kg: { type: 'integer', description: 'Σ reps × kg of every set done.' },
-    }),
+    })), description: 'null when they do not share statistics with you (1.12.0).' } as Schema,
     best_lifts: { type: 'array', description: 'Best estimated 1RM per exercise from the logged sets of the last 90 days (Epley), heaviest first.', items: obj({ exercise: obj({ id: uuid, name: str() }), one_rm_kg: kg, from: liftFrom }) },
     abilities: {
       anyOf: [obj({
@@ -855,24 +1009,28 @@ export function buildComponentSchemas(): Record<string, Schema> {
           estimated: nullable(obj({ one_rm_kg: kg, from: liftFrom })),
         }) },
       }), { type: 'null' }],
-      description: 'Their abilities (current values, never notes); null without a space.',
+      description: 'Their abilities (current values, never notes); null without a space or when they do not share abilities with you. body_weight_kg is null unless they share it.',
     },
+    sessions_shared: { type: 'boolean', description: 'true when you may read their sessions in detail: GET /people/{id}/sessions (1.12.0).' },
   })
   const personResult = obj({ ...(person.properties as Record<string, Schema>), following: followStatus('Whether you follow them: none, pending (you asked) or accepted.') })
   const personProfile = obj({
     person, is_self: { type: 'boolean' },
     following: followStatus('You → them.'),
     follows_you: followStatus('Them → you: pending = a request waiting for your answer.'),
-    can_see: { type: 'boolean', description: 'true when they accepted you as a follower (or it is you).' },
-    content: { anyOf: [profileContent, { type: 'null' }], description: 'null unless can_see. Their sessions are the posts: GET /people/{id}/posts.' },
+    can_see: { type: 'boolean', description: 'true when they accepted you as a follower (or it is you) — you may see their posts.' },
+    content: { anyOf: [profileContent, { type: 'null' }], description: 'What they share with you (1.12.0): with followers when can_see, otherwise only what they made public; null when nothing is shared with you. Their posts: GET /people/{id}/posts.' },
   })
+  const lvl: Schema = { type: 'string', enum: ['private', 'followers', 'public'] }
+  const sharingSchema: Schema = { ...obj({ body_weight: lvl, abilities: lvl, stats: lvl, sessions: lvl }), description: 'What you share, item by item (1.12.0): private = only you, followers = the people you accepted, public = anybody signed in. The person\'s AI reads it the same way. Defaults: body_weight private, abilities followers, stats followers, sessions private.' }
   const ownProfile = obj({
-    id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', enum: ['sv', 'en'] }, is_active: { type: 'boolean' },
+    id: uuid, display_name: str(PROFILE_LIMITS.displayNameMax), email: nullable(str()), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, is_active: { type: 'boolean' },
     bio: nullable(str(PROFILE_LIMITS.bioMax)),
     avatar_url: nullable({ type: 'string', format: 'uri', description: 'Signed, 1 hour.' }),
+    sharing: sharingSchema,
     created_at: ts, updated_at: ts,
   })
-  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', enum: ['sv', 'en'] }, bio: nullable(str(PROFILE_LIMITS.bioMax)) })
+  const ownProfilePatch = obj({ display_name: str(PROFILE_LIMITS.displayNameMax), locale: { type: 'string', pattern: '^[a-z]{2,3}$', description: 'UI language code — e.g. sv, en or fi; a code the app has no texts for shows English, then Swedish.' }, bio: nullable(str(PROFILE_LIMITS.bioMax)), sharing: { ...sharingSchema, description: 'Change what you share: give only the items to change.' } })
   const follow = obj({ person, status: { type: 'string', enum: ['pending', 'accepted'] }, created_at: ts, accepted_at: nullable(ts) })
   const followState = obj({ user_id: uuid, following: followStatus('You → them, after the call.') })
   const followerState = obj({ user_id: uuid, follows_you: followStatus('Them → you, after the call.') })
@@ -928,6 +1086,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   return {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
+    ExerciseTranslationInput: exerciseTranslation, ExerciseNames: exerciseNames, ExerciseCompact: exerciseCompact,
     CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
@@ -935,9 +1094,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ProgramInput: programInput, ProgramMetaInput: programMetaInput, ProgramDaysInput: programDaysInput,
     Assignment: assignment, AssignmentInput: assignmentInput, AssignmentPatch: assignmentPatch,
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
-    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete,
+    CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete, SessionNotes: sessionNotes, SkipRest: skipRestInput, SessionOrder: sessionOrder, SessionSwap: sessionSwap,
     SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
-    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
+    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityCatalog: abilityCatalog, RequirementProfile: profileSummary, RequirementProfileFull: profileFull, RequirementProfileInput: profileInput, RequirementProfilePatch: profilePatch, RequirementProfileItems: profileItemsInput, RequirementProfileGap: profileGapSchema, TestResult: testResult, TestInput: testInput, TestRecorded: testRecorded, OwnTestInput: ownTestInput, CatalogEntry: catalogEntry, AbilityQuestions: abilityQuestions, AnswerInput: answerInput, AnswerResult: answerResult, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     ExploreCategory: exploreCategory, ProgramReviews: programReviews, ReviewInput: reviewInput, ReviewWritten: reviewWritten, ReviewRemoved: reviewRemoved, OwnProgramContent: ownProgramContent,
@@ -972,7 +1131,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
     }
     const okStatus = r.response.status ?? 200
     const dataSchema = r.response.list
-      ? { type: 'object', properties: { data: { type: 'array', items: ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
+      ? { type: 'object', properties: { data: { type: 'array', items: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, pagination: ref('Pagination') }, required: ['data', 'pagination'] }
       : r.response.schema === 'PromptText' || r.response.schema === 'OpenApiDocument'
         ? ref(r.response.schema)
         : { type: 'object', properties: { data: r.response.compact ? { anyOf: [ref(r.response.schema), ref(r.response.compact)] } : ref(r.response.schema) }, required: ['data'] }
@@ -1028,4 +1187,115 @@ function scopeOf(r: V1RouteEntry): string {
   const segment = r.path.split('/').filter(Boolean)[0] ?? ''
   if (segment === 'me' || segment === 'openapi.json' || segment === 'prompt') return 'any'
   return `${RESOURCE_BY_SEGMENT[segment] ?? segment}:${r.method === 'get' ? 'read' : 'write'}`
+}
+
+// ── The document in parts (1.12.0) ───────────────────────────────────────────────────────────
+/**
+ * The whole document is ~340 000 characters — more than one MCP tool answer (140 000) and more
+ * than an AI should read to find one endpoint. So it can be read in parts: a small index (every
+ * tag with its endpoints and a one-line summary), then one tag or one path at a time — each part
+ * a valid OpenAPI document with only the schemas its endpoints use.
+ */
+export const OPENAPI_VIEWS = ['full', 'index'] as const
+const SUMMARY_LINE_MAX = 140
+
+/** The tag of a route: its first path segment (the same rule the document uses). */
+export function tagOf(path: string): string {
+  return path.split('/').filter(Boolean)[0] ?? 'root'
+}
+
+/** The first sentence of a summary, at most SUMMARY_LINE_MAX characters. */
+export function oneLine(summary: string): string {
+  const first = summary.split(/(?<=\.)\s/)[0].trim()
+  return first.length > SUMMARY_LINE_MAX ? `${first.slice(0, SUMMARY_LINE_MAX - 1).trimEnd()}…` : first
+}
+
+export interface OpenApiIndex {
+  version: string
+  how_to_read: string
+  tags: Array<{ name: string; endpoints: Array<{ method: string; path: string; summary: string }> }>
+}
+
+export function buildOpenApiIndex(): OpenApiIndex {
+  const tags = new Map<string, OpenApiIndex['tags'][number]['endpoints']>()
+  for (const r of V1_ROUTES) {
+    const list = tags.get(tagOf(r.path)) ?? []
+    list.push({ method: r.method.toUpperCase(), path: honoPathToOpenApi(r.path), summary: oneLine(r.summary) })
+    tags.set(tagOf(r.path), list)
+  }
+  return {
+    version: V1_VERSION,
+    how_to_read: 'GET /openapi.json?tag=<name> = the endpoints of one tag with their parameters, bodies and schemas; ?path=<path> = one path. Both are valid OpenAPI documents. Without parameters: the whole document (large).',
+    tags: [...tags].map(([name, endpoints]) => ({ name, endpoints })),
+  }
+}
+
+/** Every `#/components/schemas/<name>` the value refers to. */
+function refsIn(value: unknown, out: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const v of value) refsIn(v, out)
+  } else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if (k === '$ref' && typeof v === 'string' && v.startsWith('#/components/schemas/')) out.add(v.slice('#/components/schemas/'.length))
+      else refsIn(v, out)
+    }
+  }
+}
+
+/** `/sessions/:id`, `/sessions/{id}/` or `sessions/{id}` → `/sessions/{id}`. */
+export function normalizeDocPath(raw: string): string {
+  const p = honoPathToOpenApi(raw.trim()).replace(/\/+$/, '')
+  return p.startsWith('/') ? p : `/${p}`
+}
+
+export type OpenApiPartResult =
+  | { ok: true; document: Record<string, unknown> }
+  | { ok: false; error: 'invalid_tag' | 'invalid_path'; message: string }
+
+/**
+ * One part of the full document: the paths of `tag` and/or the one `path` (both = the path, if it
+ * is in the tag), with only the component schemas those paths reach. Pure.
+ */
+export function openApiPart(full: Record<string, unknown>, filter: { tag?: string; path?: string }): OpenApiPartResult {
+  const paths = full.paths as Record<string, Record<string, { tags?: string[] }>>
+  let keep = Object.keys(paths)
+  if (filter.tag !== undefined) {
+    const tag = filter.tag.trim().toLowerCase()
+    keep = keep.filter((p) => tagOf(p) === tag)
+    if (keep.length === 0) {
+      const known = [...new Set(Object.keys(paths).map(tagOf))]
+      return { ok: false, error: 'invalid_tag', message: `Unknown tag "${filter.tag}". Tags: ${known.join(', ')}.` }
+    }
+  }
+  if (filter.path !== undefined) {
+    const wanted = normalizeDocPath(filter.path)
+    keep = keep.filter((p) => p === wanted)
+    if (keep.length === 0) {
+      return { ok: false, error: 'invalid_path', message: `No endpoint at "${filter.path}"${filter.tag !== undefined ? ` in tag ${filter.tag}` : ''}. Paths are written like /sessions/{id}/complete.` }
+    }
+  }
+  const partPaths = Object.fromEntries(keep.map((p) => [p, paths[p]]))
+  const components = full.components as { schemas: Record<string, unknown>; [k: string]: unknown }
+  const needed = new Set<string>()
+  refsIn(partPaths, needed)
+  const queue = [...needed]
+  while (queue.length > 0) {
+    const name = queue.pop() as string
+    const found = new Set<string>()
+    refsIn(components.schemas[name], found)
+    for (const n of found) if (!needed.has(n)) {
+      needed.add(n)
+      queue.push(n)
+    }
+  }
+  const usedTags = new Set(keep.map(tagOf))
+  return {
+    ok: true,
+    document: {
+      ...full,
+      tags: ((full.tags as Array<{ name: string }>) ?? []).filter((t) => usedTags.has(t.name)),
+      paths: partPaths,
+      components: { ...components, schemas: Object.fromEntries(Object.entries(components.schemas).filter(([n]) => needed.has(n))) },
+    },
+  }
 }

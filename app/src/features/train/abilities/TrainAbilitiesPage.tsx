@@ -13,6 +13,9 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { QUIET } from '@/components/soft/soft'
 import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
+import { TestsSection } from './TestsSection'
+import { useExerciseName } from '@/hooks/useExerciseName'
+import { ProfilesEntry } from '@/features/train/profiles/ProfilesEntry'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -72,8 +75,10 @@ export function TrainAbilitiesPage() {
             usePending={accept.isPending}
             useError={useError}
           />
+          <TestsSection orgId={orgId} />
         </div>
       ) : null}
+      {data ? <ProfilesEntry /> : null}
       {data && editing?.kind === 'metric' ? <MetricSheet orgId={orgId} metric={editing.metric} current={data.metrics[editing.metric]} onClose={close} /> : null}
       {data && editing?.kind === 'max' ? <MaxSheet orgId={orgId} start={editing.start} listed={data.exercises} onClose={close} /> : null}
     </>
@@ -149,6 +154,7 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
   usePending?: boolean
   useError?: string | null
 }) {
+  const exName = useExerciseName()
   const { t, i18n } = useTranslation('abilities')
   const n = (x: number) => formatNumber(x, i18n.language)
   const kg = (x: number) => `${n(x)} kg`
@@ -173,12 +179,13 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
       : null
   const text = (e: StrengthItem) => (
     <div className="min-w-0 flex-1">
-      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(e.exercise.name)}</p>
+      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(exName(e.exercise))}</p>
       <p className={`mt-1 ${META}`}>{source(e)}</p>
       {logSays(e) ? <p className={`mt-0.5 ${META}`} data-testid="strength-log-says">{logSays(e)}</p> : null}
     </div>
   )
-  const value = (e: StrengthItem) => <span className="shrink-0 font-display text-[1.3rem] font-medium tabular-nums text-ink">{kg(e.effective_one_rm_kg)}</span>
+  // an estimate nobody approved yet is not in use (1.12.0): shown quieter, never as the max
+  const value = (e: StrengthItem) => <span className={`shrink-0 font-display text-[1.3rem] font-medium tabular-nums ${e.entered ? 'text-ink' : 'text-faint'}`}>{kg(e.effective_one_rm_kg)}</span>
   const add = onAdd ? <button type="button" aria-haspopup="dialog" className={QUIET} onClick={onAdd}>{t('strength.add')}</button> : null
   return (
     <section aria-labelledby={`${idPrefix}-strength`}>

@@ -78,8 +78,8 @@ describe('stats + comments + profile helpers', () => {
         ftp_w: null, threshold_pace_s_per_km: null, vo2max: null, body_weight_kg: null,
       },
       exercises: [
-        { exercise: { id: 'a', name: 'Bänk' }, entered: { one_rm_kg: 90, source: 'entered', basis: null, measured_on: null, note: 'hemligt', updated_at: 'x' }, estimated: null, effective_one_rm_kg: 90, suggestion: null },
-        { exercise: { id: 'b', name: 'Knäböj' }, entered: null, estimated: { one_rm_kg: 116.5, formula: 'epley', from: { weight_kg: 100, reps: 5, session_id: 's', date: 'd' }, alternatives: { brzycki: 1, lombardi: 1, oconner: 1 } }, effective_one_rm_kg: 116.5, suggestion: null },
+        { exercise: { id: 'a', name: 'Bänk' }, entered: { one_rm_kg: 90, source: 'entered', basis: null, measured_on: null, note: 'hemligt', updated_at: 'x' }, estimated: null, effective_one_rm_kg: 90, in_use_one_rm_kg: 90, suggestion: null },
+        { exercise: { id: 'b', name: 'Knäböj' }, entered: null, estimated: { one_rm_kg: 116.5, formula: 'epley', from: { weight_kg: 100, reps: 5, session_id: 's', date: 'd' }, alternatives: { brzycki: 1, lombardi: 1, oconner: 1 } }, effective_one_rm_kg: 116.5, in_use_one_rm_kg: null, suggestion: null },
       ],
       zones: [],
     }

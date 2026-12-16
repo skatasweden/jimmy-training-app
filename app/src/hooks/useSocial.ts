@@ -1,9 +1,10 @@
+import type { Translations } from '@/lib/content-name'
 import { useEffect } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { apiJson, sendWhileUnloading } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import { onUserTableChange } from '@/lib/realtime'
-import { uploadMedia, type MediaUpload, type SessionMedia } from '@/hooks/useSessions'
+import { uploadMedia, type MediaUpload, type Session, type SessionListItem, type SessionMedia } from '@/hooks/useSessions'
 
 /**
  * People, follows and notifications (spec 2026-11-26 social §5.2, §5.3) — user-scoped like the
@@ -33,9 +34,13 @@ export interface PublicExerciseAbility {
 }
 /** What an accepted follower (and the person themselves) sees on a profile — server/social/profile.ts. */
 export interface ProfileContent {
-  stats: { followers: number; following: number; sessions_completed: number; sessions_last_30_days: number; total_time_s: number; total_kg: number }
+  /** null when the person does not share their statistics with you. */
+  stats: { followers: number; following: number; sessions_completed: number; sessions_last_30_days: number; total_time_s: number; total_kg: number } | null
   best_lifts: BestLift[]
+  /** null when the abilities are not shared with you; body weight null unless shared. */
   abilities: { metrics: Record<string, { value: number; measured_on: string | null } | null>; exercises: PublicExerciseAbility[] } | null
+  /** May you read their sessions in detail (`usePersonSessions`)? */
+  sessions_shared: boolean
 }
 
 /**
@@ -49,8 +54,8 @@ export interface Post {
   session_id: string | null
   author: Person
   is_own: boolean
-  workout: { name: string } | null
-  program: { name: string } | null
+  workout: { name: string; translations?: Translations } | null
+  program: { name: string; translations?: Translations } | null
   description: string | null
   /** Session posts: when it was finished; null for a free post. */
   completed_at: string | null
@@ -102,6 +107,26 @@ export function usePerson(userId: string | undefined) {
     queryKey: qk.person(userId ?? ''),
     queryFn: () => apiJson<PersonProfile>(`/api/social/people/${userId}`),
     enabled: !!userId,
+  })
+}
+
+/** A person's completed sessions, newest first — when they share sessions with you (never the note). */
+export function usePersonSessions(userId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: qk.personSessions(userId ?? ''),
+    queryFn: () => apiJson<SessionListItem[]>(`/api/social/people/${userId}/sessions`),
+    enabled: !!userId && enabled,
+    retry: false,
+  })
+}
+
+/** One of their sessions, set by set (never the note). */
+export function usePersonSession(userId: string | undefined, sessionId: string | undefined) {
+  return useQuery({
+    queryKey: qk.personSession(userId ?? '', sessionId ?? ''),
+    queryFn: () => apiJson<Session>(`/api/social/people/${userId}/sessions/${sessionId}`),
+    enabled: !!userId && !!sessionId,
+    retry: false,
   })
 }
 

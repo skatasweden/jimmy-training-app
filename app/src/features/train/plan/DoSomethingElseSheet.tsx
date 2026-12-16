@@ -7,6 +7,7 @@ import { itemName } from '@/lib/schedule'
 import { Sheet } from '@/components/ui/Sheet'
 import type { ReactNode } from 'react'
 import { CARD, START_SMALL } from '@/components/soft/soft'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * "Gör ett annat" — a sheet on Idag: Favoriter first, then Kommande i planen, then Alla pass, each
@@ -30,6 +31,7 @@ export function DoSomethingElseSheet({
   onClose: () => void
 }) {
   const { t } = useTranslation(['assignments', 'sessions', 'common'])
+  const names = useContentName()
   const favorites = useMyFavorites(orgId)
   const workouts = useWorkouts(orgId)
   const add = useAddPlanItem(orgId, assignmentId)
@@ -42,7 +44,7 @@ export function DoSomethingElseSheet({
     return (
       <li key={key} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[1rem] font-medium text-ink">{w.name}</span>
+          <span className="block truncate text-[1rem] font-medium text-ink">{names.workout(w)}</span>
           <button type="button" onClick={() => void add.mutateAsync({ workout_id: w.id }).then(onClose).catch(() => undefined)} className="-ml-1 min-h-[32px] px-1 text-[0.85rem] text-muted underline decoration-line underline-offset-4 [touch-action:manipulation]">
             {t('assignments:queue.addToPlan')}
           </button>
@@ -66,7 +68,7 @@ export function DoSomethingElseSheet({
         {group(t('assignments:queue.favorites'), (favorites.data ?? []).map((f) => workoutRow(f.workout, `fav-${f.workout_id}`)))}
         {group(t('assignments:queue.upcomingInPlan'), plan.upcoming.filter((i) => i.workout).map((i) => (
           <li key={i.id} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
-            <span className="min-w-0 flex-1 truncate text-[1rem] font-medium text-ink">{itemName(i, t)}</span>
+            <span className="min-w-0 flex-1 truncate text-[1rem] font-medium text-ink">{itemName(i, t, names)}</span>
             {startPill(() => onStartItem(i))}
           </li>
         )))}

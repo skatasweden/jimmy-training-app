@@ -8,10 +8,12 @@ import { ChipGroup, ChipMultiGroup } from '@/components/ui/ChipGroup'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
+import { DEFAULT_LANGUAGE, LANGUAGES, languageNameIn } from '@/locales/languages'
 
 export interface ExerciseFormValues {
   name: string
-  name_en: string
+  /** Every other language than Swedish: { "<code>": { name, description? } }. */
+  translations: Record<string, { name: string; description?: string }>
   description: string
   movement_pattern: MovementPattern
   load_type: LoadType
@@ -24,7 +26,7 @@ export interface ExerciseFormValues {
 export function valuesFromExercise(ex?: Exercise | null): ExerciseFormValues {
   return {
     name: ex?.name ?? '',
-    name_en: ex?.name_en ?? '',
+    translations: ex?.translations ?? {},
     description: ex?.description ?? '',
     movement_pattern: ex?.movement_pattern ?? 'other',
     load_type: ex?.load_type ?? 'weight',
@@ -53,7 +55,11 @@ export function draftFromValues(v: ExerciseFormValues): ExerciseInput | null {
 export function toExerciseInput(v: ExerciseFormValues): ExerciseInput {
   return {
     name: v.name.trim(),
-    name_en: v.name_en.trim() || null,
+    translations: Object.fromEntries(
+      Object.entries(v.translations)
+        .filter(([, t]) => t.name.trim())
+        .map(([lang, t]) => [lang, t.description ? { name: t.name.trim(), description: t.description } : { name: t.name.trim() }]),
+    ),
     description: v.description.trim() || null,
     movement_pattern: v.movement_pattern,
     load_type: v.load_type,
@@ -87,7 +93,7 @@ export function ExerciseForm({
   /** Upload slots (image/video) rendered inside the Media section — only when the exercise exists. */
   mediaSlots?: ReactNode
 }) {
-  const { t } = useTranslation(['exercises', 'common'])
+  const { t, i18n } = useTranslation(['exercises', 'common'])
   const [v, setV] = useState<ExerciseFormValues>(initial)
   const [error, setError] = useState<{ field: 'name' | 'video_url' | null; text: string } | null>(null)
   const set = <K extends keyof ExerciseFormValues>(k: K, val: ExerciseFormValues[K]) => {
@@ -130,9 +136,18 @@ export function ExerciseForm({
         <Field label={t('exercises:fields.name')} htmlFor="exName" error={error?.field === 'name' ? error.text : liveNameError}>
           <Input id="exName" required maxLength={120} value={v.name} onChange={(e) => set('name', e.target.value)} invalid={error?.field === 'name'} autoFocus={!initial.name} />
         </Field>
-        <Field label={t('exercises:fields.nameEn')} htmlFor="exNameEn">
-          <Input id="exNameEn" maxLength={120} value={v.name_en} onChange={(e) => set('name_en', e.target.value)} />
-        </Field>
+        {/* one name per language the app has (the folders in app/src/locales) — Swedish is the field above */}
+        {LANGUAGES.filter((l) => l.code !== DEFAULT_LANGUAGE).map((l) => (
+          <Field key={l.code} label={t('exercises:fields.nameIn', { language: languageNameIn(l.code, i18n.language) })} htmlFor={`exName-${l.code}`}>
+            <Input
+              id={`exName-${l.code}`}
+              lang={l.code}
+              maxLength={120}
+              value={v.translations[l.code]?.name ?? ''}
+              onChange={(e) => set('translations', { ...v.translations, [l.code]: { ...v.translations[l.code], name: e.target.value } })}
+            />
+          </Field>
+        ))}
         <Field label={t('exercises:fields.description')} htmlFor="exDescription" hint={t('exercises:fields.descriptionHint')}>
           <Textarea id="exDescription" maxLength={4000} rows={5} value={v.description} onChange={(e) => set('description', e.target.value)} />
         </Field>

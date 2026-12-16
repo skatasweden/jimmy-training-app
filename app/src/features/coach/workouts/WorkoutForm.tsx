@@ -4,12 +4,16 @@ import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Textarea } from '@/components/ui/Textarea'
+import { cleanTranslationInput, TranslationFields } from '@/components/language/TranslationFields'
+import type { Translations } from '@/lib/content-name'
 
 export interface WorkoutFormValues {
   name: string
   description: string
   est_duration_min: string
   tags: string
+  /** The name/description in other languages. */
+  translations: Translations
 }
 
 export type WorkoutFieldError = { field: 'name' | 'est_duration_min' | null; text: string }
@@ -20,6 +24,7 @@ export function valuesFromWorkout(w?: Workout | null): WorkoutFormValues {
     description: w?.description ?? '',
     est_duration_min: w?.est_duration_min ? String(w.est_duration_min) : '',
     tags: (w?.tags ?? []).join(', '),
+    translations: w?.translations ?? {},
   }
 }
 
@@ -34,6 +39,7 @@ export function toWorkoutInput(v: WorkoutFormValues): WorkoutInput {
     description: v.description.trim() || null,
     est_duration_min: dur === null || !Number.isFinite(dur) ? null : Math.round(dur),
     tags: splitTags(v.tags),
+    translations: cleanTranslationInput(v.translations),
   }
 }
 
@@ -86,6 +92,7 @@ export function WorkoutMetaFields({
               <Input id="woTags" value={values.tags} onChange={(e) => set('tags', e.target.value)} />
             </Field>
           </div>
+          <TranslationFields idPrefix="wo" value={values.translations} onChange={(next) => set('translations', next)} nameMax={WORKOUT_LIMITS.nameMax} descriptionMax={WORKOUT_LIMITS.descriptionMax} />
         </>
       ) : null}
     </section>

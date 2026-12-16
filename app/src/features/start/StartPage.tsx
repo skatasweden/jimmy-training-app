@@ -1,3 +1,4 @@
+import { LanguageMenu } from '@/components/language/LanguagePicker'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -171,6 +172,8 @@ export function StartPage() {
               {t('start.nav.login')}
             </Link>
           </nav>
+          <div className="site-header__end">
+          <LanguageMenu />
           <button
             type="button"
             className="menu-toggle"
@@ -183,6 +186,7 @@ export function StartPage() {
             <span />
             <span />
           </button>
+          </div>
         </div>
       </header>
 

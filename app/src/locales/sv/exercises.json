@@ -41,7 +41,7 @@
     "loadType": "Belastning",
     "movementPattern": "Rörelsemönster",
     "name": "Namn",
-    "nameEn": "Engelskt namn",
+    "nameIn": "Namn på {{language}}",
     "primaryMuscles": "Primära muskler",
     "secondaryMuscles": "Sekundära muskler",
     "tagsHint": "Separera med komma.",
@@ -57,6 +57,7 @@
     "filterEquipment": "Utrustning",
     "filterLoad": "Belastning",
     "filterMovement": "Rörelsemönster",
+    "filterVideo": "Demovideo",
     "hasImage": "Bild",
     "hasVideo": "Video",
     "new": "Ny övning",
@@ -64,7 +65,10 @@
     "search": "Sök övning",
     "searchPlaceholder": "Sök på namn …",
     "sharedLead": "En gemensam lista. Alla använder samma övningar, så att träningen går att jämföra.",
-    "title": "Övningar"
+    "title": "Övningar",
+    "videoMissingLead": "Övningarna utan video, i den ordning de behöver filmas: planka och armhävningar först, sedan de som används i flest pass.",
+    "video_missing": "Saknar video",
+    "video_present": "Har video"
   },
   "loadType": {
     "bodyweight": "Kroppsvikt",

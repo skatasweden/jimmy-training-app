@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CoverImage } from '@/components/media/CoverImage'
 import { PlanList } from '../plan/PlanList'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/program/:assignmentId` — the whole plan-queue for one assignment (spec §4.2): Klara
@@ -21,6 +22,7 @@ import { PlanList } from '../plan/PlanList'
  * Stacked, no grid, no horizontal scroll (athlete rule 5).
  */
 export function TrainProgramPage() {
+  const names = useContentName()
   const { assignmentId } = useParams<{ assignmentId: string }>()
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
   const { orgId } = useActiveOrg()
@@ -49,12 +51,12 @@ export function TrainProgramPage() {
       {q.isError ? <div className="mt-4"><EmptyState text={t('assignments:plan.notFound')} /></div> : null}
       {a ? (
         <>
-          <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-3 mb-2">{a.program?.name ?? '—'}</h1>
+          <h1 className="text-[clamp(2rem,1.5rem+2vw,2.6rem)] mt-3 mb-2">{a.program ? names.program(a.program) : '—'}</h1>
           <p className="font-mono text-[0.85rem] tracking-[0.02em] text-faint mb-6">
             {t('assignments:plan.startDate', { date: formatShortDate(a.start_date, i18n.language) })}
             {' · '}{a.status === 'active' ? progressLabel(a.plan, t, i18n.language) : t(`assignments:status.${a.status}`)}
           </p>
-          <CoverImage variant="hero" url={a.program?.cover_url} name={a.program?.name ?? ''} className="mb-6" />
+          <CoverImage variant="hero" url={a.program?.cover_url} name={a.program ? names.program(a.program) : ''} className="mb-6" />
           <Actions orgId={orgId} assignment={a} />
           <div className="mt-8">
             {planQ.data ? (
@@ -81,6 +83,7 @@ export function TrainProgramPage() {
 }
 
 function Actions({ orgId, assignment: a }: { orgId: string; assignment: Assignment }) {
+  const names = useContentName()
   const { t } = useTranslation(['assignments', 'common'])
   const transition = useAssignmentTransition(orgId)
   const [confirming, setConfirming] = useState(false)
@@ -97,7 +100,7 @@ function Actions({ orgId, assignment: a }: { orgId: string; assignment: Assignme
     <div className="flex flex-col gap-3" data-testid="plan-actions">
       {confirming ? (
         <>
-          <p className="text-[0.95rem] text-muted">{t('assignments:actions.completeConfirm', { name: a.program?.name ?? '' })}</p>
+          <p className="text-[0.95rem] text-muted">{t('assignments:actions.completeConfirm', { name: a.program ? names.program(a.program) : '' })}</p>
           <Button type="button" variant="danger" size="athlete" onClick={() => void run('complete')} loading={transition.isPending}>{t('assignments:actions.complete')}</Button>
           <Button type="button" variant="ghost" size="athlete" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
         </>

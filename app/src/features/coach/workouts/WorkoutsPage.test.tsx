@@ -44,7 +44,7 @@ describe('WorkoutsPage (slice 4)', () => {
     expect(screen.getByText('2 pass')).toBeTruthy()
     expect(screen.getByText('3 övningar · 45 min')).toBeTruthy()
     expect(screen.getByText('1 övning')).toBeTruthy()
-    expect(screen.getByText('styrka')).toBeTruthy()
+    expect(screen.getByText('Styrka')).toBeTruthy() // a common tag is shown in the reader's language
     expect(screen.getByRole('link', { name: 'Pass A' }).getAttribute('href')).toBe('/o/o1/coach/workouts/w1')
     expect(screen.getAllByRole('link', { name: 'Nytt pass' })).toHaveLength(1)
   })

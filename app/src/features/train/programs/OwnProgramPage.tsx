@@ -7,6 +7,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { useOwnProgramContent } from '@/hooks/useExplore'
 import { ProgramContent } from '@/features/explore/ProgramContent'
 import { FollowControl } from './FollowControl'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/o/:orgId/train/programs/:programId` — "Visa innehåll" for one of YOUR programs (spec 2026-11-27
@@ -14,6 +15,7 @@ import { FollowControl } from './FollowControl'
  * of the public program behind it — yours when you published it, the original when it is your copy.
  */
 export function OwnProgramPage() {
+  const names = useContentName()
   const { t } = useTranslation(['explore', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
@@ -39,7 +41,7 @@ export function OwnProgramPage() {
       back={{ to: back, label: t('explore:detail.back') }}
       reviewsProgramId={reviewsProgramId}
       badge={badge}
-      actions={<FollowControl spaceId={orgId} target={{ kind: 'own', programId: p.id }} name={p.name} wide />}
+      actions={<FollowControl spaceId={orgId} target={{ kind: 'own', programId: p.id }} name={names.program(p)} wide />}
     />
   )
 }

@@ -5,6 +5,8 @@
  */
 import type { ProgramDay, ProgramDayInput } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
+import { cleanTranslationInput } from '@/components/language/TranslationFields'
+import type { Translations } from '@/lib/content-name'
 
 export interface DayWorkoutRef {
   id: string
@@ -26,6 +28,8 @@ export interface DayDraft {
   label: string
   notes: string
   is_optional: boolean
+  /** The label in other languages (each entry's `name`). Optional: the builders' own drafts start without. */
+  translations?: Translations
 }
 
 /** ISO weekdays in display order (Monday first). Labels come from `programs:weekday.<n>`. */
@@ -43,6 +47,7 @@ export function draftFromDay(d: ProgramDay): DayDraft {
     label: d.label ?? '',
     notes: d.notes ?? '',
     is_optional: d.is_optional,
+    translations: d.translations ?? {},
   }
 }
 
@@ -71,6 +76,8 @@ export function dayFromDraft(d: DayDraft): ProgramDayInput {
     label: d.label.trim() || null,
     notes: d.notes.trim() || null,
     is_optional: d.is_optional,
+    // Always sent: the save replaces the days, so a day sent without them would lose them.
+    translations: d.label.trim() ? cleanTranslationInput(d.translations ?? {}) : {},
   }
   if (d.id) out.id = d.id
   if (d.week_number !== null && d.weekday !== null) {

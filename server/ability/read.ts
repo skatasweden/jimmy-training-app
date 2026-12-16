@@ -8,6 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { abilityNeeds, needsNothing, type GuideRow } from '../coach/guide.js'
 import type { OneRmFormula } from './formulas.js'
 import { effectiveOneRm, estimatesFromSets, readLoggedSets, suggestionFor, type OneRmEstimate, type OneRmSuggestion } from './learn.js'
+import { LIGHTER_START_FACTOR, lighterStartExercises } from './questions.js'
+import { roundToPlate } from '../coach/guide.js'
 import { PERSON_METRICS, isPersonMetric, type AbilityMetric, type AbilitySource, type EffectiveAbilities, type PersonMetric } from './metrics.js'
 import { zoneTable, type ZoneRow } from './zones.js'
 
@@ -52,8 +54,10 @@ export interface ExerciseAbilityDto {
   exercise: { id: string; name: string }
   entered: EnteredMaxDto | null
   estimated: OneRmEstimate | null
-  /** entered ?? estimated — the 1RM percent_rm loads are resolved with. */
+  /** entered ?? estimated (kept for compatibility, 1.4.0). Since 1.12.0 the kilos are worked out from `in_use_one_rm_kg` only. */
   effective_one_rm_kg: number
+  /** The approved max the kilos of percent-based sets are worked out from — the entered one; null until the person has approved a value (1.12.0). */
+  in_use_one_rm_kg: number | null
   suggestion: OneRmSuggestion | null
 }
 
@@ -125,6 +129,7 @@ export async function readAbilities(supabase: SupabaseClient, orgId: string, use
       entered: e,
       estimated: est,
       effective_one_rm_kg: effective.value,
+      in_use_one_rm_kg: e?.one_rm_kg ?? null,
       suggestion: suggestionFor(e?.one_rm_kg ?? null, est?.one_rm_kg ?? null),
     }]
   })
@@ -163,15 +168,17 @@ export async function effectiveAbilities(supabase: SupabaseClient, orgId: string
   if (needs.threshold_pace_s_per_km && valueOf('threshold_pace_s_per_km') !== undefined) out.threshold_pace_s_per_km = valueOf('threshold_pace_s_per_km')
 
   if (needs.one_rm_exercise_ids.length > 0) {
+    // Only an APPROVED max turns a percentage into kilos (the owner's list 2026-12-16 §5: an
+    // ability never changes without the person's yes — the estimate from the logs is a question
+    // after the session, never a value in use). A "lighter start" answer lowers it for a while.
     const entered = new Map(stored.filter((r) => r.metric === 'one_rm_kg' && r.exercise_id).map((r) => [r.exercise_id as string, Number(r.value)]))
-    const missing = needs.one_rm_exercise_ids.filter((id) => !entered.has(id))
-    const sets = await readLoggedSets(supabase, orgId, userId, { exerciseIds: missing })
-    if (!sets) return null
-    const estimates = estimatesFromSets(sets)
+    const lighter = await lighterStartExercises(supabase, orgId, userId)
+    if (!lighter) return null
     const oneRm: NonNullable<EffectiveAbilities['one_rm_kg']> = {}
     for (const id of needs.one_rm_exercise_ids) {
-      const effective = effectiveOneRm(entered.get(id) ?? null, estimates.get(id)?.one_rm_kg ?? null)
-      if (effective) oneRm[id] = effective
+      const value = entered.get(id)
+      if (value === undefined) continue
+      oneRm[id] = { value: lighter.has(id) ? roundToPlate(value * LIGHTER_START_FACTOR) : value, source: 'entered' }
     }
     if (Object.keys(oneRm).length > 0) out.one_rm_kg = oneRm
   }

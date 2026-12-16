@@ -107,6 +107,18 @@
     "tempo": "tempo {{tempo}}",
     "watts": "{{n}} W"
   },
+  "tags": {
+    "ben": "Legs",
+    "bonus": "Bonus",
+    "bål": "Core",
+    "cirkel": "Circuit",
+    "explosivitet": "Explosiveness",
+    "intervaller": "Intervals",
+    "kondition": "Conditioning",
+    "rörlighet": "Mobility",
+    "styrka": "Strength",
+    "överkropp": "Upper body"
+  },
   "target": {
     "distance_m": "Distance (m)",
     "max": "Max",

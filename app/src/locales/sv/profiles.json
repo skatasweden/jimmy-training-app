@@ -1,0 +1,130 @@
+{
+  "backToAbilities": "Förmåga",
+  "categories": {
+    "balance": "Balans",
+    "coordination": "Koordination",
+    "endurance": "Kondition",
+    "explosiveness": "Spänst",
+    "mobility": "Rörlighet",
+    "strength": "Styrka"
+  },
+  "draftTag": "Utkast – inte granskat",
+  "editor": {
+    "ability": "Förmåga",
+    "addItem": "Lägg till krav",
+    "base": "Mål i",
+    "bases": {
+      "bw": "Per kroppsvikt",
+      "kg": "Kilo"
+    },
+    "description": "Beskrivning",
+    "errors": {
+      "ability": "Välj en förmåga.",
+      "exercise": "Välj ett lyft.",
+      "name": "Ge profilen ett namn.",
+      "target": "Skriv målet som ett tal."
+    },
+    "exercise": "Lyft",
+    "itemN": "Krav {{n}}",
+    "items": "Krav",
+    "levelEmpty": "Inga krav på den här nivån än.",
+    "name": "Namn",
+    "notOwn": "Appens profiler kan inte ändras. Kopiera profilen till dina egna först.",
+    "note": "Om källan",
+    "pickAbility": "Välj förmåga",
+    "pickExercise": "Välj lyft",
+    "remove": "Ta bort kravet",
+    "source": "Källa",
+    "status": "Status",
+    "statuses": {
+      "approved": "Godkänd",
+      "draft": "Utkast"
+    },
+    "target": "Mål",
+    "targetUnit": "Mål ({{unit}})",
+    "titleNew": "Ny kravprofil",
+    "weight": "Hur viktigt (1–5)"
+  },
+  "entry": "Vad en sport kräver av kroppen – och hur nära du är.",
+  "gap": {
+    "all": "Alla krav",
+    "back": "Alla kravprofiler",
+    "confirmDelete": "Radera profilen? Den går inte att få tillbaka.",
+    "confirmYes": "Ja, radera",
+    "copy": "Kopiera till mina profiler",
+    "delete": "Radera",
+    "draftNote": "Målvärdena är ett utkast och har inte granskats än.",
+    "edit": "Redigera",
+    "empty": "Profilen har inga krav på den här nivån.",
+    "focus": "Det här ger mest just nu",
+    "focusEmpty": "Du når målet i allt du har testat.",
+    "left": "{{percent}} % kvar",
+    "level": "Nivå",
+    "met": "Uppnått",
+    "metShare": "{{percent}} % av det testade når målet",
+    "noTarget": "Inget mål satt",
+    "notTested": "Inte testat",
+    "notTestedLead": "Testa dem för att se hur nära du är. De räknas inte förrän de är testade.",
+    "note": "Profilen mäter fysiska förutsättningar, inte skicklighet.",
+    "sideLeft": "Vänster sida räknas",
+    "sideRight": "Höger sida räknas",
+    "source": "Källa: {{source}}",
+    "target": "Mål",
+    "test": "Testa",
+    "tested": "Testat: {{tested}} av {{total}}",
+    "weight": "Vikt {{weight}} av 5",
+    "you": "Du"
+  },
+  "levels": {
+    "competitive": "Tävling",
+    "elite": "Elit",
+    "recreational": "Motion"
+  },
+  "list": {
+    "app": "Appens profiler",
+    "appEmpty": "Appen har inga profiler än.",
+    "items_one": "{{count}} krav",
+    "items_other": "{{count}} krav",
+    "lead": "Vad en sport kräver av kroppen, nivå för nivå. Öppna en profil för att se hur nära du är.",
+    "mine": "Mina profiler",
+    "mineEmpty": "Du har inga egna profiler än. Kopiera en av appens eller gör en ny.",
+    "new": "Ny profil"
+  },
+  "ownTest": {
+    "better": "Vad är bättre",
+    "category": "Kategori",
+    "errors": {
+      "category": "Välj en kategori.",
+      "name": "Ge testet ett namn.",
+      "range": "Lägsta måste vara mindre än högsta.",
+      "unit": "Skriv en enhet."
+    },
+    "higher": "Högre värde",
+    "lower": "Lägre värde",
+    "max": "Högsta möjliga",
+    "min": "Lägsta möjliga",
+    "name": "Namn",
+    "open": "Eget test …",
+    "save": "Skapa testet",
+    "side": {
+      "both": "Vänster och höger",
+      "one": "Ett värde"
+    },
+    "sides": "Sidor",
+    "title": "Eget test",
+    "unit": "Enhet",
+    "unitHint": "Till exempel cm, s eller st."
+  },
+  "perBw": "× kroppsvikt",
+  "sources": {
+    "ai": "AI",
+    "coach": "Tränare",
+    "research": "Forskning"
+  },
+  "title": "Kravprofiler",
+  "units": {
+    "bpm": "slag/min",
+    "points": "poäng",
+    "reps": "st"
+  }
+}

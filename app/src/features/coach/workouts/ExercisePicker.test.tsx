@@ -4,7 +4,7 @@ import i18n from '../../../locales'
 import type { Exercise } from '@/hooks/useExercises'
 
 const ex = (id: string, name: string, withMedia: boolean): Exercise => ({
-  id, org_id: null, slug: id, name, name_en: null, description: null, movement_pattern: 'pull_h', primary_muscles: [], secondary_muscles: [], equipment: [],
+  id, org_id: null, slug: id, name, name_en: null, translations: {}, description: null, movement_pattern: 'pull_h', primary_muscles: [], secondary_muscles: [], equipment: [],
   load_type: 'weight', video_url: null, media: withMedia ? { image: { mime: 'image/jpeg', size_bytes: 1 }, video: { mime: 'video/mp4', size_bytes: 2 } } : { image: null, video: null },
   code: null, created_by: null, created_at: '', updated_at: '',
 })

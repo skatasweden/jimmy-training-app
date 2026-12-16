@@ -28,16 +28,20 @@ export const EXPORTED_PERSONAL_TABLES = [
   'post_likes',
   'post_comments',
   'program_reviews',
+  'ability_test_results',
+  'ability_questions',
+  'requirement_profiles',
+  'requirement_profile_items',
 ] as const
 
 // The profile picture as metadata (whether there is one, its type and size) — never its Storage path,
 // the same way post_media is exported.
-const PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, bio, avatar_mime:avatar->>mime, avatar_size_bytes:avatar->size_bytes, created_at, updated_at'
+const PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, bio, sharing, avatar_mime:avatar->>mime, avatar_size_bytes:avatar->size_bytes, created_at, updated_at'
 const MEMBERSHIP_COLUMNS = 'org_id, role, created_at'
 const EVENT_COLUMNS = 'event_type, occurred_at, org_id, details, performed_by_display_name, ip_address, user_agent'
 const FAVORITE_COLUMNS = 'org_id, workout_id, created_at'
 // Never token_hash: the export lists the key's metadata, not a credential.
-const API_KEY_COLUMNS = 'org_id, label, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
+const API_KEY_COLUMNS = 'org_id, label, kind, token_prefix, scopes, expires_at, last_used_at, revoked_at, created_at'
 // Raw columns only, no workout embed — skip_note is personal data (an athlete's reason for skipping a session).
 const PLAN_ITEM_COLUMNS =
   'id, org_id, assignment_id, program_day_id, workout_id, position, scheduled_date, scheduled_date_overridden, is_optional, label, notes, status, skip_note, session_id, source, status_changed_at, created_at, updated_at'
@@ -83,6 +87,10 @@ export interface GdprExport {
   likes: Row[]
   comments: Row[]
   reviews: Row[]
+  /** 1.12.0: test results, the answers to the questions after sessions, own requirement profiles (with their items). */
+  test_results: Row[]
+  ability_questions: Row[]
+  requirement_profiles: Row[]
 }
 
 export interface GdprExportCounts {
@@ -103,6 +111,9 @@ export interface GdprExportCounts {
   likes_count: number
   comments_count: number
   reviews_count: number
+  test_results_count: number
+  ability_questions_count: number
+  requirement_profiles_count: number
 }
 
 /** Resolve `id → name` for a set of ids through an allow-listed select, chunked for `in()`. */
@@ -211,6 +222,17 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     ...notifications.map((n) => n.actor_id as string),
   ])
 
+  const [testsRes, questionsRes, profilesRes] = await Promise.all([
+    supabase.from('ability_test_results').select('org_id, ability_key, side, value, tested_on, note, created_at, deleted_at').eq('user_id', userId).order('tested_on', { ascending: true }),
+    supabase.from('ability_questions').select('org_id, session_id, exercise_id, kind, answer, value, answered_at').eq('user_id', userId).order('answered_at', { ascending: true }),
+    supabase.from('requirement_profiles').select('name, description, translations, status, visibility, copied_from, created_at, updated_at, deleted_at, requirement_profile_items(ability_key, exercise_id, per_body_weight, level, target_value, weight, source, source_note, sex, age_min, age_max, status)').eq('owner_user_id', userId).order('created_at', { ascending: true }),
+  ])
+  const failed2 = [testsRes, questionsRes, profilesRes].find((r) => r.error)
+  if (failed2) {
+    console.error('[user] gdpr export (abilities 1.12.0) failed', failed2.error?.message)
+    return null
+  }
+
   const body: GdprExport = {
     exported_at: new Date().toISOString(),
     profile: (profileRes.data as Row | null) ?? null,
@@ -234,6 +256,9 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     likes: (likesRes.data ?? []) as Row[],
     comments: (commentsRes.data ?? []) as Row[],
     reviews: reviews.map((r) => ({ ...r, program_name: programNames.get(r.program_id as string) ?? null })),
+    test_results: (testsRes.data ?? []) as Row[],
+    ability_questions: (questionsRes.data ?? []) as Row[],
+    requirement_profiles: (profilesRes.data ?? []) as Row[],
     media: ((mediaRes.data ?? []) as Row[]).map(({ mime, size_bytes, ...rest }) => ({ ...rest, mime, size_bytes: size_bytes === null || size_bytes === undefined ? null : Number(size_bytes) })),
   }
   const counts: GdprExportCounts = {
@@ -254,6 +279,9 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     likes_count: body.likes.length,
     comments_count: body.comments.length,
     reviews_count: body.reviews.length,
+    test_results_count: body.test_results.length,
+    ability_questions_count: body.ability_questions.length,
+    requirement_profiles_count: body.requirement_profiles.length,
   }
   return { body, counts }
 }

@@ -27,7 +27,7 @@ export const VIDEO_URL_MAX = 500
 
 /** The client-writable fields (G5 positive allow-list). Server-owned: id, org_id, slug, media.image/video, is_global, code, created_by, timestamps, deleted_at. */
 export const WRITABLE_FIELDS = [
-  'name', 'name_en', 'description', 'movement_pattern', 'load_type', 'equipment',
+  'name', 'name_en', 'translations', 'description', 'movement_pattern', 'load_type', 'equipment',
   'primary_muscles', 'secondary_muscles', 'video_url',
 ] as const
 export type WritableField = (typeof WRITABLE_FIELDS)[number]
@@ -197,4 +197,10 @@ export function normalizeExercisePatch(body: unknown): ValidationResult<Partial<
   }
   if (Object.keys(out).length === 0) return { ok: false, error: 'no_valid_fields' }
   return { ok: true, value: out }
+}
+
+/** name_en is stored as translations.en (a generated column mirrors it) — strip it before a write. */
+export function withoutNameEn<T extends { name_en?: string | null }>(v: T): Omit<T, 'name_en'> {
+  const { name_en: _drop, ...rest } = v
+  return rest
 }

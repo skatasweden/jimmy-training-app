@@ -33,9 +33,14 @@ export async function correctSession(supabase: SupabaseClient, orgId: string, so
       plan_item_id: source.plan_item_id,
       workout_id: source.workout_id,
       prescription_snapshot: source.prescription_snapshot,
+      // the order and the swapped exercises the person trained with (2026-12-17)
+      row_order: source.row_order ?? null,
+      row_swaps: source.row_swaps ?? {},
       athlete_notes: source.athlete_notes,
       rpe_session: source.rpe_session,
       corrects_session_id: source.id,
+      // a correction keeps the original's date (completion keeps its finish time — session_complete)
+      started_at: source.started_at,
     })
     .select('id')
     .single()

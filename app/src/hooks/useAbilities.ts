@@ -85,6 +85,9 @@ function useAbilityWrite<P>(orgId: string, request: (p: P) => Promise<Abilities>
     onSuccess: (abilities) => {
       qc.setQueryData(qk.abilities(orgId), abilities)
       void qc.invalidateQueries({ queryKey: qk.workoutsRoot(orgId) })
+      // the catalog carries the same values (max heart rate, FTP …) and the questions compare with the max
+      void qc.invalidateQueries({ queryKey: qk.abilityCatalog(orgId) })
+      void qc.invalidateQueries({ queryKey: ['org', orgId, 'abilities', 'questions'] })
     },
   })
 }

@@ -6,13 +6,15 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/lib/auth'
 import { useMySpace } from '@/hooks/useOrganizations'
 import { Sheet } from '@/components/ui/Sheet'
-import { bottomTabs, buildNavTree, isLeafActive, settingsLink, type NavGroup, type NavLeaf } from './nav-tree'
+import { bottomTabs, buildNavTree, connectAiLink, isLeafActive, settingsLink, type NavGroup, type NavLeaf } from './nav-tree'
 import { NavGroups } from './NavLinks'
 import { NavIcon } from './icons'
 import { NotificationBell } from './NotificationBell'
 import { PullIndicator } from './PullIndicator'
 import { usePullToRefresh } from './usePullToRefresh'
 import { useTabSwipe } from './useTabSwipe'
+import { LanguagePicker } from '@/components/language/LanguagePicker'
+import { useLanguageSync } from '@/lib/language'
 
 /**
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
@@ -33,6 +35,7 @@ import { useTabSwipe } from './useTabSwipe'
  */
 export function AppShell() {
   useScrollTopOnNavigate()
+  useLanguageSync()
   const { t } = useTranslation('common')
   const space = useMySpace()
   const spaceId = space?.id ?? null
@@ -92,21 +95,28 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** User-scoped rows under every tree: Kontoinställningar · Logga ut. */
-function AccountLinks({ dense = false, onNavigate }: { dense?: boolean; onNavigate?: () => void }) {
+/** User-scoped rows under every tree: Koppla din AI · Kontoinställningar · Logga ut. */
+function AccountLinks({ spaceId, dense = false, onNavigate }: { spaceId: string | null; dense?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation('common')
   const { user, signOut } = useAuth()
   const settings = settingsLink(t)
+  const connect = spaceId ? connectAiLink(t, spaceId) : null
   const row = `flex items-center ${dense ? 'min-h-[40px] text-[0.95rem]' : 'min-h-[44px] text-[1rem]'} text-muted transition-colors duration-200 hover:text-ink`
   return (
     <div>
       {user?.email ? <p className="mb-1 truncate text-[0.78rem] text-faint">{user.email}</p> : null}
+      {connect ? (
+        <NavLink to={connect.to} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
+          {connect.label}
+        </NavLink>
+      ) : null}
       <NavLink to={settings.to} onClick={onNavigate} className={({ isActive }) => `${row} ${isActive ? 'text-ink font-medium' : ''}`}>
         {settings.label}
       </NavLink>
       <button type="button" onClick={() => void signOut()} className={`${row} w-full cursor-pointer text-left`}>
         {t('actions.logout')}
       </button>
+      <div className="mt-3"><LanguagePicker /></div>
     </div>
   )
 }
@@ -123,7 +133,7 @@ function Sidebar({ groups, spaceId }: { groups: NavGroup[]; spaceId: string | nu
         <NavGroups groups={groups} dense />
       </nav>
       <div className="mt-6 border-t border-line-soft pt-4">
-        <AccountLinks dense />
+        <AccountLinks spaceId={spaceId} dense />
       </div>
     </aside>
   )
@@ -227,6 +237,10 @@ function MenuTab({ leaf, menu }: { leaf: NavLeaf; menu: NavLeaf[] }) {
               </li>
             ))}
           </ul>
+          <div className="mt-6" data-testid="account-menu-language">
+            <span className="eyebrow eyebrow--faint mb-2 block">{t('language.label')}</span>
+            <LanguagePicker size="lg" />
+          </div>
         </Sheet>,
         document.body,
       ) : null}

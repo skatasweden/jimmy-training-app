@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { authFetch } from './api-client'
 import { queryClient } from './query-client'
+import i18next from '@/locales'
 
 /**
  * AuthProvider — the ONLY place the app talks to supabase.auth (CLAUDE.md "Frontend Data
@@ -78,7 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
       options: {
-        data: { display_name: displayName.trim() },
+        // the language the sign-up page was shown in becomes the account's language
+        data: { display_name: displayName.trim(), locale: i18next.resolvedLanguage },
         // Same origin by construction (one Worker) — GoTrue must have this origin allow-listed.
         emailRedirectTo: `${window.location.origin}/`,
       },
@@ -116,4 +118,9 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used within an AuthProvider')
   return ctx
+}
+
+/** Same as `useAuth()` but null outside an AuthProvider (the language picker on public pages). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext)
 }

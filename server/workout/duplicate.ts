@@ -24,6 +24,7 @@ export async function duplicateWorkout(supabase: SupabaseClient, orgId: string, 
   const r = await createWorkout(supabase, orgId, actorUserId, {
     name: copyName(source.name),
     description: source.description,
+    translations: source.translations,
     est_duration_min: source.est_duration_min,
     tags: source.tags,
     // Rows whose exercise has since been retired (soft-deleted) are not copied: the row engine only

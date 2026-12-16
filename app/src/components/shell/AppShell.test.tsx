@@ -9,7 +9,10 @@ const SPACE = { id: 's1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: 
 let space: typeof SPACE | null = SPACE
 const signOut = vi.fn()
 vi.mock('@/hooks/useOrganizations', () => ({ useMySpace: () => space }))
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }) }))
+vi.mock('@/lib/auth', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }),
+  useOptionalAuth: () => ({ user: { id: 'u1', email: 'j@x.se' }, loading: false, signOut }),
+}))
 let unread = 0
 vi.mock('@/hooks/useSocial', () => ({ useUnreadNotifications: () => ({ data: unread }) }))
 
@@ -61,6 +64,8 @@ describe('AppShell (one account = one space)', () => {
     expect(sb.getByRole('link', { name: 'API' }).getAttribute('href')).toBe('/o/s1/coach/api')
     expect(sb.getAllByRole('link', { name: 'Program' }).map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/programs', '/o/s1/coach/programs'])
     expect(sb.getByRole('link', { name: 'Kontoinställningar' }).getAttribute('href')).toBe('/konto')
+    // the same "Koppla din AI" page as the phone's Konto sheet, in the footer above the settings
+    expect(sb.getByRole('link', { name: 'Koppla din AI' }).getAttribute('href')).toBe('/o/s1/train/connect')
     expect(sb.queryByRole('link', { name: 'Konto' })).toBeNull()
     expect(sb.getByRole('button', { name: 'Logga ut' })).toBeTruthy()
     expect(screen.queryByText('Organisationer')).toBeNull()
@@ -85,13 +90,13 @@ describe('AppShell (one account = one space)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Konto opens a sheet with Förmåga · Kontoinställningar · Historik; a row navigates and closes the sheet', () => {
+  it('Konto opens a sheet with Förmåga · Kontoinställningar · Historik · Koppla din AI; a row navigates and closes the sheet', () => {
     renderShell('/o/s1/train')
     fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Konto' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Konto' }))
     const rows = sheet.getAllByRole('link')
-    expect(rows.map((a) => a.textContent)).toEqual(['Förmåga', 'Kontoinställningar', 'Historik'])
-    expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/abilities', '/konto', '/o/s1/train/history'])
+    expect(rows.map((a) => a.textContent)).toEqual(['Förmåga', 'Kontoinställningar', 'Historik', 'Koppla din AI'])
+    expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/abilities', '/konto', '/o/s1/train/history', '/o/s1/train/connect'])
     expect(rows.every((a) => a.className.includes('min-h-[64px]'))).toBe(true)
     fireEvent.click(sheet.getByRole('link', { name: 'Förmåga' }))
     expect(screen.getByTestId('loc').textContent).toBe('/o/s1/train/abilities')

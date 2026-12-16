@@ -92,7 +92,7 @@ function PersonLink({ person, className = '' }: { person: Person; className?: st
 }
 
 /** "24 nov." — the day a session was done, under the notice about it. */
-const postDay = (iso: string, lang: string) => new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'sv-SE', { day: 'numeric', month: 'short' }).format(new Date(iso))
+const postDay = (iso: string, lang: string) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(iso))
 
 /** A free post without text, named by what it shows: "En bild", "3 filmer", "2 bilder och filmer". */
 function mediaName(post: NotificationPost, t: TFunction<'social'>): string | null {

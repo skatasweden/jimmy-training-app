@@ -38,15 +38,16 @@ describe('explore access (fail-closed closure)', () => {
 
   it('the detail DTO is exactly the allow-list — no org internals, no storage paths, no foreign ids', async () => {
     const d = (await (await api('GET', `/api/explore/programs/${programId}`, outsider.token)).json()) as Record<string, unknown>
-    expect(Object.keys(d).sort()).toEqual(['category', 'cover_url', 'creator', 'day_count', 'days', 'description', 'id', 'length_weeks', 'name', 'rating', 'schedule_mode'])
+    expect(Object.keys(d).sort()).toEqual(['category', 'cover_url', 'creator', 'day_count', 'days', 'description', 'id', 'length_weeks', 'name', 'rating', 'schedule_mode', 'translations'])
     expect(Object.keys(d.creator as object).sort()).toEqual(['avatar_url', 'name', 'org_id', 'user_id'])
     const day = (d.days as Array<Record<string, unknown>>).find((x) => x.workout)!
-    expect(Object.keys(day).sort()).toEqual(['is_optional', 'label', 'notes', 'sequence_index', 'slot', 'week_number', 'weekday', 'workout'])
+    expect(Object.keys(day).sort()).toEqual(['is_optional', 'label', 'notes', 'sequence_index', 'slot', 'translations', 'week_number', 'weekday', 'workout'])
     const workout = day.workout as Record<string, unknown>
-    expect(Object.keys(workout).sort()).toEqual(['cover_url', 'est_duration_min', 'name', 'rows'])
+    expect(Object.keys(workout).sort()).toEqual(['cover_url', 'est_duration_min', 'name', 'rows', 'translations'])
     const row = (workout.rows as Array<Record<string, unknown>>)[0]!
     expect(Object.keys(row).sort()).toEqual(['exercise', 'position', 'prescription', 'superset_group'])
-    expect(Object.keys(row.exercise as object).sort()).toEqual(['description', 'media', 'name', 'video_url'])
+    // The exercise's id is the shared list's (everybody reads every exercise) — it names it in every language.
+    expect(Object.keys(row.exercise as object).sort()).toEqual(['description', 'id', 'media', 'name', 'translations', 'video_url'])
     expect(JSON.stringify(d)).not.toContain('orgs/') // storage paths never leak
   })
 

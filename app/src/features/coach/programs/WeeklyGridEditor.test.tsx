@@ -68,8 +68,8 @@ describe('WeeklyGridEditor (slice 5)', () => {
     // the new rest day is selected: its editor is open
     expect(screen.getByTestId('day-editor')).toBeTruthy()
     expect(latest.drafts.map(dayFromDraft)).toEqual([
-      { workout_id: 'w1', week_number: 1, weekday: 3, label: null, notes: null, is_optional: false },
-      { workout_id: null, week_number: 1, weekday: 7, label: 'Vila', notes: null, is_optional: false },
+      { workout_id: 'w1', week_number: 1, weekday: 3, label: null, notes: null, is_optional: false, translations: {} },
+      { workout_id: null, week_number: 1, weekday: 7, label: 'Vila', notes: null, is_optional: false, translations: {} },
     ])
   })
 
@@ -91,8 +91,8 @@ describe('WeeklyGridEditor (slice 5)', () => {
     expect(cellChips(1, 5)).toEqual([])
     expect(cellChips(2, 5)).toEqual(['Pass B'])
     expect(latest.drafts.map(dayFromDraft)).toEqual([
-      { id: 'd1', workout_id: 'w1', week_number: 1, weekday: 1, label: null, notes: null, is_optional: false },
-      { id: 'd2', workout_id: 'w2', week_number: 2, weekday: 5, label: null, notes: null, is_optional: false },
+      { id: 'd1', workout_id: 'w1', week_number: 1, weekday: 1, label: null, notes: null, is_optional: false, translations: {} },
+      { id: 'd2', workout_id: 'w2', week_number: 2, weekday: 5, label: null, notes: null, is_optional: false, translations: {} },
     ])
     // remove it
     fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Ta bort dagen' }))

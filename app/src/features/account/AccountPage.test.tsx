@@ -4,7 +4,10 @@ import { MemoryRouter } from 'react-router-dom'
 import i18n from '../../locales'
 import { ApiError } from '@/lib/api-client'
 
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'me1', email: 'fia@x.se' }, loading: false, signOut: vi.fn() }) }))
+vi.mock('@/lib/auth', () => {
+  const value = { user: { id: 'me1', email: 'fia@x.se' }, loading: false, signOut: vi.fn() }
+  return { useAuth: () => value, useOptionalAuth: () => value }
+})
 vi.mock('@/hooks/useOrganizations', () => ({ useMySpace: () => ({ id: 's1' }) }))
 vi.mock('@/lib/password-change', () => ({ changePassword: vi.fn(), requestReauthCode: vi.fn() }))
 const profile: { data: Record<string, unknown> } = { data: {} }

@@ -54,7 +54,7 @@ describe('the integration prompt', () => {
 
   it('every endpoint of the inventory is listed, with the fields of its body', () => {
     for (const r of V1_ROUTES) expect(text, `${r.method} ${r.path}`).toContain(`- \`${r.method.toUpperCase()} ${honoPathToOpenApi(r.path)}\` — `)
-    expect(text).toContain('`PATCH /workouts/{id}` — Update workout meta (partial; rows via PUT …/rows). Body: name, description, est_duration_min, tags.')
+    expect(text).toContain('`PATCH /workouts/{id}` — Update workout meta (partial; rows via PUT …/rows). Body: name, description, est_duration_min, tags, translations.')
     expect(text).toContain('`POST /assignments/{id}/plan/reorder`')
     expect(text).toContain('Body: item_ids*, plan_version*.')
     expect(text).toContain('`PUT /abilities/metrics/{metric}`')

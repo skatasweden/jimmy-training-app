@@ -1,3 +1,4 @@
+import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
@@ -19,6 +20,8 @@ export interface ExploreProgramSummary {
   id: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). Optional: older cached rows lack it. */
+  translations?: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -28,19 +31,23 @@ export interface ExploreProgramSummary {
   rating: RatingSummary
 }
 export interface ExploreExercise {
+  /** Optional: older cached rows lack it. */
+  id?: string
   name: string
+  translations?: Translations
   description: string | null
   video_url: string | null
   media: { image_url: string | null; video_url: string | null }
 }
 export interface ExploreRow { position: number; superset_group: string | null; prescription: Prescription; exercise: ExploreExercise }
-export interface ExploreWorkout { name: string; est_duration_min: number | null; cover_url: string | null; rows: ExploreRow[] }
+export interface ExploreWorkout { name: string; translations?: Translations; est_duration_min: number | null; cover_url: string | null; rows: ExploreRow[] }
 export interface ExploreDay {
   sequence_index: number | null
   week_number: number | null
   weekday: number | null
   slot: number
   label: string | null
+  translations?: Translations
   notes: string | null
   is_optional: boolean
   workout: ExploreWorkout | null

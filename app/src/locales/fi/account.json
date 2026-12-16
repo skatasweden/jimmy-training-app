@@ -1,0 +1,94 @@
+{
+  "activity": {
+    "empty": "Ei vielä toimintaa.",
+    "title": "Viimeisin toiminta",
+    "types": {
+      "api_key_created": "API-avain luotu",
+      "api_key_revoked": "API-avain peruttu",
+      "gdpr_data_exported": "Tiedot viety",
+      "login": "Kirjautuminen",
+      "logout": "Uloskirjautuminen",
+      "membership_created": "Jäsenyys luotu",
+      "membership_joined": "Jäsenyys luotu",
+      "membership_removed": "Jäsenyys poistettu",
+      "membership_updated": "Rooli muutettu",
+      "org_created": "Tilasi luotu",
+      "org_updated": "Tila päivitetty",
+      "password_changed": "Salasana vaihdettu",
+      "profile_updated": "Profiili päivitetty"
+    }
+  },
+  "gdpr": {
+    "download": "Lataa tietoni",
+    "text": "JSON-tiedosto, jossa on profiilisi, jäsenyytesi ja toimintasi.",
+    "title": "Omat tietoni"
+  },
+  "install": {
+    "android": "Android: avaa Chromen valikko ja valitse ”Asenna sovellus”.",
+    "iphone": "iPhone: avaa sivu Safarissa, napauta Jaa ja valitse ”Lisää Koti-valikkoon”.",
+    "note": "Silloin sovellus avautuu kuin tavallinen sovellus, ilman selaimen palkkeja.",
+    "title": "Lisää sovellus kotinäytölle"
+  },
+  "noName": "Tilisi",
+  "password": {
+    "code": "Koodi sähköpostista",
+    "codeSent": "Lähetimme koodin sähköpostiisi. Kirjoita se tähän vahvistaaksesi vaihdon.",
+    "done": "Salasana on vaihdettu.",
+    "errors": {
+      "badCode": "Väärä tai vanhentunut koodi.",
+      "generic": "Salasanan vaihto ei onnistunut. Yritä uudelleen.",
+      "samePassword": "Uuden salasanan on oltava eri kuin vanha.",
+      "sessionExpired": "Istunto on vanhentunut. Kirjaudu uudelleen.",
+      "tooManyEmails": "Liian monta sähköpostia. Odota hetki.",
+      "weakPassword": "Salasana on liian heikko."
+    },
+    "resend": "Lähetä uusi koodi",
+    "submit": "Vaihda salasana",
+    "title": "Vaihda salasana"
+  },
+  "profile": {
+    "avatar": "Profiilikuva",
+    "avatarChoose": "Valitse kuva",
+    "avatarRemove": "Poista kuva",
+    "avatarTooLarge": "Kuva on liian suuri. Valitse pienempi kuva.",
+    "avatarUnreadable": "Kuvaa ei voitu lukea. Valitse JPG, PNG tai WebP.",
+    "avatarUploading": "Lähetetään …",
+    "bio": "Tietoa sinusta",
+    "bioHint": "Näkyy profiilissasi kaikille, jotka löytävät sinut. Enintään 160 merkkiä.",
+    "displayName": "Nimi",
+    "email": "Sähköposti",
+    "language": "Kieli",
+    "saved": "Tallennettu.",
+    "title": "Profiili",
+    "viewProfile": "Näytä profiilisi"
+  },
+  "sharing": {
+    "ai": "Joka näkee jotain, voi myös antaa tekoälynsä lukea sen.",
+    "items": {
+      "abilities": {
+        "hint": "Maksimit, sykealueet ja testit.",
+        "label": "Kyvyt"
+      },
+      "body_weight": {
+        "hint": "Painosi kykyjen joukossa.",
+        "label": "Paino"
+      },
+      "sessions": {
+        "hint": "Jokainen treeni yksityiskohtaisesti, sarja sarjalta. Ei koskaan muistiinpanoasi.",
+        "label": "Treenit"
+      },
+      "stats": {
+        "hint": "Treenit, aika ja kilot profiilissasi.",
+        "label": "Tilastot"
+      }
+    },
+    "lead": "Valitse jokaiselle asialle, kuka saa nähdä sen. Mitä et jaa, ei näy muille lainkaan.",
+    "levels": {
+      "followers": "Seuraajat",
+      "private": "Vain minä",
+      "public": "Kaikki"
+    },
+    "title": "Mitä jaat"
+  },
+  "title": "Tilin asetukset"
+}

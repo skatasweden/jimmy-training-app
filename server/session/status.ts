@@ -37,3 +37,32 @@ export async function abandonSession(supabase: SupabaseClient, orgId: string, se
   if (!dto) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true, session: dto }
 }
+
+export type DiscardResult =
+  | { ok: true; id: string }
+  | { ok: false; status: 404 | 409 | 500; error: string }
+
+/**
+ * "Släng passet" (2026-12-17, the owner's list §10): throw a session in progress away. It is
+ * abandoned AND soft-deleted in the same statement — gone from history, statistics and the
+ * estimated max, never hard-deleted (CLAUDE.md), so it can still be restored
+ * (remove.ts restoreSession, the session's "Ångra"). Its draft post goes with its files, as on
+ * an abandon.
+ */
+export async function discardSession(supabase: SupabaseClient, orgId: string, sessionId: string): Promise<DiscardResult> {
+  const row = await readSessionRow(supabase, orgId, sessionId)
+  if (!row) return { ok: false, status: 404, error: 'not_found' }
+  if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'invalid_transition' }
+  const { data, error } = await supabase
+    .from('workout_sessions')
+    .update({ status: 'abandoned', deleted_at: new Date().toISOString() })
+    .eq('id', sessionId).eq('org_id', orgId).eq('status', 'in_progress').is('deleted_at', null)
+    .select('id').maybeSingle()
+  if (error) {
+    console.error('[session] discard failed', error.message)
+    return { ok: false, status: 500, error: 'update_failed' }
+  }
+  if (!data) return { ok: false, status: 409, error: 'invalid_transition' }
+  await discardSessionDraft(supabase, row.athlete_user_id, sessionId)
+  return { ok: true, id: sessionId }
+}

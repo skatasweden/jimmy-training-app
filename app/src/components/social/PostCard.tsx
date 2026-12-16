@@ -1,3 +1,4 @@
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +22,7 @@ import {
   COMMENT_MAX, deleteDraftWhileUnloading, deletePost, patchPost, postTime, removePostMedia, uploadPostMedia, useAddComment, useComments, useCreatePost,
   useDeleteComment, useDeletePost, useLikePost, useLikers, useUpdateFreePost, type Person, type Post,
 } from '@/hooks/useSocial'
+import { useContentName } from '@/hooks/useContentName'
 
 /** "52 min", "1 h 12 min", "45 s" — how long a session took. */
 export function spanText(seconds: number, t: TFunction): string {
@@ -51,6 +53,8 @@ export function PostCard({ post, initialComments = false, onCommentsClose, onDel
   /** Called after the author deleted this (free) post. */
   onDeleted?: () => void
 }) {
+  const names = useContentName()
+  const exName = useExerciseName()
   const { t, i18n } = useTranslation(['social', 'common'])
   const href = useOrgHref()
   const [sheet, setSheet] = useState<'comments' | 'likers' | 'edit' | null>(initialComments ? 'comments' : null)
@@ -88,7 +92,7 @@ export function PostCard({ post, initialComments = false, onCommentsClose, onDel
           <Link to={profile} className="block truncate text-[0.98rem] font-semibold text-ink">{post.author.display_name}</Link>
           <p className="truncate text-[0.82rem] text-faint">
             <time dateTime={when}>{timeAgo(when, i18n.language)}</time>
-            {post.program ? ` · ${post.program.name}` : ''}
+            {post.program ? ` · ${names.program(post.program)}` : ''}
           </p>
         </div>
         {post.is_own ? (
@@ -104,12 +108,12 @@ export function PostCard({ post, initialComments = false, onCommentsClose, onDel
         <h2 id={`post-${post.id}-title`} className="sr-only">{t('social:post.freeLabel', { name: post.author.display_name })}</h2>
       ) : (
         <h2 id={`post-${post.id}-title`} className="mt-3 px-4 font-display text-[1.3rem] font-semibold leading-[1.15] text-ink [overflow-wrap:anywhere]">
-          {post.workout?.name || t('social:post.untitled')}
+          {(post.workout?.name ? names.workout(post.workout) : '') || t('social:post.untitled')}
         </h2>
       )}
       {post.media.length > 0 ? (
         <div className="relative mt-3">
-          <SessionMediaGallery media={post.media} exerciseNames={post.exercise_names} flush onDoubleTap={likeByDoubleTap} />
+          <SessionMediaGallery media={post.media} exerciseNames={Object.fromEntries(Object.entries(post.exercise_names).map(([id, name]) => [id, exName({ id, name })]))} flush onDoubleTap={likeByDoubleTap} />
           {flame('media')}
         </div>
       ) : null}

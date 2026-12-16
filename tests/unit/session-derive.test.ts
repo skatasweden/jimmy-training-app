@@ -59,13 +59,13 @@ describe('session derive', () => {
 
   it('buildSnapshot freezes workout + rows (with template row ids) + day + program; readSnapshot sorts rows and survives junk', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]),
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', translations: {}, est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]),
       rows: [
         { id: 'r2', position: 1, exercise_id: EX, superset_group: 'A', prescription: { sets: [{ reps: 8, load: { kind: 'bodyweight' } }] }, exercise: { id: EX, name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat', deleted: false } },
         { id: 'r1', position: 0, exercise_id: EX, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }, exercise: null },
       ],
     }
-    const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, workout: null }
+    const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, translations: {}, workout: null }
     const s = buildSnapshot(workout, day, { id: 'p1', name: 'Grund', schedule_mode: 'sequence' })
     expect(s.workout).toEqual({ id: 'w1', name: 'Pass A', slug: 'pass-a', description: 'Ben', est_duration_min: 45 })
     expect(s.rows.map((r) => [r.position, r.workout_exercise_id, r.exercise.name, r.superset_group])).toEqual([[1, 'r2', 'Utfall', 'A'], [0, 'r1', '', null]])
@@ -79,9 +79,9 @@ describe('session derive', () => {
 
   it('buildSnapshot: a plan item overrides the day\'s label/notes/is_optional and stamps plan_item_id/plan_position; no day (rest-marker-less item) still carries the item', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]), rows: [],
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, translations: {}, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]), rows: [],
     }
-    const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, workout: null }
+    const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, translations: {}, workout: null }
     const item = { id: 'item-1', position: 3, label: 'Extra pass', notes: 'Lagt till', is_optional: true }
     const withDay = buildSnapshot(workout, day, { id: 'p1', name: 'Grund', schedule_mode: 'sequence' }, item)
     expect(withDay.day).toEqual({ id: D1, label: 'Extra pass', notes: 'Lagt till', sequence_index: 2, week_number: null, weekday: null, is_optional: true, plan_item_id: 'item-1', plan_position: 3 })

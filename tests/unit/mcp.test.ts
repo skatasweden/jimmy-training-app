@@ -167,7 +167,7 @@ describe('mcp tools — a facade over V1_ROUTES', () => {
 
   it('every curated tool turns into a request of the inventory — same method, same path', () => {
     const sample: Record<string, unknown> = {
-      metric: 'ftp_w', exercise_id: 'E', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1, user_id: 'U', post_id: 'PO', comment_id: 'C',
+      metric: 'ftp_w', exercise_id: 'E', result_id: 'R', profile_id: 'RP', workout_id: 'W', program_id: 'P', assignment_id: 'A', session_id: 'S', position: 0, set_number: 1, user_id: 'U', post_id: 'PO', comment_id: 'C', lang: 'fi',
     }
     for (const t of tools.filter((x) => x.name !== 'api_request')) {
       const call = t.toCall(sample)
@@ -290,5 +290,26 @@ describe('the key in the MCP URL', () => {
     expect(requestCredential('/api/v1/mcp', undefined)).toBeNull()
     expect(requestCredential('/api/v1/me', 'Basic abc')).toBeNull()
     expect(requestCredential('/api/v1/me', 'Bearer   ')).toBeNull()
+  })
+})
+
+/** 1.12.0 — the API description in parts, and the compact exercise list, as tools. */
+describe('mcp tools — 1.12.0', () => {
+  const tool = (name: string) => mcpTools().find((t) => t.name === name)!
+  it('get_api_description is GET /openapi.json with view, tag and path', () => {
+    const t = tool('get_api_description')
+    expect(Object.keys((t.inputSchema as { properties: object }).properties).sort()).toEqual(['path', 'tag', 'view'])
+    expect(t.toCall({ view: 'index' })).toEqual({ method: 'GET', path: '/openapi.json', query: { view: 'index' } })
+    expect(t.toCall({ tag: 'sessions' })).toMatchObject({ query: { tag: 'sessions' } })
+  })
+  it('search_exercises takes view, lang and has_video, and sends nothing extra by default', () => {
+    const t = tool('search_exercises')
+    const props = Object.keys((t.inputSchema as { properties: object }).properties)
+    for (const p of ['view', 'lang', 'has_video']) expect(props).toContain(p)
+    expect(t.toCall({})).toEqual({ method: 'GET', path: '/exercises', query: {} })
+    expect(t.toCall({ view: 'compact', lang: 'en', has_video: 'false' })).toMatchObject({ query: { view: 'compact', lang: 'en', has_video: 'false' } })
+  })
+  it('a missing argument says what to give', () => {
+    expect(() => tool('get_workout').toCall({})).toThrow(/^Missing argument: workout_id\. Give it: The workout\./)
   })
 })

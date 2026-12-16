@@ -22,7 +22,16 @@ export interface SnapshotRow {
   exercise: { id: string; name: string; load_type: string; movement_pattern: string }
   superset_group: string | null
   prescription: Prescription
+  /**
+   * Set when the person swapped the exercise during the session (2026-12-17): the exercise the
+   * plan asked for. `exercise_id` / `exercise` are then the one that is done instead. Never stored
+   * in the snapshot itself — applySwaps() adds it from `workout_sessions.row_swaps` on read.
+   */
+  swapped_from?: { id: string; name: string; load_type: string; movement_pattern: string } | null
 }
+
+/** One swapped exercise as `workout_sessions.row_swaps` keeps it (per snapshot row position). */
+export interface SwappedExercise { id: string; name: string; load_type: string; movement_pattern: string }
 
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
@@ -84,4 +93,41 @@ export function readSnapshot(raw: unknown): Snapshot {
     program: s.program ?? null,
     abilities: s.abilities && typeof s.abilities === 'object' && !Array.isArray(s.abilities) ? s.abilities : null,
   }
+}
+
+/** Defensive reader for `workout_sessions.row_swaps`: position → the exercise done instead. */
+export function readSwaps(raw: unknown): Map<number, SwappedExercise> {
+  const out = new Map<number, SwappedExercise>()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const position = Number(k)
+    const e = v as Partial<SwappedExercise> | null
+    if (!Number.isInteger(position) || !e || typeof e.id !== 'string') continue
+    out.set(position, { id: e.id, name: typeof e.name === 'string' ? e.name : '', load_type: typeof e.load_type === 'string' ? e.load_type : 'weight', movement_pattern: typeof e.movement_pattern === 'string' ? e.movement_pattern : 'other' })
+  }
+  return out
+}
+
+/**
+ * The session as the person is doing it: the snapshot rows with the exercises swapped during the
+ * session (the plan's exercise kept as `swapped_from`). Pure. The logs written for a swapped row
+ * carry the new exercise's id.
+ */
+export function applySwaps(snapshot: Snapshot, rawSwaps: unknown): Snapshot {
+  const swaps = readSwaps(rawSwaps)
+  if (swaps.size === 0) return snapshot
+  return {
+    ...snapshot,
+    rows: snapshot.rows.map((r) => {
+      const to = swaps.get(r.position)
+      return to ? { ...r, exercise_id: to.id, exercise: { ...to }, swapped_from: r.exercise } : r
+    }),
+  }
+}
+
+/** Defensive reader for `workout_sessions.row_order`: integers only, or null (the plan's order). */
+export function readRowOrder(raw: unknown): number[] | null {
+  if (!Array.isArray(raw)) return null
+  const order = raw.map(Number).filter((n) => Number.isInteger(n))
+  return order.length > 0 ? order : null
 }

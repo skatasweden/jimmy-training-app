@@ -18,13 +18,15 @@ import { SOCIAL_BUCKET } from './media.js'
 import { countFollows } from './follow.js'
 import { readProfileRows, signAvatars, toPersonDto, type FollowStatus, type PersonDto } from './people.js'
 import { canSeeAuthor, followStatus } from './visibility.js'
+import { canSeeItem, normalizeSharingPatch, normalizeStoredSharing, readSharing, type Relation, type Sharing } from './sharing.js'
 import { trainingTotals } from './stats.js'
 import { personalOrgId } from '../organization/personal.js'
 import { readAbilities, type AbilitiesDto } from '../ability/read.js'
 import type { OneRmFormula } from '../ability/formulas.js'
 import type { AbilitySource, PersonMetric } from '../ability/metrics.js'
+import { isLanguageCode } from '../exercise/translations.js'
 
-export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale', 'bio'] as const
+export const PROFILE_WRITABLE_FIELDS = ['display_name', 'locale', 'bio', 'sharing'] as const
 export const PROFILE_LIMITS = { displayNameMax: 80, bioMax: 160 } as const
 /**
  * The profile picture is drawn as a 40–76 px circle on every card, so a big photo only costs every
@@ -32,24 +34,27 @@ export const PROFILE_LIMITS = { displayNameMax: 80, bioMax: 160 } as const
  * refuses one that is larger than this — by its bytes and by the pixel size in its header.
  */
 export const AVATAR_LIMITS = { maxBytes: 2 * 1024 * 1024, maxSide: 1024 } as const
-const LOCALES = new Set(['sv', 'en'])
-const OWN_PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, created_at, updated_at, avatar, bio'
+const OWN_PROFILE_COLUMNS = 'id, display_name, email, locale, is_active, created_at, updated_at, avatar, bio, sharing'
 
 /** Your own profile — what Kontoinställningar shows. Never the Storage path: a signed URL. */
 export interface OwnProfileDto {
   id: string
   display_name: string
   email: string | null
-  locale: 'sv' | 'en'
+  /** The UI language code (the app's languages are its locale folders; unknown → English, then Swedish). */
+  locale: string
   is_active: boolean
   bio: string | null
   avatar_url: string | null
+  /** What you share, item by item (1.12.0): body_weight, abilities, stats, sessions → private / followers / public. */
+  sharing: Sharing
   created_at: string
   updated_at: string
 }
 
-interface OwnProfileRow extends Omit<OwnProfileDto, 'avatar_url'> {
+interface OwnProfileRow extends Omit<OwnProfileDto, 'avatar_url' | 'sharing'> {
   avatar: MediaObject | null
+  sharing: unknown
 }
 
 export type ProfileResult =
@@ -59,7 +64,7 @@ export type ProfileResult =
 async function toOwnDto(supabase: SupabaseClient, row: OwnProfileRow): Promise<OwnProfileDto> {
   const urls = await signAvatars(supabase, [row])
   const { avatar, ...rest } = row
-  return { ...rest, bio: rest.bio ?? null, avatar_url: avatar?.path ? urls.get(avatar.path) ?? null : null }
+  return { ...rest, bio: rest.bio ?? null, sharing: normalizeStoredSharing(rest.sharing), avatar_url: avatar?.path ? urls.get(avatar.path) ?? null : null }
 }
 
 async function readOwnRow(supabase: SupabaseClient, userId: string): Promise<OwnProfileRow | null | 'error'> {
@@ -96,11 +101,20 @@ export async function updateOwnProfile(supabase: SupabaseClient, userId: string,
     if (name.length === 0 || name.length > PROFILE_LIMITS.displayNameMax) return { ok: false, status: 400, error: 'invalid_display_name' }
     updates.display_name = name
   }
-  if ('locale' in updates && !LOCALES.has(updates.locale as string)) return { ok: false, status: 400, error: 'invalid_locale' }
+  if ('locale' in updates) {
+    if (!isLanguageCode(updates.locale)) return { ok: false, status: 400, error: 'invalid_locale' }
+  }
   if ('bio' in updates) {
     const bio = normalizeBio(updates.bio)
     if (!bio.ok) return { ok: false, status: 400, error: bio.error }
     updates.bio = bio.value
+  }
+  if ('sharing' in updates) {
+    const patch = normalizeSharingPatch(updates.sharing)
+    if (!patch.ok) return { ok: false, status: 400, error: patch.error }
+    const current = await readSharing(supabase, userId)
+    if (!current) return { ok: false, status: 500, error: 'profile_update_failed' }
+    updates.sharing = { ...current, ...patch.value }
   }
   if (Object.keys(updates).length === 0) return { ok: false, status: 400, error: 'no_valid_fields' }
   const { data, error } = await supabase.from('user_profiles').update(updates).eq('id', userId).select(OWN_PROFILE_COLUMNS).single()
@@ -175,6 +189,7 @@ export interface PublicAbilitiesDto {
 
 /** What an accepted follower (and the person themselves) sees on the profile. Their sessions are the posts (`readAuthorPosts`). */
 export interface ProfileContentDto {
+  /** null when the person does not share their statistics with you (1.12.0). */
   stats: {
     followers: number
     following: number
@@ -184,11 +199,13 @@ export interface ProfileContentDto {
     total_time_s: number
     /** Σ kilos lifted over every completed session. */
     total_kg: number
-  }
-  /** Best estimated 1RM per exercise from the logs, heaviest first. */
+  } | null
+  /** Best estimated 1RM per exercise from the logs, heaviest first ([] when abilities are not shared with you). */
   best_lifts: BestLiftDto[]
-  /** null when the person has no space yet. */
+  /** null when the person has no space yet, or does not share abilities with you. body weight is null unless shared. */
   abilities: PublicAbilitiesDto | null
+  /** May you read their sessions in detail (GET /people/:id/sessions)? (1.12.0) */
+  sessions_shared: boolean
 }
 
 export interface PersonProfileDto {
@@ -225,16 +242,33 @@ export function bestLifts(a: AbilitiesDto): BestLiftDto[] {
     .sort((x, y) => y.one_rm_kg - x.one_rm_kg || x.exercise.name.localeCompare(y.exercise.name, 'sv'))
 }
 
-async function readProfileContent(supabase: SupabaseClient, userId: string): Promise<ProfileContentDto | null> {
-  const [follows, totals, orgId] = await Promise.all([countFollows(supabase, userId), trainingTotals(supabase, userId), personalOrgId(supabase, userId)])
-  if (!follows || !totals) return null
+/** The profile content as a viewer standing `relation` may see it — item by item (sharing.ts). null on a DB error. */
+async function readProfileContent(supabase: SupabaseClient, userId: string, relation: Relation, sharing: Sharing): Promise<ProfileContentDto | null> {
+  const showStats = canSeeItem(sharing, 'stats', relation)
+  const showAbilities = canSeeItem(sharing, 'abilities', relation)
+  const [follows, totals, orgId] = await Promise.all([
+    showStats ? countFollows(supabase, userId) : Promise.resolve(null),
+    showStats ? trainingTotals(supabase, userId) : Promise.resolve(null),
+    showAbilities ? personalOrgId(supabase, userId) : Promise.resolve(null),
+  ])
+  if (showStats && (!follows || !totals)) return null
   const abilities = orgId ? await readAbilities(supabase, orgId, userId) : null
   if (orgId && !abilities) return null
+  let pub = abilities ? publicAbilities(abilities) : null
+  if (pub && !canSeeItem(sharing, 'body_weight', relation)) pub = { ...pub, metrics: { ...pub.metrics, body_weight_kg: null } }
   return {
-    stats: { ...follows, ...totals },
+    stats: follows && totals ? { ...follows, ...totals } : null,
     best_lifts: abilities ? bestLifts(abilities) : [],
-    abilities: abilities ? publicAbilities(abilities) : null,
+    abilities: pub,
+    sessions_shared: canSeeItem(sharing, 'sessions', relation),
   }
+}
+
+/** How `viewerId` stands to `userId`, and that person's sharing. null on a DB error. */
+export async function relationTo(supabase: SupabaseClient, viewerId: string, userId: string): Promise<{ relation: Relation; sharing: Sharing } | null> {
+  const [sharing, sees] = await Promise.all([readSharing(supabase, userId), viewerId === userId ? Promise.resolve(true) : canSeeAuthor(supabase, viewerId, userId)])
+  if (!sharing) return null
+  return { relation: viewerId === userId ? 'self' : sees ? 'follower' : 'stranger', sharing }
 }
 
 export type PersonProfileResult =
@@ -255,9 +289,14 @@ export async function readPersonProfile(supabase: SupabaseClient, viewerId: stri
     canSeeAuthor(supabase, viewerId, userId),
   ])
   if (following === null || followsYou === null) return { ok: false, status: 500, error: 'profile_read_failed' }
+  // content: a follower (or you) gets what is shared with followers; anybody gets what is public
+  const sharing = await readSharing(supabase, userId)
+  if (!sharing) return { ok: false, status: 500, error: 'profile_read_failed' }
+  const relation: Relation = isSelf ? 'self' : canSee ? 'follower' : 'stranger'
+  const anyPublic = Object.values(sharing).some((l) => l === 'public')
   let content: ProfileContentDto | null = null
-  if (canSee) {
-    content = await readProfileContent(supabase, userId)
+  if (canSee || anyPublic) {
+    content = await readProfileContent(supabase, userId, relation, sharing)
     if (!content) return { ok: false, status: 500, error: 'profile_read_failed' }
   }
   return {

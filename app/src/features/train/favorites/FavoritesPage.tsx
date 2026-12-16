@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FavoriteStar } from './FavoriteStar'
 import { CoverImage } from '@/components/media/CoverImage'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/favorites` — "Favoritpass": my starred workouts first, then "Alla pass" (the org's other
@@ -67,6 +68,7 @@ export function FavoritesPage() {
 }
 
 function WorkoutRowItem({ orgId, workout: w, testId }: { orgId: string; workout: WorkoutSummary; testId: string }) {
+  const names = useContentName()
   const { t } = useTranslation(['favorites', 'sessions'])
   const start = useStartSession(orgId)
   const flow = useStartFlow(orgId)
@@ -86,9 +88,9 @@ function WorkoutRowItem({ orgId, workout: w, testId }: { orgId: string; workout:
     <li className="border-b border-line py-4 flex flex-col gap-3" data-testid={testId}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-4">
-          <CoverImage variant="thumb" url={w.cover_url} name={w.name} />
+          <CoverImage variant="thumb" url={w.cover_url} name={names.workout(w)} />
           <div className="min-w-0 flex flex-col gap-1">
-            <span className="font-display text-[1.25rem] leading-[1.15] text-ink">{w.name}</span>
+            <span className="font-display text-[1.25rem] leading-[1.15] text-ink">{names.workout(w)}</span>
             <span className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</span>
           </div>
         </div>

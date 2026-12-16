@@ -15,6 +15,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET } from '@/components/soft/soft'
 import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
 import { parsePace, shown } from '@/features/coach/abilities/AbilitiesPage'
+import { useExerciseName } from '@/hooks/useExerciseName'
 
 /**
  * The phone's edit sheets for "Förmåga" (spec `docs/superpowers/specs/2026-11-27-phone-abilities-edit-design.md`):
@@ -26,10 +27,10 @@ import { parsePace, shown } from '@/features/coach/abilities/AbilitiesPage'
  * sheet opens (THE Sheet gives it to its close button and back to the row on close).
  */
 
-const BIG = '!py-3 font-display !text-[1.5rem]'
+export const BIG = '!py-3 font-display !text-[1.5rem]'
 const LABEL = 'mb-2 block text-[0.95rem] font-medium text-ink'
 
-function SheetField({ label, htmlFor, hint, error, children }: { label: string; htmlFor: string; hint?: string; error?: string | null; children: ReactNode }) {
+export function SheetField({ label, htmlFor, hint, error, children }: { label: string; htmlFor: string; hint?: string; error?: string | null; children: ReactNode }) {
   return (
     <div>
       <label htmlFor={htmlFor} className={LABEL}>{label}</label>
@@ -40,7 +41,7 @@ function SheetField({ label, htmlFor, hint, error, children }: { label: string; 
 }
 
 /** The "Mätdag" field: a date, today unless changed; the check says whether it can be sent. */
-function useMeasuredOn() {
+export function useMeasuredOn() {
   const [day, setDayState] = useState(localDay())
   /** The person changed the day — a change of its own, sent even when the value is the same. */
   const [touched, setTouched] = useState(false)
@@ -54,7 +55,7 @@ function useMeasuredOn() {
   return { day, setDay, checked, touched }
 }
 
-function MeasuredOnField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string | null }) {
+export function MeasuredOnField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string | null }) {
   const { t } = useTranslation('abilities')
   return (
     <SheetField label={t('phone.measuredOn')} htmlFor={id} hint={t('phone.measuredOnHint')} error={error}>
@@ -221,12 +222,13 @@ export function MaxSheet({ orgId, start, listed, onClose }: {
   listed: ExerciseAbility[]
   onClose: () => void
 }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['abilities', 'common'])
   const [picked, setPicked] = useState(start)
   /** Picked in the search here: the sheet is already open, so its first field may take the focus. */
   const [pickedHere, setPickedHere] = useState(false)
   return (
-    <Sheet label={picked ? picked.exercise.name : t('abilities:strength.add')} closeLabel={t('common:actions.close')} onClose={onClose}>
+    <Sheet label={picked ? exName(picked.exercise) : t('abilities:strength.add')} closeLabel={t('common:actions.close')} onClose={onClose}>
       {picked ? <MaxForm key={picked.exercise.id} orgId={orgId} exerciseId={picked.exercise.id} entered={picked.entered} focusFirst={pickedHere} onDone={onClose} /> : (
         <div className="pt-4">
           <ExercisePicker

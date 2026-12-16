@@ -1,3 +1,5 @@
+import { refreshContentNames } from '@/hooks/useContentName'
+import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
@@ -73,12 +75,21 @@ export interface WorkoutRow {
   exercise: { id: string; name: string; load_type: LoadType; movement_pattern: MovementPattern; deleted: boolean } | null
 }
 
+/** A tag in the reader's language: common ones are in the locale files (workouts:tags.<the Swedish word, lower case>); any other is shown as written. */
+export function tagName(tag: string, t: (k: string, o?: Record<string, unknown>) => string): string {
+  const key = tag.trim().toLocaleLowerCase('sv')
+  if (!key || /[.:]/.test(key)) return tag
+  return t(`tags.${key}`, { defaultValue: tag })
+}
+
 export interface Workout {
   id: string
   org_id: string
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). Optional: older cached rows lack it. */
+  translations?: Translations
   est_duration_min: number | null
   tags: string[]
   /** Server-owned (uploaded through PUT …/cover); never part of WorkoutInput. */
@@ -99,6 +110,8 @@ export interface WorkoutSummary {
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). Optional: older cached rows lack it. */
+  translations?: Translations
   est_duration_min: number | null
   tags: string[]
   /** Server-owned (uploaded through PUT …/cover); never part of WorkoutInput. */
@@ -117,6 +130,7 @@ export interface WorkoutInput {
   description?: string | null
   est_duration_min?: number | null
   tags?: string[]
+  translations?: Translations
 }
 export type WorkoutPatch = Partial<WorkoutInput>
 
@@ -165,6 +179,7 @@ export function useCreateWorkout(orgId: string) {
   return useMutation({
     mutationFn: (input: WorkoutInput & { rows?: WorkoutRowInput[] }) => apiJson<Workout>(`/api/workouts/${orgId}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (w) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.workout(orgId, w.id), w)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
@@ -176,6 +191,7 @@ export function useUpdateWorkout(orgId: string, workoutId: string) {
   return useMutation({
     mutationFn: (patch: WorkoutPatch) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (w) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.workout(orgId, workoutId), w)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
@@ -188,6 +204,7 @@ export function useReplaceWorkoutRows(orgId: string, workoutId: string) {
   return useMutation({
     mutationFn: (rows: WorkoutRowInput[]) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/rows`, { method: 'PUT', body: JSON.stringify({ rows }) }),
     onSuccess: (w) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.workout(orgId, workoutId), w)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
@@ -199,6 +216,7 @@ export function useDeleteWorkout(orgId: string) {
   return useMutation({
     mutationFn: (workoutId: string) => apiJson<void>(`/api/workouts/${orgId}/${workoutId}`, { method: 'DELETE' }),
     onSuccess: (_v, workoutId) => {
+      refreshContentNames(orgId)
       qc.removeQueries({ queryKey: qk.workout(orgId, workoutId) })
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
@@ -210,6 +228,7 @@ export function useDuplicateWorkout(orgId: string) {
   return useMutation({
     mutationFn: (workoutId: string) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/duplicate`, { method: 'POST' }),
     onSuccess: (w) => {
+      refreshContentNames(orgId)
       qc.setQueryData(qk.workout(orgId, w.id), w)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },

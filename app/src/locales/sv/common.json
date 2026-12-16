@@ -29,6 +29,11 @@
     "generic": "Något gick fel. Försök igen.",
     "network": "Ingen anslutning — försök igen."
   },
+  "language": {
+    "descriptionIn": "Beskrivning på {{language}}",
+    "label": "Språk",
+    "nameIn": "Namn på {{language}}"
+  },
   "loading": "Laddar …",
   "media": {
     "choose": "Välj fil",
@@ -51,6 +56,7 @@
     "api": "API",
     "buildOnComputer": "Bygga program gör du på datorn.",
     "buildSection": "Bygg",
+    "connectAi": "Koppla din AI",
     "exercises": "Övningar",
     "favorites": "Favoriter",
     "feed": "Flöde",
@@ -151,5 +157,12 @@
       "title3": "Logga"
     },
     "wordmarkLabel": "Finsk Sisu — startsida"
+  },
+  "timeAgo": {
+    "day": "d",
+    "hour": "tim",
+    "minute": "min",
+    "now": "nu",
+    "week": "v"
   }
 }

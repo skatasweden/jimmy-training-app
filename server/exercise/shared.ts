@@ -4,9 +4,10 @@
  * definition (in-app routes now, /api/v1 later).
  */
 import type { Equipment, LoadType, MovementPattern } from './validate.js'
+import { cleanTranslations, type ExerciseTranslations } from './translations.js'
 
 export const EXERCISE_COLUMNS =
-  'id, org_id, slug, name, name_en, description, movement_pattern, primary_muscles, secondary_muscles, equipment, load_type, video_url, media, code, created_by, created_at, updated_at, deleted_at'
+  'id, org_id, slug, name, name_en, translations, description, movement_pattern, primary_muscles, secondary_muscles, equipment, load_type, video_url, media, code, created_by, created_at, updated_at, deleted_at'
 
 /** A stored media object (server-owned — written only by media.ts). */
 export type { MediaObject } from '../media/engine.js'
@@ -24,6 +25,7 @@ export interface ExerciseRow {
   slug: string
   name: string
   name_en: string | null
+  translations: unknown
   description: string | null
   movement_pattern: MovementPattern
   primary_muscles: string[]
@@ -45,7 +47,10 @@ export interface ExerciseDto {
   org_id: string | null
   slug: string
   name: string
+  /** The English name (= translations.en.name) — kept for existing clients. */
   name_en: string | null
+  /** The exercise in other languages: { "<code>": { name, description? } }. name/description are Swedish. */
+  translations: ExerciseTranslations
   description: string | null
   movement_pattern: MovementPattern
   primary_muscles: string[]
@@ -72,6 +77,7 @@ export function toExerciseDto(row: ExerciseRow): ExerciseDto {
     slug: row.slug,
     name: row.name,
     name_en: row.name_en,
+    translations: cleanTranslations(row.translations),
     description: row.description,
     movement_pattern: row.movement_pattern,
     primary_muscles: row.primary_muscles ?? [],

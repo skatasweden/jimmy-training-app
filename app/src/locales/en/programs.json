@@ -1,4 +1,14 @@
 {
+  "categories": {
+    "cykling": "Cycling",
+    "kondition": "Conditioning",
+    "löpning": "Running",
+    "rörlighet": "Mobility",
+    "simning": "Swimming",
+    "skidor": "Skiing",
+    "styrka": "Strength",
+    "uthållighet": "Endurance"
+  },
   "days": {
     "add": "Add workout",
     "addRest": "Add rest day",

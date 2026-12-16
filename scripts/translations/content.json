@@ -1,0 +1,16 @@
+{
+  "workouts": {
+    "Bål & balans": { "en": { "name": "Core & balance" }, "fi": { "name": "Keskivartalo ja tasapaino" } },
+    "Ben & explosivitet": { "en": { "name": "Legs & explosiveness" }, "fi": { "name": "Jalat ja räjähtävyys" } },
+    "Bonus: Kettlebell-cirkel": { "en": { "name": "Bonus: Kettlebell circuit", "description": "Optional extra session – four rounds, short and sweaty." }, "fi": { "name": "Bonus: Kahvakuulakiertoharjoitus", "description": "Vapaaehtoinen lisätreeni – neljä kierrosta, lyhyt ja hikinen." } },
+    "Bonus: Lugn distans": { "en": { "name": "Bonus: Easy distance", "description": "Optional extra session – easy, long endurance." }, "fi": { "name": "Bonus: Rauhallinen matka", "description": "Vapaaehtoinen lisätreeni – rauhallista ja pitkää kestävyyttä." } },
+    "Intervaller 4×4": { "en": { "name": "Intervals 4×4", "description": "Classic four-minute intervals." }, "fi": { "name": "Intervallit 4×4", "description": "Klassiset neljän minuutin intervallit." } },
+    "Styrka A – Ben & press": { "en": { "name": "Strength A – Legs & press", "description": "Heavy base session for legs and upper body." }, "fi": { "name": "Voima A – Jalat ja punnerrus", "description": "Raskas perustreeni jaloille ja ylävartalolle." } },
+    "Styrka B – Drag & bål": { "en": { "name": "Strength B – Pull & core", "description": "Deadlift, pulls and a leg superset." }, "fi": { "name": "Voima B – Veto ja keskivartalo", "description": "Maastaveto, vedot ja jalkojen supersarja." } },
+    "Videotest": { "en": { "name": "Video test" }, "fi": { "name": "Videotesti" } }
+  },
+  "programs": {
+    "Höstkraft – 3 veckor": { "en": { "name": "Autumn strength – 3 weeks", "description": "Three weeks with two strength sessions and one interval session a week. The weekend bonus sessions are optional – do them if you have the energy and time." }, "fi": { "name": "Syysvoima – 3 viikkoa", "description": "Kolme viikkoa, joissa on kaksi voimatreeniä ja yksi intervallitreeni viikossa. Viikonlopun bonustreenit ovat vapaaehtoisia – tee ne, jos jaksat ja ehdit." } },
+    "Friåkaren – skidstyrka inför säsongen": { "en": { "name": "The freerider – ski strength before the season", "description": "Eight sessions that build leg strength, core and explosiveness before a season off-piste. Two sessions a week, at your own pace." }, "fi": { "name": "Vapaalaskija – laskuvoimaa ennen kautta", "description": "Kahdeksan treeniä, jotka rakentavat jalkavoimaa, keskivartaloa ja räjähtävyyttä ennen offarikautta. Kaksi treeniä viikossa, omaan tahtiin." } }
+  }
+}

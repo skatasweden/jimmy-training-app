@@ -21,6 +21,7 @@
  * theirs from others.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cleanTranslations, type Translations } from '../lib/translations.js'
 import { readPostMedia, type PostMediaDto } from './media.js'
 import { readProfileRows, signAvatars, toPersonDto, type PersonDto } from './people.js'
 import { sessionTotals, type SessionTotals } from './stats.js'
@@ -41,8 +42,9 @@ export interface PostDto {
   /** true when the viewer wrote it (may change it; a free post may also be deleted). */
   is_own: boolean
   /** Session posts: the workout as logged; null for a free post. */
-  workout: { name: string } | null
-  program: { name: string } | null
+  workout: { name: string; translations: Translations } | null
+  /** The name in other languages comes from the program it was trained from (the reader may not see that space's names). */
+  program: { name: string; translations: Translations } | null
   description: string | null
   /** Session posts: when the session was finished; null for a free post. */
   completed_at: string | null
@@ -69,9 +71,14 @@ interface SessionEmbed {
   started_at: string
   completed_at: string | null
   corrects_session_id: string | null
+  is_test?: boolean
   workout_name: string | null
   program_name: string | null
+  workouts: { translations: unknown } | { translations: unknown }[] | null
+  program_assignments: { programs: { translations: unknown } | { translations: unknown }[] | null } | { programs: { translations: unknown } | { translations: unknown }[] | null }[] | null
 }
+
+const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
 
 export interface PostRow {
   id: string
@@ -85,7 +92,7 @@ export interface PostRow {
 }
 
 const POST_SELECT =
-  'id, author_id, session_id, description, published_at, created_at, updated_at, workout_sessions(started_at, completed_at, corrects_session_id, workout_name:prescription_snapshot->workout->>name, program_name:prescription_snapshot->program->>name)'
+  'id, author_id, session_id, description, published_at, created_at, updated_at, workout_sessions(started_at, completed_at, corrects_session_id, is_test, workout_name:prescription_snapshot->workout->>name, program_name:prescription_snapshot->program->>name, workouts(translations), program_assignments(programs(translations)))'
 
 /** The post rows with their session (if any). Which of them may be seen is decided before. */
 function postsQuery(supabase: SupabaseClient) {
@@ -171,6 +178,8 @@ async function buildPosts(supabase: SupabaseClient, viewerId: string, rows: Post
     if (!author) return []
     const s = embedOf(r)
     if (r.session_id !== null && !s) return []
+    // a session marked as a test never reaches the feed (the owner's list 2026-12-16 §2)
+    if (s?.is_test) return []
     const list = media.get(r.id) ?? []
     const exerciseNames: Record<string, string> = {}
     for (const m of list) if (m.exercise_id && names.has(m.exercise_id)) exerciseNames[m.exercise_id] = names.get(m.exercise_id)!
@@ -180,8 +189,8 @@ async function buildPosts(supabase: SupabaseClient, viewerId: string, rows: Post
       session_id: r.session_id,
       author,
       is_own: r.author_id === viewerId,
-      workout: s ? { name: s.workout_name ?? '' } : null,
-      program: s?.program_name ? { name: s.program_name } : null,
+      workout: s ? { name: s.workout_name ?? '', translations: cleanTranslations(one(s.workouts)?.translations) } : null,
+      program: s?.program_name ? { name: s.program_name, translations: cleanTranslations(one(one(s.program_assignments)?.programs)?.translations) } : null,
       description: r.description ?? null,
       completed_at: s ? s.completed_at ?? r.published_at ?? r.created_at : null,
       published_at: r.published_at,

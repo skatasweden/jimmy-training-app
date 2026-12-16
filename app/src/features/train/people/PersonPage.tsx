@@ -13,6 +13,7 @@ import {
   useAcceptFollower, useDeclineFollower, useFollow, usePerson, usePersonPosts, useRemoveFollower, useUnfollow, type PersonProfile, type ProfileContent,
 } from '@/hooks/useSocial'
 import { PostList } from '@/components/social/PostList'
+import { SharingNote } from '@/components/social/SharingNote'
 import { Metrics, Strength } from '@/features/train/abilities/TrainAbilitiesPage'
 
 /**
@@ -51,7 +52,9 @@ export function PersonPage() {
       </div>
       <ProfileHeader profile={p} />
       {p.follows_you === 'pending' ? <IncomingRequest profile={p} /> : null}
-      {p.can_see && p.content ? <Content profile={p} content={p.content} /> : <Locked profile={p} />}
+      {/* what they share with you (with followers, or with everybody) shows even before they accepted you; their posts only after */}
+      {p.content ? <Content profile={p} content={p.content} /> : null}
+      {!p.can_see ? <Locked profile={p} /> : null}
     </div>
   )
 }
@@ -186,6 +189,7 @@ function IncomingRequest({ profile }: { profile: PersonProfile }) {
         <button type="button" className={`${ACCEPT_SMALL} flex-1`} disabled={busy} onClick={() => accept.mutate(profile.person.id)}>{t('notifications.accept')}</button>
         <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={busy} onClick={() => decline.mutate(profile.person.id)}>{t('notifications.decline')}</button>
       </div>
+      <SharingNote name={profile.person.display_name} className="mt-3" />
       {error ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{apiErrorText(error)}</p> : null}
     </section>
   )
@@ -219,19 +223,31 @@ function Content({ profile, content }: { profile: PersonProfile; content: Profil
   const { t } = useTranslation('social')
   const posts = usePersonPosts(profile.person.id, profile.can_see)
   const prefix = `person-${profile.person.id}`
+  const href = useOrgHref()
   return (
-    <div className="space-y-12">
-      <Stats content={content} />
+    <div className="mt-8 space-y-12">
+      {content.stats ? <Stats stats={content.stats} /> : null}
+      {content.sessions_shared ? (
+        <Link to={href(`/train/people/${profile.person.id}/sessions`)} className={`${CARD} flex min-h-[64px] items-center gap-4 px-5 py-3 [touch-action:manipulation] active:bg-paper-2`} data-testid="person-sessions-link">
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-[1.15rem] text-ink">{t('person.sessions')}</span>
+            <span className="mt-0.5 block text-[0.85rem] text-muted">{t('person.sessionsHint')}</span>
+          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-faint"><path d="m9 6 6 6-6 6" /></svg>
+        </Link>
+      ) : null}
       {content.abilities ? (
         <div className="space-y-12" data-testid="profile-abilities">
           <Metrics metrics={content.abilities.metrics} idPrefix={prefix} />
           {content.abilities.exercises.length > 0 ? <Strength exercises={content.abilities.exercises} idPrefix={prefix} /> : null}
         </div>
       ) : null}
-      <section aria-labelledby={`${prefix}-posts`} data-testid="profile-posts">
-        <h2 id={`${prefix}-posts`} className={`mb-4 ${H2}`}>{t('person.posts')}</h2>
-        <PostList query={posts} empty={<EmptyState text={t('person.postsEmpty')} />} />
-      </section>
+      {profile.can_see ? (
+        <section aria-labelledby={`${prefix}-posts`} data-testid="profile-posts">
+          <h2 id={`${prefix}-posts`} className={`mb-4 ${H2}`}>{t('person.posts')}</h2>
+          <PostList query={posts} empty={<EmptyState text={t('person.postsEmpty')} />} />
+        </section>
+      ) : null}
     </div>
   )
 }
@@ -246,9 +262,8 @@ function totalTime(seconds: number, locale: string): { value: string; unit: stri
 }
 
 /** The numbers in a 2-column grid of hairline cells; a unit sits small beside its number so "12 450 kg" fits a 320px cell. */
-function Stats({ content }: { content: ProfileContent }) {
+function Stats({ stats: s }: { stats: NonNullable<ProfileContent['stats']> }) {
   const { t, i18n } = useTranslation('social')
-  const s = content.stats
   const time = totalTime(s.total_time_s, i18n.language)
   const cells: Array<[string, string, string | null]> = [
     [t('person.stats.sessions'), formatTotal(s.sessions_completed, i18n.language), null],
@@ -259,7 +274,7 @@ function Stats({ content }: { content: ProfileContent }) {
     [t('person.stats.following'), formatTotal(s.following, i18n.language), null],
   ]
   return (
-    <dl className={`${CARD} mt-8 overflow-hidden`} data-testid="profile-stats">
+    <dl className={`${CARD} overflow-hidden`} data-testid="profile-stats">
       <div className="grid grid-cols-2 gap-px bg-line-soft">
       {cells.map(([label, value, unit]) => (
         <div key={label} className="flex min-w-0 flex-col-reverse items-center justify-end gap-1 bg-surface px-2 py-5 text-center">

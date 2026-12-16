@@ -8,8 +8,8 @@ import { draftFromRow, rowFromDraft, type RowDraft } from '@/lib/prescription'
 import type { WorkoutRow } from '@/hooks/useWorkouts'
 
 const library: Exercise[] = [
-  { id: 'e1', org_id: 'o1', slug: 'knaboj', name: 'Knäböj', name_en: null, description: null, movement_pattern: 'squat', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'weight', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' },
-  { id: 'e2', org_id: 'o1', slug: 'rodd', name: 'Rodd', name_en: null, description: null, movement_pattern: 'locomotion', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'time', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' },
+  { id: 'e1', org_id: 'o1', slug: 'knaboj', name: 'Knäböj', name_en: null, translations: {}, description: null, movement_pattern: 'squat', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'weight', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' },
+  { id: 'e2', org_id: 'o1', slug: 'rodd', name: 'Rodd', name_en: null, translations: {}, description: null, movement_pattern: 'locomotion', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'time', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' },
 ]
 vi.mock('@/hooks/useExercises', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useExercises')>()

@@ -11,6 +11,8 @@ import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
 import { programMeta } from '@/hooks/usePrograms'
 import type { ExploreDay, ExploreProgram } from '@/hooks/useExplore'
+import { useExerciseName } from '@/hooks/useExerciseName'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * Everything in one program, read-only — "Visa innehåll" (spec 2026-11-27 §5.3). ONE view for a
@@ -28,26 +30,27 @@ export function ProgramContent({
   reviewsProgramId: string | null
   badge?: string
 }) {
+  const names = useContentName()
   const { t } = useTranslation(['explore', 'programs'])
   return (
     <>
       <div className="mt-2">
         <Link to={back.to} className="link-arrow text-[0.85rem]">{back.label}</Link>
       </div>
-      <CoverImage url={p.cover_url} name={p.name} variant="hero" className="mt-4" />
+      <CoverImage url={p.cover_url} name={names.program(p)} variant="hero" className="mt-4" />
       <div className="mt-5 flex items-center gap-3">
         <Avatar name={p.creator.name} url={p.creator.avatar_url} size={36} />
         <span className="min-w-0 flex-1 truncate text-[0.95rem] font-semibold text-ink">{p.creator.name}</span>
         {badge ? <Badge variant="faint">{badge}</Badge> : null}
       </div>
-      <h1 className="mt-3 font-display text-[clamp(1.9rem,1.5rem+2vw,2.4rem)] font-semibold leading-[1.1] text-ink">{p.name}</h1>
+      <h1 className="mt-3 font-display text-[clamp(1.9rem,1.5rem+2vw,2.4rem)] font-semibold leading-[1.1] text-ink">{names.program(p)}</h1>
       <p className="mt-1 text-[0.9rem] text-muted">{programMeta(p, (k, o) => t(`programs:${k}`, o) as string)}</p>
       {reviewsProgramId ? (
         <a href="#recensioner" className="mt-2 inline-flex min-h-[32px] items-center" data-testid="rating-link">
           <RatingLine rating={p.rating} />
         </a>
       ) : null}
-      {p.description ? <p className="mt-4 max-w-[52ch] whitespace-pre-line text-[0.95rem] leading-[1.65] text-ink">{p.description}</p> : null}
+      {p.description ? <p className="mt-4 max-w-[52ch] whitespace-pre-line text-[0.95rem] leading-[1.65] text-ink">{names.description(p.description, p.translations)}</p> : null}
       <div className="mt-5 mb-8">{actions}</div>
       <h2 className="sr-only">{t('explore:detail.days')}</h2>
       <ol className="border-t border-line">
@@ -65,9 +68,11 @@ function dayGutter(d: ExploreDay, index: number, t: (k: string, o?: Record<strin
 }
 
 function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
+  const names = useContentName()
+  const exName = useExerciseName()
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
   const [open, setOpen] = useState(false)
-  const name = d.workout?.name ?? d.label ?? t('explore:detail.rest')
+  const name = (d.workout ? names.workout(d.workout) : null) ?? names.day(d) ?? t('explore:detail.rest')
 
   return (
     <li className="border-b border-line py-4">
@@ -92,7 +97,7 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
           {d.workout.rows.map((row) => (
             <div key={row.position}>
               <p className="flex items-baseline gap-2">
-                <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(row.exercise.name)}</span>
+                <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(exName(row.exercise))}</span>
                 {row.superset_group ? <Badge variant="ink">{row.superset_group}</Badge> : null}
               </p>
               <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>

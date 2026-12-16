@@ -10,13 +10,14 @@ import { signCovers } from '../media/cover.js'
 import type { MediaObject } from '../media/engine.js'
 import { readSessionSocial } from '../social/media.js'
 import {
-  LOG_COLUMNS, SESSION_COLUMNS, toSessionDto, toSessionSummaryDto,
+  LOG_COLUMNS, SESSION_COLUMNS, sessionSnapshot, toSessionDto, toSessionSummaryDto,
   type PreviousSets, type SessionDto, type SessionRowRecord, type SessionSummaryDto, type SetLogRecord,
 } from './shared.js'
-import { readSnapshot } from './snapshot.js'
 import type { SessionStatus } from './validate.js'
 
 export interface SessionListFilters {
+  /** true = the soft-deleted rows instead of the live ones. */
+  deleted?: boolean
   athleteUserId?: string
   assignmentId?: string
   status?: SessionStatus | null
@@ -59,7 +60,9 @@ async function outcomesBySession(supabase: SupabaseClient, sessionIds: string[])
  * first; in-progress rows are simply the newest by construction (one at a time).
  */
 export async function listSessions(supabase: SupabaseClient, orgId: string, filters: SessionListFilters, selfUserId: string | null): Promise<SessionSummaryDto[] | null> {
-  let query = supabase.from('workout_sessions').select(SESSION_COLUMNS).eq('org_id', orgId).is('deleted_at', null)
+  let query = supabase.from('workout_sessions').select(SESSION_COLUMNS).eq('org_id', orgId)
+  // deleted: the person's own deleted sessions (server/session/remove.ts lists them for "Ångra")
+  query = filters.deleted ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null)
   const athlete = selfUserId ?? filters.athleteUserId
   if (athlete) query = query.eq('athlete_user_id', athlete)
   if (filters.assignmentId) query = query.eq('assignment_id', filters.assignmentId)
@@ -144,8 +147,8 @@ interface PreviousLogRow {
  * and could leave half a session's sets). The session a correction replaces is not "last time".
  * A DB error answers nothing (a quiet line, not a gate).
  */
-export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
-  const exerciseIds = [...new Set(readSnapshot(row.prescription_snapshot).rows.map((r) => r.exercise_id))]
+export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'row_swaps' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
+  const exerciseIds = [...new Set(sessionSnapshot(row).rows.map((r) => r.exercise_id))]
   if (exerciseIds.length === 0) return {}
   let sessionsQuery = supabase
     .from('workout_sessions')

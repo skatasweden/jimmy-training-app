@@ -7,6 +7,7 @@ import { useMySpace } from '@/hooks/useOrganizations'
 import { useExploreProgram } from '@/hooks/useExplore'
 import { FollowControl } from '@/features/train/programs/FollowControl'
 import { ProgramContent } from './ProgramContent'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/utforska/:programId` — ONE public program, read-only (`ProgramContent`): its days → workouts →
@@ -14,6 +15,7 @@ import { ProgramContent } from './ProgramContent'
  * (or starts it, when it is your own); "Följer" opens the plan. The back link returns to Program.
  */
 export function ExploreProgramPage() {
+  const names = useContentName()
   const { t } = useTranslation(['explore', 'common'])
   const { programId } = useParams<{ programId: string }>()
   const detail = useExploreProgram(programId)
@@ -45,7 +47,7 @@ export function ExploreProgramPage() {
         reviewsProgramId={p.id}
         actions={(
           <>
-            <FollowControl spaceId={space?.id} target={{ kind: 'public', programId: p.id, creatorOrgId: p.creator.org_id }} name={p.name} wide />
+            <FollowControl spaceId={space?.id} target={{ kind: 'public', programId: p.id, creatorOrgId: p.creator.org_id }} name={names.program(p)} wide />
             <p className="mt-2 text-[0.85rem] leading-[1.6] text-muted">{t('explore:detail.followLead')}</p>
           </>
         )}

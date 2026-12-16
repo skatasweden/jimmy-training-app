@@ -18,6 +18,9 @@ import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT }
 import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
+import { OpenQuestionsCard } from '../history/SessionQuestions'
+import { useExerciseName } from '@/hooks/useExerciseName'
+import { useContentName } from '@/hooks/useContentName'
 
 /**
  * The athlete's home ("Idag"), as soft cards. Driven by the server-computed queue: the NEXT item
@@ -35,6 +38,7 @@ import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
  */
 export function TrainHomePage() {
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'org', 'common'])
+  const names = useContentName()
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
   const mine = useMyAssignments(orgId)
@@ -51,6 +55,7 @@ export function TrainHomePage() {
         <h1 className="mt-1 text-[clamp(2.2rem,1.7rem+2vw,2.8rem)]">{t('org:train.title')}</h1>
       </header>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
+      {!inProgress ? <OpenQuestionsCard orgId={orgId} /> : null}
       {finished ? <CompletionCard orgId={orgId} assignment={finished} onDismiss={() => setFinished(null)} /> : null}
       {mine.isLoading ? <p className="text-[0.95rem] text-muted">{t('common:loading')}</p> : null}
       {mine.isError ? <p className="text-[0.95rem] text-danger">{apiErrorText(mine.error)}</p> : null}
@@ -78,13 +83,14 @@ function Bar({ done, total, className = '' }: { done: number; total: number; cla
 
 function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionListItem }) {
   const { t, i18n } = useTranslation(['sessions', 'common'])
+  const names = useContentName()
   const href = useOrgHref()
   const abandon = useAbandonSession(orgId)
   const [confirm, setConfirm] = useState(false)
   return (
     <section className="mb-8 rounded-card bg-accent p-5 text-paper shadow-card" data-testid="resume-card">
       <p className="text-[0.9rem] font-medium text-paper/75">{t('sessions:session.resumeTitle')}</p>
-      <p className="mt-1 font-display text-[1.7rem] font-semibold leading-[1.1]">{sessionTitle(s, t)}</p>
+      <p className="mt-1 font-display text-[1.7rem] font-semibold leading-[1.1]">{sessionTitle(s, t, names)}</p>
       <p className="mt-2 text-[0.9rem] tabular-nums text-paper/75">
         {[s.program?.name, t('sessions:session.startedAt', { time: formatTime(s.started_at, i18n.language) }), t('sessions:session.progressShort', { done: s.summary.rows_logged, total: s.summary.rows_total })].filter(Boolean).join(' · ')}
       </p>
@@ -107,6 +113,7 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
  * completing mutation's own invalidation can empty out within the same round-trip. */
 function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; assignment: Assignment; onDismiss: () => void }) {
   const { t } = useTranslation(['assignments', 'common'])
+  const names = useContentName()
   const href = useOrgHref()
   const selfAssign = useSelfAssign(orgId)
   const [error, setError] = useState<string | null>(null)
@@ -125,7 +132,7 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
 
   return (
     <section className={`${CARD} mb-8 space-y-4 p-6`} data-testid="completion-card">
-      <p className="font-display text-[1.6rem] font-semibold leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program?.name ?? '' })}</p>
+      <p className="font-display text-[1.6rem] font-semibold leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program ? names.program(a.program) : '' })}</p>
       <div className="space-y-2">
         <button type="button" disabled={selfAssign.isPending} onClick={() => void onRestart()} className={PRIMARY}>{selfAssign.isPending ? t('common:loading') : t('assignments:queue.restart')}</button>
         <Link to={href('/train/programs')} className={`${QUIET} w-full`}>{t('assignments:queue.findNew')}</Link>
@@ -137,7 +144,9 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
 
 /** What the next workout holds: the first exercises with what each asks for — the overview before you start. */
 function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['assignments', 'workouts'])
+  const names = useContentName()
   const q = useWorkout(orgId, workoutId)
   const rows = q.data?.rows ?? []
   if (rows.length === 0) return null
@@ -146,7 +155,7 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
     <ul className="m-0 mt-4 list-none space-y-2.5 rounded-control bg-paper p-4" data-testid="workout-peek">
       {shown.map((r) => (
         <li key={r.id} className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{r.exercise?.name ?? '—'}</span>
+          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{exName(r.exercise)}</span>
           <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{summarizeTargets(r.prescription, t as never)}</span>
         </li>
       ))}
@@ -157,6 +166,7 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
 
 function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; assignment: Assignment; onCompleted: (next: Assignment) => void }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions', 'common'])
+  const names = useContentName()
   const href = useOrgHref()
   const start = useStartSession(orgId)
   const flow = useStartFlow(orgId)
@@ -210,7 +220,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
     <section data-testid="assignment-card">
       <div className="mb-4">
         <div className="flex items-baseline justify-between gap-4">
-          <Link to={href(`/train/program/${a.id}`)} className="min-w-0 truncate font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program?.name ?? '—'}</Link>
+          <Link to={href(`/train/program/${a.id}`)} className="min-w-0 truncate font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program ? names.program(a.program) : '—'}</Link>
           {/* not before the start: the line under the header says "Börjar …" already */}
           {a.status === 'paused' || plan?.phase !== 'upcoming'
             ? <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t, i18n.language)}</span>
@@ -243,7 +253,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                       : formatShortDate(next.scheduled_date, i18n.language)}</span>
                   ) : null}
                 </p>
-                <p className="mt-1 font-display text-[2rem] font-semibold leading-[1.05] tracking-[-0.02em] text-ink">{itemName(next, t)}</p>
+                <p className="mt-1 font-display text-[2rem] font-semibold leading-[1.05] tracking-[-0.02em] text-ink">{itemName(next, t, names)}</p>
                 {next.workout ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {minutes ? <span className={FACT}>{t('assignments:today.aboutMinutes', { n: minutes })}</span> : null}
@@ -292,7 +302,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                     <button type="button" onClick={() => setOpenItem(i)} className={`${CARD} block h-full w-full overflow-hidden text-left transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]`}>
                       <UpcomingMedia item={i} />
                       <span className="block p-3.5">
-                        <span className="block truncate text-[1rem] font-semibold leading-[1.25] text-ink">{itemName(i, t)}</span>
+                        <span className="block truncate text-[1rem] font-semibold leading-[1.25] text-ink">{itemName(i, t, names)}</span>
                         <span className="mt-1 block truncate text-[0.85rem] text-muted">
                           {i.scheduled_date ? formatShortDate(i.scheduled_date, i18n.language) : itemMeta(i, t) || t('assignments:today.restDay')}
                         </span>
@@ -311,7 +321,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                 {plan.optional_now.map((i) => (
                   <li key={i.id} className="flex min-h-[68px] items-center justify-between gap-3 px-4 py-3">
                     <span className="min-w-0">
-                      <span className="block truncate text-[1rem] font-semibold text-ink">{itemName(i, t)}</span>
+                      <span className="block truncate text-[1rem] font-semibold text-ink">{itemName(i, t, names)}</span>
                       {itemMeta(i, t) ? <span className="block truncate text-[0.85rem] text-muted">{itemMeta(i, t)}</span> : null}
                     </span>
                     {i.workout ? <button type="button" onClick={() => void onStart(i)} className={`${QUIET} shrink-0`}>{t('assignments:queue.startNow')}</button> : null}
@@ -331,7 +341,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
       ) : null}
 
       {openItem && plan ? (
-        <Sheet label={itemName(openItem, t)} closeLabel={t('common:actions.close')} onClose={() => setOpenItem(null)}>
+        <Sheet label={itemName(openItem, t, names)} closeLabel={t('common:actions.close')} onClose={() => setOpenItem(null)}>
           <div className="pt-4">
             <PlanItemPanel orgId={orgId} assignmentId={a.id} plan={plan} item={openItem} onStart={(x) => void onStart(x)} onClose={() => setOpenItem(null)} onChanged={afterMutation} />
           </div>

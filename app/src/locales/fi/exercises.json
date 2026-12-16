@@ -1,0 +1,98 @@
+{
+  "editor": {
+    "delete": "Poista",
+    "deleteConfirm": "Poistetaanko {{name}} kirjastosta? Se katoaa listalta, mutta siihen viittaava historia säilyy.",
+    "deleted": "Liike on poistettu.",
+    "newTitle": "Uusi liike",
+    "sectionBasics": "Perustiedot",
+    "sectionMedia": "Media",
+    "sectionMuscles": "Lihakset",
+    "sharedNote": "Joku muu on lisännyt tämän liikkeen. Voit käyttää sitä treeneissäsi, mutta vain lisääjä voi muuttaa sitä.",
+    "submitCreate": "Luo liike"
+  },
+  "equipment": {
+    "band": "Kuminauha",
+    "barbell": "Levytanko",
+    "bike": "Pyörä",
+    "bodyweight": "Kehonpaino",
+    "box": "Boksi",
+    "cable": "Taljat",
+    "dumbbell": "Käsipaino",
+    "kettlebell": "Kahvakuula",
+    "machine": "Laite",
+    "medicine_ball": "Kuntopallo",
+    "other": "Muu",
+    "rower": "Soutulaite",
+    "ski_erg": "Ski Erg",
+    "sled": "Reki",
+    "trx": "TRX"
+  },
+  "errors": {
+    "inUse": "Liikettä käytetään treenissä, eikä sitä voi poistaa.",
+    "invalidName": "Anna liikkeelle nimi (enintään 120 merkkiä).",
+    "invalidVideoUrl": "Linkin pitää alkaa https://",
+    "nameTaken": "Samanniminen liike on jo olemassa.",
+    "notFound": "Liikettä ei ole, tai se on poistettu."
+  },
+  "fields": {
+    "description": "Kuvaus",
+    "descriptionHint": "Valmennusvihjeet, tempo, mitä urheilijan kannattaa muistaa.",
+    "equipment": "Välineet",
+    "loadType": "Kuorma",
+    "movementPattern": "Liikemalli",
+    "name": "Nimi",
+    "nameIn": "Nimi: {{language}}",
+    "primaryMuscles": "Päälihakset",
+    "secondaryMuscles": "Avustavat lihakset",
+    "tagsHint": "Erota pilkulla.",
+    "videoUrl": "Videolinkki",
+    "videoUrlHint": "https-linkki YouTubeen, Vimeoon tai vastaavaan. Vaihtoehto ladatulle videolle."
+  },
+  "list": {
+    "clearFilters": "Tyhjennä suodattimet",
+    "count_one": "{{count}} liike",
+    "count_other": "{{count}} liikettä",
+    "empty": "Ei vielä liikkeitä. Lisää ensimmäinen, niin kaikki voivat käyttää sitä treeneissään.",
+    "emptyFiltered": "Mikään liike ei vastaa hakua.",
+    "filterEquipment": "Välineet",
+    "filterLoad": "Kuorma",
+    "filterMovement": "Liikemalli",
+    "filterVideo": "Demovideo",
+    "hasImage": "Kuva",
+    "hasVideo": "Video",
+    "new": "Uusi liike",
+    "open": "Avaa",
+    "search": "Hae liikettä",
+    "searchPlaceholder": "Hae nimellä …",
+    "sharedLead": "Yksi yhteinen lista. Kaikki käyttävät samoja liikkeitä, jotta treenejä voi verrata.",
+    "title": "Liikkeet",
+    "videoMissingLead": "Liikkeet ilman videota siinä järjestyksessä kuin ne pitää kuvata: ensin lankku ja punnerrukset, sitten eniten treeneissä käytetyt.",
+    "video_missing": "Ei videota",
+    "video_present": "On video"
+  },
+  "loadType": {
+    "bodyweight": "Kehonpaino",
+    "distance": "Matka",
+    "reps_only": "Vain toistot",
+    "time": "Aika",
+    "weight": "Paino"
+  },
+  "media": {
+    "image": "Kuva",
+    "imageHint": "JPEG, PNG tai WebP. Kuva pienennetään selaimessa ennen latausta (enintään 8 Mt).",
+    "video": "Video",
+    "videoHint": "MP4, MOV tai WebM, enintään 50 Mt. Pidemmät videot: käytä videolinkkiä."
+  },
+  "movement": {
+    "carry": "Kanto",
+    "core": "Keskivartalo",
+    "hinge": "Lonkkasarana",
+    "locomotion": "Liikkuminen",
+    "other": "Muu",
+    "pull_h": "Vaakaveto",
+    "pull_v": "Pystyveto",
+    "push_h": "Vaakapunnerrus",
+    "push_v": "Pystypunnerrus",
+    "squat": "Kyykky"
+  }
+}

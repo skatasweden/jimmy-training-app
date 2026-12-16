@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiJson, uploadWithProgress } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
+import i18n from '@/locales'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
 import type { Prescription, SetTarget, ZoneLevel } from './useWorkouts'
@@ -29,6 +30,8 @@ export interface SnapshotRow {
   exercise: { id: string; name: string; load_type: string; movement_pattern: string }
   superset_group: string | null
   prescription: Prescription
+  /** Set when the person swapped the exercise during the session: the one the plan asked for. */
+  swapped_from?: { id: string; name: string; load_type: string; movement_pattern: string } | null
 }
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
@@ -131,6 +134,8 @@ export interface SessionListItem {
   athlete_notes: string | null
   rpe_session: number | null
   corrects_session_id: string | null
+  /** A test run: kept, never counted in statistics, abilities or the feed. */
+  is_test: boolean
   workout: Snapshot['workout']
   day: Snapshot['day']
   program: Snapshot['program']
@@ -176,6 +181,8 @@ export interface Session extends SessionListItem {
   /** Signed URL (1 h) of the live workout's cover — the hero on the session page; null without one. */
   workout_cover_url: string | null
   snapshot: Snapshot
+  /** The row positions in the order they are performed — the plan's, or the person's own (server-computed). */
+  row_order?: number[]
   logs: SetLog[]
   /** Per snapshot row: sets planned / logged and what the row amounts to so far (server-computed). */
   progress: RowProgress[]
@@ -306,9 +313,20 @@ export function useLogSet(orgId: string, sessionId: string) {
   return useMutation({
     mutationKey: ['log-set', sessionId],
     scope: { id: `session-${sessionId}` },
-    retry: 2,
-    mutationFn: (p: { position: number; setNumber: number; input: SetLogInput | null }) =>
-      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/rows/${p.position}/sets/${p.setNumber}`, p.input === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(p.input) }),
+    // a refusal the server answered (4xx) is final — only a dropped connection or a 5xx is retried
+    retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
+    mutationFn: async (p: { position: number; setNumber: number; input: SetLogInput | null }) => {
+      const url = `/api/sessions/${orgId}/${sessionId}/rows/${p.position}/sets/${p.setNumber}`
+      if (p.input === null) return apiJson<Session>(url, { method: 'DELETE' })
+      try {
+        return await apiJson<Session>(url, { method: 'PUT', body: JSON.stringify(p.input) })
+      } catch (e) {
+        // the check at the set: kilos far from the plan and the max are asked about once
+        if (!(e instanceof ApiError && e.code === 'weight_unlikely') || typeof window === 'undefined') throw e
+        if (!window.confirm(i18n.t('sessions:check.weight', { kg: p.input.weight_kg }))) throw e
+        return apiJson<Session>(url, { method: 'PUT', body: JSON.stringify({ ...p.input, confirmed: true }) })
+      }
+    },
     onMutate: async (p) => {
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Session>(key)
@@ -361,24 +379,82 @@ export function useAbandonSession(orgId: string) {
 }
 
 /**
- * End a session in progress the way the switch dialog asks (useStartFlow): `pause` = abandon (logs
- * kept, "Ej klart", the plan item stays planned), `finish` = complete with what is logged. A 409 =
- * it already ended elsewhere (another tab, the phone) — fine for a switch, resolved as done.
+ * End a session in progress the way the switch dialog asks (useStartFlow): `finish` = complete
+ * with what is logged ("Spara"), `discard` = throw it away ("Släng" — abandoned and soft-deleted,
+ * restorable). A 409/404 = it already ended elsewhere (another tab, the phone) — fine for a
+ * switch, resolved as done.
  */
 export function useEndSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (p: { sessionId: string; how: 'pause' | 'finish' }) => {
-      const path = p.how === 'pause'
-        ? `/api/sessions/${orgId}/${p.sessionId}/abandon`
+    mutationFn: async (p: { sessionId: string; how: 'finish' | 'discard' }) => {
+      const path = p.how === 'discard'
+        ? `/api/sessions/${orgId}/${p.sessionId}/discard`
         : `/api/sessions/${orgId}/${p.sessionId}/complete?date=${localToday()}`
       try {
-        await apiJson<Session>(path, { method: 'POST', body: p.how === 'finish' ? '{}' : undefined })
+        await apiJson<unknown>(path, { method: 'POST', body: p.how === 'finish' ? '{}' : undefined })
       } catch (err) {
-        if (!(err instanceof ApiError && err.status === 409)) throw err
+        if (!(err instanceof ApiError && (err.status === 409 || err.status === 404))) throw err
       }
     },
     onSettled: () => invalidateAll(qc, orgId),
+  })
+}
+
+/** "Släng passet" from the player: abandoned and soft-deleted at once (restorable from history). */
+export function useDiscardSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => apiJson<{ id: string; deleted: true }>(`/api/sessions/${orgId}/${sessionId}/discard`, { method: 'POST' }),
+    onSuccess: (_r, sessionId) => {
+      qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
+      invalidateAll(qc, orgId)
+    },
+  })
+}
+
+/**
+ * The player's changes to a session in progress (2026-12-17): "Nästa" in the middle of an
+ * exercise (the row's open sets skipped; `block` = the whole superset), the person's own order of
+ * the exercises, a swapped exercise. Run in the session's write queue, after any set still on its way.
+ */
+export function useAdjustSession(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  const key = qk.session(orgId, sessionId)
+  return useMutation({
+    mutationKey: ['log-set', sessionId],
+    scope: { id: `session-${sessionId}` },
+    retry: 2,
+    mutationFn: (p: { kind: 'skip-rest'; position: number; block?: boolean } | { kind: 'order'; order: number[] | null } | { kind: 'swap'; position: number; exerciseId: string | null }) => {
+      const at = `/api/sessions/${orgId}/${sessionId}`
+      if (p.kind === 'skip-rest') return apiJson<Session>(`${at}/rows/${p.position}/skip-rest`, { method: 'POST', body: JSON.stringify(p.block ? { block: true } : {}) })
+      if (p.kind === 'order') return apiJson<Session>(`${at}/order`, { method: 'PUT', body: JSON.stringify({ order: p.order }) })
+      return apiJson<Session>(`${at}/rows/${p.position}/exercise`, { method: 'PUT', body: JSON.stringify({ exercise_id: p.exerciseId }) })
+    },
+    onMutate: async (p) => {
+      // the skip shows at once: the row's open sets read as skipped before the answer comes back
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Session>(key)
+      if (before && p.kind === 'skip-rest') {
+        const target = before.snapshot.rows.find((r) => r.position === p.position)
+        const group = (target?.superset_group ?? '').trim().toUpperCase()
+        const rows = before.snapshot.rows.filter((r) => r.position === p.position || (p.block && group && (r.superset_group ?? '').trim().toUpperCase() === group))
+        const has = new Set(before.logs.map((l) => `${l.position}:${l.set_number}`))
+        const added: SetLog[] = rows.flatMap((r) => (r.prescription.sets ?? []).map((set, i) => ({
+          id: `pending-${r.position}-${i + 1}`, exercise_id: r.exercise_id, workout_exercise_id: r.workout_exercise_id, position: r.position, set_number: i + 1, outcome: 'skipped' as const,
+          reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: set, logged_at: new Date().toISOString(),
+        })).filter((l) => !has.has(`${l.position}:${l.set_number}`)))
+        qc.setQueryData<Session>(key, { ...before, logs: [...before.logs, ...added] })
+      }
+      return { before }
+    },
+    onError: (_err, _p, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    },
+    onSuccess: (s) => {
+      if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
+      void qc.invalidateQueries({ queryKey: qk.mySessions(orgId) })
+    },
   })
 }
 
@@ -390,6 +466,60 @@ export function useCorrectSession(orgId: string) {
     onSuccess: (s) => {
       qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
+    },
+  })
+}
+
+/** Your deleted sessions (restorable), newest first. */
+export function useDeletedSessions(orgId: string | undefined) {
+  return useQuery({
+    queryKey: [...qk.sessionsRoot(orgId ?? ''), 'deleted'] as const,
+    queryFn: () => apiJson<SessionListItem[]>(`/api/sessions/${orgId}/deleted`),
+    enabled: !!orgId,
+  })
+}
+
+/** Deleting or restoring a session changes what counts: the estimated max, the profile's numbers. */
+function invalidateCounted(qc: ReturnType<typeof useQueryClient>, orgId: string) {
+  invalidateAll(qc, orgId)
+  void qc.invalidateQueries({ queryKey: qk.abilities(orgId) })
+  void qc.invalidateQueries({ queryKey: ['social'] })
+}
+
+/** Delete a session from history — soft, undone by useRestoreSession. */
+export function useDeleteSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => apiJson<{ id: string }>(`/api/sessions/${orgId}/${sessionId}`, { method: 'DELETE' }),
+    onSuccess: (_r, sessionId) => {
+      qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
+      invalidateCounted(qc, orgId)
+    },
+  })
+}
+
+export function useRestoreSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/restore`, { method: 'POST' }),
+    onSuccess: (s) => {
+      qc.setQueryData(qk.session(orgId, s.id), s)
+      invalidateCounted(qc, orgId)
+    },
+  })
+}
+
+/** The note, the effort and "this was a test", changed directly — no correction. */
+export function useUpdateSessionNotes(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { athlete_notes?: string | null; rpe_session?: number | null; is_test?: boolean }) =>
+      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: (s, body) => {
+      qc.setQueryData(qk.session(orgId, s.id), s)
+      invalidateAll(qc, orgId)
+      // a test session counts in nothing: the estimates from the logs and the questions after it change
+      if ('is_test' in body) void qc.invalidateQueries({ queryKey: qk.abilities(orgId) })
     },
   })
 }

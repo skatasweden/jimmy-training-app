@@ -11,17 +11,18 @@
  * row lock — so sets of the same row logged at the same time never overwrite each other.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { implausibleWeight } from '../ability/questions.js'
 import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { isEmptyExtraSet, logForSet, logsForVerdict, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
-import { readSnapshot, type Snapshot, type SnapshotRow } from './snapshot.js'
-import { LOG_COLUMNS, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
+import type { Snapshot, SnapshotRow } from './snapshot.js'
+import { LOG_COLUMNS, sessionSnapshot, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
 import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from './validate.js'
 
 export type VerdictResult =
   | { ok: true; session: SessionDto }
-  | { ok: false; status: 400 | 404 | 409 | 500; error: string }
+  | { ok: false; status: 400 | 404 | 409 | 500; error: string; message?: string }
 
 /**
  * The kilos the coach script resolves for the sets of one row — the SAME guide the training page
@@ -41,7 +42,7 @@ export async function recordRowVerdict(supabase: SupabaseClient, orgId: string, 
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshot = sessionSnapshot(row)
   const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
@@ -83,8 +84,10 @@ async function readRowLogs(supabase: SupabaseClient, sessionId: string, position
  */
 export async function logSet(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, setNumber: number, body: unknown): Promise<VerdictResult> {
   let input = null
+  let confirmed = false
   if (body !== null) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, status: 400, error: 'invalid_body' }
+    confirmed = (body as Record<string, unknown>).confirmed === true
     const v = normalizeSetInput(pickAllowed(body as Record<string, unknown>, SET_FIELDS))
     if (!v.ok) return { ok: false, status: 400, error: v.error }
     input = v.value
@@ -93,7 +96,7 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
   const row = await readSessionRow(supabase, orgId, sessionId)
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
-  const snapshot = readSnapshot(row.prescription_snapshot)
+  const snapshot = sessionSnapshot(row)
   const snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
@@ -102,8 +105,18 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
     // The row's other logs are read only for the guide (a percent_top_set follows the top set as lifted).
     const existing = await readRowLogs(supabase, sessionId, position)
     if (!existing) return { ok: false, status: 500, error: 'update_failed' }
-    log = logForSet(snapshotRow, setNumber, input, guideKgOf(snapshot, snapshotRow, existing))
+    const guideKg = guideKgOf(snapshot, snapshotRow, existing)
+    log = logForSet(snapshotRow, setNumber, input, guideKg)
     if (isEmptyExtraSet(log)) return { ok: false, status: 400, error: 'invalid_sets' }
+    // The check at the set (the owner's list 2026-12-16 §5): a weight far from both the plan and the
+    // max is asked about once ("Is 900 kg right?") — send it again with confirmed: true to keep it.
+    if (!confirmed && input.patch.weight_kg !== undefined && typeof log.weight_kg === 'number') {
+      const prescribed = snapshotRow.prescription?.sets?.[setNumber - 1]?.load
+      const planned = prescribed?.kind === 'kg' && typeof prescribed.value === 'number' ? prescribed.value : guideKg(setNumber)
+      const max = snapshot.abilities?.one_rm_kg?.[snapshotRow.exercise_id]?.value ?? null
+      const question = implausibleWeight(log.weight_kg, planned, max)
+      if (question) return { ok: false, status: 409, error: 'weight_unlikely', message: `${question} The plan was ${planned ?? '—'} kg${max ? `, the max is ${max} kg` : ''}. Ask the person; send the set again with "confirmed": true to keep it.` }
+    }
   }
   const { data, error } = await supabase.rpc('session_write_set_log', { p_session_id: sessionId, p_org_id: orgId, p_position: position, p_set_number: setNumber, p_log: log })
   if (error) {
@@ -111,6 +124,56 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
     return { ok: false, status: 500, error: 'update_failed' }
   }
   if (data !== true) return { ok: false, status: 409, error: 'not_in_progress' }
+  const dto = await readSession(supabase, orgId, sessionId)
+  if (!dto) return { ok: false, status: 404, error: 'not_found' }
+  return { ok: true, session: dto }
+}
+
+/** Client-writable on POST …/rows/:position/skip-rest. */
+export const SKIP_REST_FIELDS = ['block'] as const
+
+/**
+ * "Nästa" in the middle of an exercise (2026-12-17, the owner's list §10): what is done stays
+ * done, every planned set of the row that is not logged yet becomes `skipped` — never done.
+ * `{ block: true }` does the same for the whole superset / circuit the row is in ("end the
+ * circuit after round 3 of 5"). One statement under the session lock (RPC
+ * session_skip_open_sets): a set logged meanwhile is never overwritten. Skipped sets never feed
+ * the estimated max (server/ability/learn.ts reads sets that are not skipped). Undo = un-log the
+ * skipped sets (logSet with null), as for any set.
+ */
+export async function skipRest(supabase: SupabaseClient, orgId: string, sessionId: string, position: number, body: unknown): Promise<VerdictResult> {
+  const raw = body === null || body === undefined ? {} : body
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, status: 400, error: 'invalid_body' }
+  const picked = pickAllowed(raw as Record<string, unknown>, SKIP_REST_FIELDS)
+  if (picked.block !== undefined && typeof picked.block !== 'boolean') return { ok: false, status: 400, error: 'invalid_body' }
+
+  const row = await readSessionRow(supabase, orgId, sessionId)
+  if (!row) return { ok: false, status: 404, error: 'not_found' }
+  if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
+  const snapshot = sessionSnapshot(row)
+  const target = snapshot.rows.find((r) => r.position === position)
+  if (!target) return { ok: false, status: 404, error: 'not_found' }
+  const group = (target.superset_group ?? '').trim().toUpperCase()
+  const rows = picked.block === true && group ? snapshot.rows.filter((r) => (r.superset_group ?? '').trim().toUpperCase() === group) : [target]
+
+  const { data: logged, error: lErr } = await supabase.from('set_logs').select('position, set_number').eq('session_id', sessionId).in('position', rows.map((r) => r.position))
+  if (lErr) {
+    console.error('[session] skip-rest read failed', lErr.message)
+    return { ok: false, status: 500, error: 'update_failed' }
+  }
+  const have = new Set(((logged ?? []) as Array<{ position: number; set_number: number }>).map((l) => `${l.position}:${l.set_number}`))
+  const skips = rows.flatMap((r) => (Array.isArray(r.prescription?.sets) ? r.prescription.sets : [])
+    .map((p, i) => ({ exercise_id: r.exercise_id, workout_exercise_id: r.workout_exercise_id ?? null, position: r.position, set_number: i + 1, prescribed: p }))
+    .filter((l) => !have.has(`${l.position}:${l.set_number}`)))
+
+  if (skips.length > 0) {
+    const { data, error } = await supabase.rpc('session_skip_open_sets', { p_session_id: sessionId, p_org_id: orgId, p_logs: skips })
+    if (error) {
+      console.error('[session] skip-rest failed', error.message)
+      return { ok: false, status: 500, error: 'update_failed' }
+    }
+    if (data !== true) return { ok: false, status: 409, error: 'not_in_progress' }
+  }
   const dto = await readSession(supabase, orgId, sessionId)
   if (!dto) return { ok: false, status: 404, error: 'not_found' }
   return { ok: true, session: dto }

@@ -3,6 +3,8 @@ import i18n from '../locales'
 import type { Plan, PlanItem } from '@/hooks/useAssignments'
 import { formatShortDate, isOpen, itemMeta, itemName, progressLabel } from './schedule'
 
+const N = { workout: (w: { name: string } | null | undefined) => w?.name ?? '', day: (d: { label: string | null } | null | undefined) => d?.label ?? null }
+
 const item = (over: Partial<PlanItem> = {}): PlanItem => ({
   id: 'i1', position: 1, status: 'planned', source: 'program', program_day_id: null,
   workout: { id: 'w1', name: 'Pass A', est_duration_min: 45, exercise_count: 3, deleted: false, cover_url: null },
@@ -26,9 +28,9 @@ describe('schedule presentation helpers (plan queue)', () => {
     expect(progressLabel(null, t, 'sv')).toBe('')
   })
   it('itemName / itemMeta: label wins, then workout name, then "Vila"; meta only for workouts', () => {
-    expect(itemName(item(), t)).toBe('Pass A')
-    expect(itemName(item({ label: 'Ben — tungt' }), t)).toBe('Ben — tungt')
-    expect(itemName(item({ workout: null }), t)).toBe('Vila')
+    expect(itemName(item(), t, N)).toBe('Pass A')
+    expect(itemName(item({ label: 'Ben — tungt' }), t, N)).toBe('Ben — tungt')
+    expect(itemName(item({ workout: null }), t, N)).toBe('Vila')
     expect(itemMeta(item(), t)).toBe('3 övningar · 45 min')
     expect(itemMeta(item({ workout: { id: 'w', name: 'x', est_duration_min: null, exercise_count: 1, deleted: false, cover_url: null } }), t)).toBe('1 övning')
     expect(itemMeta(item({ workout: null }), t)).toBe('')

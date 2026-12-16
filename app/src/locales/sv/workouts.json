@@ -107,6 +107,18 @@
     "tempo": "tempo {{tempo}}",
     "watts": "{{n}} W"
   },
+  "tags": {
+    "ben": "Ben",
+    "bonus": "Bonus",
+    "bål": "Bål",
+    "cirkel": "Cirkel",
+    "explosivitet": "Explosivitet",
+    "intervaller": "Intervaller",
+    "kondition": "Kondition",
+    "rörlighet": "Rörlighet",
+    "styrka": "Styrka",
+    "överkropp": "Överkropp"
+  },
   "target": {
     "distance_m": "Distans (m)",
     "max": "Max",

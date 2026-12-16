@@ -1,3 +1,4 @@
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useExerciseMediaUrls, useExercises, type Exercise } from '@/hooks/useExercises'
@@ -22,7 +23,7 @@ export function ExercisePicker({ orgId, onPick, onClose, autoFocus = true }: { o
   const items = useMemo(() => {
     const all = lib.data ?? []
     const needle = q.trim().toLowerCase()
-    const list = needle ? all.filter((e) => e.name.toLowerCase().includes(needle) || (e.name_en ?? '').toLowerCase().includes(needle)) : all
+    const list = needle ? all.filter((e) => e.name.toLowerCase().includes(needle) || Object.values(e.translations ?? {}).some((tr) => tr.name.toLowerCase().includes(needle))) : all
     return list.slice(0, 12)
   }, [lib.data, q])
 
@@ -54,6 +55,7 @@ export function ExercisePicker({ orgId, onPick, onClose, autoFocus = true }: { o
  * the row — the clip, how to do it, and "Lägg till i passet" — so you know the movement first.
  */
 function PickerRow({ orgId, ex, open, onToggle, onPick }: { orgId: string; ex: Exercise; open: boolean; onToggle: () => void; onPick: () => void }) {
+  const exName = useExerciseName()
   const { t } = useTranslation(['workouts', 'exercises'])
   const hasMedia = !!(ex.media?.image || ex.media?.video)
   const urls = useExerciseMediaUrls(orgId, ex.id, hasMedia)
@@ -67,7 +69,7 @@ function PickerRow({ orgId, ex, open, onToggle, onPick }: { orgId: string; ex: E
           <button
             type="button"
             onClick={video ? onToggle : undefined}
-            aria-label={t('workouts:rows.preview', { name: ex.name })}
+            aria-label={t('workouts:rows.preview', { name: exName(ex) })}
             aria-expanded={video ? open : undefined}
             disabled={!video}
             data-testid="picker-thumb"
@@ -87,7 +89,7 @@ function PickerRow({ orgId, ex, open, onToggle, onPick }: { orgId: string; ex: E
         )}
         <button type="button" onClick={onPick} className="min-w-0 flex-1 py-1 text-left cursor-pointer group/name [touch-action:manipulation]">
           {/* a name can be one long word ("…(cykel/löpning/rodd/…)"): the column shrinks and breaks after a slash */}
-          <span className="block font-display text-[1.02rem] leading-[1.25] text-ink transition-colors duration-[250ms] group-hover/name:text-accent sm:text-[1.08rem]">{breakAfterSlash(ex.name)}</span>
+          <span className="block font-display text-[1.02rem] leading-[1.25] text-ink transition-colors duration-[250ms] group-hover/name:text-accent sm:text-[1.08rem]">{breakAfterSlash(exName(ex))}</span>
           <span className="mt-1 block font-mono text-[0.72rem] tracking-[0.04em] text-faint">{t(`exercises:movement.${ex.movement_pattern}`)} · {t(`exercises:loadType.${ex.load_type}`)}</span>
         </button>
         <button

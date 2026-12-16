@@ -16,8 +16,10 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.10.0** (2026-11-27): the image and the video of an exercise you added
-> (§3.3k). 1.9.0: program reviews, the rating on every public program, the
+> **Current version: 1.11.0** (2026-12-16) — 1.12.0 pending (§3.3m: the compact exercise list, the
+> exercises without a video, the API description in parts, `hint` on every error): exercise names in every language, deleting and
+> restoring a session, changing its note and effort directly, a correction keeps its date
+> (§3.3l). 1.10.0: the image and the video of an exercise you added (§3.3k). 1.9.0: program reviews, the rating on every public program, the
 > friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
 > the history of abilities (§3.3i). 1.7.0: the post
 > beside a session and its images/videos, people, follow requests, notifications, your profile,
@@ -65,8 +67,9 @@ themselves (§3.6). REST stays the contract; MCP is a second door to the same ro
 ### 3.1 Keys — `api_keys`
 
 - Columns: `id, org_id (FK), user_id (FK), label, token_hash (UNIQUE, sha256), token_prefix,
-  scopes text[], expires_at, last_used_at, revoked_at, created_at`. Only the hash is stored; the
-  raw key is shown once at mint. RLS owner-only; the server reads it with service role.
+  scopes text[], expires_at, last_used_at, revoked_at, created_at, kind, raw_key`. Only the hash is
+  stored; the raw key is shown once at mint — except for the connect link (`kind =
+  'connect_link'`, §3.3m), whose raw key is kept so its owner can copy it again. RLS owner-only; the server reads it with service role.
 - Prefix **`fs_live_`** (decided at build time, 2026-08-19 — the product is finsksisu.app, so the
   product prefix, like keyholder's `kh_live_`; ONE constant `API_KEY_PREFIX` in
   `server/api-keys/generate.ts`. Confirmed final by Erik 2026-08-19 — never changes once a production key exists).
@@ -458,6 +461,147 @@ could already set an exercise's image and video; the open API could not.
 `setExerciseMedia` is the one entry for both the app route (`PUT/DELETE /api/exercises/:orgId/:id/media/:kind`)
 and `/api/v1`. Scope: `exercises:write` (or `write`). No MCP tool: a tool call carries JSON, not file bytes.
 
+### 3.3l Version 1.11.0 — languages and logged sessions (2026-12-16, additive)
+
+The owner's list of 2026-12-16 (§1 languages, §2 logged sessions).
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /exercises/names` | `server/exercise/translations.ts` `listExerciseNames` | Every live exercise's name in every language it has: `{ id: { sv, en?, fi?, … } }`. Swedish is the original (the exercise's `name`); a client shows the reader's language, else English, else Swedish. |
+| `PUT /exercises/:id/translations/:lang` | `setExerciseTranslation` | `{ name, description? }` in one language (`lang` = a 2–3 letter code, not `sv`: the Swedish name is the exercise's own `name`, changed with `PATCH`). Any account may translate — the list is shared. At most 30 languages per exercise. MCP: `translate_exercise`. |
+| `DELETE /exercises/:id/translations/:lang` | `removeExerciseTranslation` | Removes one language. |
+| `PATCH /sessions/:id` | `server/session/notes.ts` `updateSessionNotes` | `{ athlete_notes?, rpe_session? }` changed directly on your session — no correction; the sets and the date stay. MCP: `update_session_notes`. |
+| `DELETE /sessions/:id` | `server/session/remove.ts` `deleteSession` | Soft-deletes a finished or abandoned session: it stops counting in statistics, the feed and the estimated max at once. A session in progress → `resource_conflict` `session_in_progress` (abandon it). MCP: `delete_session`. |
+| `POST /sessions/:id/restore` | `restoreSession` | Undoes the delete. A session a correction replaced → `resource_conflict` `session_replaced`. MCP: `restore_session`. |
+| `GET /sessions/deleted` | `listDeletedSessions` | Your deleted sessions, newest first. MCP: `list_deleted_sessions`. |
+
+Also: `Exercise.translations` (read and write; `name_en` stays, now the English entry of
+`translations`), the profile's `locale` accepts any language code, and a correction keeps the
+original's `started_at` and `completed_at` (it used to take the day it was corrected). `POST /sessions?date=YYYY-MM-DD` (import) dates the session that day — it used to ignore `date`. Error
+answers from these engines carry a sentence that says what to do instead.
+
+**What a person writes, in every language (same day, additive).** `Workout`, `Program` and a
+program day (`ProgramDay`, and a day's `workout` embed) carry `translations`
+`{ "<code>": { name, description? } }` — read on every workout/program/explore answer, written on
+create, `PATCH` and `PUT …/days` (a day's label is its `name`; a day sent without `translations`
+loses them, the same as any other field of a replaced day). The object's `name` / `description`
+stay the original (Swedish); a reader sees their language, else English, else the original.
+Following a program copies the translations with it; a session post's `workout` / `program` carry
+the translations of the workout and the program it was trained from. The app reads its own
+space's names in one call, `GET /api/names/:orgId` (in-app only, `server/names/read.ts`), and
+fills missing names from the repo file `scripts/translations/*.json` with
+`scripts/translations/apply.mjs` (through this API, never overwriting).
+
+### 3.3m Connect your AI from the phone (2026-12-16 — in-app only, no `/api/v1` change)
+
+The owner's list of 2026-12-16 (§11): the page **"Koppla din AI"** (`/o/:orgId/train/connect`,
+the Konto sheet on the phone, the sidebar footer on the computer) makes a **connect link** — the
+ready-made MCP address `<origin>/api/v1/mcp/<key>` (§3.6) — with one tap, and copies it again any
+day.
+
+- A connect link is an `api_keys` row with `kind = 'connect_link'`, minted by the ONE engine
+  `server/api-keys/mint.ts` (`createConnectLink` / `getConnectLink` / `deleteConnectLink`): full
+  access (`read` + `write`, like "Full access" on the desktop page), label "Koppla din AI", no
+  expiry. **At most one live link per account** (partial UNIQUE); "Skapa ny" revokes the old one
+  first (it answers 404 on the MCP endpoint at once) and makes a new one; "Radera" revokes it.
+  Keys made on the desktop page (`kind = 'key'`) are never touched; the link shows up in the
+  desktop key list as metadata and can be revoked there too.
+- In-app routes (JWT, `requireMembership`, the caller's OWN link only): `GET`, `POST`, `DELETE
+  /api/api-keys/:orgId/connect-link`. The raw key is returned only to its signed-in owner.
+- **Not in `/api/v1` or MCP, on purpose:** key management was never part of the open API (§3.5 —
+  keys are made in the app), and an AI that holds a key has no use for reading or rotating the
+  link it is connected through — rotating it would cut itself off. API keys are confined to
+  `/api/v1`, so no key can reach these routes.
+- **Security, later (owner: "Säkerhet, skitsamma. Det tar vi sista vi gör.").** The raw key of a
+  live link is kept as plain text in `api_keys.raw_key` (cleared on revoke by a trigger), so it can
+  be copied again. The later step: encrypt it with a key held outside the database (a Worker
+  secret), keep it out of logs, and — better — OAuth login from the AI app, so everybody pastes the
+  same address and no secret lives in a link. Nothing here blocks that: the bare `/api/v1/mcp`
+  endpoint and the `/.well-known/*` OAuth probes stay as they are (§3.6), and the connect link is
+  only one `kind` of key.
+
+### 3.3n 1.12.0 — compact lists, the API description in parts, errors that help (2026-12-17, additive)
+
+The owner's list of 2026-12-16 (§8 exercises, §9 API for AI): the exercise list (200 at a time)
+and `openapi.json` were too large for one MCP answer (`TOOL_RESULT_MAX_CHARS` = 140 000), and an
+error said what was wrong but not what to do. No new route — new query parameters on two existing
+ones and one new field on every error. `V1_VERSION` is 1.12.0 (merged with §3.3o).
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /exercises?view=compact` (+ `lang`) | `server/exercise/read.ts` `listExercises` → `toExerciseCompact` | Each exercise as `ExerciseCompact` `{ id, name, movement_pattern, load_type, equipment }` — ~140 characters a row against ~590 (locally; more in prod, where Sara's exercises carry descriptions), so a page of 200 is ~28 000 characters. `lang` (e.g. `en`, `fi`) names each exercise in that language, else English, else the Swedish original. Default `view=full` is unchanged. Unknown `view` / `lang` → `validation_error` (`invalid_view` / `invalid_language`). |
+| `GET /exercises?has_video=false` / `true` | `listExercises` (`has_video`) | `false` = only exercises without a video (no uploaded clip and no `video_url`), in the order to film them: `VIDEO_PRIORITY` first (`planka`, `armhavningar`), then by how many workout rows use the exercise, then by name. `true` = only those with one. Also on the in-app list (`GET /api/exercises/:orgId?has_video=`, the "Demovideo" filter on Övningar). Anything else → `validation_error` `invalid_has_video` (in-app: no filter). |
+| `GET /openapi.json?view=index` | `server/api-v1/openapi.ts` `buildOpenApiIndex` | A table of contents, ~16 000 characters: `{ version, how_to_read, tags: [{ name, endpoints: [{ method, path, summary }] }] }`, the summary cut to its first sentence (≤ 140 characters). |
+| `GET /openapi.json?tag=<tag>` / `?path=<path>` | `openApiPart` | One part of the document: the paths of one tag (the first path segment, e.g. `sessions`) and/or one path (`/sessions/{id}/complete`, or written as a route, `/sessions/:id/complete`), with only the component schemas those paths reach — a valid OpenAPI 3.1 document. The whole document is ~340 000 characters; the largest tag part (`sessions`) ~69 000, the largest path part ~30 000. Unknown tag / path → `validation_error` `invalid_tag` / `invalid_path` (the message lists the tags). Without parameters: the whole document, as before. |
+
+**Errors that help.** Every error body carries `hint` — what to do instead, in words an AI can act
+on (which endpoint to call, which value to send): the hint for `details.reason` when
+`REASON_HINTS` has one (`invalid_exercise`, `invalid_prescription`, `session_in_progress`,
+`mode_locked`, `program_in_use`, `not_your_exercise`, `plan_changed`, …), else the hint for the
+`code` (`ERROR_CODE_HINTS`, typed so a new code without a hint does not compile). The envelope is
+now `{ error, code, message, hint, details?, request_id }`; nothing was removed or renamed. A tool
+call that fails answers the same body (MCP: `isError`), and a missing tool argument says what to
+give ("Missing argument: workout_id. Give it: The workout.").
+
+**MCP.** `get_api_description` = `GET /openapi.json` with `view` / `tag` / `path`.
+`search_exercises` takes `view`, `lang` and `has_video` (its default answer is unchanged). The
+"too large for one tool result" answer points at both. The integration prompt and the MCP
+instructions say all three.
+
+**Exercises added** (migration `20261217300001_more_shared_exercises.sql`, data only): Burpees,
+Thrusters, Wall balls, Double unders, Toes-to-bar, Pull-ups, Bänkpress (barbell), Löpning,
+Roddmaskin, Cykel — each inserted only when no live shared exercise has that name, with English
+and Finnish in `translations` and fixed ids so its Down block removes exactly these rows (and only
+when nothing uses them).
+
+### 3.3o 1.12.0 — abilities you approve, tests, requirement profiles, sharing (2026-12-17, additive)
+
+The owner's list of 2026-12-16 (§2–7). All additive; one behaviour change, stated plainly:
+**the kilos of a percent-based set now come from an approved max only** (an entered max, a test,
+or an estimate the person said yes to). The estimate from the logs is still in `GET /abilities`
+(`estimated`, `effective_one_rm_kg` kept for 1.4.0 readers) but is no longer used by itself; the
+new `in_use_one_rm_kg` is the max in use, and `suggestion.reason` may be `no_max_yet`.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `GET /abilities/catalog` | `server/ability/catalog.ts` | Every ability described once: category, kind (intensity / guide / body), storage, unit, better, sided, `texts {lang:{name,instructions}}`, `retest_weeks`, `is_standard`; `current` null = never measured. |
+| `GET`/`POST /abilities/tests`, `DELETE /abilities/tests/:id`, `POST …/:id/restore`, `POST /abilities/tests/own` | `server/ability/tests.ts` | A test result `{ability, value}` or `{ability, left, right}`; range-checked with the range in the message; an ability stored as one value (max HR, FTP, a lift's max) is set directly. Every result kept (soft delete). Own tests are private. |
+| `GET /abilities/questions`, `GET /sessions/:id/questions`, `POST /sessions/:id/questions/:exercise_id` | `server/ability/questions.ts` | The questions after a session: `over` (> 10 % at once; 2.5–10 % only after two sessions in a row), `first_max`, `under` (every planned set ≥ 10 % under the plan; "lower" only after 3 in a row, "lighter start" after > 21 days' break). At most one per exercise and session, never again once answered; test sessions raise none. |
+| `PATCH /sessions/:id` `{is_test}` | `server/session/notes.ts` | A test run: kept, never counted in statistics, the estimate, the questions or the feed. `is_test` on every Session. |
+| `GET`/`POST /requirement-profiles`, `GET`/`PATCH`/`DELETE /requirement-profiles/:id`, `PUT …/:id/items`, `POST …/:id/copy`, `GET …/:id/gap?level=` | `server/ability/profiles.ts` | Requirement profiles (the app's — Puckelpist, Klättring, draft targets — and your own) and the gap: approved values only, the weaker side of a sided test, × body weight for lifts, "not tested" never zero, `focus` = the three biggest weighted gaps; `note: physical_prerequisites_not_skill`. |
+| `PATCH /profile` `{sharing}`, `GET /people/:id` | `server/social/sharing.ts`, `server/social/profile.ts` | Sharing item by item — `body_weight` (default private), `abilities`, `stats` (followers), `sessions` (private) — each private / followers / public. Something not shared is null, as if never entered; `content.stats` may be null; `content.sessions_shared`. |
+| `GET /people/:id/sessions`, `GET /people/:id/sessions/:session_id` | `server/social/person-sessions.ts` | Another person's completed sessions set by set when they share sessions with you — never the note, the per-set notes, the post or the media. |
+
+**The check at the set:** `PUT /sessions/:id/rows/:position/sets/:setNumber` with kilos far from both the plan and the max (over 1.8 × the larger, or under a fifth of the smaller; over 500 kg with neither) answers `409 resource_conflict` with `details.reason: weight_unlikely` once — ask the person, then send the set again with `"confirmed": true`.
+
+MCP: `get_ability_catalog`, `record_test`, `list_test_results`, `delete_test_result`,
+`get_ability_questions`, `answer_ability_question`, `list_requirement_profiles`,
+`get_requirement_profile`, `get_requirement_gap`, `create_requirement_profile`,
+`copy_requirement_profile`, `set_requirement_items`, `list_person_sessions`,
+`get_person_session`; `update_session_notes` takes `is_test`, `update_profile` takes `sharing`.
+Tables: `ability_catalog`, `ability_test_results`, `ability_questions`, `requirement_profiles`,
+`requirement_profile_items`, `user_profiles.sharing`, `workout_sessions.is_test` (migrations
+`20261217000001`–`0002`, each with a Down block).
+
+### 3.3p 1.12.0 — the session player never stops you (2026-12-17, additive)
+
+The owner's list of 2026-12-16 §10: from every state of a session there is a way on, and an agent
+has the same ways as the phone. The player's states and their ways out are in
+[`SESSION-PLAYER-STATES.md`](SESSION-PLAYER-STATES.md). `V1_VERSION` is not bumped by this track.
+
+| Route | Engine | What it does |
+|---|---|---|
+| `POST /sessions/:id/rows/:position/skip-rest` | `server/session/log.ts` `skipRest` | Marks every planned set of the row that is not logged yet as `skipped` (never `done`); what is logged stays. `{ "block": true }` covers the row's whole superset / circuit ("end the circuit after round 3 of 5"). Idempotent. `?view=compact` as on `log-set`. MCP: `skip_rest_of_exercise`. |
+| `PUT /sessions/:id/order` | `server/session/adjust.ts` `reorderSession` | `{ "order": [positions] }` — a permutation of the snapshot's positions, the person's own order for this session ("do this exercise later"); `null` goes back to the plan's. The coach script plays blocks in that order (`buildCoachScript(rows, …, order)`); the session's `row_order` says it. MCP: `reorder_session`. |
+| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise. MCP: `swap_exercise`. |
+| `POST /sessions/:id/discard` | `server/session/status.ts` `discardSession` | Throws an open session away: abandoned and soft-deleted in one statement (its logs kept, restorable with `POST /sessions/:id/restore`); its draft post goes. `→ { data: { id, deleted: true } }`. MCP: `discard_session`. |
+
+Also: completing a session that stood open for hours (more than 4 h from the start to its first set,
+or from its last set to the finish) dates it by its sets — `started_at` = the first set minus its
+work, `completed_at` = the last set — instead of the moment it was closed
+(`server/session/times.ts` `finishTimes`). Sets marked `skipped` never feed the estimated max and
+never make the system suggest a lower ability.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -505,14 +649,15 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (59): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
+**Tools** (74 incl. `api_request`; the program-review tools are in §3.3j): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
 `explore_programs`, `get_public_program`, `follow_program`, `list_assignments`, `get_plan`,
 `list_sessions`, `get_session`, `get_current_session`, `start_session`, `log_set`,
 `remove_set_log`, `complete_session`, `abandon_session`, `import_session`, `correct_session`,
-`set_session_description`; the social routes (§3.3h): `search_people`, `get_person`,
+`update_session_notes`, `delete_session`, `restore_session`, `list_deleted_sessions`,
+`get_exercise_names`, `translate_exercise`, `set_session_description`, `get_api_description` (1.12.0); the social routes (§3.3h): `search_people`, `get_person`,
 `follow_person`, `unfollow_person`, `list_notifications`, `mark_notifications_read`,
 `accept_follow_request`, `decline_follow_request`, `list_followers`, `list_following`,
 `remove_follower`, `get_profile`, `update_profile`, `get_feed`, `get_person_posts`, `get_post`,

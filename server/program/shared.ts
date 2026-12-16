@@ -6,11 +6,12 @@
 import type { ProgramVisibility, ScheduleMode } from './validate.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 import { coverUrlOf } from '../workout/shared.js'
+import { cleanTranslations, type Translations } from '../lib/translations.js'
 
-export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, category, schedule_mode, length_weeks, is_template, visibility, source_program_id, cover, created_by, created_at, updated_at, deleted_at'
+export const PROGRAM_COLUMNS = 'id, org_id, slug, name, description, translations, category, schedule_mode, length_weeks, is_template, visibility, source_program_id, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Days with an embedded workout summary (PostgREST resource embedding over the FK) incl. its row count. */
-export const DAY_SELECT = 'id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
+export const DAY_SELECT = 'id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, translations, workout:workouts(id, name, translations, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
 
 /** The full read: program + days. */
 export const PROGRAM_WITH_DAYS_SELECT = `${PROGRAM_COLUMNS}, days:program_days(${DAY_SELECT})`
@@ -24,6 +25,7 @@ export interface ProgramRowRecord {
   slug: string
   name: string
   description: string | null
+  translations?: unknown
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -43,6 +45,7 @@ export interface ProgramRowRecord {
 export interface WorkoutSummaryEmbed {
   id: string
   name: string
+  translations?: unknown
   est_duration_min: number | null
   deleted_at: string | null
   cover?: MediaObject | null
@@ -59,6 +62,7 @@ export interface ProgramDayRecord {
   label: string | null
   notes: string | null
   is_optional: boolean
+  translations?: unknown
   /** PostgREST embeds a single object for a to-one FK (typed loosely: it may come back as an array in some client versions). */
   workout: WorkoutSummaryEmbed | WorkoutSummaryEmbed[] | null
 }
@@ -73,7 +77,9 @@ export interface ProgramDayDto {
   label: string | null
   notes: string | null
   is_optional: boolean
-  workout: { id: string; name: string; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
+  /** The label in other languages (`name` = the label). */
+  translations: Translations
+  workout: { id: string; name: string; translations: Translations; est_duration_min: number | null; exercise_count: number; deleted: boolean; cover_url: string | null } | null
 }
 
 export interface ProgramDto {
@@ -82,6 +88,8 @@ export interface ProgramDto {
   slug: string
   name: string
   description: string | null
+  /** The name/description in other languages — `name` is the original (Swedish). */
+  translations: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -104,6 +112,7 @@ export interface ProgramSummaryDto {
   slug: string
   name: string
   description: string | null
+  translations: Translations
   category: string | null
   schedule_mode: ScheduleMode
   length_weeks: number | null
@@ -139,7 +148,8 @@ export function toDayDto(d: ProgramDayRecord, urls: ReadonlyMap<string, string> 
     label: d.label ?? null,
     notes: d.notes ?? null,
     is_optional: !!d.is_optional,
-    workout: w ? { id: w.id, name: w.name, est_duration_min: w.est_duration_min ?? null, exercise_count: w.rows?.[0]?.count ?? 0, deleted: !!w.deleted_at, cover_url: coverUrlOf(w.cover, urls) } : null,
+    translations: cleanTranslations(d.translations),
+    workout: w ? { id: w.id, name: w.name, translations: cleanTranslations(w.translations), est_duration_min: w.est_duration_min ?? null, exercise_count: w.rows?.[0]?.count ?? 0, deleted: !!w.deleted_at, cover_url: coverUrlOf(w.cover, urls) } : null,
   }
 }
 
@@ -165,6 +175,7 @@ export function toProgramDto(row: ProgramRowRecord & { days?: ProgramDayRecord[]
     slug: row.slug,
     name: row.name,
     description: row.description,
+    translations: cleanTranslations(row.translations),
     category: row.category ?? null,
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,
@@ -187,6 +198,7 @@ export function toProgramSummaryDto(row: ProgramRowRecord & { days?: Array<{ cou
     slug: row.slug,
     name: row.name,
     description: row.description,
+    translations: cleanTranslations(row.translations),
     category: row.category ?? null,
     schedule_mode: row.schedule_mode,
     length_weeks: row.length_weeks ?? null,

@@ -218,6 +218,7 @@ export async function trainingTotals(supabase: SupabaseClient, userId: string, n
       .eq('athlete_user_id', userId)
       .eq('status', 'completed')
       .is('deleted_at', null)
+      .eq('is_test', false)
       .order('id')
       .range(from, from + PAGE - 1)
     if (error) {
@@ -251,6 +252,7 @@ async function liftedKg(supabase: SupabaseClient, userId: string): Promise<numbe
       .eq('workout_sessions.athlete_user_id', userId)
       .eq('workout_sessions.status', 'completed')
       .is('workout_sessions.deleted_at', null)
+      .eq('workout_sessions.is_test', false)
       .neq('outcome', 'skipped')
       .gt('weight_kg', 0)
       .order('id')

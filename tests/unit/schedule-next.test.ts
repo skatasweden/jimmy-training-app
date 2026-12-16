@@ -7,10 +7,10 @@ import type { ProgramDayDto } from '../../server/program/shared'
 /** server/program-schedule/next.ts — THE next-workout engine (slice 6), pure. */
 
 function seqDay(i: number, extra: Partial<ProgramDayDto> = {}): ProgramDayDto {
-  return { id: `d${i}`, workout_id: extra.workout_id === undefined ? `w${i}` : extra.workout_id, sequence_index: i, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false, workout: null, ...extra }
+  return { id: `d${i}`, workout_id: extra.workout_id === undefined ? `w${i}` : extra.workout_id, sequence_index: i, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false, translations: {}, workout: null, ...extra }
 }
 function weekDay(week: number, weekday: number, slot = 1, extra: Partial<ProgramDayDto> = {}): ProgramDayDto {
-  return { id: `w${week}-${weekday}-${slot}`, workout_id: 'wx', sequence_index: null, week_number: week, weekday, slot, label: null, notes: null, is_optional: false, workout: null, ...extra }
+  return { id: `w${week}-${weekday}-${slot}`, workout_id: 'wx', sequence_index: null, week_number: week, weekday, slot, label: null, notes: null, is_optional: false, translations: {}, workout: null, ...extra }
 }
 
 describe('date helpers', () => {

@@ -61,12 +61,43 @@
       "future": "Pick a day that is not in the future.",
       "pace": "Type minutes and seconds, like 4.10 — between {{min}} and {{max}}."
     },
-    "fromLogs": "From the log · {{weight}} kg × {{reps}} · {{date}}",
+    "fromLogs": "Suggested by the log, not saved · {{weight}} kg × {{reps}} · {{date}}",
     "fromSetHint": "The app works out your max from the set ({{formula}}).",
     "lead": "What you can do today. Tap a row to change it — or let an AI fill it in for you.",
     "logSays": "The log: {{kg}} kg · {{weight}} kg × {{reps}}",
     "measuredOn": "Measured on",
     "measuredOnHint": "The day you measured or tested it."
+  },
+  "questions": {
+    "answer": "Answer · {{exercises}}",
+    "cardText_one": "One of your recent sessions raised a question. Nothing changes until you answer.",
+    "cardText_other": "Your recent sessions raised {{count}} questions. Nothing changes until you answer.",
+    "cardTitle": "Questions after your session",
+    "done": {
+      "lighterStart": "Okay. For the next two weeks {{exercise}} starts a little lighter.",
+      "pain": "Rest {{exercise}} for a while. If it keeps hurting, see a physiotherapist or a doctor. Nothing changes.",
+      "saved": "Done. Your max in {{exercise}} is now {{kg}} kg.",
+      "unchanged": "Okay. Nothing changes."
+    },
+    "errors": {
+      "kg": "Enter a max between 1 and 1000 kg."
+    },
+    "firstMax": "This session suggests your max in {{exercise}} is about {{kg}} kg. Save it as your max?",
+    "logged": "You logged {{weight}} kg × {{reps}}.",
+    "newMax": "Your max",
+    "options": {
+      "correct": "Correct the set",
+      "heavy_day": "Just a heavy day",
+      "keep": "Keep {{kg}} kg",
+      "lighter_start": "Lighter start",
+      "lower": "Lower the ability",
+      "notNow": "Not now",
+      "pain": "It hurts",
+      "saveMax": "Save as max",
+      "update": "Update"
+    },
+    "over": "This session suggests your max in {{exercise}} is about {{kg}} kg (now {{current}} kg). Update?",
+    "under": "Heavier than usual today? The plan was {{planned}} kg, you logged {{logged}} kg."
   },
   "strength": {
     "add": "Add a max",
@@ -82,6 +113,40 @@
     "title": "Strength",
     "use": "Use it",
     "used": "In use"
+  },
+  "tests": {
+    "categories": {
+      "balance": "Balance",
+      "body": "Body",
+      "coordination": "Coordination",
+      "endurance": "Endurance",
+      "explosiveness": "Explosiveness",
+      "mobility": "Mobility",
+      "strength": "Strength"
+    },
+    "errors": {
+      "range": "Enter a number between {{min}} and {{max}} {{unit}}.",
+      "side": "Enter the result for at least one side."
+    },
+    "history": "Earlier results",
+    "historyEmpty": "No results yet.",
+    "lead": "The standard tests take about 30 minutes in all. Tap a test to see how to do it and enter the result.",
+    "left": "Left ({{unit}})",
+    "leftShort": "L",
+    "leftWord": "left",
+    "notTested": "Not tested",
+    "points": "points",
+    "remove": "Remove",
+    "removeLabel": "Remove {{value}} from {{date}}",
+    "result": "Result ({{unit}})",
+    "retest": "Test again {{date}}",
+    "right": "Right ({{unit}})",
+    "rightShort": "R",
+    "rightWord": "right",
+    "sidedHint": "Fill in one side or both.",
+    "testedOn": "Tested {{date}}",
+    "title": "Tests",
+    "undo": "Undo"
   },
   "title": "Abilities",
   "zones": {

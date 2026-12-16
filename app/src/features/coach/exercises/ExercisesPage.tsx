@@ -1,3 +1,4 @@
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +14,10 @@ import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Row, Rows } from '@/components/ui/Rows'
 
+/** The video filter: `missing` lists the exercises without a video in the order to film them (server order). */
+const VIDEO_FILTERS = ['missing', 'present'] as const
+type VideoFilter = (typeof VIDEO_FILTERS)[number]
+
 /**
  * The exercise library (coach). Search + three chip filters over the org's live exercises,
  * hairline rows (name · pattern · load · equipment · media marks), "Ny övning" as the one primary
@@ -26,8 +31,9 @@ export function ExercisesPage() {
   const [movement, setMovement] = useState<MovementPattern | null>(null)
   const [load, setLoad] = useState<LoadType | null>(null)
   const [equipment, setEquipment] = useState<Equipment | null>(null)
-  const filtered = !!(q.trim() || movement || load || equipment)
-  const list = useExercises(orgId, { q, movement_pattern: movement ?? '', load_type: load ?? '', equipment: equipment ?? '' })
+  const [video, setVideo] = useState<VideoFilter | null>(null)
+  const filtered = !!(q.trim() || movement || load || equipment || video)
+  const list = useExercises(orgId, { q, movement_pattern: movement ?? '', load_type: load ?? '', equipment: equipment ?? '', has_video: video === null ? undefined : video === 'present' })
   const items = list.data ?? []
   // One green per screen: when the library is empty the EmptyState carries the primary action.
   const showHeaderAction = !(list.data && items.length === 0 && !filtered)
@@ -37,6 +43,7 @@ export function ExercisesPage() {
     setMovement(null)
     setLoad(null)
     setEquipment(null)
+    setVideo(null)
   }
 
   return (
@@ -63,6 +70,10 @@ export function ExercisesPage() {
           <FilterRow label={t('exercises:list.filterEquipment')}>
             <ChipGroup options={EQUIPMENT} value={equipment} onChange={setEquipment} label={t('exercises:list.filterEquipment')} render={(v) => t(`exercises:equipment.${v}`)} />
           </FilterRow>
+          <FilterRow label={t('exercises:list.filterVideo')}>
+            <ChipGroup options={VIDEO_FILTERS} value={video} onChange={setVideo} label={t('exercises:list.filterVideo')} render={(v) => t(`exercises:list.video_${v}`)} />
+          </FilterRow>
+          {video === 'missing' ? <p className="max-w-[56ch] text-[0.85rem] leading-[1.6] text-muted">{t('exercises:list.videoMissingLead')}</p> : null}
           {filtered ? (
             <button type="button" onClick={clear} className="link-arrow cursor-pointer">{t('exercises:list.clearFilters')}</button>
           ) : null}
@@ -98,13 +109,14 @@ function FilterRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function ExerciseRow({ exercise, to }: { exercise: Exercise; to: string }) {
+  const exName = useExerciseName()
   const { t } = useTranslation('exercises')
   const meta = [t(`movement.${exercise.movement_pattern}`), t(`loadType.${exercise.load_type}`), ...exercise.equipment.map((e) => t(`equipment.${e}`))]
   return (
     <Row>
       <div className="min-w-0 flex flex-col gap-1">
         <Link to={to} className="font-display text-[1.2rem] leading-[1.15] text-ink hover:text-accent transition-colors duration-[250ms]">
-          {exercise.name}
+          {exName(exercise)}
         </Link>
         <div className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">{meta.join(' · ')}</div>
       </div>

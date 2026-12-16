@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { ActualSetInput, Outcome, SessionListItem, SetLog } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
+import type { ContentNames } from '@/hooks/useContentName'
 
 /**
  * Presentation helpers for sessions (server/session/*). Nothing here decides what a verdict writes
@@ -19,8 +20,8 @@ export function summaryLabel(s: SessionListItem['summary'], t: TFunction): strin
 }
 
 /** The session's display name: the day label, else the workout name, else "Fritt pass". */
-export function sessionTitle(s: Pick<SessionListItem, 'workout' | 'day' | 'program'>, t: TFunction): string {
-  return s.day?.label || s.workout.name || t('sessions:session.adhoc')
+export function sessionTitle(s: Pick<SessionListItem, 'workout' | 'day' | 'program'>, t: TFunction, n: Pick<ContentNames, 'workout' | 'day'>): string {
+  return n.day(s.day) || (s.workout.name ? n.workout(s.workout) : '') || t('sessions:session.adhoc')
 }
 
 /** Local time-of-day "14:05". */

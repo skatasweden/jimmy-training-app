@@ -7,15 +7,25 @@ export interface Profile {
   id: string
   display_name: string
   email: string | null
-  locale: 'sv' | 'en'
+  /** The account's UI language code (see app/src/locales/languages.ts). */
+  locale: string
   is_active: boolean
   /** A short line about you (≤ 160), shown on your profile to everybody who finds you. */
   bio: string | null
   /** Signed URL (1 h) of your profile picture; null = the initial is drawn. */
   avatar_url: string | null
+  /** What you share, item by item (server/social/sharing.ts). */
+  sharing: Sharing
   created_at: string
   updated_at: string
 }
+
+/** Mirrors server/social/sharing.ts. */
+export const SHARING_ITEMS = ['body_weight', 'abilities', 'stats', 'sessions'] as const
+export type SharingItem = (typeof SHARING_ITEMS)[number]
+export const SHARING_LEVELS = ['private', 'followers', 'public'] as const
+export type SharingLevel = (typeof SHARING_LEVELS)[number]
+export type Sharing = Record<SharingItem, SharingLevel>
 
 /** The profile picture is compressed in the browser to at most this edge (spec 2026-11-26 social §5.2). */
 export const AVATAR_MAX_EDGE = 800
@@ -28,7 +38,7 @@ export function useProfile() {
 export function useUpdateProfile() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (p: Partial<Pick<Profile, 'display_name' | 'locale' | 'bio'>>) => apiJson<Profile>('/api/user/profile', { method: 'PATCH', body: JSON.stringify(p) }),
+    mutationFn: (p: Partial<Pick<Profile, 'display_name' | 'locale' | 'bio'>> & { sharing?: Partial<Sharing> }) => apiJson<Profile>('/api/user/profile', { method: 'PATCH', body: JSON.stringify(p) }),
     onSuccess: (profile) => {
       qc.setQueryData(qk.profile(), profile)
       void qc.invalidateQueries({ queryKey: qk.events() })

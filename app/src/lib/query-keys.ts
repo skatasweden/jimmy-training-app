@@ -41,8 +41,14 @@ export const qk = {
   /** The org's API keys + the generated integration prompt (slice 8). */
   apiKeys: (orgId: string) => ['org', orgId, 'api-keys'] as const,
   apiPrompt: (orgId: string) => ['org', orgId, 'api-prompt'] as const,
+  connectLink: (orgId: string) => ['org', orgId, 'connect-link'] as const,
   /** What the signed-in person can do (max heart rate, FTP, pace, a max per exercise) + their zone table. */
   abilities: (orgId: string) => ['org', orgId, 'abilities'] as const,
+  /** Under `abilities` (a prefix invalidation of it refreshes these too): the catalog with the current values, the test results, the questions after a session. */
+  abilityCatalog: (orgId: string) => ['org', orgId, 'abilities', 'catalog'] as const,
+  abilityTests: (orgId: string, ability: string) => ['org', orgId, 'abilities', 'tests', ability] as const,
+  abilityQuestions: (orgId: string) => ['org', orgId, 'abilities', 'questions', 'open'] as const,
+  sessionQuestions: (orgId: string, sessionId: string) => ['org', orgId, 'abilities', 'questions', 'session', sessionId] as const,
   profile: () => ['me', 'profile'] as const,
   events: () => ['me', 'events'] as const,
   /** User-scoped (like profile/events): the explore surface has no org (spec 2026-08-28 §2.2). */
@@ -57,6 +63,9 @@ export const qk = {
   socialRoot: () => ['social'] as const,
   peopleSearch: (q: string) => ['social', 'people', 'search', q] as const,
   person: (userId: string) => ['social', 'people', 'one', userId] as const,
+  /** A person's sessions in detail, when they share them with you (1.12.0). */
+  personSessions: (userId: string) => ['social', 'people', 'sessions', userId] as const,
+  personSession: (userId: string, sessionId: string) => ['social', 'people', 'sessions', userId, sessionId] as const,
   notifications: () => ['social', 'notifications', 'list'] as const,
   unreadNotifications: () => ['social', 'notifications', 'unread'] as const,
   /** The feed and every list of posts (infinite queries) — all under `postsRoot` so a like or a description edit can patch them in one walk. */

@@ -5,7 +5,7 @@ import i18n from '../../../locales'
 import type { Exercise } from '@/hooks/useExercises'
 
 const exercise: Exercise = {
-  id: 'e1', org_id: null, slug: 'knaboj', name: 'Knäböj', name_en: null, description: 'Djup, hälarna i golvet.', movement_pattern: 'squat',
+  id: 'e1', org_id: null, slug: 'knaboj', name: 'Knäböj', name_en: null, translations: {}, description: 'Djup, hälarna i golvet.', movement_pattern: 'squat',
   primary_muscles: [], secondary_muscles: [], equipment: ['barbell'], load_type: 'weight', video_url: null, media: { image: null, video: null },
   code: null, created_by: 'u-jimmy', created_at: '', updated_at: '',
 }

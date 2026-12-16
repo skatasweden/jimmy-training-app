@@ -34,9 +34,14 @@ import { SessionRecordPage } from './features/train/history/SessionRecordPage'
 import { FavoritesPage } from './features/train/favorites/FavoritesPage'
 import { FeedPage } from './features/train/feed/FeedPage'
 import { TrainAbilitiesPage } from './features/train/abilities/TrainAbilitiesPage'
+import { ProfilesPage } from './features/train/profiles/ProfilesPage'
+import { ProfileGapPage } from './features/train/profiles/ProfileGapPage'
+import { ProfileEditorPage } from './features/train/profiles/ProfileEditorPage'
 import { PersonPage } from './features/train/people/PersonPage'
+import { PersonSessionPage, PersonSessionsPage } from './features/train/people/PersonSessionsPage'
 import { NotificationsPage } from './features/train/notifications/NotificationsPage'
 import { PostPage } from './features/train/post/PostPage'
+import { ConnectAiPage } from './features/train/connect/ConnectAiPage'
 import { ExploreProgramPage } from './features/explore/ExploreProgramPage'
 
 /**
@@ -105,7 +110,14 @@ function SpaceRoutes() {
         <Route path="favorites" element={<FavoritesPage />} />
         <Route path="feed" element={<FeedPage />} />
         <Route path="abilities" element={<TrainAbilitiesPage />} />
+        <Route path="connect" element={<ConnectAiPage />} />
+        <Route path="profiles" element={<ProfilesPage />} />
+        <Route path="profiles/new" element={<ProfileEditorPage />} />
+        <Route path="profiles/:profileId" element={<ProfileGapPage />} />
+        <Route path="profiles/:profileId/edit" element={<ProfileEditorPage />} />
         <Route path="people/:userId" element={<PersonPage />} />
+        <Route path="people/:userId/sessions" element={<PersonSessionsPage />} />
+        <Route path="people/:userId/sessions/:sessionId" element={<PersonSessionPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="posts/:postId" element={<PostPage />} />
         <Route path="*" element={<NotFoundPage />} />

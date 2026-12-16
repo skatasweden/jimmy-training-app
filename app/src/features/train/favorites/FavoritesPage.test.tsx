@@ -106,7 +106,7 @@ describe('FavoritesPage (slice 7b)', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Starta passet' }))
     const dialog = await screen.findByRole('dialog', { name: 'Du har ett pass igång' })
-    fireEvent.click(within(dialog).getByRole('button', { name: /Avsluta/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Spara det/ }))
     await waitFor(() => expect(screen.getByText('SESSION')).toBeTruthy())
     expect(ended).toEqual([{ sessionId: 's-open', how: 'finish' }])
   })
