@@ -62,5 +62,33 @@
     "title": "Profiili",
     "viewProfile": "Näytä profiilisi"
   },
+  "sharing": {
+    "ai": "Joka näkee jotain, voi myös antaa tekoälynsä lukea sen.",
+    "items": {
+      "abilities": {
+        "hint": "Maksimit, sykealueet ja testit.",
+        "label": "Kyvyt"
+      },
+      "body_weight": {
+        "hint": "Painosi kykyjen joukossa.",
+        "label": "Paino"
+      },
+      "sessions": {
+        "hint": "Jokainen treeni yksityiskohtaisesti, sarja sarjalta. Ei koskaan muistiinpanoasi.",
+        "label": "Treenit"
+      },
+      "stats": {
+        "hint": "Treenit, aika ja kilot profiilissasi.",
+        "label": "Tilastot"
+      }
+    },
+    "lead": "Valitse jokaiselle asialle, kuka saa nähdä sen. Mitä et jaa, ei näy muille lainkaan.",
+    "levels": {
+      "followers": "Seuraajat",
+      "private": "Vain minä",
+      "public": "Kaikki"
+    },
+    "title": "Mitä jaat"
+  },
   "title": "Tilin asetukset"
 }

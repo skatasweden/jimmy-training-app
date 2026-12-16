@@ -68,6 +68,37 @@
     "measuredOn": "Mittauspäivä",
     "measuredOnHint": "Päivä, jolloin mittasit tai testasit sen."
   },
+  "questions": {
+    "answer": "Vastaa · {{exercises}}",
+    "cardText_one": "Yksi viimeisimmistä treeneistäsi herätti kysymyksen. Mikään ei muutu ennen kuin vastaat.",
+    "cardText_other": "Viimeisimmät treenisi herättivät {{count}} kysymystä. Mikään ei muutu ennen kuin vastaat.",
+    "cardTitle": "Kysymyksiä treenin jälkeen",
+    "done": {
+      "lighterStart": "Selvä. Seuraavat kaksi viikkoa {{exercise}} alkaa hieman kevyemmin.",
+      "pain": "Lepuuta liikettä {{exercise}} jonkin aikaa. Jos kipu jatkuu, käänny fysioterapeutin tai lääkärin puoleen. Mikään ei muutu.",
+      "saved": "Valmis. Maksimisi liikkeessä {{exercise}} on nyt {{kg}} kg.",
+      "unchanged": "Selvä. Mikään ei muutu."
+    },
+    "errors": {
+      "kg": "Kirjoita maksimi väliltä 1–1000 kg."
+    },
+    "firstMax": "Treenin perusteella maksimisi liikkeessä {{exercise}} on noin {{kg}} kg. Tallennetaanko se maksimiksesi?",
+    "logged": "Kirjasit {{weight}} kg × {{reps}}.",
+    "newMax": "Maksimisi",
+    "options": {
+      "correct": "Korjaa sarja",
+      "heavy_day": "Vain raskas päivä",
+      "keep": "Pidä {{kg}} kg",
+      "lighter_start": "Kevyempi aloitus",
+      "lower": "Laske kykyä",
+      "notNow": "Ei nyt",
+      "pain": "Minuun sattuu",
+      "saveMax": "Tallenna maksimiksi",
+      "update": "Päivitä"
+    },
+    "over": "Treenin perusteella maksimisi liikkeessä {{exercise}} on noin {{kg}} kg (nyt {{current}} kg). Päivitetäänkö?",
+    "under": "Tavallista raskaampaa tänään? Suunnitelma oli {{planned}} kg, kirjasit {{logged}} kg."
+  },
   "strength": {
     "add": "Lisää maksimi",
     "edit": "Muuta",
@@ -82,6 +113,40 @@
     "title": "Voima",
     "use": "Käytä",
     "used": "Käytössä"
+  },
+  "tests": {
+    "categories": {
+      "balance": "Tasapaino",
+      "body": "Keho",
+      "coordination": "Koordinaatio",
+      "endurance": "Kestävyys",
+      "explosiveness": "Räjähtävyys",
+      "mobility": "Liikkuvuus",
+      "strength": "Voima"
+    },
+    "errors": {
+      "range": "Kirjoita luku väliltä {{min}}–{{max}} {{unit}}.",
+      "side": "Kirjoita tulos ainakin toiselle puolelle."
+    },
+    "history": "Aiemmat tulokset",
+    "historyEmpty": "Ei vielä tuloksia.",
+    "lead": "Perustestit vievät yhteensä noin 30 minuuttia. Napauta testiä nähdäksesi, miten se tehdään, ja kirjaa tulos.",
+    "left": "Vasen ({{unit}})",
+    "leftShort": "V",
+    "leftWord": "vasen",
+    "notTested": "Ei testattu",
+    "points": "pistettä",
+    "remove": "Poista",
+    "removeLabel": "Poista {{value}} päivältä {{date}}",
+    "result": "Tulos ({{unit}})",
+    "retest": "Testaa uudelleen {{date}}",
+    "right": "Oikea ({{unit}})",
+    "rightShort": "O",
+    "rightWord": "oikea",
+    "sidedHint": "Täytä toinen puoli tai molemmat.",
+    "testedOn": "Testattu {{date}}",
+    "title": "Testit",
+    "undo": "Kumoa"
   },
   "title": "Kyvyt",
   "zones": {

@@ -122,6 +122,7 @@
   "history": {
     "empty": "No sessions yet. Start your first one from Today.",
     "notFound": "The session was not found.",
+    "testBadge": "Test",
     "title": "History"
   },
   "media": {
@@ -167,6 +168,8 @@
     "date": "{{date}}",
     "editNotes": "Edit note and RPE",
     "editPost": "Edit the post",
+    "isTest": "This was a test",
+    "isTestHint": "Not counted in statistics, abilities or the feed.",
     "notes": "Note",
     "notesSecret": "Secret note",
     "rpe": "RPE {{n}}",

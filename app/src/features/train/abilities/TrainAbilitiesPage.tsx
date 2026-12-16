@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { QUIET } from '@/components/soft/soft'
 import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
+import { TestsSection } from './TestsSection'
 import { useExerciseName } from '@/hooks/useExerciseName'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
@@ -73,6 +74,7 @@ export function TrainAbilitiesPage() {
             usePending={accept.isPending}
             useError={useError}
           />
+          <TestsSection orgId={orgId} />
         </div>
       ) : null}
       {data && editing?.kind === 'metric' ? <MetricSheet orgId={orgId} metric={editing.metric} current={data.metrics[editing.metric]} onClose={close} /> : null}

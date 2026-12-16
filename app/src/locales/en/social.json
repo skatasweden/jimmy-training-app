@@ -68,6 +68,14 @@
     "new": "New",
     "requests": "Requests",
     "requestsHint": "They see your training once you accept.",
+    "sees": {
+      "abilities": "your abilities",
+      "body_weight": "your body weight",
+      "posts": "your posts",
+      "sessions": "your sessions in detail",
+      "stats": "your statistics"
+    },
+    "seesWith": "If you accept, {{name}} sees {{items}} — and can let their AI read it.",
     "title": "Notifications"
   },
   "person": {
@@ -81,6 +89,10 @@
     "removeFollowerHint": "{{name}} stops seeing your training. They get no notification, but they can send a new request.",
     "requestTitle": "{{name}} wants to follow you",
     "self": "This is how others see your profile.",
+    "sessions": "Sessions",
+    "sessionsEmpty": "No sessions yet.",
+    "sessionsHidden": "The sessions are not shared with you.",
+    "sessionsHint": "Every session in detail, set by set.",
     "stats": {
       "followers": "Followers",
       "following": "Following",

@@ -18,6 +18,7 @@ import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT }
 import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
+import { OpenQuestionsCard } from '../history/SessionQuestions'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
 
@@ -54,6 +55,7 @@ export function TrainHomePage() {
         <h1 className="mt-1 text-[clamp(2.2rem,1.7rem+2vw,2.8rem)]">{t('org:train.title')}</h1>
       </header>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
+      {!inProgress ? <OpenQuestionsCard orgId={orgId} /> : null}
       {finished ? <CompletionCard orgId={orgId} assignment={finished} onDismiss={() => setFinished(null)} /> : null}
       {mine.isLoading ? <p className="text-[0.95rem] text-muted">{t('common:loading')}</p> : null}
       {mine.isError ? <p className="text-[0.95rem] text-danger">{apiErrorText(mine.error)}</p> : null}

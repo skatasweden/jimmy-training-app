@@ -21,7 +21,7 @@ import { HistoryPage } from './HistoryPage'
 
 const item = (over: Partial<SessionListItem>): SessionListItem => ({
   id: 's1', org_id: 'o1', athlete_user_id: 'u1', assignment_id: 'a1', program_day_id: 'd1', plan_item_id: null, workout_id: 'w1', status: 'completed', started_at: '2026-08-18T10:00:00Z', completed_at: '2026-08-18T11:00:00Z',
-  athlete_notes: null, rpe_session: null, corrects_session_id: null, workout: { id: 'w1', name: 'Pass A', slug: 'a', description: null, est_duration_min: null },
+  athlete_notes: null, rpe_session: null, corrects_session_id: null, is_test: false, workout: { id: 'w1', name: 'Pass A', slug: 'a', description: null, est_duration_min: null },
   day: { id: 'd1', label: 'Dag 1 — Ben', notes: null, sequence_index: 1, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null }, program: { id: 'p1', name: 'Grund', schedule_mode: 'sequence' },
   summary: { rows_total: 6, rows_logged: 6, done: 4, adjusted: 1, skipped: 1 }, athlete: { user_id: 'u1', display_name: 'Alva' }, created_at: '', updated_at: '', ...over,
 })

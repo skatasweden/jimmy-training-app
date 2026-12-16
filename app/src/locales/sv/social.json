@@ -68,6 +68,14 @@
     "new": "Ny",
     "requests": "Förfrågningar",
     "requestsHint": "De ser din träning först när du tackar ja.",
+    "sees": {
+      "abilities": "dina förmågor",
+      "body_weight": "din kroppsvikt",
+      "posts": "dina inlägg",
+      "sessions": "dina pass i detalj",
+      "stats": "din statistik"
+    },
+    "seesWith": "Om du accepterar ser {{name}} {{items}} — och kan låta sin AI läsa det.",
     "title": "Notiser"
   },
   "person": {
@@ -81,6 +89,10 @@
     "removeFollowerHint": "{{name}} slutar se din träning. {{name}} får ingen notis om det men kan skicka en ny förfrågan.",
     "requestTitle": "{{name}} vill följa dig",
     "self": "Så här ser andra din profil.",
+    "sessions": "Pass",
+    "sessionsEmpty": "Inga pass än.",
+    "sessionsHidden": "Passen delas inte med dig.",
+    "sessionsHint": "Varje pass i detalj, set för set.",
     "stats": {
       "followers": "Följare",
       "following": "Följer",

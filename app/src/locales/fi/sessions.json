@@ -122,6 +122,7 @@
   "history": {
     "empty": "Ei vielä treenejä. Aloita ensimmäinen Tänään-sivulta.",
     "notFound": "Treeniä ei löytynyt.",
+    "testBadge": "Testi",
     "title": "Historia"
   },
   "media": {
@@ -167,6 +168,8 @@
     "date": "{{date}}",
     "editNotes": "Muokkaa muistiinpanoa ja RPE:tä",
     "editPost": "Muokkaa julkaisua",
+    "isTest": "Tämä oli testi",
+    "isTestHint": "Ei lasketa tilastoihin, kykyihin eikä syötteeseen.",
     "notes": "Muistiinpano",
     "notesSecret": "Oma muistiinpano",
     "rpe": "RPE {{n}}",

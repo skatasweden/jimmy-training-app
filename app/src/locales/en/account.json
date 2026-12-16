@@ -62,5 +62,33 @@
     "title": "Profile",
     "viewProfile": "View your profile"
   },
+  "sharing": {
+    "ai": "Whoever can see something can also let their AI read it.",
+    "items": {
+      "abilities": {
+        "hint": "Maxes, zones and tests.",
+        "label": "Abilities"
+      },
+      "body_weight": {
+        "hint": "Your weight among the abilities.",
+        "label": "Body weight"
+      },
+      "sessions": {
+        "hint": "Every session in detail, set by set. Never your note.",
+        "label": "Sessions"
+      },
+      "stats": {
+        "hint": "Sessions, time and kilos on your profile.",
+        "label": "Statistics"
+      }
+    },
+    "lead": "Choose for each item who may see it. What you do not share does not show to others at all.",
+    "levels": {
+      "followers": "Followers",
+      "private": "Only me",
+      "public": "Everyone"
+    },
+    "title": "What you share"
+  },
   "title": "Account settings"
 }

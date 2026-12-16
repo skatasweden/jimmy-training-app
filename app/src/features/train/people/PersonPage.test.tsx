@@ -31,7 +31,7 @@ import { PersonPage } from './PersonPage'
 const person = { id: 'p1', display_name: 'Testa Två', avatar_url: null, bio: 'Längdskidor i Falun' }
 const content = (stats: Partial<ProfileContent['stats']>, over: Partial<ProfileContent> = {}): ProfileContent => ({
   stats: { followers: 0, following: 0, sessions_completed: 0, sessions_last_30_days: 0, total_time_s: 0, total_kg: 0, ...stats },
-  best_lifts: [], abilities: null, ...over,
+  best_lifts: [], abilities: null, sessions_shared: false, ...over,
 })
 const profile = (over: Partial<PersonProfile>): PersonProfile => ({
   person, is_self: false, following: 'none', follows_you: 'none', can_see: false, content: null, ...over,
@@ -55,6 +55,24 @@ function renderPage() {
 
 describe('PersonPage (spec 2026-11-26 social §5.2, §5.3)', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv'); calls.length = 0; Object.assign(state, { data: undefined, isLoading: false, isError: false, error: null }) })
+
+  it('sharing: only what content has shows (no stats → no numbers, no marker); shared sessions get the Pass link', () => {
+    state.data = profile({ following: 'accepted', can_see: true, content: { ...content({}), stats: null, sessions_shared: true } })
+    renderPage()
+    expect(screen.queryByTestId('profile-stats')).toBeNull()
+    expect(screen.queryByTestId('profile-abilities')).toBeNull()
+    expect(screen.getByTestId('person-sessions-link').getAttribute('href')).toBe('/o/o1/train/people/p1/sessions')
+    expect(screen.getByTestId('profile-posts')).toBeTruthy()
+  })
+
+  it('not a follower but something is public: it shows, without their posts, with the calm locked line', () => {
+    state.data = profile({ can_see: false, content: content({ sessions_completed: 12 }) })
+    renderPage()
+    expect(within(screen.getByTestId('profile-stats')).getByText('12')).toBeTruthy()
+    expect(screen.queryByTestId('person-sessions-link')).toBeNull()
+    expect(screen.queryByTestId('profile-posts')).toBeNull()
+    expect(screen.getByTestId('profile-locked')).toBeTruthy()
+  })
 
   it('before a request: picture, name, bio, the green Följ — and one calm line instead of their training', () => {
     state.data = profile({})

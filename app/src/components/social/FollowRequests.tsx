@@ -6,6 +6,7 @@ import { ACCEPT_SMALL, QUIET_SMALL } from '@/components/soft/soft'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { timeAgo } from '@/lib/time-ago'
+import { SharingNote } from './SharingNote'
 import { useAcceptFollower, useDeclineFollower, type FollowRequest, type Person } from '@/hooks/useSocial'
 
 /**
@@ -87,6 +88,7 @@ function RequestRow({ person, at, onAccepted }: { person: Person; at: string; on
         >{t('notifications.accept')}</button>
         <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={busy} onClick={() => decline.mutate(person.id)}>{t('notifications.decline')}</button>
       </div>
+      <SharingNote name={person.display_name} className="mt-2 pl-[60px]" />
       {error ? <p role="alert" className="mt-2 pl-[60px] text-[0.85rem] text-danger">{apiErrorText(error)}</p> : null}
     </li>
   )

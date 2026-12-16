@@ -25,6 +25,12 @@ vi.mock('@/hooks/useSocial', async () => {
   }
 })
 
+const sharing = { body_weight: 'private', abilities: 'followers', stats: 'public', sessions: 'private' }
+vi.mock('@/hooks/useProfile', async () => {
+  const actual = await vi.importActual<typeof import('@/hooks/useProfile')>('@/hooks/useProfile')
+  return { ...actual, useProfile: () => ({ data: { display_name: 'Fia', avatar_url: null, sharing } }) }
+})
+
 import { NotificationsPage } from './NotificationsPage'
 
 const p = (id: string, name: string) => ({ id, display_name: name, avatar_url: null, bio: null })
@@ -60,6 +66,13 @@ describe('NotificationsPage (spec 2026-11-26 social §5.3)', () => {
     expect(list.getAllByText(/tackade ja/)).toHaveLength(2)
     expect(list.getAllByRole('img', { name: 'Ny' })).toHaveLength(1)
     expect(calls).toEqual([['read', undefined], ['accept', 'a1'], ['decline', 'a1']])
+  })
+
+  it('under Acceptera: what the follower will see by the current sharing, and that their AI can read it', () => {
+    state.data = { requests: [{ person: p('a1', 'Alva'), requested_at: recent }], items: [], unread: 0 }
+    render(<MemoryRouter><NotificationsPage /></MemoryRouter>)
+    const note = within(screen.getByTestId('follow-requests')).getByTestId('sharing-note')
+    expect(note.textContent).toBe('Om du accepterar ser Alva dina inlägg, dina förmågor och din statistik — och kan låta sin AI läsa det.')
   })
 
   it('a like opens the post; a comment opens it with the comments and quotes what was written', () => {
