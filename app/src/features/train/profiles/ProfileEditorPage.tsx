@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Pills } from '@/components/ui/Pills'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -248,19 +249,6 @@ export function ProfileForm({ orgId, profileId, start }: {
  * A single choice as 44px pills that wrap (the Program filter's pills, DESIGN_SYSTEM "Program top"):
  * for choices whose words are too long for three equal segments at 320 px ("Forskning", "Valmentaja").
  */
-function Pills<T extends string>({ label, options, value, onChange, render }: { label: string; options: readonly T[]; value: T | null; onChange: (v: T) => void; render: (v: T) => string }) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map((o) => (
-        <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)}
-          className={`min-h-[44px] rounded-full px-4 text-[0.95rem] font-medium [touch-action:manipulation] active:scale-[0.97] ${value === o ? 'bg-ink text-paper' : 'bg-paper-2 text-ink'}`}>
-          {render(o)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 function PickButton({ label, value, placeholder, onClick, invalid }: { label: string; value: string | null; placeholder: string; onClick: () => void; invalid?: boolean }) {
   return (
     <button type="button" aria-haspopup="dialog" onClick={onClick} className={`${PICK_ROW} ${invalid ? '!border-danger' : ''}`}>

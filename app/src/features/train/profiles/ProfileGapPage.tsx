@@ -16,17 +16,22 @@ import { TestSheet } from '@/features/train/abilities/TestsSection'
 import { MaxSheet } from '@/features/train/abilities/AbilitySheets'
 import { barPlace } from './target-bar'
 import { Segmented } from '@/components/ui/Segmented'
+import { Pills } from '@/components/ui/Pills'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CARD, DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/components/soft/soft'
 import { DraftTag } from './ProfilesPage'
 import { levelName, profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
 
-/** The filter over the tested items (Erik 2026-12-16): all of them, the ones under the requirement, the ones that meet it. */
-const SHOW = ['all', 'weak', 'strong'] as const
+/**
+ * The filter over the tested items: all of them, the ones under the requirement, the ones that meet it
+ * (Erik 2026-12-16) — and the three that give the most right now, which used to be a card of its own above
+ * the list (Erik 2026-12-17: one section, not two; seeing your weaknesses and strengths is what people come for).
+ */
+const SHOW = ['all', 'weak', 'strong', 'focus'] as const
 type Show = (typeof SHOW)[number]
 
 /** Weaknesses: under the requirement, the biggest gap first. Strengths: met, the furthest over first. */
-function filterItems(items: GapItem[], show: Show, catalog: CatalogAbility[] | undefined): GapItem[] {
+function filterItems(items: GapItem[], show: Exclude<Show, 'focus'>, catalog: CatalogAbility[] | undefined): GapItem[] {
   if (show === 'all') return items
   if (show === 'weak') return items.filter((i) => i.status_vs_target === 'gap').sort((a, b) => (b.shortfall ?? 0) - (a.shortfall ?? 0))
   const over = (i: GapItem) => {
@@ -49,9 +54,9 @@ function countedSide(item: GapItem, catalog: CatalogAbility[] | undefined): 'lef
 }
 
 /**
- * `/o/:orgId/train/profiles/:profileId` — the gap to one profile at one level: the three items
- * that give the most right now, then every item with your value, the target and how close you are,
- * then what you have not tested (never counted as zero). Each item is a bar with the requirement in
+ * `/o/:orgId/train/profiles/:profileId` — the gap to one profile at one level: every tested item with
+ * your value, the target and how close you are, filtered to Alla · Svagheter · Styrkor · Ger mest nu, then
+ * what you have not tested (never counted as zero). Each item is a bar with the requirement in
  * the middle — under to the left, over to the right (Erik 2026-12-16); a missing value is entered
  * right here, in the same sheets as the Förmåga page, or by your AI.
  * The gap is the server's (`GET /profiles/:id?level=`); nothing is worked out here.
@@ -92,7 +97,7 @@ export function ProfileGapPage() {
   const focus = data.focus.map((id) => byId.get(id)).filter((i): i is GapItem => !!i)
   const tested = data.items.filter((i) => i.status_vs_target !== 'not_tested')
   const untested = data.items.filter((i) => i.status_vs_target === 'not_tested')
-  const shown = filterItems(tested, show, catalog.data)
+  const shown = show === 'focus' ? focus : filterItems(tested, show, catalog.data)
 
   async function onCopy() {
     setActionError(null)
@@ -119,7 +124,7 @@ export function ProfileGapPage() {
 
       {p.levels.length > 1 ? (
         <div className="mb-6">
-          <Segmented size="lg" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => levelName(p, l, t)} />
+          <Segmented size="lg" tone="soft" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => levelName(p, l, t)} />
         </div>
       ) : (
         <p className={`mb-6 ${META}`}>{t('profiles:gap.level')}: {levelName(p, data.level, t)}</p>
@@ -132,24 +137,17 @@ export function ProfileGapPage() {
             {data.met_share !== null ? <span className="text-muted"> · {t('profiles:gap.metShare', { percent: Math.round(data.met_share * 100) })}</span> : null}
           </p>
 
-          {data.tested > 0 ? (
-            <section aria-labelledby="profile-focus" className={`${CARD} p-5`} data-testid="profile-focus">
-              <h2 id="profile-focus" className={`mb-3 ${H2}`}>{t('profiles:gap.focus')}</h2>
-              {focus.length === 0 ? <p className={META}>{t('profiles:gap.focusEmpty')}</p> : (
-                <ol className="m-0 list-none space-y-4 p-0">
-                  {focus.map((i, n) => <FocusRow key={i.id} item={i} n={n + 1} catalog={catalog.data} />)}
-                </ol>
-              )}
-            </section>
-          ) : null}
-
           {tested.length > 0 ? (
             <section aria-labelledby="profile-all" className={`${CARD} p-5`}>
-              <h2 id="profile-all" className={`mb-4 ${H2}`}>{t('profiles:gap.all')}</h2>
-              <div className="mb-4">
-                <Segmented label={t('profiles:gap.show')} options={SHOW} value={show} onChange={setShow} render={(o) => t(`profiles:gap.shows.${o}`)} />
+              <h2 id="profile-all" className={`mb-4 ${H2}`}>{t(`profiles:gap.headings.${show}`)}</h2>
+              <div className="mb-5">
+                <Pills label={t('profiles:gap.show')} options={SHOW} value={show} onChange={setShow} render={(o) => t(`profiles:gap.shows.${o}`)} />
               </div>
-              {shown.length === 0 ? <p className={META} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
+              {shown.length === 0 ? <p className={META} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : show === 'focus' ? (
+                <ol className="m-0 list-none space-y-4 p-0" data-testid="profile-items">
+                  {shown.map((i, n) => <FocusRow key={i.id} item={i} n={n + 1} catalog={catalog.data} />)}
+                </ol>
+              ) : (
                 <ul className="m-0 list-none p-0" data-testid="profile-items">
                   {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data}/>)}
                 </ul>
@@ -157,7 +155,7 @@ export function ProfileGapPage() {
             </section>
           ) : null}
 
-          {untested.length > 0 ? (
+          {untested.length > 0 && show === 'all' ? (
             <section aria-labelledby="profile-untested" className={`${CARD} p-5`} data-testid="profile-untested">
               <h2 id="profile-untested" className={`mb-1 ${H2}`}>{t('profiles:gap.notTested')}</h2>
               <p className={`mb-4 ${META}`}>{t('profiles:gap.notTestedLead')}</p>
@@ -219,15 +217,17 @@ function ItemHead({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] 
   const [open, setOpen] = useState(false)
   return (
     <>
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
-        {item.value !== null ? <span className="shrink-0 font-display text-[1.05rem] tabular-nums text-ink" data-testid="item-value">{text(item.value, item.unit)}</span> : null}
-        {info.length > 0 ? (
-          <button type="button" aria-expanded={open} aria-label={t('gap.info', { name: name(item) })} onClick={() => setOpen((o) => !o)}
-            className={`-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? 'text-ink' : 'text-faint'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[0.72rem] font-semibold italic ${open ? 'border-ink bg-ink text-paper' : 'border-current'}`} aria-hidden="true">i</span>
-          </button>
-        ) : null}
+      <div className="flex flex-wrap items-center gap-x-2">
+        <p className="min-w-[7.5rem] flex-1 font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {item.value !== null ? <span className="shrink-0 font-display text-[1.05rem] tabular-nums text-ink" data-testid="item-value">{text(item.value, item.unit)}</span> : null}
+          {info.length > 0 ? (
+            <button type="button" aria-expanded={open} aria-label={t('gap.info', { name: name(item) })} onClick={() => setOpen((o) => !o)}
+              className={`-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? 'text-ink' : 'text-faint'}`}>
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[0.72rem] font-semibold italic ${open ? 'border-ink bg-ink text-paper' : 'border-current'}`} aria-hidden="true">i</span>
+            </button>
+          ) : null}
+        </span>
       </div>
       {open ? <div className="mt-2 space-y-1 text-[0.85rem] leading-[1.5] text-muted" data-testid="item-info">{info.map((x) => <p key={x}>{x}</p>)}</div> : null}
     </>
@@ -261,9 +261,9 @@ function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[]
         {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${tone}`} style={{ left: `${place.pos * 100}%` }} /> : null}
       </div>
       <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.85rem] font-semibold leading-[1.3] tabular-nums">
-        <span className="text-ink" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
+        <span className="whitespace-nowrap text-ink" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
         <span className="text-center font-medium text-ink" aria-label={t('gap.requirement', { value: text(item.target_value, item.unit) })}>{text(item.target_value, item.unit)}</span>
-        <span className="text-right text-accent" data-testid={place && met ? 'target-word' : undefined}>{place && met ? (percent === 0 ? '✓' : t('gap.plus', { percent })) : ''}</span>
+        <span className="whitespace-nowrap text-right text-accent" data-testid={place && met ? 'target-word' : undefined}>{place && met ? (percent === 0 ? '✓' : t('gap.plus', { percent })) : ''}</span>
       </div>
     </div>
   )
