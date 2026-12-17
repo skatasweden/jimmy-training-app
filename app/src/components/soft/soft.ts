@@ -6,6 +6,13 @@
 
 /** A card: white, 24px corners, one low ink-tinted shadow. */
 export const CARD = 'rounded-card bg-surface shadow-card'
+/**
+ * A list as one card (2026-12-17): the rows sit inside the white card, divided by soft lines —
+ * never a hairline list straight on the paper. Each row pads itself with `LIST_ROW_PAD`.
+ */
+export const LIST_CARD = 'm-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-card divide-y divide-line-soft'
+/** The side padding of a row inside a `LIST_CARD`. */
+export const LIST_ROW_PAD = 'px-5'
 /** The ONE green action of a screen: a full pill, 56px. */
 export const PRIMARY = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[1.05rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 [touch-action:manipulation]'
 const QUIET_BASE = 'flex items-center justify-center gap-2 rounded-full bg-paper-2 font-medium text-ink transition-transform duration-150 active:scale-[0.97] active:bg-paper-3 disabled:opacity-50 [touch-action:manipulation]'

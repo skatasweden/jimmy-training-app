@@ -1,7 +1,6 @@
 {
   "all": {
-    "empty": "No workouts in the club yet.",
-    "title": "All workouts"
+    "empty": "You have no workouts yet."
   },
   "empty": "No favourites yet. Tap the star on a workout and it lands here.",
   "meta": {
@@ -11,10 +10,18 @@
   },
   "resume": "You have a workout in progress.",
   "resumeLink": "Continue the workout",
+  "search": "Search workouts",
+  "searchEmpty": "No workout matches “{{q}}”.",
+  "searchPlaceholder": "Search workouts …",
   "star": {
     "add": "Save as favourite",
     "remove": "Remove favourite"
   },
   "start": "Start workout",
-  "title": "Favourite workouts"
+  "title": "Favourite workouts",
+  "views": {
+    "all": "All workouts",
+    "favorites": "Favourites",
+    "label": "Show"
+  }
 }
