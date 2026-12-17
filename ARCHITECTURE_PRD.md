@@ -92,7 +92,7 @@ Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invari
 
 Mount order note: every mount lives in `server/mountRoutes.ts` — the ONE list, called by the ONE
 entry `worker/src/index.ts` (✅ slice 0: `mountRoutes(app, { supabase, config })`, `onError` → uniform
-500, `notFound` → 404, `GET /api/health` before the wall, `authMiddleware` on `/api/*`). `/public/*`, `/api/health` and `/.well-known/*` (a JSON 404 — the answer MCP clients probing for OAuth metadata need; `run_worker_first` sends the path to the Worker instead of the SPA) are mounted before the `/api/*` auth
+500, `notFound` → 404, `GET /api/health` before the wall, `authMiddleware` on `/api/*`). `/public/*`, `/api/health` and `/.well-known/*` (a JSON 404 — the answer MCP clients probing for OAuth metadata need; `run_worker_first` sends the path to the Worker instead of the SPA) and `GET /video/*` (the product films in `app/public/video/`, read through the `ASSETS` binding and answered with byte ranges by `server/media/range.ts` — Safari needs 206, static assets give 200) are mounted before the `/api/*` auth
 middleware; `/api/v1/mcp` is mounted before `/api/v1`, which is mounted explicitly, last. There is no second entry file and no route-sync
 check (`docs/RUNTIME-PARITY.md`).
 

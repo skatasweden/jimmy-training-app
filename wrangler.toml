@@ -35,9 +35,13 @@ workers_dev = false
 #   run_worker_first:   API + public paths ALWAYS reach the Worker, even if a static file would match
 #                       /.well-known/* too: MCP clients probe it for OAuth metadata and must get the
 #                       Worker's JSON 404, not index.html (server/mountRoutes.ts, docs/EXTERNAL-API.md §3.6)
+#                       /video/* too: the films need byte ranges (206) for Safari, which static
+#                       assets do not answer — the Worker reads them via the ASSETS binding
+#                       (server/media/range.ts)
 [assets]
+binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/public/*", "/.well-known/*"]
+run_worker_first = ["/api/*", "/public/*", "/.well-known/*", "/video/*"]
 
 # Scheduled / background work: none in Phase 1. When one is added: [triggers] crons here (AND in
 # [env.staging]) + a scheduled() export in worker/src/index.ts. Locally cron does not auto-fire —
@@ -79,8 +83,9 @@ workers_dev = true
 routes = []
 
 [env.staging.assets]
+binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/public/*", "/.well-known/*"]
+run_worker_first = ["/api/*", "/public/*", "/.well-known/*", "/video/*"]
 
 [env.staging.observability]
 enabled = true

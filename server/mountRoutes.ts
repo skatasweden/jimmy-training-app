@@ -32,6 +32,7 @@ import { createApiV1Routes } from './api-v1/routes.js'
 import { createMcpRoutes } from './mcp/routes.js'
 import { MCP_PATH } from './middleware/auth.js'
 import type { AppEnv } from './app-env.js'
+import { rangeResponse } from './media/range.js'
 export type { AppEnv } from './app-env.js'
 
 export interface AppDeps {
@@ -66,6 +67,19 @@ export function mountRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
   // has no OAuth — the answer must be a plain JSON 404, never the SPA's index.html (wrangler.toml
   // `run_worker_first` sends /.well-known/* here instead of to the static assets).
   app.all('/.well-known/*', (c) => c.json({ error: 'not_found' }, 404))
+
+  // Product films (`app/public/video/`): static files, but Safari on iPhone needs byte ranges and
+  // Workers Static Assets do not give them — `run_worker_first` sends /video/* here, the file is
+  // read through the ASSETS binding and cut by `rangeResponse()` (server/media/range.ts).
+  app.get('/video/*', async (c) => {
+    const assets = (c.env as { ASSETS?: Fetcher } | undefined)?.ASSETS
+    if (!assets) return c.json({ error: 'not_found' }, 404)
+    const url = new URL(c.req.url)
+    const full = await assets.fetch(new Request(`${url.origin}${url.pathname}`))
+    // An unknown film falls through to the SPA's index.html (not_found_handling) — say 404 instead.
+    if ((full.headers.get('content-type') ?? '').startsWith('text/html')) return c.json({ error: 'not_found' }, 404)
+    return rangeResponse(c.req.raw, full)
+  })
 
   // 3. The auth wall. Everything under /api/* from here on requires a verified caller.
   app.use('/api/*', authMiddleware(config, deps.supabase))
