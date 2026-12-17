@@ -33,7 +33,7 @@ const value = (v: number) => ({ value: v, source: 'entered' as const, measured_o
 const day = (iso: string) => new Intl.DateTimeFormat('sv', { day: 'numeric', month: 'short' }).format(new Date(iso))
 const zones = (withNumbers: boolean): Abilities['zones'] => [1, 2, 3, 4, 5].map((z) => ({
   zone: z, level: (['very_easy', 'easy', 'moderate', 'hard', 'max'] as const)[z - 1]!,
-  bpm: withNumbers ? { min: 100 + z * 10, max: 110 + z * 10 } : null, watts: null, pace_s_per_km: null, rpe: { min: z * 2 - 1, max: z * 2 },
+  bpm: withNumbers ? { min: 100 + z * 10, max: 110 + z * 10 } : null, watts: null, pace_s_per_km: null, rpe: { min: z * 2 - 1, max: z * 2 }, own: { bpm: false, watts: false, pace_s_per_km: false },
 }))
 const squat: ExerciseAbility = { exercise: { id: 'e1', name: 'Knäböj' }, entered: { one_rm_kg: 120, source: 'entered', basis: null, measured_on: null, note: null, updated_at: '2026-11-20T08:00:00Z' }, estimated: null, effective_one_rm_kg: 120, suggestion: null }
 const deadlift: ExerciseAbility = { exercise: { id: 'e2', name: 'Marklyft' }, entered: null, estimated: { one_rm_kg: 116.5, formula: 'epley', from: { weight_kg: 100, reps: 5, session_id: 's1', date: '2026-11-12T10:00:00Z' }, alternatives: { brzycki: 112.5, lombardi: 117.5, oconner: 112.5 } }, effective_one_rm_kg: 116.5, suggestion: null }

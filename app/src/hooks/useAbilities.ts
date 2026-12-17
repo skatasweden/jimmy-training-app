@@ -53,7 +53,15 @@ export interface ZoneRow {
   /** Seconds per km; `min` is the fastest end. */
   pace_s_per_km: Range | null
   rpe: Range
+  /** Which ranges the person set by hand (the rest are worked out from the abilities). */
+  own: Record<ZoneMeasure, boolean>
 }
+
+export type ZoneMeasure = 'bpm' | 'watts' | 'pace_s_per_km'
+/** The bounds the server takes for an own range (server/ability/zones.ts ZONE_MEASURE_BOUNDS). */
+export const ZONE_MEASURE_RANGE: Record<ZoneMeasure, Range> = { bpm: { min: 30, max: 250 }, watts: { min: 1, max: 2000 }, pace_s_per_km: { min: 60, max: 1200 } }
+/** One zone's change: a measure → its own range, null = back to the worked-out one; left out = unchanged. */
+export type OwnZoneInput = Partial<Record<ZoneMeasure, Range | null>>
 
 /** THE abilities shape (GET /api/abilities/:orgId and every write's answer). */
 export interface Abilities {
@@ -107,6 +115,17 @@ export function useSetMetric(orgId: string) {
 export function useSetExerciseMax(orgId: string) {
   return useAbilityWrite(orgId, (p: { exerciseId: string; input: ExerciseMaxInput; measuredOn: string }) =>
     apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${p.exerciseId}`, { method: 'PUT', body: JSON.stringify({ ...p.input, measured_on: p.measuredOn }) }))
+}
+
+/** Set own ranges for one zone (`input` per measure: a range, or null = the worked-out one). */
+export function useSetOwnZone(orgId: string) {
+  return useAbilityWrite(orgId, (p: { zone: number; input: OwnZoneInput }) =>
+    apiJson<Abilities>(`/api/abilities/${orgId}/zones/${p.zone}`, { method: 'PUT', body: JSON.stringify(p.input) }))
+}
+
+/** Put one zone back to the ranges worked out from the abilities. */
+export function useResetOwnZone(orgId: string) {
+  return useAbilityWrite(orgId, (zone: number) => apiJson<Abilities>(`/api/abilities/${orgId}/zones/${zone}`, { method: 'DELETE' }))
 }
 
 /** Remove the entered max of one exercise (an estimate from the logs, if there is one, takes over). */

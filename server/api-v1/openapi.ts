@@ -18,7 +18,7 @@ import { COACH_WARNINGS } from '../coach/script.js'
 import { EQUIPMENT, EXERCISE_DESCRIPTION_MAX, EXERCISE_NAME_MAX, LOAD_TYPES, MOVEMENT_PATTERNS } from '../exercise/validate.js'
 import { EST_DURATION_MAX, EST_DURATION_MIN, ROWS_MAX, WORKOUT_DESCRIPTION_MAX, WORKOUT_NAME_MAX } from '../workout/validate.js'
 import { LOAD_KINDS, PRESCRIPTION_LIMITS } from '../workout/prescription.js'
-import { ZONE_LEVELS } from '../ability/zones.js'
+import { ZONE_LEVELS, ZONE_MEASURE_BOUNDS } from '../ability/zones.js'
 import { ONE_RM_FORMULAS, ONE_RM_REPS_MAX, SYSTEM_FORMULA } from '../ability/formulas.js'
 import { LEARN_WINDOW_DAYS } from '../ability/learn.js'
 import { ABILITY_METRICS, ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.13.0'
+export const V1_VERSION = '1.14.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -115,6 +115,7 @@ const PAGINATION: V1QueryParam[] = [
 const POSITION_PARAM = { schema: { type: 'integer', minimum: 0 }, description: 'Row position in the session\'s snapshot (0-based) — `position` of a coach step.' }
 const SET_NUMBER_PARAM = { schema: { type: 'integer', minimum: 1, maximum: SESSION_LIMITS.setsMax }, description: 'Set number inside the row (1-based) — `set_number` of a coach step. A number above the plan logs an extra set, which must carry what was done (reps, weight_kg, time_s or distance_m) — an empty one is refused (`invalid_sets`), so a coach step\'s `index` sent by mistake is an error, not a silent empty set.' }
 const METRIC_PARAM = { schema: { type: 'string', enum: [...PERSON_METRICS] }, description: `Which ability: ${PERSON_METRICS.map((m) => `${m} (${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit})`).join(', ')}.` }
+const ZONE_PARAM = { schema: { type: 'integer', minimum: 1, maximum: 5 }, description: 'The zone, 1 (very easy) – 5 (max).' }
 const VIEW_PARAM: V1QueryParam = { name: 'view', schema: { type: 'string', enum: [...SESSION_VIEWS], default: 'full' }, description: 'compact = a short answer (`SessionCompact`): the set just written, the progress and `next`, the next set to do with the person\'s own numbers — instead of the whole session (20–30 000 characters). For logging set by set from a chat; the MCP tools use it. Read the whole record with GET /sessions/{id}.' }
 const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', format: 'date' }, description: "The caller's local day (YYYY-MM-DD) for schedule maths. Defaults to today (UTC)." }
 
@@ -290,6 +291,8 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'delete', path: '/requirement-profiles/:id', summary: 'Delete your own profile (1.12.0).', response: { schema: 'Deleted' } },
   { method: 'put', path: '/abilities/metrics/:metric', summary: 'Set one person-level ability (max heart rate, FTP, threshold pace, VO2max, body weight). Replaces the current value.', request: 'AbilityMetricInput', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
   { method: 'delete', path: '/abilities/metrics/:metric', summary: 'Remove one person-level ability. Idempotent.', response: { schema: 'Abilities' }, params: { metric: METRIC_PARAM } },
+  { method: 'put', path: '/abilities/zones/:zone', summary: 'Set your own ranges for one zone (1.14.0) — e.g. zone 2 = 135–148 bpm from a lab test. Each of bpm, watts, pace_s_per_km is { min, max } (your own range, used instead of the one worked out from max heart rate / FTP / threshold pace, in GET /abilities and in every workout\'s guide from the next session on) or null (back to the worked-out range); a measure left out is unchanged. Pace in seconds per km, min = the fast end.', request: 'OwnZoneInput', response: { schema: 'Abilities' }, params: { zone: ZONE_PARAM } },
+  { method: 'delete', path: '/abilities/zones/:zone', summary: 'Back to the worked-out ranges for one zone, all measures (1.14.0). Idempotent.', response: { schema: 'Abilities' }, params: { zone: ZONE_PARAM } },
   { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
   { method: 'delete', path: '/abilities/exercises/:id', summary: 'Remove your entered max in one exercise (id = exercise id) — the estimate from the logs, if any, takes over. Idempotent.', response: { schema: 'Abilities' } },
 
@@ -849,6 +852,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const zoneRow = obj({
     zone: { type: 'integer', minimum: 1, maximum: 5 }, level: { type: 'string', enum: [...ZONE_LEVELS] },
     bpm: nullable(range), watts: nullable(range), pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }), rpe: range,
+    own: { ...obj({ bpm: { type: 'boolean' }, watts: { type: 'boolean' }, pace_s_per_km: { type: 'boolean' } }), description: 'true = the person set this range by hand (PUT /abilities/zones/{zone}); false = worked out from the abilities (1.14.0).' },
   })
   const abilities = obj({
     metrics: { ...obj(Object.fromEntries(PERSON_METRICS.map((m) => [m, nullable(metricValue(m))]))), description: 'Every person-level ability; null when not set.' },
@@ -949,6 +953,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     met_share: nullable({ type: 'number', description: 'Weighted share of the tested items that meet the target (0–1).' }),
     tested: { type: 'integer' }, not_tested: { type: 'integer', description: 'Offer the test (record_test) — never count these as zero.' },
     note: { type: 'string', enum: ['physical_prerequisites_not_skill'], description: 'Always tell the person: the profile measures physical prerequisites, not skill.' },
+  })
+  const ownRange = (unit: string, lo: number, hi: number): Schema => nullable({ ...obj({ min: { type: 'number', minimum: lo, maximum: hi }, max: { type: 'number', minimum: lo, maximum: hi } }, ['min', 'max']), description: `${unit}, ${lo}–${hi}, min ≤ max. null = back to the worked-out range.` })
+  const ownZoneInput = obj({
+    bpm: ownRange('Beats per minute', ZONE_MEASURE_BOUNDS.bpm.min, ZONE_MEASURE_BOUNDS.bpm.max),
+    watts: ownRange('Watts', ZONE_MEASURE_BOUNDS.watts.min, ZONE_MEASURE_BOUNDS.watts.max),
+    pace_s_per_km: ownRange('Seconds per km (min = the fast end)', ZONE_MEASURE_BOUNDS.pace_s_per_km.min, ZONE_MEASURE_BOUNDS.pace_s_per_km.max),
   })
   const abilityMetricInput = obj({
     value: { type: 'number', description: `In the metric's own unit and range: ${PERSON_METRICS.map((m) => `${m} ${METRIC_SPECS[m].min}–${METRIC_SPECS[m].max} ${METRIC_SPECS[m].unit}`).join('; ')}.` },
@@ -1099,7 +1109,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     ActualSet: actualSet, SetLog: setLog, SessionSummary: sessionSummary, Session: session, SessionImportRow: sessionImportRow, SessionImport: sessionImport,
     CurrentSession: currentSession, SessionCompact: sessionCompact, SessionStart: sessionStart, LoggedSet: loggedSet, SessionComplete: sessionComplete, SessionNotes: sessionNotes, SkipRest: skipRestInput, SessionOrder: sessionOrder, SessionSwap: sessionSwap,
     SessionPost: sessionPost, SessionPostInput: sessionPostInput, PostMedia: postMedia,
-    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityCatalog: abilityCatalog, RequirementProfile: profileSummary, RequirementProfileFull: profileFull, RequirementProfileInput: profileInput, RequirementProfilePatch: profilePatch, RequirementProfileItems: profileItemsInput, RequirementProfileGap: profileGapSchema, TestResult: testResult, TestInput: testInput, TestRecorded: testRecorded, OwnTestInput: ownTestInput, CatalogEntry: catalogEntry, AbilityQuestions: abilityQuestions, AnswerInput: answerInput, AnswerResult: answerResult, AbilityMetricInput: abilityMetricInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
+    Abilities: abilities, AbilityHistoryEntry: abilityHistoryEntry, AbilityCatalog: abilityCatalog, RequirementProfile: profileSummary, RequirementProfileFull: profileFull, RequirementProfileInput: profileInput, RequirementProfilePatch: profilePatch, RequirementProfileItems: profileItemsInput, RequirementProfileGap: profileGapSchema, TestResult: testResult, TestInput: testInput, TestRecorded: testRecorded, OwnTestInput: ownTestInput, CatalogEntry: catalogEntry, AbilityQuestions: abilityQuestions, AnswerInput: answerInput, AnswerResult: answerResult, AbilityMetricInput: abilityMetricInput, OwnZoneInput: ownZoneInput, AbilityExerciseMaxInput: abilityExerciseMaxInput, Onboarding: onboarding,
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     ExploreCategory: exploreCategory, ProgramReviews: programReviews, ReviewInput: reviewInput, ReviewWritten: reviewWritten, ReviewRemoved: reviewRemoved, OwnProgramContent: ownProgramContent,

@@ -18,6 +18,7 @@
  * (bodies pass through the same normalisers) · G6 athlete keys self-scoped exactly like the
  * in-app list/read routes · G8 one envelope, engine prose never forwarded, request_id.
  */
+import { deleteOwnZone, setOwnZone } from '../ability/zones-own.js'
 import { Hono } from 'hono'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { AppDeps } from '../mountRoutes.js'
@@ -819,6 +820,16 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const userId = c.get('userId')
     if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
     return abilityAnswer(c, await deleteMetric(supabase, c.get('orgId'), userId, c.req.param('metric')))
+  })
+  app.put('/abilities/zones/:zone', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await setOwnZone(supabase, c.get('orgId'), userId, c.req.param('zone'), await jsonBody(c)))
+  })
+  app.delete('/abilities/zones/:zone', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', PERSON_ONLY)
+    return abilityAnswer(c, await deleteOwnZone(supabase, c.get('orgId'), userId, c.req.param('zone')))
   })
   app.put('/abilities/exercises/:id', boundExercise, async (c) => {
     const userId = c.get('userId')

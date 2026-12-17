@@ -22,6 +22,7 @@
  * Every write answers the fresh AbilitiesDto. The exercise id is bound to the shared list
  * (requireBoundObject) → 404 for an unknown one; an unknown metric is 400 invalid_metric.
  */
+import { deleteOwnZone, setOwnZone } from './zones-own.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
@@ -69,6 +70,19 @@ export function createAbilityRoutes(deps: AppDeps): Hono<AppEnv> {
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
     return respond(c, await deleteMetric(supabase, c.get('orgId'), userId, c.req.param('metric')))
+  })
+
+  app.put('/:orgId/zones/:zone', m, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const body = await c.req.json().catch(() => null)
+    return respond(c, await setOwnZone(supabase, c.get('orgId'), userId, c.req.param('zone'), body))
+  })
+
+  app.delete('/:orgId/zones/:zone', m, async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    return respond(c, await deleteOwnZone(supabase, c.get('orgId'), userId, c.req.param('zone')))
   })
 
   app.put('/:orgId/exercises/:exerciseId', m, boundExercise, async (c) => {

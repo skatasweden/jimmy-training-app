@@ -50,11 +50,11 @@ const full = (): Abilities => ({
   metrics: { max_hr_bpm: value(190), ftp_w: value(250), threshold_pace_s_per_km: value(250), vo2max: null, body_weight_kg: value(78) },
   exercises: [squat, rdl],
   zones: [
-    { zone: 1, level: 'very_easy', bpm: { min: 95, max: 114 }, watts: { min: 100, max: 138 }, pace_s_per_km: { min: 321, max: 385 }, rpe: { min: 1, max: 2 } },
-    { zone: 2, level: 'easy', bpm: { min: 114, max: 133 }, watts: { min: 140, max: 188 }, pace_s_per_km: { min: 284, max: 321 }, rpe: { min: 3, max: 4 } },
-    { zone: 3, level: 'moderate', bpm: { min: 133, max: 152 }, watts: { min: 190, max: 225 }, pace_s_per_km: { min: 263, max: 284 }, rpe: { min: 5, max: 6 } },
-    { zone: 4, level: 'hard', bpm: { min: 152, max: 171 }, watts: { min: 228, max: 263 }, pace_s_per_km: { min: 245, max: 263 }, rpe: { min: 7, max: 8 } },
-    { zone: 5, level: 'max', bpm: { min: 171, max: 190 }, watts: { min: 265, max: 325 }, pace_s_per_km: { min: 217, max: 245 }, rpe: { min: 9, max: 10 } },
+    { zone: 1, level: 'very_easy', bpm: { min: 95, max: 114 }, watts: { min: 100, max: 138 }, pace_s_per_km: { min: 321, max: 385 }, rpe: { min: 1, max: 2 }, own: { bpm: false, watts: false, pace_s_per_km: false } },
+    { zone: 2, level: 'easy', bpm: { min: 114, max: 133 }, watts: { min: 140, max: 188 }, pace_s_per_km: { min: 284, max: 321 }, rpe: { min: 3, max: 4 }, own: { bpm: false, watts: false, pace_s_per_km: false } },
+    { zone: 3, level: 'moderate', bpm: { min: 133, max: 152 }, watts: { min: 190, max: 225 }, pace_s_per_km: { min: 263, max: 284 }, rpe: { min: 5, max: 6 }, own: { bpm: false, watts: false, pace_s_per_km: false } },
+    { zone: 4, level: 'hard', bpm: { min: 152, max: 171 }, watts: { min: 228, max: 263 }, pace_s_per_km: { min: 245, max: 263 }, rpe: { min: 7, max: 8 }, own: { bpm: false, watts: false, pace_s_per_km: false } },
+    { zone: 5, level: 'max', bpm: { min: 171, max: 190 }, watts: { min: 265, max: 325 }, pace_s_per_km: { min: 217, max: 245 }, rpe: { min: 9, max: 10 }, own: { bpm: false, watts: false, pace_s_per_km: false } },
   ],
 })
 const empty = (): Abilities => ({
@@ -84,7 +84,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     const hard = within(screen.getByTestId('zone-row-4'))
     expect(hard.getByText('Hårt')).toBeTruthy()
     expect(hard.getByTestId('zone-bars').getAttribute('data-zone')).toBe('4')
-    expect(hard.getAllByRole('cell').map((c) => c.textContent)).toEqual(['152–171', '228–263', '4:05–4:23', '7–8'])
+    expect(hard.getAllByRole('cell').map((c) => c.textContent)).toEqual(['152–171', '228–263', '4:05–4:23', '7–8', 'Ändra'])
     expect(screen.getAllByRole('row')).toHaveLength(6)
     // the same five zones as a stacked list for a narrow screen
     expect(within(screen.getByTestId('zone-list')).getAllByRole('listitem')).toHaveLength(5)
@@ -233,7 +233,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     state.data = empty()
     renderPage()
     expect(PERSON_LABELS.map((l) => field(l).value)).toEqual(['', '', '', '', ''])
-    expect(within(screen.getByTestId('zone-row-2')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['—', '—', '—', '3–4'])
+    expect(within(screen.getByTestId('zone-row-2')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['—', '—', '—', '3–4', 'Ändra'])
     expect(screen.getByText('Fyll i maxpuls, FTP eller tröskeltempo här ovanför, så räknas zonerna om till dina egna tal.')).toBeTruthy()
     expect(screen.getByText('Inga max ännu. Lägg till ett — eller logga några pass, så räknar appen ut dem av det du lyfter.')).toBeTruthy()
     expect(screen.queryByTestId('strength-rows')).toBeNull()

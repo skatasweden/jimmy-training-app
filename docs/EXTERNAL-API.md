@@ -604,6 +604,17 @@ work, `completed_at` = the last set — instead of the moment it was closed
 (`server/session/times.ts` `finishTimes`). Sets marked `skipped` never feed the estimated max and
 never make the system suggest a lower ability.
 
+### 3.3r 1.14.0 — own zones (2026-12-17, additive)
+
+- `PUT /abilities/zones/{zone}` (zone 1–5) `{ bpm?, watts?, pace_s_per_km? }`, each `{ min, max }`
+  (the person's own range — bpm 30–250, watts 1–2000, pace 60–1200 s/km with `min` = the fast end)
+  or `null` (back to the range worked out from max heart rate / FTP / threshold pace); a measure left
+  out is unchanged. `DELETE /abilities/zones/{zone}` resets the whole zone. Both answer `Abilities`.
+- `GET /abilities` `zones[].own` = `{ bpm, watts, pace_s_per_km }` booleans: which ranges are set by
+  hand. Every guide uses the own range wherever it used the worked-out one; a session freezes it at
+  start (`snapshot.abilities.own_zones`). Errors: `invalid_zone`, `invalid_body`, `invalid_range`.
+- MCP: `set_own_zone`, `reset_own_zone`. One engine: `server/ability/zones-own.ts`.
+
 ### 3.3q 1.13.0 — skip a question after a session (2026-12-17, additive)
 
 `POST /sessions/:id/questions/:exercise_id` takes `{ "answer": "skip" }` besides the question's own
