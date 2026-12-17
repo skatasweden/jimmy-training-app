@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -7,12 +9,33 @@ import { apiErrorText } from '@/lib/api-errors'
 import {
   useAbilityCatalog, useCopyProfile, useDeleteProfile, useProfileGap,
   type CatalogAbility, type GapItem, type ProfileLevel,
+  profileKeys,
 } from '@/hooks/useRequirementProfiles'
+import { useAbilityCatalog as useTestCatalog, type CatalogEntry } from '@/hooks/useAbilityTests'
+import { TestSheet } from '@/features/train/abilities/TestsSection'
+import { MaxSheet } from '@/features/train/abilities/AbilitySheets'
+import { barPlace } from './target-bar'
 import { Segmented } from '@/components/ui/Segmented'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CARD, DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/components/soft/soft'
 import { DraftTag } from './ProfilesPage'
-import { profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
+import { levelName, profileDescription, profileName, useItemName, useLang, useValueText } from './profile-text'
+
+/** The filter over the tested items (Erik 2026-12-16): all of them, the ones under the requirement, the ones that meet it. */
+const SHOW = ['all', 'weak', 'strong'] as const
+type Show = (typeof SHOW)[number]
+
+/** Weaknesses: under the requirement, the biggest gap first. Strengths: met, the furthest over first. */
+function filterItems(items: GapItem[], show: Show, catalog: CatalogAbility[] | undefined): GapItem[] {
+  if (show === 'all') return items
+  if (show === 'weak') return items.filter((i) => i.status_vs_target === 'gap').sort((a, b) => (b.shortfall ?? 0) - (a.shortfall ?? 0))
+  const over = (i: GapItem) => {
+    if (i.value === null || i.target_value === null) return 0
+    const e = catalog?.find((c) => c.key === i.ability_key)
+    return barPlace(i.value, i.target_value, i.better, e ? e.max - e.min : 1).off
+  }
+  return items.filter((i) => i.status_vs_target === 'met').sort((a, b) => over(b) - over(a))
+}
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'text-[0.85rem] leading-[1.45] text-muted'
@@ -28,7 +51,9 @@ function countedSide(item: GapItem, catalog: CatalogAbility[] | undefined): 'lef
 /**
  * `/o/:orgId/train/profiles/:profileId` — the gap to one profile at one level: the three items
  * that give the most right now, then every item with your value, the target and how close you are,
- * then what you have not tested (never counted as zero) with a way to the Förmåga page to test it.
+ * then what you have not tested (never counted as zero). Each item is a bar with the requirement in
+ * the middle — under to the left, over to the right (Erik 2026-12-16); a missing value is entered
+ * right here, in the same sheets as the Förmåga page, or by your AI.
  * The gap is the server's (`GET /profiles/:id?level=`); nothing is worked out here.
  */
 export function ProfileGapPage() {
@@ -44,6 +69,8 @@ export function ProfileGapPage() {
   const copy = useCopyProfile(orgId)
   const remove = useDeleteProfile(orgId)
   const [confirming, setConfirming] = useState(false)
+  const [entering, setEntering] = useState<GapItem | null>(null)
+  const [show, setShow] = useState<Show>('all')
   const [actionError, setActionError] = useState<string | null>(null)
 
   const data = gap.data
@@ -65,6 +92,7 @@ export function ProfileGapPage() {
   const focus = data.focus.map((id) => byId.get(id)).filter((i): i is GapItem => !!i)
   const tested = data.items.filter((i) => i.status_vs_target !== 'not_tested')
   const untested = data.items.filter((i) => i.status_vs_target === 'not_tested')
+  const shown = filterItems(tested, show, catalog.data)
 
   async function onCopy() {
     setActionError(null)
@@ -87,15 +115,14 @@ export function ProfileGapPage() {
       <h1 className="mb-3 mt-2 text-[clamp(2rem,1.5rem+2vw,2.6rem)]">{profileName(p, lang)}</h1>
       {isApp && p.status === 'draft' ? <div className="mb-3"><DraftTag /></div> : null}
       {description ? <p className="mb-4 text-[0.95rem] leading-[1.6] text-muted">{description}</p> : null}
-      {isApp && p.status === 'draft' ? <p className={`mb-4 ${META}`}>{t('profiles:gap.draftNote')}</p> : null}
       <p className="mb-6 border-l-2 border-accent pl-4 text-[0.92rem] leading-[1.5] text-ink" data-testid="profile-note">{t('profiles:gap.note')}</p>
 
       {p.levels.length > 1 ? (
         <div className="mb-6">
-          <Segmented size="lg" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => t(`profiles:levels.${l}`)} />
+          <Segmented size="lg" label={t('profiles:gap.level')} options={p.levels} value={data.level} onChange={setLevel} render={(l) => levelName(p, l, t)} />
         </div>
       ) : (
-        <p className={`mb-6 ${META}`}>{t('profiles:gap.level')}: {t(`profiles:levels.${data.level}`)}</p>
+        <p className={`mb-6 ${META}`}>{t('profiles:gap.level')}: {levelName(p, data.level, t)}</p>
       )}
 
       {data.items.length === 0 ? <EmptyState text={t('profiles:gap.empty')} /> : (
@@ -117,20 +144,25 @@ export function ProfileGapPage() {
           ) : null}
 
           {tested.length > 0 ? (
-            <section aria-labelledby="profile-all">
+            <section aria-labelledby="profile-all" className={`${CARD} p-5`}>
               <h2 id="profile-all" className={`mb-4 ${H2}`}>{t('profiles:gap.all')}</h2>
-              <ul className="m-0 list-none border-t border-line p-0" data-testid="profile-items">
-                {tested.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data} showSource={isApp} />)}
-              </ul>
+              <div className="mb-4">
+                <Segmented label={t('profiles:gap.show')} options={SHOW} value={show} onChange={setShow} render={(o) => t(`profiles:gap.shows.${o}`)} />
+              </div>
+              {shown.length === 0 ? <p className={META} data-testid="profile-items-empty">{t(`profiles:gap.showsEmpty.${show}`)}</p> : (
+                <ul className="m-0 list-none p-0" data-testid="profile-items">
+                  {shown.map((i) => <ItemRow key={i.id} item={i} catalog={catalog.data}/>)}
+                </ul>
+              )}
             </section>
           ) : null}
 
           {untested.length > 0 ? (
-            <section aria-labelledby="profile-untested" data-testid="profile-untested">
+            <section aria-labelledby="profile-untested" className={`${CARD} p-5`} data-testid="profile-untested">
               <h2 id="profile-untested" className={`mb-1 ${H2}`}>{t('profiles:gap.notTested')}</h2>
               <p className={`mb-4 ${META}`}>{t('profiles:gap.notTestedLead')}</p>
-              <ul className="m-0 list-none border-t border-line p-0">
-                {untested.map((i) => <UntestedRow key={i.id} item={i} catalog={catalog.data} />)}
+              <ul className="m-0 list-none p-0">
+                {untested.map((i) => <UntestedRow key={i.id} item={i} catalog={catalog.data} onEnter={setEntering} />)}
               </ul>
             </section>
           ) : null}
@@ -158,95 +190,133 @@ export function ProfileGapPage() {
         ) : null}
         {actionError ? <p role="alert" className="text-[0.85rem] text-danger">{actionError}</p> : null}
       </div>
+      {entering && orgId ? <EnterSheet orgId={orgId} item={entering} onClose={() => setEntering(null)} /> : null}
     </>
   )
 }
 
-/** Your value and the target as one line: "Du 1,09 · Mål 1,25 × kroppsvikt". */
-function useValueLine() {
+/** What the (i) under an item says: how the test is done, and which side counts for a sided one. */
+function useItemInfo(catalog: CatalogAbility[] | undefined) {
   const { t } = useTranslation('profiles')
-  const text = useValueText()
-  return (item: GapItem) => {
-    const target = item.target_value === null ? t('gap.noTarget') : `${t('gap.target')} ${text(item.target_value, item.unit)}`
-    if (item.value === null) return target
-    return `${t('gap.you')} ${text(item.value, item.unit)} · ${target}`
+  const lang = useLang()
+  return (item: GapItem): string[] => {
+    const entry = item.exercise ? undefined : catalog?.find((c) => c.key === item.ability_key)
+    const how = entry ? (entry.texts[lang] ?? entry.texts.en ?? entry.texts.sv)?.instructions : undefined
+    const side = countedSide(item, catalog)
+    return [how, side ? t(side === 'left' ? 'gap.sideLeft' : 'gap.sideRight') : null].filter((x): x is string => !!x)
   }
 }
 
-function SideNote({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
+/**
+ * One item's head: the name, your value on the right, and an (i) that opens the test's own words —
+ * the explanation is there for whoever wants it, never in the way (Erik 2026-12-16).
+ */
+function ItemHead({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const { t } = useTranslation('profiles')
-  const side = countedSide(item, catalog)
-  return side ? <p className="mt-0.5 text-[0.82rem] text-faint">{t(side === 'left' ? 'gap.sideLeft' : 'gap.sideRight')}</p> : null
+  const name = useItemName(catalog)
+  const text = useValueText()
+  const info = useItemInfo(catalog)(item)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
+        {item.value !== null ? <span className="shrink-0 font-display text-[1.05rem] tabular-nums text-ink" data-testid="item-value">{text(item.value, item.unit)}</span> : null}
+        {info.length > 0 ? (
+          <button type="button" aria-expanded={open} aria-label={t('gap.info', { name: name(item) })} onClick={() => setOpen((o) => !o)}
+            className={`-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? 'text-ink' : 'text-faint'}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[0.72rem] font-semibold italic ${open ? 'border-ink bg-ink text-paper' : 'border-current'}`} aria-hidden="true">i</span>
+          </button>
+        ) : null}
+      </div>
+      {open ? <div className="mt-2 space-y-1 text-[0.85rem] leading-[1.5] text-muted" data-testid="item-info">{info.map((x) => <p key={x}>{x}</p>)}</div> : null}
+    </>
+  )
 }
 
-/** How close: a thin bar (full = met) and a word — "Uppnått" or "12 % kvar". Never red. */
-function Closeness({ item }: { item: GapItem }) {
+/**
+ * The requirement as the middle of a bar, its value under the line: your dot lands left of it when
+ * you are under, right of it when you are over. The distance stands on the dot's side — calm ink under
+ * ("−20 %"), green over ("+9 %") — never red, under is a direction, not a failure — so the bar explains itself without words (Erik 2026-12-16).
+ * Without a value the bar is drawn empty, so the requirement still shows where it sits.
+ */
+function TargetBar({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   const { t } = useTranslation('profiles')
-  if (item.status_vs_target === 'no_target' || item.shortfall === null) return null
+  const text = useValueText()
+  if (item.target_value === null) return null
+  const entry = catalog?.find((c) => c.key === item.ability_key)
+  const range = entry ? entry.max - entry.min : 1
+  const place = item.value === null ? null : barPlace(item.value, item.target_value, item.better, range)
   const met = item.status_vs_target === 'met'
-  const share = met ? 1 : Math.max(0, Math.min(1, 1 - item.shortfall))
+  const percent = place ? Math.round(Math.abs(place.off) * 100) : 0
+  const from = place ? Math.min(place.pos, 0.5) : 0.5
+  const to = place ? Math.max(place.pos, 0.5) : 0.5
+  const tone = met ? 'bg-accent' : 'bg-ink'
   return (
-    <div className="mt-2 flex items-center gap-3">
-      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-paper-3" aria-hidden="true">
-        <div className={`h-full rounded-full ${met ? 'bg-accent' : 'bg-muted'}`} style={{ width: `${Math.round(share * 100)}%` }} />
+    <div className="mt-3" data-testid="target-bar" data-pos={place ? place.pos.toFixed(2) : undefined}>
+      <div className="relative h-5" aria-hidden="true">
+        <div className={`absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full ${place ? 'bg-paper-3' : 'border border-dashed border-line bg-transparent'}`} />
+        {place ? <div className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${tone}`} style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} /> : null}
+        <div className="absolute left-1/2 top-0 h-5 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
+        {place ? <div className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper ${tone}`} style={{ left: `${place.pos * 100}%` }} /> : null}
       </div>
-      <span className={`shrink-0 whitespace-nowrap text-[0.85rem] font-medium tabular-nums ${met ? 'text-accent' : 'text-muted'}`}>
-        {met ? `✓ ${t('gap.met')}` : t('gap.left', { percent: Math.max(1, Math.round(item.shortfall * 100)) })}
-      </span>
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[0.85rem] font-semibold leading-[1.3] tabular-nums">
+        <span className="text-ink" data-testid={place && !met ? 'target-word' : undefined}>{place && !met ? t('gap.minus', { percent: Math.max(1, percent) }) : ''}</span>
+        <span className="text-center font-medium text-ink" aria-label={t('gap.requirement', { value: text(item.target_value, item.unit) })}>{text(item.target_value, item.unit)}</span>
+        <span className="text-right text-accent" data-testid={place && met ? 'target-word' : undefined}>{place && met ? (percent === 0 ? '✓' : t('gap.plus', { percent })) : ''}</span>
+      </div>
     </div>
   )
 }
 
 function FocusRow({ item, n, catalog }: { item: GapItem; n: number; catalog: CatalogAbility[] | undefined }) {
-  const name = useItemName(catalog)
-  const line = useValueLine()
   return (
     <li className="flex gap-3">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[0.9rem] font-semibold text-accent">{n}</span>
       <div className="min-w-0 flex-1">
-        <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
-        <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
-        <SideNote item={item} catalog={catalog} />
-        <Closeness item={item} />
+        <ItemHead item={item} catalog={catalog} />
+        <TargetBar item={item} catalog={catalog} />
       </div>
     </li>
   )
 }
 
-function ItemRow({ item, catalog, showSource }: { item: GapItem; catalog: CatalogAbility[] | undefined; showSource: boolean }) {
-  const { t } = useTranslation('profiles')
-  const name = useItemName(catalog)
-  const line = useValueLine()
+function ItemRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
   return (
-    <li className="border-b border-line py-4">
-      <p className="font-display text-[1.1rem] leading-[1.2] text-ink">{name(item)}</p>
-      <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
-      <SideNote item={item} catalog={catalog} />
-      <Closeness item={item} />
-      {showSource ? <SourceLine item={item} /> : <p className="mt-1 text-[0.8rem] text-faint">{t('gap.weight', { weight: item.weight })}</p>}
+    <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0">
+      <ItemHead item={item} catalog={catalog} />
+      <TargetBar item={item} catalog={catalog} />
     </li>
   )
 }
 
-/** Where an app profile's target comes from, plainly. */
-function SourceLine({ item }: { item: GapItem }) {
-  const { t } = useTranslation('profiles')
-  const parts = [t('gap.source', { source: t(`sources.${item.source}`) }), item.source_note, t('gap.weight', { weight: item.weight })].filter(Boolean)
-  return <p className="mt-1 text-[0.8rem] leading-[1.4] text-faint">{parts.join(' · ')}</p>
-}
-
-function UntestedRow({ item, catalog }: { item: GapItem; catalog: CatalogAbility[] | undefined }) {
+function UntestedRow({ item, catalog, onEnter }: { item: GapItem; catalog: CatalogAbility[] | undefined; onEnter: (item: GapItem) => void }) {
   const { t } = useTranslation('profiles')
   const href = useOrgHref()
-  const name = useItemName(catalog)
-  const line = useValueLine()
   return (
-    <li className="flex min-h-[64px] items-center gap-4 border-b border-line py-3">
-      <div className="min-w-0 flex-1">
-        <p className="font-display text-[1.05rem] leading-[1.2] text-ink">{name(item)}</p>
-        <p className="mt-0.5 text-[0.88rem] tabular-nums text-muted">{line(item)}</p>
+    <li className="border-b border-line py-4 first:pt-0 last:border-b-0 last:pb-0" data-testid="untested-row">
+      <ItemHead item={item} catalog={catalog} />
+      <TargetBar item={item} catalog={catalog} />
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" className={START_SMALL} onClick={() => onEnter(item)}>{t('gap.enter')}</button>
+        <Link to={href('/train/connect')} className={QUIET_SMALL}>{t('gap.askAi')}</Link>
       </div>
-      <Link to={href('/train/abilities')} className={START_SMALL}>{t('gap.test')}</Link>
     </li>
   )
+}
+
+/**
+ * Entering a missing value from the gap page: a test in the test sheet, a max of an exercise in the
+ * max sheet — the Förmåga page's own sheets, so there is one way to save. When it closes, the gap
+ * is asked for again.
+ */
+function EnterSheet({ orgId, item, onClose }: { orgId: string; item: GapItem; onClose: () => void }) {
+  const qc = useQueryClient()
+  const tests = useTestCatalog(orgId)
+  const close = () => { void qc.invalidateQueries({ queryKey: profileKeys.root(orgId) }); onClose() }
+  if (item.exercise) {
+    return createPortal(<MaxSheet orgId={orgId} start={{ exercise: { id: item.exercise.id, name: item.exercise.name }, entered: null }} listed={[]} onClose={close} />, document.body)
+  }
+  const entry: CatalogEntry | undefined = tests.data?.find((e) => e.key === item.ability_key)
+  return entry ? createPortal(<TestSheet orgId={orgId} entry={entry} onClose={close} />, document.body) : null
 }

@@ -46,37 +46,45 @@
   },
   "gap": {
     "all": "Kaikki vaatimukset",
+    "askAi": "Pyydä tekoälyä",
     "back": "Kaikki vaatimusprofiilit",
     "confirmDelete": "Poistetaanko profiili? Sitä ei saa takaisin.",
     "confirmYes": "Kyllä, poista",
-    "copy": "Kopioi omiin profiileihin",
+    "copy": "Luo oma vaatimusprofiili tämän pohjalta",
     "delete": "Poista",
-    "draftNote": "Tavoitearvot ovat luonnos, eikä niitä ole vielä tarkistettu.",
     "edit": "Muokkaa",
     "empty": "Profiilissa ei ole vaatimuksia tällä tasolla.",
+    "enter": "Syötä",
     "focus": "Tästä on eniten hyötyä juuri nyt",
     "focusEmpty": "Saavutat tavoitteen kaikessa, mitä olet testannut.",
-    "left": "{{percent}} % jäljellä",
+    "info": "Tietoa: {{name}}",
     "level": "Taso",
-    "met": "Saavutettu",
     "metShare": "{{percent}} % testatuista saavuttaa tavoitteen",
-    "noTarget": "Ei tavoitetta",
+    "minus": "−{{percent}} %",
     "notTested": "Testaamatta",
-    "notTestedLead": "Testaa ne nähdäksesi, kuinka lähellä olet. Niitä ei lasketa ennen kuin ne on testattu.",
+    "notTestedLead": "Niitä ei lasketa ennen kuin niillä on arvo.",
     "note": "Profiili mittaa fyysisiä edellytyksiä, ei taitoa.",
+    "plus": "+{{percent}} %",
+    "requirement": "Vaatimus {{value}}",
+    "show": "Näytä",
+    "shows": {
+      "all": "Kaikki",
+      "strong": "Vahvuudet",
+      "weak": "Heikkoudet"
+    },
+    "showsEmpty": {
+      "strong": "Mitään vaatimusta ei ole vielä täytetty.",
+      "weak": "Täytät vaatimuksen kaikessa, mitä olet testannut."
+    },
     "sideLeft": "Vasen puoli lasketaan",
     "sideRight": "Oikea puoli lasketaan",
-    "source": "Lähde: {{source}}",
-    "target": "Tavoite",
-    "test": "Testaa",
-    "tested": "Testattu: {{tested}}/{{total}}",
-    "weight": "Paino {{weight}}/5",
-    "you": "Sinä"
+    "tested": "Testattu: {{tested}}/{{total}}"
   },
   "levels": {
     "competitive": "Kilpailu",
     "elite": "Huippu",
-    "recreational": "Kuntoilu"
+    "recreational": "Kuntoilu",
+    "starter": "Aloitus"
   },
   "list": {
     "app": "Sovelluksen profiilit",

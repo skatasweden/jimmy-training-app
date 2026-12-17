@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { apiErrorText } from '@/lib/api-errors'
 import { formatNumber } from '@/lib/number'
 import { localDay } from '@/lib/day'
-import { parseNum } from '@/lib/session'
+import { CLOCK_FROM_S, formatClock, isClock, parseTestValue } from '@/lib/test-time'
 import {
   ABILITY_CATEGORIES, catalogText, useAbilityCatalog, useAbilityTests, useRecordTest, useRemoveTest, useRestoreTest,
   type CatalogEntry, type TestInput, type TestResult,
@@ -43,13 +43,13 @@ export function useCurrentText() {
   return (e: CatalogEntry): string | null => {
     const c = e.current
     if (!c) return null
-    const n = (x: number) => formatNumber(x, i18n.language)
+    const n = (x: number) => (isClock(x, e.unit) ? formatClock(x) : formatNumber(x, i18n.language))
     const unit = unitOf(e.unit)
     if (e.sided) {
       const parts = [c.left !== null ? `${t('tests.leftShort')} ${n(c.left)}` : null, c.right !== null ? `${t('tests.rightShort')} ${n(c.right)}` : null].filter(Boolean)
       return parts.length ? `${parts.join(' · ')} ${unit}` : null
     }
-    return c.value !== null ? `${n(c.value)} ${unit}` : null
+    return c.value !== null ? (isClock(c.value, e.unit) ? n(c.value) : `${n(c.value)} ${unit}`) : null
   }
 }
 
@@ -138,13 +138,14 @@ export function TestSheet({ orgId, entry, onClose }: { orgId: string; entry: Cat
   const measured = useMeasuredOn()
   const [error, setError] = useState<{ on: 'value' | 'day' | 'save'; text: string } | null>(null)
   const id = (s: string) => `test-${entry.key}-${s}`
-  const negative = entry.min < 0
+  // a result below zero, or a time typed as a clock ("7:45"), needs the full keyboard: a phone's decimal pad has neither a minus nor a colon
+  const negative = entry.min < 0 || (entry.unit === 's' && entry.max >= CLOCK_FROM_S)
   const rangeText = t('abilities:tests.errors.range', { min: formatNumber(entry.min, i18n.language), max: formatNumber(entry.max, i18n.language), unit })
 
   /** A filled field as a number in range; undefined when empty; null when it is not a number in range. */
   function read(raw: string): number | undefined | null {
     if (raw.trim() === '') return undefined
-    const n = parseNum(raw.replace('−', '-'))
+    const n = parseTestValue(raw)
     return n !== null && n >= entry.min && n <= entry.max ? n : null
   }
 
@@ -238,12 +239,12 @@ function TestHistory({ orgId, entry, unit }: { orgId: string; entry: CatalogEntr
           {list.map((r) => (
             <li key={r.id} className="flex min-h-[56px] items-center gap-3 py-2" data-testid="test-result">
               <span className={`min-w-0 flex-1 ${isRemoved(r.id) ? 'text-faint line-through' : ''}`}>
-                <span className="block font-display text-[1.1rem] tabular-nums text-ink">{formatNumber(r.value, i18n.language)} {unit}{sideWord(r) ? <span className="font-sans text-[0.85rem] text-muted"> · {sideWord(r)}</span> : null}</span>
+                <span className="block font-display text-[1.1rem] tabular-nums text-ink">{isClock(r.value, entry.unit) ? formatClock(r.value) : `${formatNumber(r.value, i18n.language)} ${unit}`}{sideWord(r) ? <span className="font-sans text-[0.85rem] text-muted"> · {sideWord(r)}</span> : null}</span>
                 <span className={`block ${META}`}>{longDay(r.tested_on, i18n.language)}</span>
               </span>
               {isRemoved(r.id)
                 ? <button type="button" className={QUIET_SMALL} disabled={restore.isPending} onClick={() => void onRestore(r)}>{t('abilities:tests.undo')}</button>
-                : <button type="button" className={QUIET_SMALL} disabled={remove.isPending} onClick={() => void onRemove(r)} aria-label={t('abilities:tests.removeLabel', { value: `${formatNumber(r.value, i18n.language)} ${unit}`, date: longDay(r.tested_on, i18n.language) })}>{t('abilities:tests.remove')}</button>}
+                : <button type="button" className={QUIET_SMALL} disabled={remove.isPending} onClick={() => void onRemove(r)} aria-label={t('abilities:tests.removeLabel', { value: isClock(r.value, entry.unit) ? formatClock(r.value) : `${formatNumber(r.value, i18n.language)} ${unit}`, date: longDay(r.tested_on, i18n.language) })}>{t('abilities:tests.remove')}</button>}
             </li>
           ))}
         </ul>

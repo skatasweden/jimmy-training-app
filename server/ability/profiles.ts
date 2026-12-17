@@ -1,6 +1,6 @@
 /**
  * Requirement profiles (the owner's list 2026-12-16 §6): what a sport asks of the body, ability
- * by ability, per level (recreational / competitive / elite) — and the person's gap to it.
+ * by ability, per level (starter / recreational / competitive / elite) — and the person's gap to it.
  *
  *   system profiles   made by the app (Puckelpist, Klättring …); their targets are drafts until
  *                     reviewed ("Utkast – inte granskat"); read-only — copy one to change it
@@ -20,7 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { comparableValue, readCatalogRows, readCurrentValues, toNumber, type CatalogRow } from './catalog.js'
 import { readAbilityRows } from './read.js'
 
-export const LEVELS = ['recreational', 'competitive', 'elite'] as const
+export const LEVELS = ['starter', 'recreational', 'competitive', 'elite'] as const
 export type Level = (typeof LEVELS)[number]
 const SOURCES = ['research', 'coach', 'ai'] as const
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -40,6 +40,7 @@ interface ProfileRow {
   status: 'draft' | 'approved'
   visibility: 'private' | 'followers' | 'public'
   copied_from: string | null
+  level_names: Partial<Record<Level, string>> | null
   created_at: string
   updated_at: string
 }
@@ -62,7 +63,7 @@ interface ItemRow {
   exercises?: { id: string; name: string; translations: Tr | null } | Array<{ id: string; name: string; translations: Tr | null }> | null
 }
 
-const PROFILE_COLUMNS = 'id, kind, owner_user_id, name, description, translations, status, visibility, copied_from, created_at, updated_at'
+const PROFILE_COLUMNS = 'id, kind, owner_user_id, name, description, translations, status, visibility, copied_from, level_names, created_at, updated_at'
 const ITEM_COLUMNS = 'id, ability_key, exercise_id, per_body_weight, level, target_value, weight, source, source_note, sex, age_min, age_max, status, sort, exercises(id, name, translations)'
 
 export interface ProfileSummaryDto {
@@ -78,6 +79,8 @@ export interface ProfileSummaryDto {
   copied_from: string | null
   /** The levels the profile has targets for. */
   levels: Level[]
+  /** The profile's own names of its levels (a climbing grade band, "V0–V2"); a missing one = the app's word. */
+  level_names: Partial<Record<Level, string>>
   items: number
   updated_at: string
 }
@@ -144,7 +147,7 @@ function toSummary(p: ProfileRow, items: Array<{ level: Level }>, userId: string
   const levels = LEVELS.filter((l) => items.some((i) => i.level === l))
   return {
     id: p.id, kind: p.kind, own: p.owner_user_id === userId, name: p.name, description: p.description, translations: p.translations ?? {},
-    status: p.status, copied_from: p.copied_from, levels, items: items.length, updated_at: p.updated_at,
+    status: p.status, copied_from: p.copied_from, levels, level_names: p.level_names ?? {}, items: items.length, updated_at: p.updated_at,
   }
 }
 
@@ -271,6 +274,13 @@ function normalizeMeta(body: Record<string, unknown>, partial: boolean): { ok: t
     }
     out.translations = t
   }
+  if ('level_names' in body) {
+    const n = body.level_names
+    if (!isObject(n) || Object.entries(n).some(([k, v]) => !(LEVELS as readonly string[]).includes(k) || typeof v !== 'string' || !v.trim() || v.length > 24)) {
+      return { ok: false, status: 400, error: 'invalid_level_names', message: `level_names is { "<level>": "<name of at most 24 characters>" } for the levels ${LEVELS.join(', ')}.` }
+    }
+    out.level_names = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, (v as string).trim()]))
+  }
   if ('status' in body) {
     if (body.status !== 'draft' && body.status !== 'approved') return { ok: false, status: 400, error: 'invalid_status', message: 'status is "draft" or "approved".' }
     out.status = body.status
@@ -295,7 +305,7 @@ async function normalizeItems(supabase: SupabaseClient, userId: string, raw: unk
     if (isLift !== (typeof exerciseId === 'string' && UUID_RE.test(exerciseId))) return { ok: false, status: 400, error: 'invalid_exercise_id', message: `${at}: one_rm_kg needs exercise_id (a lift); any other ability has none.` }
     const perBw = it.per_body_weight === true
     if (perBw && !isLift) return { ok: false, status: 400, error: 'invalid_per_body_weight', message: `${at}: per_body_weight is for one_rm_kg only (target 1.5 = 1.5 × body weight).` }
-    if (typeof it.level !== 'string' || !(LEVELS as readonly string[]).includes(it.level)) return { ok: false, status: 400, error: 'invalid_level', message: `${at}.level is recreational, competitive or elite.` }
+    if (typeof it.level !== 'string' || !(LEVELS as readonly string[]).includes(it.level)) return { ok: false, status: 400, error: 'invalid_level', message: `${at}.level is starter, recreational, competitive or elite.` }
     const target = it.target_value
     if (target !== null && (typeof target !== 'number' || !Number.isFinite(target) || Math.abs(target) > 99_999_999)) return { ok: false, status: 400, error: 'invalid_target', message: `${at}.target_value is a number in ${perBw ? '× body weight' : cat.unit}, or null.` }
     const weight = it.weight === undefined ? 3 : it.weight
@@ -377,7 +387,7 @@ export async function copyProfile(supabase: SupabaseClient, orgId: string, userI
   if (!p) return { ok: false, status: 404, error: 'not_found' }
   const { data, error } = await supabase.from('requirement_profiles').insert({
     kind: 'user', org_id: orgId, owner_user_id: userId, name: p.row.name.slice(0, 120), description: p.row.description,
-    translations: p.row.translations ?? {}, status: 'draft', copied_from: p.row.id,
+    translations: p.row.translations ?? {}, level_names: p.row.level_names ?? {}, status: 'draft', copied_from: p.row.id,
   }).select('id').single()
   if (error || !data) return { ok: false, status: 500, error: 'write_failed' }
   const newId = (data as { id: string }).id

@@ -46,37 +46,45 @@
   },
   "gap": {
     "all": "All requirements",
+    "askAi": "Ask your AI",
     "back": "All requirement profiles",
     "confirmDelete": "Delete the profile? It cannot be brought back.",
     "confirmYes": "Yes, delete",
-    "copy": "Copy to my profiles",
+    "copy": "Create your own profile from this one",
     "delete": "Delete",
-    "draftNote": "The targets are a draft and have not been reviewed yet.",
     "edit": "Edit",
     "empty": "The profile has no requirements at this level.",
+    "enter": "Enter",
     "focus": "What gives the most right now",
     "focusEmpty": "You meet the target in everything you have tested.",
-    "left": "{{percent}} % to go",
+    "info": "About {{name}}",
     "level": "Level",
-    "met": "Met",
     "metShare": "{{percent}} % of what you tested meets the target",
-    "noTarget": "No target set",
+    "minus": "−{{percent}} %",
     "notTested": "Not tested",
-    "notTestedLead": "Test them to see how close you are. They do not count until they are tested.",
+    "notTestedLead": "They do not count until they have a value.",
     "note": "The profile measures physical prerequisites, not skill.",
+    "plus": "+{{percent}} %",
+    "requirement": "Requirement {{value}}",
+    "show": "Show",
+    "shows": {
+      "all": "All",
+      "strong": "Strengths",
+      "weak": "Weaknesses"
+    },
+    "showsEmpty": {
+      "strong": "No requirement is met yet.",
+      "weak": "You meet the requirement in everything you have tested."
+    },
     "sideLeft": "Left side counts",
     "sideRight": "Right side counts",
-    "source": "Source: {{source}}",
-    "target": "Target",
-    "test": "Test",
-    "tested": "Tested: {{tested}} of {{total}}",
-    "weight": "Weight {{weight}} of 5",
-    "you": "You"
+    "tested": "Tested: {{tested}} of {{total}}"
   },
   "levels": {
     "competitive": "Competitive",
     "elite": "Elite",
-    "recreational": "Recreational"
+    "recreational": "Recreational",
+    "starter": "Start"
   },
   "list": {
     "app": "The app's profiles",

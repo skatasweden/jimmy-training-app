@@ -46,37 +46,45 @@
   },
   "gap": {
     "all": "Alla krav",
+    "askAi": "Be din AI",
     "back": "Alla kravprofiler",
     "confirmDelete": "Radera profilen? Den går inte att få tillbaka.",
     "confirmYes": "Ja, radera",
-    "copy": "Kopiera till mina profiler",
+    "copy": "Skapa egen kravprofil utifrån den här",
     "delete": "Radera",
-    "draftNote": "Målvärdena är ett utkast och har inte granskats än.",
     "edit": "Redigera",
     "empty": "Profilen har inga krav på den här nivån.",
+    "enter": "Lägg in",
     "focus": "Det här ger mest just nu",
     "focusEmpty": "Du når målet i allt du har testat.",
-    "left": "{{percent}} % kvar",
+    "info": "Om {{name}}",
     "level": "Nivå",
-    "met": "Uppnått",
     "metShare": "{{percent}} % av det testade når målet",
-    "noTarget": "Inget mål satt",
+    "minus": "−{{percent}} %",
     "notTested": "Inte testat",
-    "notTestedLead": "Testa dem för att se hur nära du är. De räknas inte förrän de är testade.",
+    "notTestedLead": "De räknas inte förrän de har ett värde.",
     "note": "Profilen mäter fysiska förutsättningar, inte skicklighet.",
+    "plus": "+{{percent}} %",
+    "requirement": "Krav {{value}}",
+    "show": "Visa",
+    "shows": {
+      "all": "Alla",
+      "strong": "Styrkor",
+      "weak": "Svagheter"
+    },
+    "showsEmpty": {
+      "strong": "Inget krav är nått än.",
+      "weak": "Du når kravet i allt du har testat."
+    },
     "sideLeft": "Vänster sida räknas",
     "sideRight": "Höger sida räknas",
-    "source": "Källa: {{source}}",
-    "target": "Mål",
-    "test": "Testa",
-    "tested": "Testat: {{tested}} av {{total}}",
-    "weight": "Vikt {{weight}} av 5",
-    "you": "Du"
+    "tested": "Testat: {{tested}} av {{total}}"
   },
   "levels": {
     "competitive": "Tävling",
     "elite": "Elit",
-    "recreational": "Motion"
+    "recreational": "Motion",
+    "starter": "Start"
   },
   "list": {
     "app": "Appens profiler",

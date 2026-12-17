@@ -283,7 +283,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/requirement-profiles', summary: 'The requirement profiles you can use (1.12.0): the app\'s own (kind system — targets may be drafts) and yours. A profile says what a sport asks of the body, ability by ability, per level.', response: { schema: 'RequirementProfile', list: true } },
   { method: 'post', path: '/requirement-profiles', summary: 'Create a requirement profile of your own (1.12.0), optionally with its items. Your own tests (POST /abilities/tests/own) can be in it.', request: 'RequirementProfileInput', response: { schema: 'RequirementProfileFull', status: 201 } },
   { method: 'get', path: '/requirement-profiles/:id', summary: 'One requirement profile with every item at every level (1.12.0).', response: { schema: 'RequirementProfileFull' } },
-  { method: 'get', path: '/requirement-profiles/:id/gap', summary: 'Your gap to a requirement profile at one level (1.12.0; default its lowest): each item with your approved value (weaker side for sided tests), met / gap / not tested, the shortfall, and `focus` — the three biggest weighted gaps. Not tested is never counted as zero. It measures physical prerequisites, not skill.', response: { schema: 'RequirementProfileGap' }, query: [{ name: 'level', schema: { type: 'string', enum: ['recreational', 'competitive', 'elite'] }, description: 'The level to compare with.' }] },
+  { method: 'get', path: '/requirement-profiles/:id/gap', summary: 'Your gap to a requirement profile at one level (1.12.0; default its lowest): each item with your approved value (weaker side for sided tests), met / gap / not tested, the shortfall, and `focus` — the three biggest weighted gaps. Not tested is never counted as zero. It measures physical prerequisites, not skill.', response: { schema: 'RequirementProfileGap' }, query: [{ name: 'level', schema: { type: 'string', enum: ['starter', 'recreational', 'competitive', 'elite'] }, description: 'The level to compare with.' }] },
   { method: 'patch', path: '/requirement-profiles/:id', summary: 'Change your own profile\'s name, description, translations or status (1.12.0). The app\'s profiles are read-only: copy one first.', request: 'RequirementProfilePatch', response: { schema: 'RequirementProfileFull' } },
   { method: 'put', path: '/requirement-profiles/:id/items', summary: 'Replace every item of your own profile (1.12.0).', request: 'RequirementProfileItems', response: { schema: 'RequirementProfileFull' } },
   { method: 'post', path: '/requirement-profiles/:id/copy', summary: 'Copy a profile (the app\'s or yours) into a new profile of your own, items and all (1.12.0).', response: { schema: 'RequirementProfileFull', status: 201 } },
@@ -911,12 +911,14 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const answerResult = obj({ answer: { type: 'string', enum: answerEnum }, one_rm_kg: nullable({ type: 'number', description: 'The max saved (update / lower).' }), advice: nullable({ type: 'string', enum: ['see_care'], description: 'pain: tell the person to rest the movement and see a physiotherapist or doctor if it stays. The ability is never changed.' }) })
   // ── requirement profiles (1.12.0) ──
   const trMap: Schema = { type: 'object', additionalProperties: obj({ name: str(), description: str() }), description: '{ "<language>": { name, description? } } — sv is the name itself.' }
-  const levelEnum: Schema = { type: 'string', enum: ['recreational', 'competitive', 'elite'] }
+  const levelEnum: Schema = { type: 'string', enum: ['starter', 'recreational', 'competitive', 'elite'] }
   const profileSummary = obj({
     id: uuid, kind: { type: 'string', enum: ['system', 'user'], description: 'system = made by the app (read-only, copy it to change it); user = your own.' }, own: { type: 'boolean' },
     name: str(), description: nullable(str()), translations: trMap,
     status: { type: 'string', enum: ['draft', 'approved'], description: 'draft = the targets are not reviewed yet — say so to the person.' },
-    copied_from: nullable(uuid), levels: { type: 'array', items: levelEnum }, items: { type: 'integer' }, updated_at: ts,
+    copied_from: nullable(uuid), levels: { type: 'array', items: levelEnum },
+    level_names: { type: 'object', additionalProperties: str(), description: 'The profile\'s own names of its levels, { "<level>": "<name>" } — a climbing grade band ("V0–V2"). A missing level uses the app\'s word (Start / Motion / Tävling / Elit). Writable on your own profile (≤ 24 characters each).' },
+    items: { type: 'integer' }, updated_at: ts,
   })
   const profileItemProps = {
     ability_key: { type: 'string', description: 'A catalog key (GET /abilities/catalog).' },
@@ -930,8 +932,9 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const profileItem = obj({ id: uuid, exercise: nullable(obj({ id: uuid, name: str(), translations: trMap })), ...profileItemProps })
   const profileFull = obj({ ...(profileSummary.properties as Record<string, Schema>), items_list: { type: 'array', items: profileItem } })
   const profileItemInput = obj({ ...profileItemProps, exercise_id: { ...uuid, description: 'one_rm_kg only: the lift.' } }, ['ability_key', 'level', 'target_value'])
-  const profileInput = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['name'])
-  const profilePatch = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, status: { type: 'string', enum: ['draft', 'approved'] } })
+  const levelNames: Schema = { type: 'object', additionalProperties: str(24), description: '{ "<level>": "<name>" } — your own names of the levels, e.g. climbing grades { "starter": "V0–V2" }.' }
+  const profileInput = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, level_names: levelNames, items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['name'])
+  const profilePatch = obj({ name: str(120), description: nullable(str(2000)), translations: trMap, level_names: levelNames, status: { type: 'string', enum: ['draft', 'approved'] } })
   const profileItemsInput = obj({ items: { type: 'array', maxItems: 60, items: profileItemInput } }, ['items'])
   const gapItem = obj({
     ...(profileItem.properties as Record<string, Schema>), unit: str(), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' },

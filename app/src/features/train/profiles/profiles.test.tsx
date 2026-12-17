@@ -47,7 +47,7 @@ import { ProfileForm, toItemInputs, type DraftItem } from './ProfileEditorPage'
 
 const summary = (over: Partial<ProfileSummary>): ProfileSummary => ({
   id: 'p', kind: 'system', own: false, name: 'Profil', description: null, translations: {}, status: 'draft', copied_from: null,
-  levels: ['recreational', 'competitive'], items: 3, updated_at: '2026-12-16T00:00:00Z', ...over,
+  levels: ['recreational', 'competitive'], level_names: {}, items: 3, updated_at: '2026-12-16T00:00:00Z', ...over,
 })
 
 const item = (over: Partial<GapItem>): GapItem => ({
@@ -99,7 +99,7 @@ describe('Kravprofiler — the gap to one profile', () => {
     </MemoryRouter>,
   )
 
-  it('puts the focus items first, lists the tested ones, and the untested apart with a way to test them', () => {
+  it('puts the focus items first, lists the tested ones, and the untested apart with a way to enter them; each item is a bar with the requirement in the middle', () => {
     gapState.data = {
       profile: summary({ id: 'a1', name: 'Puckelpist' }),
       level: 'recreational',
@@ -122,6 +122,9 @@ describe('Kravprofiler — the gap to one profile', () => {
     expect(focus.getByRole('heading', { name: 'Det här ger mest just nu' })).toBeTruthy()
     const focusNames = focus.getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
     expect(focusNames).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    // the side that counts sits behind the (i), not on the row
+    expect(focus.queryByText('Vänster sida räknas')).toBeNull()
+    fireEvent.click(focus.getByRole('button', { name: 'Om Knä mot vägg' }))
     expect(focus.getByText('Vänster sida räknas')).toBeTruthy()
 
     // the focus section comes before every other list
@@ -132,16 +135,44 @@ describe('Kravprofiler — the gap to one profile', () => {
     const all = within(screen.getByTestId('profile-items'))
     expect(all.queryByText('Hopp rakt upp')).toBeNull()
     expect(all.getByText('VO2max')).toBeTruthy()
-    expect(all.getByText(/Uppnått/)).toBeTruthy()
+    expect(all.getByText('+24 %')).toBeTruthy()
+    // the requirement is the middle of the bar: under lands left of it, over right of it
+    const bars = screen.getByTestId('profile-items').querySelectorAll('[data-testid="target-bar"]')
+    const pos = Array.from(bars).map((b) => Number(b.getAttribute('data-pos')))
+    expect(pos.some((x) => x > 0.5)).toBe(true)
+    expect(pos.some((x) => x < 0.5)).toBe(true)
+    expect(all.getByText('−20 %')).toBeTruthy()
+    expect(all.getByText('−13 %')).toBeTruthy()
+
+    // the filter: my weaknesses (under, the biggest gap first), my strengths (met)
+    const show = within(screen.getByRole('group', { name: 'Visa' }))
+    fireEvent.click(show.getByRole('button', { name: 'Svagheter' }))
+    const weak = within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
+    expect(weak).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    fireEvent.click(show.getByRole('button', { name: 'Styrkor' }))
+    expect(within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual(['VO2max'])
+    fireEvent.click(show.getByRole('button', { name: 'Alla' }))
 
     const untested = within(screen.getByTestId('profile-untested'))
     expect(untested.getByRole('heading', { name: 'Inte testat' })).toBeTruthy()
     expect(untested.getByText('Hopp rakt upp')).toBeTruthy()
-    expect(untested.getByRole('link', { name: 'Testa' }).getAttribute('href')).toBe('/o/o1/train/abilities')
+    expect(untested.getByRole('button', { name: 'Lägg in' })).toBeTruthy()
+    expect(untested.getByRole('link', { name: 'Be din AI' }).getAttribute('href')).toBe('/o/o1/train/connect')
+    expect(untested.getByText('40 cm')).toBeTruthy()
 
     // an app profile: copy, never edit or delete
-    expect(screen.getByRole('button', { name: 'Kopiera till mina profiler' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Skapa egen kravprofil utifrån den här' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Redigera' })).toBeNull()
+  })
+
+  it('a profile with its own level names (climbing grades) shows them instead of the app\'s words', () => {
+    gapState.data = {
+      profile: summary({ id: 'c1', name: 'Klättring', levels: ['starter', 'recreational', 'competitive', 'elite'], level_names: { starter: 'V0–V2', recreational: 'V3–V5', competitive: 'V6–V9', elite: 'V10–V17' } }),
+      level: 'starter', items: [], focus: [], met_share: null, tested: 0, not_tested: 0, note: 'physical_prerequisites_not_skill',
+    }
+    renderGap()
+    const levels = within(screen.getByRole('group', { name: 'Nivå' }))
+    expect(levels.getAllByRole('button').map((b) => b.textContent)).toEqual(['V0–V2', 'V3–V5', 'V6–V9', 'V10–V17'])
   })
 
   it('an own profile offers Redigera and Radera, and Radera asks first', () => {

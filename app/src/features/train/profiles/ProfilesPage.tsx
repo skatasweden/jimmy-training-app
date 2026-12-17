@@ -6,7 +6,7 @@ import { apiErrorText } from '@/lib/api-errors'
 import { useProfiles, type ProfileSummary } from '@/hooks/useRequirementProfiles'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { QUIET, QUIET_SMALL } from '@/components/soft/soft'
-import { profileDescription, profileName, useLang } from './profile-text'
+import { levelName, profileDescription, profileName, useLang } from './profile-text'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -68,7 +68,7 @@ function ProfileRows({ profiles }: { profiles: ProfileSummary[] }) {
     <ul className="m-0 list-none border-t border-line p-0">
       {profiles.map((p) => {
         const description = profileDescription(p, lang)
-        const meta = [p.levels.map((l) => t(`levels.${l}`)).join(' · '), t('list.items', { count: p.items })].filter(Boolean).join(' · ')
+        const meta = [p.levels.map((l) => levelName(p, l, t)).join(' · '), t('list.items', { count: p.items })].filter(Boolean).join(' · ')
         return (
           <li key={p.id} className="border-b border-line">
             <Link to={href(`/train/profiles/${p.id}`)} className={ROW}>
