@@ -170,18 +170,20 @@ export interface AbilityNeeds {
   max_hr_bpm: boolean
   ftp_w: boolean
   threshold_pace_s_per_km: boolean
+  /** A row runs on an effort zone — the person's own zone ranges apply. */
+  zones: boolean
 }
 
 export function abilityNeeds(rows: GuideRow[]): AbilityNeeds {
   const exercises = new Set<string>()
-  const needs: AbilityNeeds = { one_rm_exercise_ids: [], max_hr_bpm: false, ftp_w: false, threshold_pace_s_per_km: false }
+  const needs: AbilityNeeds = { one_rm_exercise_ids: [], max_hr_bpm: false, ftp_w: false, threshold_pace_s_per_km: false, zones: false }
   for (const row of rows) {
     for (const set of setsOf(row.prescription)) {
       switch (set.load?.kind) {
         case 'percent_rm': exercises.add(row.exercise_id); break
         case 'percent_ftp': needs.ftp_w = true; break
         case 'percent_max_hr': needs.max_hr_bpm = true; break
-        case 'zone': needs.max_hr_bpm = needs.ftp_w = needs.threshold_pace_s_per_km = true; break
+        case 'zone': needs.max_hr_bpm = needs.ftp_w = needs.threshold_pace_s_per_km = needs.zones = true; break
         default: break
       }
     }

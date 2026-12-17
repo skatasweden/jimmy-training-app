@@ -11,7 +11,8 @@ import { PERSON_METRICS, useAbilities, useSetExerciseMax, type ExerciseAbility, 
 import type { PublicExerciseAbility } from '@/hooks/useSocial'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { LIST_CARD, LIST_ROW_PAD, QUIET } from '@/components/soft/soft'
-import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
+import { shown } from '@/features/coach/abilities/AbilitiesPage'
+import { EditableZones } from './ZoneSheet'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
 import { TestsSection } from './TestsSection'
 import { useExerciseName } from '@/hooks/useExerciseName'
@@ -32,7 +33,7 @@ type Editing = null | { kind: 'metric'; metric: PersonMetric } | { kind: 'max'; 
  * `2026-11-27-phone-abilities-edit-design.md`) a row opens a sheet to enter or change it, and
  * "Lägg till max" searches the shared list — so a person needs neither an AI nor the computer.
  * Every save carries the day it was measured. Nothing is calculated here; the numbers come from
- * `GET /api/abilities/:orgId`. The zones are read-only (worked out from the metrics).
+ * `GET /api/abilities/:orgId`. The zones are worked out from the metrics; a zone can be set by hand in its sheet (2026-12-17).
  */
 export function TrainAbilitiesPage() {
   const { t } = useTranslation(['abilities', 'common'])
@@ -65,7 +66,7 @@ export function TrainAbilitiesPage() {
       {data ? (
         <div className="animate-fade-up space-y-10">
           <Metrics metrics={data.metrics} onEdit={(metric) => setEditing({ kind: 'metric', metric })} />
-          <ZoneTable zones={data.zones} stacked />
+          <EditableZones orgId={orgId} zones={data.zones} stacked />
           <Strength
             exercises={data.exercises}
             onEdit={(e) => setEditing({ kind: 'max', start: { exercise: e.exercise, entered: data.exercises.find((x) => x.exercise.id === e.exercise.id)?.entered ?? null } })}

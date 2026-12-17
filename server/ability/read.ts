@@ -12,6 +12,7 @@ import { LIGHTER_START_FACTOR, lighterStartExercises } from './questions.js'
 import { roundToPlate } from '../coach/guide.js'
 import { PERSON_METRICS, isPersonMetric, type AbilityMetric, type AbilitySource, type EffectiveAbilities, type PersonMetric } from './metrics.js'
 import { zoneTable, type ZoneRow } from './zones.js'
+import { readOwnZones } from './zones-own.js'
 
 export const ABILITY_COLUMNS = 'id, org_id, user_id, metric, exercise_id, value, source, basis, measured_on, note, created_at, updated_at'
 
@@ -107,8 +108,8 @@ async function exerciseNames(supabase: SupabaseClient, ids: string[]): Promise<M
 
 /** The abilities of one person: what they entered, what their logs say, and their zones. null on a DB error. */
 export async function readAbilities(supabase: SupabaseClient, orgId: string, userId: string): Promise<AbilitiesDto | null> {
-  const [rows, sets] = await Promise.all([readAbilityRows(supabase, orgId, userId), readLoggedSets(supabase, orgId, userId)])
-  if (!rows || !sets) return null
+  const [rows, sets, ownZones] = await Promise.all([readAbilityRows(supabase, orgId, userId), readLoggedSets(supabase, orgId, userId), readOwnZones(supabase, orgId, userId)])
+  if (!rows || !sets || !ownZones) return null
   const estimates = estimatesFromSets(sets)
   const entered = new Map<string, EnteredMaxDto>()
   for (const r of rows) {
@@ -143,6 +144,7 @@ export async function readAbilities(supabase: SupabaseClient, orgId: string, use
       max_hr_bpm: metrics.max_hr_bpm?.value,
       ftp_w: metrics.ftp_w?.value,
       threshold_pace_s_per_km: metrics.threshold_pace_s_per_km?.value,
+      own_zones: ownZones,
     }),
   }
 }
@@ -166,6 +168,12 @@ export async function effectiveAbilities(supabase: SupabaseClient, orgId: string
   if (needs.max_hr_bpm && valueOf('max_hr_bpm') !== undefined) out.max_hr_bpm = valueOf('max_hr_bpm')
   if (needs.ftp_w && valueOf('ftp_w') !== undefined) out.ftp_w = valueOf('ftp_w')
   if (needs.threshold_pace_s_per_km && valueOf('threshold_pace_s_per_km') !== undefined) out.threshold_pace_s_per_km = valueOf('threshold_pace_s_per_km')
+
+  if (needs.zones) {
+    const own = await readOwnZones(supabase, orgId, userId)
+    if (!own) return null
+    if (Object.keys(own).length > 0) out.own_zones = own
+  }
 
   if (needs.one_rm_exercise_ids.length > 0) {
     // Only an APPROVED max turns a percentage into kilos (the owner's list 2026-12-16 §5: an

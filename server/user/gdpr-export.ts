@@ -21,6 +21,7 @@ export const EXPORTED_PERSONAL_TABLES = [
   'api_keys',
   'athlete_abilities',
   'athlete_ability_history',
+  'athlete_zones',
   'posts',
   'post_media',
   'follows',
@@ -48,6 +49,7 @@ const PLAN_ITEM_COLUMNS =
 // Abilities are health-adjacent personal data (max heart rate, body weight, VO2max, strength maxes).
 const ABILITY_EXPORT_COLUMNS = 'org_id, metric, exercise_id, value, source, basis, measured_on, note, created_at, updated_at'
 // Every value an ability has had (2026-11-26) — the same personal data over time.
+const OWN_ZONE_EXPORT_COLUMNS = 'org_id, zone, measure, min_value, max_value, created_at, updated_at'
 const ABILITY_HISTORY_EXPORT_COLUMNS = 'org_id, metric, exercise_id, value, source, basis, measured_on, note, recorded_at'
 // Social (2026-11-26): every post the person wrote — the ones beside their sessions (session_id set)
 // and their free posts (session_id null), drafts included — and the images/videos they attached
@@ -80,6 +82,8 @@ export interface GdprExport {
   api_keys: Row[]
   abilities: Row[]
   ability_history: Row[]
+  /** Own zone ranges set by hand (athlete_zones). */
+  own_zones: Row[]
   posts: Row[]
   media: Row[]
   follows: Row[]
@@ -104,6 +108,7 @@ export interface GdprExportCounts {
   api_keys_count: number
   abilities_count: number
   ability_history_count: number
+  own_zones_count: number
   posts_count: number
   media_count: number
   follows_count: number
@@ -140,7 +145,7 @@ async function displayNamesOf(supabase: SupabaseClient, ids: string[]): Promise<
 
 /** null on any DB error (the route answers 500 `export_failed`). */
 export async function buildGdprExport(supabase: SupabaseClient, userId: string): Promise<{ body: GdprExport; counts: GdprExportCounts } | null> {
-  const [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes] = await Promise.all([
+  const [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, ownZonesRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes] = await Promise.all([
     supabase.from('user_profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle(),
     supabase.from('organization_memberships').select(MEMBERSHIP_COLUMNS).eq('user_id', userId),
     supabase.from('user_events').select(EVENT_COLUMNS).eq('user_id', userId).order('occurred_at', { ascending: true }),
@@ -150,6 +155,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     supabase.from('api_keys').select(API_KEY_COLUMNS).eq('user_id', userId).order('created_at', { ascending: true }),
     supabase.from('athlete_abilities').select(ABILITY_EXPORT_COLUMNS).eq('user_id', userId).order('created_at', { ascending: true }),
     supabase.from('athlete_ability_history').select(ABILITY_HISTORY_EXPORT_COLUMNS).eq('user_id', userId).order('recorded_at', { ascending: true }),
+    supabase.from('athlete_zones').select(OWN_ZONE_EXPORT_COLUMNS).eq('user_id', userId).order('zone', { ascending: true }),
     supabase.from('posts').select(POST_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
     supabase.from('post_media').select(MEDIA_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
     supabase.from('follows').select(FOLLOW_EXPORT_COLUMNS).or(`follower_id.eq.${userId},followee_id.eq.${userId}`).order('created_at', { ascending: true }),
@@ -158,7 +164,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     supabase.from('post_comments').select(COMMENT_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
     supabase.from('program_reviews').select(REVIEW_EXPORT_COLUMNS).eq('author_id', userId).order('created_at', { ascending: true }),
   ])
-  const failed = [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes].find((r) => r.error)
+  const failed = [profileRes, membershipsRes, eventsRes, assignmentsRes, sessionsRes, favoritesRes, apiKeysRes, abilitiesRes, abilityHistoryRes, ownZonesRes, postsRes, mediaRes, followsRes, notificationsRes, likesRes, commentsRes, reviewsRes].find((r) => r.error)
   if (failed) {
     console.error('[user] gdpr export failed', failed.error?.message)
     return null
@@ -170,6 +176,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
   const apiKeys = (apiKeysRes.data ?? []) as Row[]
   const abilities = (abilitiesRes.data ?? []) as Row[]
   const abilityHistory = (abilityHistoryRes.data ?? []) as Row[]
+  const ownZones = (ownZonesRes.data ?? []) as Row[]
 
   // Set logs travel with their session (session_id NOT NULL) — one chunked read over the person's session ids.
   const sessionIds = sessions.map((s) => s.id as string)
@@ -209,6 +216,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     ...apiKeys.map((k) => k.org_id as string),
     ...abilities.map((a) => a.org_id as string),
     ...abilityHistory.map((a) => a.org_id as string),
+    ...ownZones.map((a) => a.org_id as string),
   ])
   const reviews = (reviewsRes.data ?? []) as Row[]
   const programNames = await namesOf(supabase, 'programs', [...assignments.map((a) => a.program_id as string), ...reviews.map((r) => r.program_id as string)])
@@ -246,6 +254,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     api_keys: apiKeys.map(orgName),
     abilities: abilities.map((a) => ({ ...orgName(a), exercise_name: a.exercise_id ? exerciseNames.get(a.exercise_id as string) ?? null : null })),
     ability_history: abilityHistory.map((a) => ({ ...orgName(a), exercise_name: a.exercise_id ? exerciseNames.get(a.exercise_id as string) ?? null : null })),
+    own_zones: ownZones.map((a) => ({ ...orgName(a) })),
     posts: ((postsRes.data ?? []) as Row[]).map((p) => ({ ...p, kind: p.session_id ? 'session' : 'free' })),
     follows: follows.map((f) => ({
       ...f,
@@ -272,6 +281,7 @@ export async function buildGdprExport(supabase: SupabaseClient, userId: string):
     api_keys_count: apiKeys.length,
     abilities_count: abilities.length,
     ability_history_count: abilityHistory.length,
+    own_zones_count: ownZones.length,
     posts_count: body.posts.length,
     media_count: body.media.length,
     follows_count: body.follows.length,

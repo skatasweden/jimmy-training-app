@@ -111,8 +111,8 @@ describe('coach guide', () => {
   })
 
   it('abilityNeeds: only what the rows ask for', () => {
-    expect(abilityNeeds([row(0, SQUAT, [pct(5, 80)]), row(1, 'ex-bench', [{ reps: 5, load: { kind: 'kg', value: 60 } }])])).toEqual({ one_rm_exercise_ids: [SQUAT], max_hr_bpm: false, ftp_w: false, threshold_pace_s_per_km: false })
-    expect(abilityNeeds([row(0, RUN, [zone(60, 3)])])).toEqual({ one_rm_exercise_ids: [], max_hr_bpm: true, ftp_w: true, threshold_pace_s_per_km: true })
+    expect(abilityNeeds([row(0, SQUAT, [pct(5, 80)]), row(1, 'ex-bench', [{ reps: 5, load: { kind: 'kg', value: 60 } }])])).toEqual({ one_rm_exercise_ids: [SQUAT], max_hr_bpm: false, ftp_w: false, threshold_pace_s_per_km: false, zones: false })
+    expect(abilityNeeds([row(0, RUN, [zone(60, 3)])])).toEqual({ one_rm_exercise_ids: [], max_hr_bpm: true, ftp_w: true, threshold_pace_s_per_km: true, zones: true })
     expect(abilityNeeds([row(0, RUN, [{ time_s: 60, load: { kind: 'percent_ftp', value: 90 } }, { time_s: 60, load: { kind: 'percent_max_hr', value: 80 } }])])).toMatchObject({ max_hr_bpm: true, ftp_w: true, threshold_pace_s_per_km: false })
     expect(needsNothing(abilityNeeds([row(0, SQUAT, [{ reps: 5, load: { kind: 'kg', value: 60 } }, { reps: 5, load: { kind: 'watts', value: 200 } }])]))).toBe(true)
     expect(needsNothing(abilityNeeds([row(0, SQUAT, [pct(5, 80)])]))).toBe(false)

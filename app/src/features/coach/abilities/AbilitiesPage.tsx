@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { LIST_CARD, LIST_ROW_PAD } from '@/components/soft/soft'
+import { LIST_CARD, LIST_ROW_PAD, QUIET_SMALL } from '@/components/soft/soft'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -8,6 +8,7 @@ import { apiErrorText } from '@/lib/api-errors'
 import { localDay } from '@/lib/day'
 import { formatClock, formatNumber } from '@/lib/coach'
 import { parseNum } from '@/lib/session'
+import { parsePace } from '@/lib/pace'
 import {
   METRIC_RANGE, ONE_RM_FORMULAS, ONE_RM_REPS_MAX, PERSON_METRICS, useAbilities, useDeleteExerciseMax, useSetExerciseMax, useSetMetric,
   type Abilities, type ExerciseAbility, type ExerciseMaxInput, type OneRmFormula, type PersonMetric, type ZoneRow,
@@ -25,6 +26,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { ZoneBars } from '@/components/ui/ZoneBars'
 import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { EditableZones } from '@/features/train/abilities/ZoneSheet'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
@@ -58,7 +60,7 @@ export function AbilitiesPage() {
       {abilities.data ? (
         <div className="animate-fade-up space-y-14">
           <MetricsForm orgId={orgId} abilities={abilities.data} />
-          <ZoneTable zones={abilities.data.zones} />
+          <EditableZones orgId={orgId} zones={abilities.data.zones} />
           <Strength orgId={orgId} exercises={abilities.data.exercises} />
         </div>
       ) : null}
@@ -66,13 +68,7 @@ export function AbilitiesPage() {
   )
 }
 
-/** A pace typed as "4:10" (or "4.10", or whole minutes "4") → seconds per km. null = not a pace. */
-export function parsePace(raw: string): number | null {
-  const m = /^(\d{1,2})(?:[:.,](\d{1,2}))?$/.exec(raw.trim())
-  if (!m) return null
-  const seconds = m[2] === undefined ? 0 : Number(m[2])
-  return seconds < 60 ? Number(m[1]) * 60 + seconds : null
-}
+export { parsePace } from '@/lib/pace'
 
 /** A stored metric as it is shown: a pace as m:ss, everything else as a localised number. Also the phone's read-only view. */
 export const shown = (metric: PersonMetric, value: number | undefined, locale: string) =>
@@ -157,78 +153,7 @@ function MetricsForm({ orgId, abilities }: { orgId: string; abilities: Abilities
   )
 }
 
-const range = (r: Range | null, one: (n: number) => string = String) => (r ? `${one(r.min)}–${one(r.max)}` : null)
-
-/**
- * The five zones in the person's own units. A unit the person has no ability for is a dash. Also
- * the phone's read-only view: `stacked` keeps the one-zone-per-row list at every width (its column
- * is 520px — too narrow for the table), `emptyText` says where to fill the numbers in.
- */
-export function ZoneTable({ zones, emptyText, stacked = false }: { zones: ZoneRow[]; emptyText?: string; stacked?: boolean }) {
-  const { t } = useTranslation(['abilities', 'workouts'])
-  const none = zones.every((z) => !z.bpm && !z.watts && !z.pace_s_per_km)
-  const cell = (text: string | null) => (text ? <span className="text-ink">{text}</span> : <span className="text-faint">—</span>)
-  // `.eyebrow` is inline-block, so it sits in a span — a th must stay a table cell. A head may wrap
-  // ("PULS (SLAG/MIN)" is wider than its column on a narrow desktop) and sits on the bottom line.
-  const th = (text: string, first = false) => <th scope="col" className={`pb-3 pr-4 text-left align-bottom font-normal ${first ? 'w-[32%]' : ''}`}><span className="eyebrow eyebrow--faint">{text}</span></th>
-  return (
-    <section aria-labelledby="abilities-zones">
-      <h2 id="abilities-zones" className={`mb-5 ${H2}`}>{t('abilities:zones.title')}</h2>
-      {/* below md the columns stack: one zone per row, its numbers under its name (dashboard rule: tables collapse) */}
-      <ul className={`${LIST_CARD} tabular-nums ${stacked ? '' : 'md:hidden'}`} data-testid="zone-list">
-        {zones.map((z) => (
-          <li key={z.zone} className={`${LIST_ROW_PAD} py-4`}>
-            <p className="flex items-center gap-3">
-              <ZoneBars zone={z.zone} className="text-accent" />
-              <span className="font-display text-[1.1rem] leading-[1.15] text-ink">{t(`workouts:zone.${z.level}`)}</span>
-              <span className={META}>{t('abilities:zones.zoneN', { n: z.zone })}</span>
-            </p>
-            <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-[0.95rem]">
-              {/* "PULS (SLAG/MIN)" wraps at 320 px next to "WATT", so the list says "PULS" and puts the unit after the value */}
-              {([['bpmShort', range(z.bpm), t('abilities:zones.bpmUnit')], ['watts', range(z.watts), null], ['pace', range(z.pace_s_per_km, formatClock), null], ['rpe', range(z.rpe), null]] as const).map(([k, text, unit]) => (
-                <div key={k} className="flex flex-col justify-end">
-                  <dt className="eyebrow eyebrow--faint mb-1 block">{t(`abilities:zones.${k}`)}</dt>
-                  <dd className="m-0">{cell(text)}{text && unit ? <span className="text-[0.8rem] text-faint"> {unit}</span> : null}</dd>
-                </div>
-              ))}
-            </dl>
-          </li>
-        ))}
-      </ul>
-      <div className={stacked ? 'hidden' : 'hidden md:block'}>
-        <table className="w-full table-fixed border-collapse tabular-nums" data-testid="zone-table">
-          <thead>
-            <tr className="border-b border-line">
-              {th(t('abilities:zones.zone'), true)}
-              {th(t('abilities:zones.bpm'))}
-              {th(t('abilities:zones.watts'))}
-              {th(t('abilities:zones.pace'))}
-              {th(t('abilities:zones.rpe'))}
-            </tr>
-          </thead>
-          <tbody>
-            {zones.map((z) => (
-              <tr key={z.zone} className="border-b border-line" data-testid={`zone-row-${z.zone}`}>
-                <th scope="row" className="py-4 pr-4 text-left font-normal">
-                  <span className="flex items-center gap-3">
-                    <ZoneBars zone={z.zone} className="text-accent" />
-                    <span className="font-display text-[1.1rem] leading-[1.15] text-ink">{t(`workouts:zone.${z.level}`)}</span>
-                    <span className={META}>{t('abilities:zones.zoneN', { n: z.zone })}</span>
-                  </span>
-                </th>
-                <td className="py-4 pr-4 text-[0.95rem]">{cell(range(z.bpm))}</td>
-                <td className="py-4 pr-4 text-[0.95rem]">{cell(range(z.watts))}</td>
-                <td className="py-4 pr-4 text-[0.95rem]">{cell(range(z.pace_s_per_km, formatClock))}</td>
-                <td className="py-4 text-[0.95rem] text-muted">{range(z.rpe)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {none ? <p className="mt-4 max-w-[60ch] text-[0.9rem] leading-[1.6] text-muted">{emptyText ?? t('abilities:zones.empty')}</p> : null}
-    </section>
-  )
-}
+export { ZoneTable } from './ZoneTable'
 
 type Editing = null | { exercise: { id: string; name: string }; isNew: boolean }
 

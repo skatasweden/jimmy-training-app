@@ -60,7 +60,11 @@ export interface EffectiveAbilities {
   threshold_pace_s_per_km?: number
   /** exercise id → the 1RM in use and where it came from. */
   one_rm_kg?: Record<string, { value: number; source: 'entered' | 'estimated' }>
+  /** The person's own zone ranges ('1'–'5' → measure → range), used instead of the worked-out ones. */
+  own_zones?: OwnZones
 }
+
+import type { OwnZones } from './zones.js'
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; error: string }
 

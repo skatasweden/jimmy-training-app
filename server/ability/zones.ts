@@ -58,6 +58,20 @@ export function levelOfZone(zone: unknown): ZoneLevel | null {
   return isZone(zone) ? ZONE_LEVELS[zone - 1] : null
 }
 
+/** The measures a person may set by hand per zone (Erik 2026-12-17, own zones). */
+export const ZONE_MEASURES = ['bpm', 'watts', 'pace_s_per_km'] as const
+export type ZoneMeasure = (typeof ZONE_MEASURES)[number]
+
+/** Bounds of an own range — the same human limits as the abilities they replace. */
+export const ZONE_MEASURE_BOUNDS: Record<ZoneMeasure, Range> = {
+  bpm: { min: 30, max: 250 },
+  watts: { min: 1, max: 2000 },
+  pace_s_per_km: { min: 60, max: 1200 },
+}
+
+/** Own ranges by zone ('1'–'5') and measure; a missing one = the worked-out range. */
+export type OwnZones = Partial<Record<string, Partial<Record<ZoneMeasure, Range>>>>
+
 export interface ZoneTargets {
   bpm: Range | null
   watts: Range | null
@@ -66,19 +80,31 @@ export interface ZoneTargets {
   rpe: Range
 }
 
-type ZoneAbilities = Pick<EffectiveAbilities, 'max_hr_bpm' | 'ftp_w' | 'threshold_pace_s_per_km'>
+type ZoneAbilities = Pick<EffectiveAbilities, 'max_hr_bpm' | 'ftp_w' | 'threshold_pace_s_per_km' | 'own_zones'>
 
 const pct = (base: number, percent: number) => Math.round((base * percent) / 100)
 
 /**
  * One zone in the person's own units. Each target is null when the ability it needs is missing;
  * RPE is always there. Pace: a share f of threshold SPEED is the pace threshold / f, so the fast
- * end of the zone is the smaller number. null for a zone outside 1–5.
+ * end of the zone is the smaller number. An own range (`own_zones`) replaces the worked-out one
+ * for its measure. null for a zone outside 1–5.
  */
 export function resolveZone(zone: number, abilities: ZoneAbilities = {}): ZoneTargets | null {
   const spec = isZone(zone) ? ZONES[zone - 1] : null
   if (!spec) return null
   const { max_hr_bpm: hr, ftp_w: ftp, threshold_pace_s_per_km: pace } = abilities
+  const own = abilities.own_zones?.[String(zone)] ?? {}
+  return {
+    ...worked(spec, hr, ftp, pace),
+    ...(own.bpm ? { bpm: { ...own.bpm } } : {}),
+    ...(own.watts ? { watts: { ...own.watts } } : {}),
+    ...(own.pace_s_per_km ? { pace_s_per_km: { ...own.pace_s_per_km } } : {}),
+  }
+}
+
+/** The range worked out from the abilities (null without the ability it needs). */
+function worked(spec: ZoneSpec, hr: number | undefined, ftp: number | undefined, pace: number | undefined): ZoneTargets {
   return {
     bpm: typeof hr === 'number' ? { min: pct(hr, spec.percent_max_hr.min), max: pct(hr, spec.percent_max_hr.max) } : null,
     watts: typeof ftp === 'number' ? { min: pct(ftp, spec.percent_ftp.min), max: pct(ftp, spec.percent_ftp.max) } : null,
@@ -92,9 +118,17 @@ export function resolveZone(zone: number, abilities: ZoneAbilities = {}): ZoneTa
 export interface ZoneRow extends ZoneTargets {
   zone: number
   level: ZoneLevel
+  /** Which ranges are the person's own (set by hand) rather than worked out. */
+  own: Record<ZoneMeasure, boolean>
 }
 
 /** The person's whole zone table (the abilities page, GET /abilities). */
 export function zoneTable(abilities: ZoneAbilities = {}): ZoneRow[] {
-  return ZONES.map((z) => ({ zone: z.zone, level: z.level, ...(resolveZone(z.zone, abilities) as ZoneTargets) }))
+  return ZONES.map((z) => {
+    const own = abilities.own_zones?.[String(z.zone)] ?? {}
+    return {
+      zone: z.zone, level: z.level, ...(resolveZone(z.zone, abilities) as ZoneTargets),
+      own: { bpm: !!own.bpm, watts: !!own.watts, pace_s_per_km: !!own.pace_s_per_km },
+    }
+  })
 }
