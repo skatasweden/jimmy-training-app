@@ -60,11 +60,11 @@ export function useConnectLinks(orgId: string | undefined) {
   })
 }
 
-/** Make a new link with a name (empty = "Koppla din AI"); the others keep working. */
+/** Make a new link (the app sends no name — "Koppla din AI"; the route still takes one); the others keep working. */
 export function useCreateConnectLink(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (label: string) => (await apiJson<{ link: ConnectLink }>(`/api/api-keys/${orgId}/connect-links`, { method: 'POST', body: JSON.stringify(label.trim() ? { label: label.trim() } : {}) })).link,
+    mutationFn: async (label?: string) => (await apiJson<{ link: ConnectLink }>(`/api/api-keys/${orgId}/connect-links`, { method: 'POST', body: JSON.stringify(label?.trim() ? { label: label.trim() } : {}) })).link,
     onSuccess: (link) => {
       qc.setQueryData<ConnectLink[]>(qk.connectLinks(orgId), (xs) => [link, ...(xs ?? [])])
       void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) })

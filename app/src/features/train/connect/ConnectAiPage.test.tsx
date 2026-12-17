@@ -24,71 +24,71 @@ vi.mock('@/hooks/useApiKeys', async () => {
 const copy = vi.fn(async (_text: string) => true)
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (text: string) => copy(text) }))
 
-import { ConnectAiPage, COPIED_MS, SHOW_NEW_LINK_MS } from './ConnectAiPage'
+import { ConnectAiPage, COPIED_MS } from './ConnectAiPage'
 
 const url = (key: string) => `${window.location.origin}/api/v1/mcp/${key}`
 const renderPage = () => render(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
 
-describe('ConnectAiPage — "Koppla din AI", one link per AI', () => {
+describe('ConnectAiPage — "Koppla din AI": one button on top, earlier links behind a quiet button', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
     state.data = undefined
     create.mockReset(); remove.mockReset(); copy.mockClear()
-    create.mockImplementation(async (label: string) => { const l = link(NEW, 'k2', label || 'Koppla din AI'); state.data = [l, ...(state.data ?? [])]; return l })
+    create.mockImplementation(async () => { const l = link(NEW, 'k2'); state.data = [l, ...(state.data ?? [])]; return l })
     remove.mockImplementation(async (id: string) => { state.data = (state.data ?? []).filter((l) => l.record.id !== id); return { id, revoked_at: 'now' } })
   })
   afterEach(() => { vi.useRealTimers() })
 
-  it('no link: the heading, an optional name and ONE big button — never the words API, MCP, token or nyckel', () => {
+  it('no link: Ny koppling and ONE button — no name field, no earlier list, never API, MCP, token or nyckel', () => {
     state.data = []
     renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Koppla din AI')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ny koppling')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Skapa länk'])
-    expect(screen.getByLabelText('Vad heter din AI? (frivilligt)')).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByTestId('connect-howto')).toBeNull()
     expect(document.body.textContent).not.toMatch(/\bAPI\b|MCP|token|nyckel/i)
   })
 
-  it('every link is its own card: its name, hidden behind dots, Kopiera länk and Radera — and the warning line', () => {
-    state.data = [link(RAW, 'k1', 'Claude'), link(NEW, 'k2', 'ChatGPT')]
+  it('earlier links stay hidden behind "Tidigare kopplingar (n)"; opened, each has its day, dots, Kopiera länk and Radera', () => {
+    state.data = [link(RAW, 'k1'), link(NEW, 'k2')]
     renderPage()
-    const cards = screen.getAllByTestId('connect-card')
-    expect(cards.map((c) => within(c).getByText(/Claude|ChatGPT/).textContent)).toEqual(['Claude', 'ChatGPT'])
-    for (const c of cards) expect(within(c).getByTestId('connect-link').textContent).toBe('••••••••••••')
+    expect(screen.queryByTestId('connect-card')).toBeNull()
     expect(document.body.textContent).not.toContain(RAW)
-    expect(screen.getByText('Dela inte länken. Den ger full tillgång till ditt konto.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tidigare kopplingar (2)' }))
+    const cards = screen.getAllByTestId('connect-card')
+    expect(cards).toHaveLength(2)
+    for (const c of cards) {
+      expect(within(c).getByTestId('connect-link').textContent).toBe('••••••••••••')
+      expect(within(c).getByText(/^Skapad /)).toBeTruthy()
+      expect(within(c).getByRole('button', { name: 'Radera' })).toBeTruthy()
+    }
+    expect(document.body.textContent).not.toContain(RAW)
   })
 
-  it('Kopiera länk copies the whole address of that card and says Kopierad for a moment', async () => {
+  it('Skapa länk shows the new link right there with a big Kopiera länk; it is not counted among the earlier ones', async () => {
     vi.useFakeTimers()
-    state.data = [link(RAW, 'k1', 'Claude'), link(NEW, 'k2', 'ChatGPT')]
+    state.data = [link(RAW, 'k1')]
     renderPage()
+    await act(async () => { fireEvent.click(screen.getByTestId('connect-create')) })
+    expect(create).toHaveBeenCalledWith(undefined)
+    expect(screen.getByTestId('connect-fresh').textContent).toBe(url(NEW))
+    expect(screen.getByText('Dela inte länken. Den ger full tillgång till ditt konto.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tidigare koppling (1)' })).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByTestId('connect-copy')) })
+    expect(copy).toHaveBeenCalledWith(url(NEW))
+    expect(screen.getByTestId('connect-copy').textContent).toBe('Kopierad')
+    await act(async () => { vi.advanceTimersByTime(COPIED_MS) })
+    expect(screen.getByTestId('connect-copy').textContent).toBe('Kopiera länk')
+  })
+
+  it('an earlier link: Kopiera copies its whole address; Radera asks once and deletes only that one', async () => {
+    state.data = [link(RAW, 'k1'), link(NEW, 'k2')]
+    renderPage()
+    fireEvent.click(screen.getByTestId('connect-old-toggle'))
     const second = screen.getAllByTestId('connect-card')[1]!
     await act(async () => { fireEvent.click(within(second).getByRole('button', { name: 'Kopiera länk' })) })
     expect(copy).toHaveBeenCalledWith(url(NEW))
-    expect(within(second).getByTestId('connect-copy').textContent).toBe('Kopierad')
-    await act(async () => { vi.advanceTimersByTime(COPIED_MS) })
-    expect(within(second).getByTestId('connect-copy').textContent).toBe('Kopiera länk')
-  })
-
-  it('Skapa länk with a name makes a new link beside the others, readable for a moment', async () => {
-    vi.useFakeTimers()
-    state.data = [link(RAW, 'k1', 'Claude')]
-    const { rerender } = renderPage()
-    fireEvent.change(screen.getByLabelText('Vad heter din AI? (frivilligt)'), { target: { value: 'ChatGPT' } })
-    await act(async () => { fireEvent.click(screen.getByTestId('connect-create')) })
-    expect(create).toHaveBeenCalledWith('ChatGPT')
-    rerender(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
-    const cards = screen.getAllByTestId('connect-card')
-    expect(cards).toHaveLength(2)
-    expect(within(cards[0]!).getByTestId('connect-link').textContent).toBe(url(NEW))
-    await act(async () => { vi.advanceTimersByTime(SHOW_NEW_LINK_MS) })
-    expect(within(screen.getAllByTestId('connect-card')[0]!).getByTestId('connect-link').textContent).toBe('••••••••••••')
-  })
-
-  it('Radera asks once and deletes only that link', async () => {
-    state.data = [link(RAW, 'k1', 'Claude'), link(NEW, 'k2', 'ChatGPT')]
-    renderPage()
     const first = screen.getAllByTestId('connect-card')[0]!
     fireEvent.click(within(first).getByRole('button', { name: 'Radera' }))
     expect(within(first).getByText('Radera länken? Den slutar fungera direkt.')).toBeTruthy()
