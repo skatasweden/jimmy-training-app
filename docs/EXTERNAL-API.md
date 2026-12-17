@@ -602,6 +602,14 @@ work, `completed_at` = the last set — instead of the moment it was closed
 (`server/session/times.ts` `finishTimes`). Sets marked `skipped` never feed the estimated max and
 never make the system suggest a lower ability.
 
+### 3.3q 1.13.0 — skip a question after a session (2026-12-17, additive)
+
+`POST /sessions/:id/questions/:exercise_id` takes `{ "answer": "skip" }` besides the question's own
+`options`: the person does not want to answer. The question closes like any answer and nothing
+changes (a skipped first max is not asked again within 30 days, like `keep`). `skip` is never listed
+in `options` — it is always allowed. Migration `20261218000004` widens the answer CHECK. MCP:
+`answer_ability_question` says so. `V1_VERSION` is 1.13.0.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

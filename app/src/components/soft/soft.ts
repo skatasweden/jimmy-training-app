@@ -36,3 +36,5 @@ export const QUIET_ICON = `${QUIET_BASE} h-12 w-12 shrink-0`
 export const FACT = 'inline-flex items-center gap-1.5 rounded-chip bg-accent-tint px-2.5 py-1.5 text-[0.85rem] font-medium leading-none text-accent'
 /** The same pill on a green card: paper with green text. */
 export const PRIMARY_ON_GREEN = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-paper px-6 text-[1.05rem] font-semibold text-accent transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]'
+/** A search above a list on the phone: a white round field with the card's shadow (Favoritpass, 2026-12-17). 16px so it never zooms. */
+export const SEARCH = 'block min-h-[48px] w-full rounded-full bg-surface px-5 font-body text-[16px] text-ink shadow-card outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/20'

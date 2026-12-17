@@ -7,7 +7,7 @@ import { useLanguage } from '@/lib/language'
  * Every language, each written in itself (Svenska · English · Suomi) — never flags. One tap
  * changes the whole app at once. `size="lg"` is the phone's full-width row.
  */
-export function LanguagePicker({ size = 'md' }: { size?: 'md' | 'lg' }) {
+export function LanguagePicker({ size = 'md', tone = 'line' }: { size?: 'md' | 'lg'; tone?: 'line' | 'soft' | 'inset' }) {
   const { t } = useTranslation('common')
   const { code, languages, setLanguage } = useLanguage()
   const names = Object.fromEntries(languages.map((l) => [l.code, l.name]))
@@ -19,6 +19,7 @@ export function LanguagePicker({ size = 'md' }: { size?: 'md' | 'lg' }) {
       label={t('language.label')}
       render={(c) => names[c] ?? c}
       size={size}
+      tone={tone}
     />
   )
 }

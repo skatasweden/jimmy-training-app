@@ -9,8 +9,7 @@ import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { useMyFavorites } from '@/hooks/useFavorites'
 import { useMySessions, useStartSession } from '@/hooks/useSessions'
 import { useStartFlow } from '@/features/train/session/useStartFlow'
-import { Input } from '@/components/ui/Input'
-import { CARD, START_SMALL } from '@/components/soft/soft'
+import { CARD, SEARCH, START_SMALL } from '@/components/soft/soft'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FavoriteStar } from './FavoriteStar'
 import { CoverImage } from '@/components/media/CoverImage'
@@ -57,7 +56,7 @@ export function FavoritesPage() {
       ) : null}
       <label className="block">
         <span className="sr-only">{t('favorites:search')}</span>
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('favorites:searchPlaceholder')} autoComplete="off" className="min-h-[48px] !rounded-full !bg-surface !px-5 shadow-card !border-transparent" data-testid="favorites-search" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('favorites:searchPlaceholder')} autoComplete="off" className={SEARCH} data-testid="favorites-search" />
       </label>
       <div role="tablist" aria-label={t('favorites:views.label')} className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-paper-2 p-1" data-testid="favorites-views">
         {VIEWS.map((v) => (

@@ -11,8 +11,7 @@ import { downloadGdprExport, useProfile, useRemoveAvatar, useUpdateProfile, useU
 import { useMySpace } from '@/hooks/useOrganizations'
 import { Avatar } from '@/components/social/Avatar'
 import { Textarea } from '@/components/ui/Textarea'
-import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
+import { SoftButton, SoftCard } from '@/components/soft/SoftCard'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Segmented'
@@ -78,7 +77,7 @@ function PhoneFooter() {
   return (
     <div className="space-y-4 lg:hidden" data-testid="phone-footer">
       <p className="text-[0.9rem] leading-[1.6] text-muted">{t('nav.buildOnComputer')}</p>
-      <Button type="button" variant="ghost" size="athlete" onClick={() => void signOut()}>{t('actions.logout')}</Button>
+      <SoftButton type="button" className="w-full" onClick={() => void signOut()}>{t('actions.logout')}</SoftButton>
     </div>
   )
 }
@@ -89,12 +88,12 @@ function InstallCard() {
   const installed = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
   if (installed) return null
   return (
-    <Card data-testid="install-card">
+    <SoftCard data-testid="install-card">
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1]">{t('install.title')}</h2>
       <p className="mt-3 text-[0.95rem] leading-[1.65] text-muted">{t('install.iphone')}</p>
       <p className="mt-1 text-[0.95rem] leading-[1.65] text-muted">{t('install.android')}</p>
       <p className="mt-3 text-[0.85rem] leading-[1.6] text-faint">{t('install.note')}</p>
-    </Card>
+    </SoftCard>
   )
 }
 
@@ -119,7 +118,7 @@ function ProfileCard() {
     try { await update.mutateAsync({ display_name: name.trim(), bio: bio.trim() }); setSaved(true) } catch (err) { setError(apiErrorText(err)) }
   }
   return (
-    <Card>
+    <SoftCard>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:profile.title')}</h2>
       <AvatarField />
       <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
@@ -134,16 +133,16 @@ function ProfileCard() {
         </Field>
         <div>
           <span className="eyebrow eyebrow--faint mb-2 block">{t('account:profile.language')}</span>
-          <LanguagePicker />
+          <LanguagePicker tone="inset" />
         </div>
         {/* what happened to the save sits beside the Spara button — not under one of the fields */}
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {error ? <p role="alert" className="m-0 min-w-0 flex-1 text-[0.9rem] text-danger" data-testid="profile-save-message">{error}</p> : null}
           {!error && saved ? <p role="status" className="m-0 min-w-0 flex-1 text-right text-[0.9rem] text-muted" data-testid="profile-save-message">{t('account:profile.saved')}</p> : null}
-          <Button type="submit" variant="primary" loading={update.isPending} disabled={name.trim().length === 0}>{t('common:actions.save')}</Button>
+          <SoftButton type="submit" kind="accept" loading={update.isPending} disabled={name.trim().length === 0}>{t('common:actions.save')}</SoftButton>
         </div>
       </form>
-    </Card>
+    </SoftCard>
   )
 }
 
@@ -203,11 +202,11 @@ function AvatarField() {
         <Avatar name={name} url={profile.data?.avatar_url} size={64} />
         <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
           <input ref={input} id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => void onFile(e)} tabIndex={-1} />
-          <Button type="button" variant="ghost" onClick={() => input.current?.click()} loading={upload.isPending} disabled={busy}>
+          <SoftButton type="button" onClick={() => input.current?.click()} loading={upload.isPending} disabled={busy}>
             {t('account:profile.avatarChoose')}
-          </Button>
+          </SoftButton>
           {profile.data?.avatar_url ? (
-            <Button type="button" variant="ghost" onClick={() => void onRemove()} disabled={busy}>{t('account:profile.avatarRemove')}</Button>
+            <SoftButton type="button" onClick={() => void onRemove()} disabled={busy}>{t('account:profile.avatarRemove')}</SoftButton>
           ) : null}
         </div>
       </div>
@@ -249,7 +248,7 @@ function PasswordCard() {
   }
 
   return (
-    <Card>
+    <SoftCard>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:password.title')}</h2>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label={t('auth:fields.newPassword')} htmlFor="newPassword">
@@ -267,11 +266,11 @@ function PasswordCard() {
           <p role={message.kind === 'error' ? 'alert' : 'status'} className={`text-[0.85rem] ${message.kind === 'error' ? 'text-danger' : message.kind === 'ok' ? 'text-accent' : 'text-muted'}`}>{message.text}</p>
         ) : null}
         <div className="flex justify-end gap-3">
-          {needCode ? <Button type="button" variant="ghost" onClick={() => void onResend()}>{t('account:password.resend')}</Button> : null}
-          <Button type="submit" variant="primary" loading={busy}>{t('account:password.submit')}</Button>
+          {needCode ? <SoftButton type="button" onClick={() => void onResend()}>{t('account:password.resend')}</SoftButton> : null}
+          <SoftButton type="submit" kind="accept" loading={busy}>{t('account:password.submit')}</SoftButton>
         </div>
       </form>
-    </Card>
+    </SoftCard>
   )
 }
 
@@ -284,12 +283,12 @@ function GdprCard() {
     try { await downloadGdprExport() } catch (err) { setError(apiErrorText(err)) } finally { setBusy(false) }
   }
   return (
-    <Card>
+    <SoftCard>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-3">{t('account:gdpr.title')}</h2>
       <p className="text-[0.95rem] text-muted leading-[1.65]">{t('account:gdpr.text')}</p>
       {error ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{error}</p> : null}
-      <div className="mt-4"><Button variant="ghost" onClick={() => void onDownload()} loading={busy}>{t('account:gdpr.download')}</Button></div>
-    </Card>
+      <div className="mt-4"><SoftButton onClick={() => void onDownload()} loading={busy}>{t('account:gdpr.download')}</SoftButton></div>
+    </SoftCard>
   )
 }
 
@@ -299,7 +298,7 @@ function ActivityCard() {
   const list = events.data ?? []
   const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
   return (
-    <Card>
+    <SoftCard>
       <h2 className="text-[clamp(1.35rem,1.15rem+0.8vw,1.75rem)] leading-[1.1] mb-5">{t('account:activity.title')}</h2>
       {list.length === 0 ? <p className="text-[0.95rem] text-muted">{t('account:activity.empty')}</p> : (
         <ul className="border-t border-line list-none p-0 m-0">
@@ -311,6 +310,6 @@ function ActivityCard() {
           ))}
         </ul>
       )}
-    </Card>
+    </SoftCard>
   )
 }

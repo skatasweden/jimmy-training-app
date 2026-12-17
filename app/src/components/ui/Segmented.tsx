@@ -2,7 +2,8 @@
  * Segmented control for ≤4 options instead of a native `<select>`: hairline frame, ink fill on the active segment. Four long options wrap onto a second line on a narrow screen instead of leaving it.
  * `size="lg"` is the phone's: full width, equal segments, 48px tall (DESIGN_SYSTEM: 48px minimum for anything tappable on the phone).
  * `tone="soft"` wears the soft cards' shapes instead of the hairline: a white pill track with the card's shadow and
- * round segments (the requirement profile's levels, Erik 2026-12-17 — so it matches the cards under it).
+ * round segments (the requirement profile's levels, Erik 2026-12-17 — so it matches the cards under it);
+ * `tone="inset"` is the same inside a white card: a soft paper track.
  */
 export function Segmented<T extends string>({
   options,
@@ -21,11 +22,11 @@ export function Segmented<T extends string>({
   disabled?: boolean
   render: (v: T) => string
   size?: 'md' | 'lg'
-  tone?: 'line' | 'soft'
+  tone?: 'line' | 'soft' | 'inset'
 }) {
   const lg = size === 'lg'
-  const soft = tone === 'soft'
-  const track = soft ? 'rounded-full bg-surface p-1 shadow-card' : 'rounded border border-line p-[2px]'
+  const soft = tone !== 'line'
+  const track = tone === 'soft' ? 'rounded-full bg-surface p-1 shadow-card' : tone === 'inset' ? 'rounded-full bg-paper-2 p-1' : 'rounded border border-line p-[2px]'
   const segment = soft ? 'rounded-full whitespace-nowrap' : 'rounded-sm'
   const lgPad = soft ? 'px-1' : 'px-2'
   return (
