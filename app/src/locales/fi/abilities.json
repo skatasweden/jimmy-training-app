@@ -97,6 +97,9 @@
       "update": "Päivitä"
     },
     "over": "Treenin perusteella maksimisi liikkeessä {{exercise}} on noin {{kg}} kg (nyt {{current}} kg). Päivitetäänkö?",
+    "skip": "Ohita kysymys",
+    "skipSession": "Ohita kysymykset: {{exercises}}",
+    "skipShort": "Ohita",
     "under": "Tavallista raskaampaa tänään? Suunnitelma oli {{planned}} kg, kirjasit {{logged}} kg."
   },
   "strength": {

@@ -41,7 +41,9 @@ export const LIGHTER_START_FACTOR = 0.9
 export const TYPO_FACTOR = 1.8
 
 export type QuestionKind = 'over' | 'under' | 'first_max'
-export type Answer = 'update' | 'keep' | 'correct' | 'heavy_day' | 'lower' | 'pain' | 'lighter_start'
+export type Answer = 'update' | 'keep' | 'correct' | 'heavy_day' | 'lower' | 'pain' | 'lighter_start' | 'skip'
+/** Always allowed besides a question's options: close it without an answer; nothing changes (Erik 2026-12-17). */
+export const SKIP: Answer = 'skip'
 
 const OPTIONS: Record<QuestionKind, Answer[]> = {
   over: ['update', 'correct', 'keep'],
@@ -299,8 +301,8 @@ export async function answerQuestion(
   const q = questions.find((x) => x.exercise.id === exerciseId)
   if (!q) return { ok: false, status: 409, error: 'no_open_question', message: 'This exercise has no open question in this session (none was raised, or it is already answered).' }
   const answer = b.answer
-  if (typeof answer !== 'string' || !(q.options as string[]).includes(answer)) {
-    return { ok: false, status: 400, error: 'invalid_answer', message: `answer is one of: ${q.options.join(', ')}.` }
+  if (typeof answer !== 'string' || (answer !== SKIP && !(q.options as string[]).includes(answer))) {
+    return { ok: false, status: 400, error: 'invalid_answer', message: `answer is one of: ${[...q.options, SKIP].join(', ')}.` }
   }
   let value: number | null = null
   if (answer === 'update' || answer === 'lower') {

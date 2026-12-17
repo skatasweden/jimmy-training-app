@@ -26,7 +26,7 @@ export function SessionQuestions({ orgId, sessionId, onCorrect }: { orgId: strin
   const open = (q.data ?? []).filter((x) => !answered.some((a) => a.question.exercise.id === x.exercise.id))
   if (open.length === 0 && answered.length === 0) return null
   return (
-    <div className="mt-8 space-y-4" data-testid="session-questions">
+    <div className="mt-4 space-y-4" data-testid="session-questions">
       {answered.map((a) => <AnsweredCard key={`a-${a.question.exercise.id}`} question={a.question} result={a.result} />)}
       {open.map((x) => (
         <QuestionCard
@@ -37,6 +37,9 @@ export function SessionQuestions({ orgId, sessionId, onCorrect }: { orgId: strin
     </div>
   )
 }
+
+/** "Hoppa över": closes a question without an answer — underlined words, never a pill beside the answers (Erik 2026-12-17). */
+const SKIP_LINK = 'inline-flex min-h-[44px] w-full items-center justify-center text-[0.9rem] text-muted underline underline-offset-4 [touch-action:manipulation] disabled:opacity-50'
 
 const kg = (n: number | null, locale: string) => (n === null ? '–' : formatNumber(n, locale))
 
@@ -112,6 +115,7 @@ export function QuestionCard({ orgId, question: q, onAnswered, onCorrect }: {
               onClick={() => (o === 'update' || o === 'lower' ? setAsking(o) : void send(o))}
             >{label(o)}</button>
           ))}
+          <button type="button" disabled={busy} className={SKIP_LINK} onClick={() => void send('skip')}>{t('abilities:questions.skip')}</button>
         </div>
       )}
       {error ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{error}</p> : null}
@@ -148,7 +152,15 @@ export function OpenQuestionsCard({ orgId }: { orgId: string }) {
   const href = useOrgHref()
   const exName = useExerciseName()
   const q = useOpenQuestions(orgId)
+  const answer = useAnswerQuestion(orgId)
+  const [error, setError] = useState<string | null>(null)
   const list = q.data ?? []
+  async function skipSession(id: string) {
+    setError(null)
+    try {
+      for (const x of list.filter((y) => y.session_id === id)) await answer.mutateAsync({ sessionId: id, exerciseId: x.exercise.id, answer: 'skip' })
+    } catch (err) { setError(apiErrorText(err)) }
+  }
   if (list.length === 0) return null
   const sessions = [...new Set(list.map((x) => x.session_id))]
   return (
@@ -156,12 +168,21 @@ export function OpenQuestionsCard({ orgId }: { orgId: string }) {
       <p className="text-[0.9rem] font-semibold text-accent">{t('questions.cardTitle')}</p>
       <p className="mt-1 text-[1rem] leading-[1.5] text-ink">{t('questions.cardText', { count: list.length })}</p>
       <div className="mt-4 space-y-2">
-        {sessions.map((id) => (
-          <Link key={id} to={href(`/train/history/${id}`)} className={`${QUIET} w-full`}>
-            <span className="min-w-0 truncate">{t('questions.answer', { exercises: list.filter((x) => x.session_id === id).map((x) => exName(x.exercise)).join(', ') })}</span>
-          </Link>
-        ))}
+        {sessions.map((id) => {
+          const names = list.filter((x) => x.session_id === id).map((x) => exName(x.exercise)).join(', ')
+          return (
+            <div key={id} className="flex gap-2">
+              <Link to={href(`/train/history/${id}`)} className={`${QUIET} min-w-0 flex-1`}>
+                <span className="min-w-0 truncate">{t('questions.answer', { exercises: names })}</span>
+              </Link>
+              <button type="button" className={`${QUIET} shrink-0`} disabled={answer.isPending} aria-label={t('questions.skipSession', { exercises: names })} onClick={() => void skipSession(id)}>
+                {t('questions.skipShort')}
+              </button>
+            </div>
+          )
+        })}
       </div>
+      {error ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{error}</p> : null}
     </section>
   )
 }

@@ -97,6 +97,9 @@
       "update": "Update"
     },
     "over": "This session suggests your max in {{exercise}} is about {{kg}} kg (now {{current}} kg). Update?",
+    "skip": "Skip the question",
+    "skipSession": "Skip the questions about {{exercises}}",
+    "skipShort": "Skip",
     "under": "Heavier than usual today? The plan was {{planned}} kg, you logged {{logged}} kg."
   },
   "strength": {

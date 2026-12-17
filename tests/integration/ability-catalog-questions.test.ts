@@ -117,6 +117,15 @@ describe('ability catalog, tests and the questions after a session', () => {
     expect((await squat())?.in_use_one_rm_kg).toBe(115)
   })
 
+  it('skip: always allowed, closes the question and changes nothing', async () => {
+    const sid = await session(132)
+    const [q] = await questions(sid)
+    expect(q!.options).not.toContain('skip')
+    expect((await api('POST', `/api/abilities/${orgId}/sessions/${sid}/questions/${squatId}`, user.token, { answer: 'skip' })).status).toBe(200)
+    expect(await questions(sid)).toEqual([])
+    expect((await squat())?.in_use_one_rm_kg).toBe(115)
+  })
+
   it('a test session raises no question and is marked as a test', async () => {
     const sid = await session(140, { test: true })
     expect(await questions(sid)).toEqual([])

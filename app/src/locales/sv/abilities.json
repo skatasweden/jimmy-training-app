@@ -97,6 +97,9 @@
       "update": "Uppdatera"
     },
     "over": "Passet tyder på att ditt max i {{exercise}} är ungefär {{kg}} kg (nu {{current}} kg). Uppdatera?",
+    "skip": "Hoppa över frågan",
+    "skipSession": "Hoppa över frågorna om {{exercises}}",
+    "skipShort": "Hoppa över",
     "under": "Tyngre än vanligt idag? Planen var {{planned}} kg, du loggade {{logged}} kg."
   },
   "strength": {

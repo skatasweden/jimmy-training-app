@@ -40,7 +40,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.12.0'
+export const V1_VERSION = '1.13.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -278,7 +278,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'post', path: '/abilities/tests/own', summary: 'Add a test of your own (1.12.0) — for a requirement profile that needs a sport-specific test. Private to you; record results with POST /abilities/tests.', request: 'OwnTestInput', response: { schema: 'CatalogEntry', status: 201 } },
   { method: 'get', path: '/abilities/questions', summary: 'The open questions after the person\'s sessions of the last 7 days (1.12.0). An ability never changes without the person\'s yes: when a session points to a higher max, to a first max, or was clearly lighter than the plan, a question waits here. Put it to the person and send their answer.', response: { schema: 'AbilityQuestions' } },
   { method: 'get', path: '/sessions/:id/questions', summary: 'The open questions of one completed session (1.12.0) — at most one per exercise, never again once answered.', response: { schema: 'AbilityQuestions' } },
-  { method: 'post', path: '/sessions/:id/questions/:exercise_id', summary: 'Answer the question of one exercise of a session (1.12.0). answer is one of the question\'s options: update / lower save the max (value, default suggested_kg); keep, heavy_day, correct (then correct the set with correct_session), lighter_start (lighter kilos for 2 weeks) and pain (advice, no change) change nothing.', request: 'AnswerInput', response: { schema: 'AnswerResult' } },
+  { method: 'post', path: '/sessions/:id/questions/:exercise_id', summary: 'Answer the question of one exercise of a session (1.12.0). answer is one of the question\'s options: update / lower save the max (value, default suggested_kg); keep, heavy_day, correct (then correct the set with correct_session), lighter_start (lighter kilos for 2 weeks) and pain (advice, no change) change nothing. skip (1.13.0) is always allowed: the person does not want to answer — the question closes and nothing changes.', request: 'AnswerInput', response: { schema: 'AnswerResult' } },
   // ── requirement profiles (1.12.0) ──
   { method: 'get', path: '/requirement-profiles', summary: 'The requirement profiles you can use (1.12.0): the app\'s own (kind system — targets may be drafts) and yours. A profile says what a sport asks of the body, ability by ability, per level.', response: { schema: 'RequirementProfile', list: true } },
   { method: 'post', path: '/requirement-profiles', summary: 'Create a requirement profile of your own (1.12.0), optionally with its items. Your own tests (POST /abilities/tests/own) can be in it.', request: 'RequirementProfileInput', response: { schema: 'RequirementProfileFull', status: 201 } },
@@ -894,7 +894,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     name: str(120), instructions: str(2000), category: { type: 'string', enum: ['strength', 'endurance', 'explosiveness', 'mobility', 'balance', 'coordination'] },
     unit: str(20), better: { type: 'string', enum: ['higher', 'lower'] }, sided: { type: 'boolean' }, min: { type: 'number' }, max: { type: 'number' }, decimals: { type: 'integer', enum: [0, 1, 2] },
   }, ['name', 'category', 'unit', 'better', 'min', 'max'])
-  const answerEnum = ['update', 'keep', 'correct', 'heavy_day', 'lower', 'pain', 'lighter_start']
+  const answerEnum = ['update', 'keep', 'correct', 'heavy_day', 'lower', 'pain', 'lighter_start', 'skip']
   const abilityQuestion = obj({
     session_id: uuid, exercise: obj({ id: uuid, name: str() }),
     kind: { type: 'string', enum: ['over', 'under', 'first_max'], description: 'over: the session points to a higher max. first_max: no max saved yet. under: clearly lighter than the plan.' },
