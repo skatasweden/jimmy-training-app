@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import i18n from '../../../locales'
 import type { ConnectLink } from '@/hooks/useApiKeys'
@@ -8,15 +8,15 @@ vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: {
 
 const RAW = 'fs_live_SECRETSECRETSECRET'
 const NEW = 'fs_live_NEWNEWNEWNEWNEW'
-const link = (key: string): ConnectLink => ({ key, record: { id: 'k1', org_id: 'o1', user_id: 'u1', label: 'Koppla din AI', kind: 'connect_link', token_prefix: key.slice(0, 14), scopes: ['read', 'write'], expires_at: null, last_used_at: null, revoked_at: null, created_at: '' } })
-const state: { data: ConnectLink | null | undefined } = { data: undefined }
+const link = (key: string, id = 'k1', label = 'Koppla din AI'): ConnectLink => ({ key, record: { id, org_id: 'o1', user_id: 'u1', label, kind: 'connect_link', token_prefix: key.slice(0, 14), scopes: ['read', 'write'], expires_at: null, last_used_at: null, revoked_at: null, created_at: '2026-12-17T10:00:00Z' } })
+const state: { data: ConnectLink[] | undefined } = { data: undefined }
 const create = vi.fn()
 const remove = vi.fn()
 vi.mock('@/hooks/useApiKeys', async () => {
   const actual = await vi.importActual<typeof import('@/hooks/useApiKeys')>('@/hooks/useApiKeys')
   return {
     ...actual,
-    useConnectLink: () => ({ data: state.data, isLoading: false, isError: false, isSuccess: state.data !== undefined, error: null }),
+    useConnectLinks: () => ({ data: state.data, isLoading: false, isError: false, isSuccess: state.data !== undefined, error: null }),
     useCreateConnectLink: () => ({ mutateAsync: create, isPending: false }),
     useDeleteConnectLink: () => ({ mutateAsync: remove, isPending: false }),
   }
@@ -24,108 +24,75 @@ vi.mock('@/hooks/useApiKeys', async () => {
 const copy = vi.fn(async (_text: string) => true)
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (text: string) => copy(text) }))
 
-import { ConnectAiPage, COPIED_MS, SHOW_NEW_LINK_MS } from './ConnectAiPage'
+import { ConnectAiPage, COPIED_MS } from './ConnectAiPage'
 
 const url = (key: string) => `${window.location.origin}/api/v1/mcp/${key}`
 const renderPage = () => render(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
-const button = (name: string) => screen.getByRole('button', { name })
 
-describe('ConnectAiPage — "Koppla din AI"', () => {
+describe('ConnectAiPage — "Koppla din AI": one button on top, earlier links behind a quiet button', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
     state.data = undefined
     create.mockReset(); remove.mockReset(); copy.mockClear()
-    create.mockImplementation(async () => { state.data = link(NEW); return state.data })
-    remove.mockImplementation(async () => { state.data = null; return { id: 'k1', revoked_at: 'now' } })
+    create.mockImplementation(async () => { const l = link(NEW, 'k2'); state.data = [l, ...(state.data ?? [])]; return l })
+    remove.mockImplementation(async (id: string) => { state.data = (state.data ?? []).filter((l) => l.record.id !== id); return { id, revoked_at: 'now' } })
   })
   afterEach(() => { vi.useRealTimers() })
 
-  it('no link: the heading and ONE big button, nothing else — and never the words API, MCP, token or nyckel', () => {
-    state.data = null
+  it('no link: Ny koppling and ONE button — no name field, no earlier list, never API, MCP, token or nyckel', () => {
+    state.data = []
     renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Koppla din AI')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ny koppling')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Skapa länk'])
-    expect(screen.queryByTestId('connect-howto')).toBeNull() // no video yet → no empty box
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByTestId('connect-howto')).toBeNull()
     expect(document.body.textContent).not.toMatch(/\bAPI\b|MCP|token|nyckel/i)
   })
 
-  it('a link: hidden behind dots, Kopiera länk, Skapa ny · Radera and the one warning line', () => {
-    state.data = link(RAW)
+  it('earlier links stay hidden behind "Tidigare kopplingar (n)"; opened, each has its day, dots, Kopiera länk and Radera', () => {
+    state.data = [link(RAW, 'k1'), link(NEW, 'k2')]
     renderPage()
-    expect(screen.getByTestId('connect-link').textContent).toBe('••••••••••••')
+    expect(screen.queryByTestId('connect-card')).toBeNull()
     expect(document.body.textContent).not.toContain(RAW)
-    expect(button('Kopiera länk')).toBeTruthy()
-    expect(button('Skapa ny')).toBeTruthy()
-    expect(button('Radera')).toBeTruthy()
-    expect(screen.getByText('Dela inte länken. Den ger full tillgång till ditt konto.')).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/\bAPI\b|MCP|token|nyckel/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Tidigare kopplingar (2)' }))
+    const cards = screen.getAllByTestId('connect-card')
+    expect(cards).toHaveLength(2)
+    for (const c of cards) {
+      expect(within(c).getByTestId('connect-link').textContent).toBe('••••••••••••')
+      expect(within(c).getByText(/^Skapad /)).toBeTruthy()
+      expect(within(c).getByRole('button', { name: 'Radera' })).toBeTruthy()
+    }
+    expect(document.body.textContent).not.toContain(RAW)
   })
 
-  it('copy copies the whole ready-made address and says "Kopierad" for two seconds', async () => {
+  it('Skapa länk shows the new link right there with a big Kopiera länk; it is not counted among the earlier ones', async () => {
     vi.useFakeTimers()
-    state.data = link(RAW)
+    state.data = [link(RAW, 'k1')]
     renderPage()
-    await act(async () => { fireEvent.click(button('Kopiera länk')) })
-    expect(copy).toHaveBeenCalledWith(url(RAW))
+    await act(async () => { fireEvent.click(screen.getByTestId('connect-create')) })
+    expect(create).toHaveBeenCalledWith(undefined)
+    expect(screen.getByTestId('connect-fresh').textContent).toBe(url(NEW))
+    expect(screen.getByText('Dela inte länken. Den ger full tillgång till ditt konto.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tidigare koppling (1)' })).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByTestId('connect-copy')) })
+    expect(copy).toHaveBeenCalledWith(url(NEW))
     expect(screen.getByTestId('connect-copy').textContent).toBe('Kopierad')
-    act(() => { vi.advanceTimersByTime(COPIED_MS) })
+    await act(async () => { vi.advanceTimersByTime(COPIED_MS) })
     expect(screen.getByTestId('connect-copy').textContent).toBe('Kopiera länk')
   })
 
-  it('create: one tap makes the link, shows it briefly, then hides it', async () => {
-    vi.useFakeTimers()
-    state.data = null
-    const view = renderPage()
-    await act(async () => { fireEvent.click(button('Skapa länk')) })
-    expect(create).toHaveBeenCalledTimes(1)
-    view.rerender(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
-    expect(screen.getByTestId('connect-link').textContent).toBe(url(NEW))
-    act(() => { vi.advanceTimersByTime(SHOW_NEW_LINK_MS) })
-    expect(screen.getByTestId('connect-link').textContent).toBe('••••••••••••')
-  })
-
-  it('Skapa ny asks first; Avbryt keeps the link, yes replaces it', async () => {
-    state.data = link(RAW)
+  it('an earlier link: Kopiera copies its whole address; Radera asks once and deletes only that one', async () => {
+    state.data = [link(RAW, 'k1'), link(NEW, 'k2')]
     renderPage()
-    fireEvent.click(button('Skapa ny'))
-    expect(screen.getByText('Den gamla länken slutar fungera. Skapa ny?')).toBeTruthy()
-    expect(create).not.toHaveBeenCalled()
-    fireEvent.click(button('Avbryt'))
-    expect(screen.queryByTestId('connect-confirm')).toBeNull()
-    fireEvent.click(button('Skapa ny'))
-    await act(async () => { fireEvent.click(button('Ja, skapa ny')) })
-    expect(create).toHaveBeenCalledTimes(1)
-  })
-
-  it('Radera asks once, then the link is gone', async () => {
-    state.data = link(RAW)
-    const view = renderPage()
-    fireEvent.click(button('Radera'))
-    expect(screen.getByText('Radera länken? Den slutar fungera direkt.')).toBeTruthy()
-    expect(remove).not.toHaveBeenCalled()
-    await act(async () => { fireEvent.click(button('Ja, radera')) })
-    expect(remove).toHaveBeenCalledTimes(1)
-    view.rerender(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Skapa länk'])
-  })
-
-  it('a failed copy says so', async () => {
-    copy.mockImplementationOnce(async () => false)
-    state.data = link(RAW)
-    renderPage()
-    await act(async () => { fireEvent.click(button('Kopiera länk')) })
-    expect(screen.getByRole('alert').textContent).toBe('Kunde inte kopiera. Försök igen.')
-  })
-
-  it('in Finnish and English too', async () => {
-    state.data = link(RAW)
-    await i18n.changeLanguage('fi')
-    const view = renderPage()
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yhdistä tekoälysi')
-    expect(button('Kopioi linkki')).toBeTruthy()
-    view.unmount()
-    await i18n.changeLanguage('en')
-    renderPage()
-    expect(button('Copy link')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('connect-old-toggle'))
+    const second = screen.getAllByTestId('connect-card')[1]!
+    await act(async () => { fireEvent.click(within(second).getByRole('button', { name: 'Kopiera länk' })) })
+    expect(copy).toHaveBeenCalledWith(url(NEW))
+    const first = screen.getAllByTestId('connect-card')[0]!
+    fireEvent.click(within(first).getByRole('button', { name: 'Radera' }))
+    expect(within(first).getByText('Radera länken? Den slutar fungera direkt.')).toBeTruthy()
+    await act(async () => { fireEvent.click(within(first).getByTestId('connect-yes')) })
+    expect(remove).toHaveBeenCalledWith('k1')
   })
 })

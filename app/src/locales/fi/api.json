@@ -10,7 +10,6 @@
   },
   "connect": {
     "confirmDelete": "Poistetaanko linkki? Se lakkaa toimimasta heti.",
-    "confirmRenew": "Vanha linkki lakkaa toimimasta. Luodaanko uusi?",
     "copied": "Kopioitu",
     "copy": "Kopioi linkki",
     "copyFailed": "Kopiointi ei onnistunut. Yritä uudelleen.",
@@ -18,11 +17,13 @@
     "delete": "Poista",
     "hidden": "Linkki on piilotettu",
     "howTo": "Näin se toimii",
-    "renew": "Luo uusi",
+    "made": "Luotu {{date}}",
+    "newTitle": "Uusi yhteys",
+    "oldToggle_one": "Aiempi yhteys ({{count}})",
+    "oldToggle_other": "Aiemmat yhteydet ({{count}})",
     "title": "Yhdistä tekoälysi",
     "warning": "Älä jaa linkkiä. Se antaa täyden pääsyn tiliisi.",
-    "yesDelete": "Kyllä, poista",
-    "yesRenew": "Kyllä, luo uusi"
+    "yesDelete": "Kyllä, poista"
   },
   "connector": {
     "copy": "Kopioi osoite",

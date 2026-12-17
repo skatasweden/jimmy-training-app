@@ -10,7 +10,6 @@
   },
   "connect": {
     "confirmDelete": "Delete the link? It stops working at once.",
-    "confirmRenew": "The old link will stop working. Create a new one?",
     "copied": "Copied",
     "copy": "Copy link",
     "copyFailed": "Could not copy. Try again.",
@@ -18,11 +17,13 @@
     "delete": "Delete",
     "hidden": "The link is hidden",
     "howTo": "How it works",
-    "renew": "Create new",
+    "made": "Created {{date}}",
+    "newTitle": "New connection",
+    "oldToggle_one": "Earlier connection ({{count}})",
+    "oldToggle_other": "Earlier connections ({{count}})",
     "title": "Connect your AI",
     "warning": "Don't share the link. It gives full access to your account.",
-    "yesDelete": "Yes, delete",
-    "yesRenew": "Yes, create new"
+    "yesDelete": "Yes, delete"
   },
   "connector": {
     "copy": "Copy the address",

@@ -48,35 +48,37 @@ export function useRevokeApiKey(orgId: string) {
   })
 }
 
-/** Your connect link ("Koppla din AI"): the raw key — only ever returned to you — and its metadata. */
+/** One of your connect links ("Koppla din AI"): the raw key — only ever returned to you — and its metadata. */
 export interface ConnectLink { key: string; record: Omit<ApiKeyRecord, 'created_by_name'> }
 
-export function useConnectLink(orgId: string | undefined) {
+/** Your connect links, one per AI, newest first. */
+export function useConnectLinks(orgId: string | undefined) {
   return useQuery({
-    queryKey: qk.connectLink(orgId ?? ''),
-    queryFn: async () => (await apiJson<{ link: ConnectLink | null }>(`/api/api-keys/${orgId}/connect-link`)).link,
+    queryKey: qk.connectLinks(orgId ?? ''),
+    queryFn: async () => (await apiJson<{ links: ConnectLink[] }>(`/api/api-keys/${orgId}/connect-links`)).links,
     enabled: !!orgId,
   })
 }
 
-/** Make a link; an existing one stops working at once ("Skapa ny"). */
+/** Make a new link (the app sends no name — "Koppla din AI"; the route still takes one); the others keep working. */
 export function useCreateConnectLink(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => (await apiJson<{ link: ConnectLink }>(`/api/api-keys/${orgId}/connect-link`, { method: 'POST' })).link,
+    mutationFn: async (label?: string) => (await apiJson<{ link: ConnectLink }>(`/api/api-keys/${orgId}/connect-links`, { method: 'POST', body: JSON.stringify(label?.trim() ? { label: label.trim() } : {}) })).link,
     onSuccess: (link) => {
-      qc.setQueryData(qk.connectLink(orgId), link)
+      qc.setQueryData<ConnectLink[]>(qk.connectLinks(orgId), (xs) => [link, ...(xs ?? [])])
       void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) })
     },
   })
 }
 
+/** Delete one link: it stops working at once. */
 export function useDeleteConnectLink(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => apiJson<{ id: string; revoked_at: string }>(`/api/api-keys/${orgId}/connect-link`, { method: 'DELETE' }),
-    onSuccess: () => {
-      qc.setQueryData(qk.connectLink(orgId), null)
+    mutationFn: (id: string) => apiJson<{ id: string; revoked_at: string }>(`/api/api-keys/${orgId}/connect-links/${id}`, { method: 'DELETE' }),
+    onSuccess: (_r, id) => {
+      qc.setQueryData<ConnectLink[]>(qk.connectLinks(orgId), (xs) => (xs ?? []).filter((l) => l.record.id !== id))
       void qc.invalidateQueries({ queryKey: qk.apiKeys(orgId) })
     },
   })

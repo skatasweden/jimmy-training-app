@@ -107,23 +107,25 @@ async function insertKey(
   return { ok: true, raw, record: data as unknown as ApiKeyRecord }
 }
 
-// ── The connect link ("Koppla din AI", owner list 2026-12-16 §11) ───────────────────────────
+// ── The connect links ("Koppla din AI", owner list 2026-12-16 §11; several since 2026-12-17) ──────
 // A full-access key (read + write, like "Full access" on the desktop page) whose raw value is kept
-// so its owner can copy the ready-made address again any day. At most ONE live link per account
-// (partial UNIQUE in the DB); a new one replaces the old, which stops working at once. Only ever
-// read back for the signed-in owner (`userId` filter on every query). The raw key is plain text by
-// the owner's decision ("security last"); encryption outside the DB / OAuth is the later step.
+// so its owner can copy the ready-made address again any day. One per AI, each with its own name
+// (Erik 2026-12-17: "man måste kunna se alla AI man har skapat"); a new one never touches the
+// others. Only ever read back for the signed-in owner (`userId` filter on every query). The raw key
+// is plain text by the owner's decision ("security last"); encryption outside the DB / OAuth is the
+// later step.
 
-/** The label every connect link carries — shown on the desktop page's key list. */
+/** The name a connect link gets when none is given — shown on the desktop page's key list too. */
 export const CONNECT_LINK_LABEL = 'Koppla din AI'
 const CONNECT_LINK_SCOPES = ['read', 'write']
 
-export type ConnectLinkRead =
-  | { ok: true; link: { raw: string; record: ApiKeyRecord } | null }
+export interface ConnectLinkItem { raw: string; record: ApiKeyRecord }
+export type ConnectLinksRead =
+  | { ok: true; links: ConnectLinkItem[] }
   | { ok: false; status: 500; error: string }
 
-/** The caller's live connect link (raw key + metadata), or null. */
-export async function getConnectLink(supabase: SupabaseClient, params: { orgId: string; userId: string }): Promise<ConnectLinkRead> {
+/** The caller's live connect links (raw key + metadata), newest first. */
+export async function listConnectLinks(supabase: SupabaseClient, params: { orgId: string; userId: string }): Promise<ConnectLinksRead> {
   const { data, error } = await supabase
     .from('api_keys')
     .select(`${KEY_COLUMNS}, raw_key`)
@@ -131,23 +133,46 @@ export async function getConnectLink(supabase: SupabaseClient, params: { orgId: 
     .eq('user_id', params.userId)
     .eq('kind', 'connect_link')
     .is('revoked_at', null)
-    .maybeSingle()
+    .order('created_at', { ascending: false })
   if (error) {
-    console.error('[api-keys] connect link read failed', error.message)
+    console.error('[api-keys] connect links read failed', error.message)
     return { ok: false, status: 500, error: 'read_failed' }
   }
-  if (!data) return { ok: true, link: null }
-  const { raw_key, ...record } = data as unknown as ApiKeyRecord & { raw_key: string | null }
-  // an expired link (none are minted with an expiry, but the column exists) is no link
-  if (!raw_key || (record.expires_at && Date.parse(record.expires_at) <= Date.now())) return { ok: true, link: null }
-  return { ok: true, link: { raw: raw_key, record } }
+  const links: ConnectLinkItem[] = []
+  for (const row of (data ?? []) as unknown as Array<ApiKeyRecord & { raw_key: string | null }>) {
+    const { raw_key, ...record } = row
+    // an expired link (none are minted with an expiry, but the column exists) is no link
+    if (!raw_key || (record.expires_at && Date.parse(record.expires_at) <= Date.now())) continue
+    links.push({ raw: raw_key, record })
+  }
+  return { ok: true, links }
 }
 
-/** Revoke the caller's live connect link (if any). Returns the revoked row, or null when there was none. */
-async function revokeConnectLink(supabase: SupabaseClient, params: { orgId: string; userId: string }): Promise<{ ok: true; record: ApiKeyRecord | null } | { ok: false }> {
+/** Make a new connect link with the given name (default "Koppla din AI"); the others stay as they are. */
+export async function createConnectLink(
+  supabase: SupabaseClient,
+  params: { orgId: string; userId: string; role: MemberRole; label?: unknown },
+): Promise<MintOutcome> {
+  const { orgId, userId, role } = params
+  if (requiresCoachRole(CONNECT_LINK_SCOPES) && !(COACH_ROLES as readonly string[]).includes(role)) {
+    return { ok: false, status: 403, error: 'write_key_requires_coach' }
+  }
+  if (params.label !== undefined && params.label !== null && typeof params.label !== 'string') return { ok: false, status: 400, error: 'invalid_label' }
+  const label = (typeof params.label === 'string' ? params.label.trim() : '') || CONNECT_LINK_LABEL
+  if (label.length > LABEL_MAX) return { ok: false, status: 400, error: 'invalid_label' }
+  return insertKey(supabase, { org_id: orgId, user_id: userId, label, scopes: CONNECT_LINK_SCOPES, expires_at: null, kind: 'connect_link' })
+}
+
+/** Delete (revoke) one of the caller's connect links — it stops working at once. Not theirs / none → 404. */
+export async function deleteConnectLink(
+  supabase: SupabaseClient,
+  params: { orgId: string; userId: string; keyId: string },
+): Promise<{ ok: true; record: ApiKeyRecord } | { ok: false; status: 404 | 500; error: string }> {
+  if (!UUID_RE.test(params.keyId)) return { ok: false, status: 404, error: 'not_found' }
   const { data, error } = await supabase
     .from('api_keys')
     .update({ revoked_at: new Date().toISOString() })
+    .eq('id', params.keyId)
     .eq('org_id', params.orgId)
     .eq('user_id', params.userId)
     .eq('kind', 'connect_link')
@@ -155,35 +180,10 @@ async function revokeConnectLink(supabase: SupabaseClient, params: { orgId: stri
     .select(KEY_COLUMNS)
   if (error) {
     console.error('[api-keys] connect link revoke failed', error.message)
-    return { ok: false }
+    return { ok: false, status: 500, error: 'revoke_failed' }
   }
-  return { ok: true, record: ((data ?? [])[0] as unknown as ApiKeyRecord | undefined) ?? null }
-}
-
-/** Make a new connect link; the old one (if any) stops working first. */
-export async function createConnectLink(
-  supabase: SupabaseClient,
-  params: { orgId: string; userId: string; role: MemberRole },
-): Promise<MintOutcome & { replaced?: ApiKeyRecord | null }> {
-  const { orgId, userId, role } = params
-  if (requiresCoachRole(CONNECT_LINK_SCOPES) && !(COACH_ROLES as readonly string[]).includes(role)) {
-    return { ok: false, status: 403, error: 'write_key_requires_coach' }
-  }
-  const old = await revokeConnectLink(supabase, { orgId, userId })
-  if (!old.ok) return { ok: false, status: 500, error: 'mint_failed' }
-  const r = await insertKey(supabase, { org_id: orgId, user_id: userId, label: CONNECT_LINK_LABEL, scopes: CONNECT_LINK_SCOPES, expires_at: null, kind: 'connect_link' })
-  return r.ok ? { ...r, replaced: old.record } : r
-}
-
-/** Delete (revoke) the caller's connect link — it stops working at once. No link → 404. */
-export async function deleteConnectLink(
-  supabase: SupabaseClient,
-  params: { orgId: string; userId: string },
-): Promise<{ ok: true; record: ApiKeyRecord } | { ok: false; status: 404 | 500; error: string }> {
-  const r = await revokeConnectLink(supabase, params)
-  if (!r.ok) return { ok: false, status: 500, error: 'revoke_failed' }
-  if (!r.record) return { ok: false, status: 404, error: 'not_found' }
-  return { ok: true, record: r.record }
+  const record = ((data ?? [])[0] as unknown as ApiKeyRecord | undefined) ?? null
+  return record ? { ok: true, record } : { ok: false, status: 404, error: 'not_found' }
 }
 
 /** The org's keys (coach) or only the caller's (athlete) — metadata + creator name, never the hash. */
