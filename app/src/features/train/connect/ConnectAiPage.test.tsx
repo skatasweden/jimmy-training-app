@@ -95,15 +95,23 @@ describe('ConnectAiPage — "Koppla din AI": one button on top, earlier links be
     expect(remove).toHaveBeenCalledWith('k1')
   })
 
-  it('the film: a cover in the chosen language with a play button; the video loads only after the tap', async () => {
+  it('the film: one 9:16 frame — a cover in the chosen language over the film; the tap plays it in the same frame', async () => {
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     state.data = []
     renderPage()
-    expect(document.querySelector('video')).toBeNull()
+    const film = screen.getByTestId('connect-howto-video') as HTMLVideoElement
+    expect(film.getAttribute('preload')).toBe('none')
+    expect(film.controls).toBe(false)
+    expect(screen.getByTestId('connect-howto-frame').className).toContain('aspect-[9/16]')
     const play = screen.getByRole('button', { name: 'Spela upp filmen: Så kopplar du Claude till Finsk Sisu' })
     expect(play.textContent).toContain('Så kopplar du Claude till Finsk Sisu')
     fireEvent.click(play)
-    expect(screen.getByTestId('connect-howto-video').getAttribute('src')).toBe(HOW_TO_VIDEO_URL)
+    expect(playSpy).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('connect-howto-video')).toBe(film)
+    expect(film.getAttribute('src')).toBe(HOW_TO_VIDEO_URL)
+    expect(film.controls).toBe(true)
     expect(screen.queryByTestId('connect-howto-play')).toBeNull()
+    playSpy.mockRestore()
     await act(async () => { await i18n.changeLanguage('en') })
     renderPage()
     expect(screen.getByRole('button', { name: 'Play the film: How to connect Claude to Finsk Sisu' })).toBeTruthy()
