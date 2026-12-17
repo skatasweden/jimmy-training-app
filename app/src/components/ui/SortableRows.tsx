@@ -22,7 +22,10 @@ export function SortableRows({
   labels,
   testId,
   rowTestId,
+  tone = 'line',
 }: {
+  /** `soft` (the builders on the phone, 2026-12-17): the rows inside one white card, no ↑/↓ — the row's own sheet moves it; the handle drags. */
+  tone?: 'line' | 'soft'
   ids: string[]
   onReorder: (next: string[]) => void
   renderItem: (id: string, index: number) => ReactNode
@@ -51,7 +54,7 @@ export function SortableRows({
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ol className="border-t border-line list-none p-0 m-0" data-testid={testId}>
+        <ol className={tone === 'soft' ? 'm-0 list-none rounded-card bg-surface p-0 shadow-card divide-y divide-line-soft' : 'border-t border-line list-none p-0 m-0'} data-testid={testId}>
           {ids.map((id, i) => (
             <SortableRow
               key={id}
@@ -61,6 +64,7 @@ export function SortableRows({
               labels={labels}
               onMove={(dir) => move(i, dir)}
               testId={rowTestId?.(i)}
+              soft={tone === 'soft'}
             >
               {renderItem(id, i)}
             </SortableRow>
@@ -78,8 +82,10 @@ function SortableRow({
   labels,
   onMove,
   testId,
+  soft,
   children,
 }: {
+  soft: boolean
   id: string
   index: number
   count: number
@@ -94,22 +100,22 @@ function SortableRow({
       ref={setNodeRef}
       data-testid={testId}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`border-b border-line py-3 flex items-center gap-3 ${isDragging ? 'opacity-60' : ''}`}
+      className={`${soft ? `relative pl-1 pr-3 first:rounded-t-card last:rounded-b-card ${isDragging ? 'z-10 bg-surface shadow-dock' : ''}` : `border-b border-line py-3 ${isDragging ? 'opacity-60' : ''}`} flex items-center gap-1`}
     >
       <button
         type="button"
         {...attributes}
         {...listeners}
         aria-label={labels.drag}
-        className="min-h-[44px] min-w-[36px] shrink-0 cursor-grab active:cursor-grabbing select-none font-mono text-[1rem] leading-none text-faint hover:text-ink [touch-action:none]"
+        className="min-h-[48px] min-w-[36px] shrink-0 cursor-grab active:cursor-grabbing select-none font-mono text-[1rem] leading-none text-faint hover:text-ink [touch-action:none]"
       >
         ⋮⋮
       </button>
       <div className="min-w-0 flex-1">{children}</div>
-      <div className="flex shrink-0 items-center gap-2">
+      {soft ? null : <div className="flex shrink-0 items-center gap-2">
         <button type="button" onClick={() => onMove(-1)} disabled={index === 0} aria-label={labels.moveUp} className="min-h-[44px] min-w-[44px] rounded border border-line text-ink hover:border-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer [touch-action:manipulation]">↑</button>
         <button type="button" onClick={() => onMove(1)} disabled={index === count - 1} aria-label={labels.moveDown} className="min-h-[44px] min-w-[44px] rounded border border-line text-ink hover:border-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer [touch-action:manipulation]">↓</button>
-      </div>
+      </div>}
     </li>
   )
 }

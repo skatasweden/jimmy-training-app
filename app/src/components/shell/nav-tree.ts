@@ -8,9 +8,10 @@ import type { NavIconName } from './icons'
  * Declared once, rendered three ways — desktop sidebar, phone bottom bar, the phone's Konto sheet —
  * so they can never drift apart. Pure data: no hooks, no JSX.
  *
- * The phone follows, trains and sees what the people it follows did. Building (programs,
- * workouts, exercises, editing your abilities, the API key) is `desktopOnly` and never rendered
- * below `lg`. The phone's navigation is the bottom bar: five icons, the last of which (Konto)
+ * The phone follows, trains, sees what the people it follows did — and builds (Erik 2026-12-17):
+ * programs, workouts and exercises are reached from the Konto sheet's Skapa row on the phone and
+ * from the Bygg group (`desktopOnly`, the sidebar) on a computer — the same pages under
+ * `/train/build`. The phone's navigation is the bottom bar: five icons, the last of which (Konto)
  * opens a small sheet — `accountMenu()` — instead of navigating (spec
  * `docs/superpowers/specs/2026-11-26-social-feed-design.md` §5.1).
  */
@@ -56,10 +57,11 @@ function trainLeaves(t: T, spaceId: string): NavLeaf[] {
 
 function buildLeaves(t: T, spaceId: string): NavLeaf[] {
   const base = `/o/${spaceId}/coach`
+  const build = `/o/${spaceId}/train/build`
   return [
-    { key: 'build-programs', label: t('nav.programs'), to: `${base}/programs` },
-    { key: 'build-workouts', label: t('nav.workouts'), to: `${base}/workouts` },
-    { key: 'build-exercises', label: t('nav.exercises'), to: `${base}/exercises` },
+    { key: 'build-programs', label: t('nav.programs'), to: `${build}/programs` },
+    { key: 'build-workouts', label: t('nav.workouts'), to: `${build}/workouts` },
+    { key: 'build-exercises', label: t('nav.exercises'), to: `${build}/exercises` },
     // the phone's read-only Förmåga (`/train/abilities`) is the same subject: on a wide screen it lights this link
     { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, alsoActive: [`/o/${spaceId}/train/abilities`] },
     // requirement profiles live on the training side (phone first); on a wide screen they are a Bygg link of their own
@@ -96,7 +98,7 @@ export function connectAiLink(t: T, spaceId: string): NavLeaf {
 }
 
 /**
- * The phone's Konto sheet: Min profil (your own profile page, the one others see — Erik
+ * The phone's Konto sheet: Skapa (the builders, Erik 2026-12-17) · Min profil (your own profile page, the one others see — Erik
  * 2026-12-16; only once the account is known) · Förmåga (editing lives on the desktop's `/coach/abilities` too) ·
  * Kravprofiler (a place of its own, Erik 2026-12-16) · Kontoinställningar · Historik (ERIK,
  * spec §2.1) · Koppla din AI (2026-12-16 §11).
@@ -106,7 +108,10 @@ export function accountMenu(t: T, spaceId: string | null, userId?: string | null
   if (spaceId === null) return [settingsLink(t)]
   const base = `/o/${spaceId}/train`
   const me: NavLeaf[] = userId ? [{ key: 'me', label: t('nav.myProfile'), to: `${base}/people/${userId}`, icon: 'user' }] : []
+  // Skapa (Erik 2026-12-17): building lives on the phone too — the top row, above Min profil.
+  const create: NavLeaf = { key: 'build', label: t('nav.create'), to: `${base}/build`, icon: 'plus' }
   return [
+    create,
     ...me,
     { key: 'abilities', label: t('nav.abilities'), to: `${base}/abilities`, icon: 'gauge' },
     { key: 'profiles', label: t('nav.profiles'), to: `${base}/profiles`, icon: 'target' },

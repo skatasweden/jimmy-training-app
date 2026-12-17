@@ -6,7 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 export interface FromState {
   /** Display name of the parent ("12 veckors uppvärmningsprotokoll"). */
   label: string
-  /** Org-relative path of the parent editor ('/coach/programs/<id>'). */
+  /** Org-relative path of the parent editor ('/train/build/programs/<id>'). */
   to: string
 }
 

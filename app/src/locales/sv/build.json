@@ -1,0 +1,57 @@
+{
+  "about": {
+    "program": "Om programmet",
+    "workout": "Om passet"
+  },
+  "days": {
+    "openWorkout": "Öppna passet",
+    "title": "Dagarna",
+    "weeks_one": "{{count}} vecka",
+    "weeks_other": "{{count}} veckor"
+  },
+  "gallery": {
+    "all": "Alla",
+    "choose": "Välj övningen",
+    "createAndChoose": "Skapa och välj",
+    "createNamed": "Skapa ”{{name}}”",
+    "createNew": "Ny övning",
+    "filter": "Filter",
+    "filterCount_one": "Filter · {{count}}",
+    "filterCount_other": "Filter · {{count}}",
+    "noneFor": "Ingen övning heter något med ”{{q}}”. Skapa den, så kan alla använda den.",
+    "preview": "Se hur {{name}} görs",
+    "quickHint": "Resten – bild, film, beskrivning – lägger du till på övningens sida sen.",
+    "search": "Sök övning",
+    "show_one": "Visa {{count}} övning",
+    "show_other": "Visa {{count}} övningar",
+    "unchoose": "Ta bort ur valet"
+  },
+  "hub": {
+    "exercises": "Övningar",
+    "exercisesText": "Den gemensamma listan, med bild och film.",
+    "lead": "Bygg dina egna program, pass och övningar. Ett program består av pass, ett pass av övningar.",
+    "newExercise": "Ny övning",
+    "newProgram": "Nytt program",
+    "newWorkout": "Nytt pass",
+    "programs": "Program",
+    "programsText": "Veckor eller dagar i ordning, med pass i.",
+    "title": "Skapa",
+    "workouts": "Pass",
+    "workoutsText": "Övningar med set, reps och vila."
+  },
+  "menu": {
+    "program": "Programmets meny",
+    "workout": "Passets meny"
+  },
+  "new": "Ny",
+  "rows": {
+    "addN_one": "Lägg till {{count}} övning",
+    "addN_other": "Lägg till {{count}} övningar",
+    "chooseSome": "Tryck på övningarna du vill ha",
+    "done": "Klar",
+    "empty": "Inga övningar i passet än. Välj dem bland bilderna.",
+    "openExercise": "Visa övningen",
+    "pick": "Välj övningar",
+    "pickTitle": "Välj övningar"
+  }
+}

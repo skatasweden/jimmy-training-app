@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useState } from 'react'
 import i18n from '../../../locales'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
@@ -33,7 +34,7 @@ function Harness({ initial, weeks }: { initial: DayDraft[]; weeks: number }) {
 
 const cellChips = (week: number, wd: number) => Array.from(screen.getByTestId(`cell-${week}-${wd}`).querySelectorAll('button[aria-pressed]')).map((b) => b.getAttribute('title'))
 
-describe('WeeklyGridEditor (slice 5)', () => {
+describe('WeeklyGridEditor', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv') })
 
   it('renders weeks × 7 cells with the planned days in slot order; add/remove week rules', () => {
@@ -54,38 +55,44 @@ describe('WeeklyGridEditor (slice 5)', () => {
     expect(latest.weeks).toBe(2)
   })
 
-  it('"+" in a cell opens the picker for that cell; picking adds the day there; rest day too', () => {
+  it('"+" in a cell opens the picker sheet for that cell; picking adds the day there; a rest day opens its editor', () => {
     render(<Harness weeks={1} initial={[]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Lägg till i vecka 1, Onsdag' }))
-    const picker = screen.getByTestId('workout-picker')
-    expect(within(picker).getByText('Lägg till i vecka 1, Onsdag')).toBeTruthy()
-    fireEvent.click(within(picker).getByText('Pass A'))
+    expect(screen.getByRole('dialog', { name: 'Lägg till i vecka 1, Onsdag' })).toBeTruthy()
+    const picker = within(screen.getByTestId('workout-picker'))
+    fireEvent.click(picker.getByRole('button', { name: /Pass A/ }))
     expect(cellChips(1, 3)).toEqual(['Pass A'])
     expect(screen.queryByTestId('workout-picker')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Lägg till i vecka 1, Söndag' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Lägg till vilodag' }))
+    fireEvent.click(within(screen.getByTestId('workout-picker')).getByRole('button', { name: 'Lägg till vilodag' }))
     expect(cellChips(1, 7)).toEqual(['Vila'])
-    // the new rest day is selected: its editor is open
+    expect(screen.queryByTestId('workout-picker')).toBeNull()
+    // the new rest day is selected: its editor sheet is open, named after its cell
     expect(screen.getByTestId('day-editor')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Vecka 1, Söndag' })).toBeTruthy()
     expect(latest.drafts.map(dayFromDraft)).toEqual([
       { workout_id: 'w1', week_number: 1, weekday: 3, label: null, notes: null, is_optional: false, translations: {} },
       { workout_id: null, week_number: 1, weekday: 7, label: 'Vila', notes: null, is_optional: false, translations: {} },
     ])
   })
 
-  it('selecting a day opens the editor; weekday chips move it (id kept, appended in the new cell); ↑ reorders inside a cell; × removes', () => {
+  it('selecting a day opens its sheet; weekday pills move it (id kept, appended in the new cell); ↑ reorders inside a cell; remove closes the sheet', () => {
     render(<Harness weeks={2} initial={[day('d1', 1, 1, { id: 'w1', name: 'Pass A' }), day('d2', 1, 1, { id: 'w2', name: 'Pass B' })].map(draftFromDay)} />)
     // select Pass B (slot 2) and move it up → slot 1
     fireEvent.click(within(screen.getByTestId('cell-1-1')).getByTitle('Pass B'))
-    const editor = screen.getByTestId('day-editor')
-    fireEvent.click(within(editor).getByRole('button', { name: 'Flytta upp' }))
+    const editor = () => within(screen.getByTestId('day-editor'))
+    expect(editor().getByText('Pass B')).toBeTruthy()
+    fireEvent.click(editor().getByRole('button', { name: /Flytta upp/ }))
     expect(cellChips(1, 1)).toEqual(['Pass B', 'Pass A'])
-    // move it to Friday via the weekday chips
-    fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Fre' }))
+    // the weekday is a set of pills, Monday pressed; Friday moves it
+    const weekday = within(editor().getByRole('group', { name: 'Veckodag' }))
+    expect(weekday.getByRole('button', { name: 'Mån' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(weekday.getByRole('button', { name: 'Fre' }))
     expect(cellChips(1, 1)).toEqual(['Pass A'])
     expect(cellChips(1, 5)).toEqual(['Pass B'])
+    expect(within(editor().getByRole('group', { name: 'Veckodag' })).getByRole('button', { name: 'Fre' }).getAttribute('aria-pressed')).toBe('true')
     // move to week 2 via the week field
-    const weekField = within(screen.getByTestId('day-editor')).getByLabelText('Vecka') as HTMLInputElement
+    const weekField = editor().getByLabelText('Vecka') as HTMLInputElement
     fireEvent.change(weekField, { target: { value: '2' } })
     fireEvent.blur(weekField)
     expect(cellChips(1, 5)).toEqual([])
@@ -95,9 +102,21 @@ describe('WeeklyGridEditor (slice 5)', () => {
       { id: 'd2', workout_id: 'w2', week_number: 2, weekday: 5, label: null, notes: null, is_optional: false, translations: {} },
     ])
     // remove it
-    fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Ta bort dagen' }))
+    fireEvent.click(editor().getByRole('button', { name: 'Ta bort dagen' }))
     expect(cellChips(2, 5)).toEqual([])
     expect(screen.queryByTestId('day-editor')).toBeNull()
     expect(latest.drafts).toHaveLength(1)
+  })
+
+  it('drill-down: with workoutHref the day sheet links to the workout editor; "Klar" closes it', () => {
+    render(
+      <MemoryRouter>
+        <WeeklyGridEditor orgId="o1" drafts={[day('d1', 1, 2, { id: 'w1', name: 'Pass A' })].map(draftFromDay)} onChange={() => {}} lengthWeeks={1} onLengthWeeks={() => {}} workoutHref={(id) => `/o/o1/train/build/workouts/${id}`} />
+      </MemoryRouter>,
+    )
+    fireEvent.click(within(screen.getByTestId('cell-1-2')).getByTitle('Pass A'))
+    expect(within(screen.getByTestId('day-editor')).getByRole('link', { name: 'Öppna passet' }).getAttribute('href')).toBe('/o/o1/train/build/workouts/w1')
+    fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Klar' }))
+    expect(screen.queryByTestId('day-editor')).toBeNull()
   })
 })

@@ -1,0 +1,57 @@
+{
+  "about": {
+    "program": "About the program",
+    "workout": "About the workout"
+  },
+  "days": {
+    "openWorkout": "Open the workout",
+    "title": "The days",
+    "weeks_one": "{{count}} week",
+    "weeks_other": "{{count}} weeks"
+  },
+  "gallery": {
+    "all": "All",
+    "choose": "Choose the exercise",
+    "createAndChoose": "Create and choose",
+    "createNamed": "Create “{{name}}”",
+    "createNew": "New exercise",
+    "filter": "Filter",
+    "filterCount_one": "Filter · {{count}}",
+    "filterCount_other": "Filter · {{count}}",
+    "noneFor": "No exercise is called anything with “{{q}}”. Create it, and everybody can use it.",
+    "preview": "See how {{name}} is done",
+    "quickHint": "The rest – picture, video, description – you add on the exercise's page later.",
+    "search": "Search exercises",
+    "show_one": "Show {{count}} exercise",
+    "show_other": "Show {{count}} exercises",
+    "unchoose": "Remove from the choice"
+  },
+  "hub": {
+    "exercises": "Exercises",
+    "exercisesText": "The shared list, with pictures and video.",
+    "lead": "Build your own programs, workouts and exercises. A program is made of workouts, a workout of exercises.",
+    "newExercise": "New exercise",
+    "newProgram": "New program",
+    "newWorkout": "New workout",
+    "programs": "Programs",
+    "programsText": "Weeks or days in order, with workouts in them.",
+    "title": "Create",
+    "workouts": "Workouts",
+    "workoutsText": "Exercises with sets, reps and rest."
+  },
+  "menu": {
+    "program": "Program menu",
+    "workout": "Workout menu"
+  },
+  "new": "New",
+  "rows": {
+    "addN_one": "Add {{count}} exercise",
+    "addN_other": "Add {{count}} exercises",
+    "chooseSome": "Tap the exercises you want",
+    "done": "Done",
+    "empty": "No exercises in the workout yet. Choose them from the pictures.",
+    "openExercise": "Show the exercise",
+    "pick": "Choose exercises",
+    "pickTitle": "Choose exercises"
+  }
+}

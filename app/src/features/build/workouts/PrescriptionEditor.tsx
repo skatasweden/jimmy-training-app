@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { LOAD_KINDS, WORKOUT_LIMITS, ZONE_LEVELS, levelOfZone, type LoadKind, type ZoneLevel } from '@/hooks/useWorkouts'
 import { TARGET_KINDS, VALUE_LOAD_KINDS, fmtLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
 import { Button } from '@/components/ui/Button'
-import { ChipGroup } from '@/components/ui/ChipGroup'
+import { Pills } from '@/components/ui/Pills'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { NumberInput } from '@/components/ui/NumberInput'
@@ -51,14 +51,14 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
           <NumberInput id={id('sets')} mode="numeric" widthClass="w-[88px]" maxLength={2} value={draft.set_count ? String(draft.set_count) : ''} onChange={(e) => setCount(e.target.value)} />
         </Field>
         <div className="space-y-2">
-          <p className="eyebrow eyebrow--faint">{t('rows.target')}</p>
-          <Segmented<TargetKind> options={TARGET_KINDS} value={draft.target_kind} onChange={(k) => set('target_kind', k)} label={t('rows.target')} render={(k) => t(`target.${k}`)} />
+          <p className="text-[0.95rem] font-medium text-ink">{t('rows.target')}</p>
+          <Pills<TargetKind> options={TARGET_KINDS} value={draft.target_kind} onChange={(k) => set('target_kind', k)} label={t('rows.target')} render={(k) => t(`target.${k}`)} />
         </div>
       </div>
 
       <div className="space-y-2">
-        <p className="eyebrow eyebrow--faint">{t('rows.load')}</p>
-        <ChipGroup<LoadKind> options={LOAD_KINDS} value={draft.load_kind} onChange={(k) => set('load_kind', k ?? 'free')} allowEmpty={false} label={t('rows.load')} render={(k) => t(`load.${k}`)} />
+        <p className="text-[0.95rem] font-medium text-ink">{t('rows.load')}</p>
+        <Pills<LoadKind> options={LOAD_KINDS} value={draft.load_kind} onChange={(k) => set('load_kind', k)} label={t('rows.load')} render={(k) => t(`load.${k}`)} />
         {draft.load_kind === 'percent_rm' ? (
           <div className="pt-2">
             <Field label={t('rows.rmReps')} htmlFor={id('rm')}>
@@ -77,8 +77,9 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-4">
-          <p className="eyebrow eyebrow--faint">{t('rows.sets')}</p>
+          <p className="text-[0.95rem] font-medium text-ink">{t('rows.sets')}</p>
           <Segmented<'uniform' | 'varied'>
+            tone="inset"
             options={['uniform', 'varied']}
             value={draft.uniform ? 'uniform' : 'varied'}
             onChange={(m) => {
@@ -112,10 +113,10 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
               ) : null}
               {zone ? (
                 <div data-testid={`zone-${i}`}>
-                  <p className="eyebrow eyebrow--faint mb-2 block">{t('rows.zoneLevel')}</p>
-                  <ChipGroup<ZoneLevel>
-                    options={ZONE_LEVELS} value={levelOfZone(zoneOfDraft(s.load))} allowEmpty={false}
-                    onChange={(level) => patchSet(i, { load: String(ZONE_LEVELS.indexOf(level ?? 'easy') + 1) })}
+                  <p className="mb-2 block text-[0.95rem] font-medium text-ink">{t('rows.zoneLevel')}</p>
+                  <Pills<ZoneLevel>
+                    options={ZONE_LEVELS} value={levelOfZone(zoneOfDraft(s.load))}
+                    onChange={(level) => patchSet(i, { load: String(ZONE_LEVELS.indexOf(level) + 1) })}
                     label={draft.uniform ? t('rows.zoneLevel') : `${t('rows.zoneLevel')} · ${t('rows.setN', { n: i + 1 })}`}
                     render={(level) => t(`zone.${level}`)}
                   />

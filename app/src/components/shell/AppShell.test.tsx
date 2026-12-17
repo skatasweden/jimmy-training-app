@@ -54,7 +54,7 @@ describe('AppShell (one account = one space)', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv'); signOut.mockReset(); space = SPACE; mounts = 0; unread = 0; client = new QueryClient() })
 
   it('desktop sidebar: Träna (with Flöde and Historik) + Bygg + Kontoinställningar footer — no organization switcher anywhere', () => {
-    renderShell('/o/s1/coach/exercises')
+    renderShell('/o/s1/train/build/exercises')
     const sb = within(sidebar())
     expect(sb.getByRole('link', { name: 'Idag' }).getAttribute('href')).toBe('/o/s1/train')
     expect(sb.getByRole('link', { name: 'Favoriter' }).getAttribute('href')).toBe('/o/s1/train/favorites')
@@ -62,7 +62,7 @@ describe('AppShell (one account = one space)', () => {
     expect(sb.getByRole('link', { name: 'Historik' }).getAttribute('href')).toBe('/o/s1/train/history')
     expect(sb.getByRole('link', { name: 'Övningar' }).getAttribute('aria-current')).toBe('page')
     expect(sb.getByRole('link', { name: 'API' }).getAttribute('href')).toBe('/o/s1/coach/api')
-    expect(sb.getAllByRole('link', { name: 'Program' }).map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/programs', '/o/s1/coach/programs'])
+    expect(sb.getAllByRole('link', { name: 'Program' }).map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/programs', '/o/s1/train/build/programs'])
     expect(sb.getByRole('link', { name: 'Kontoinställningar' }).getAttribute('href')).toBe('/konto')
     // the same "Koppla din AI" page as the phone's Konto sheet, in the footer above the settings
     expect(sb.getByRole('link', { name: 'Koppla din AI' }).getAttribute('href')).toBe('/o/s1/train/connect')
@@ -90,13 +90,13 @@ describe('AppShell (one account = one space)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Konto opens a sheet with Min profil · Förmåga · Kravprofiler · Kontoinställningar · Historik · Koppla din AI; a row navigates and closes the sheet', () => {
+  it('Konto opens a sheet with Skapa · Min profil · Förmåga · Kravprofiler · Kontoinställningar · Historik · Koppla din AI; a row navigates and closes the sheet', () => {
     renderShell('/o/s1/train')
     fireEvent.click(within(bottomBar()).getByRole('button', { name: 'Konto' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Konto' }))
     const rows = sheet.getAllByRole('link')
-    expect(rows.map((a) => a.textContent)).toEqual(['Min profil', 'Förmåga', 'Kravprofiler', 'Kontoinställningar', 'Historik', 'Koppla din AI'])
-    expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/people/u1', '/o/s1/train/abilities', '/o/s1/train/profiles', '/konto', '/o/s1/train/history', '/o/s1/train/connect'])
+    expect(rows.map((a) => a.textContent)).toEqual(['Skapa', 'Min profil', 'Förmåga', 'Kravprofiler', 'Kontoinställningar', 'Historik', 'Koppla din AI'])
+    expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/o/s1/train/build', '/o/s1/train/people/u1', '/o/s1/train/abilities', '/o/s1/train/profiles', '/konto', '/o/s1/train/history', '/o/s1/train/connect'])
     expect(rows.every((a) => a.className.includes('min-h-[64px]'))).toBe(true)
     fireEvent.click(sheet.getByRole('link', { name: 'Förmåga' }))
     expect(screen.getByTestId('loc').textContent).toBe('/o/s1/train/abilities')

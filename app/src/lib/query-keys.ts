@@ -8,6 +8,8 @@ export const qk = {
     filters ? (['org', orgId, 'exercises', 'list', filters] as const) : (['org', orgId, 'exercises', 'list'] as const),
   exercise: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'one', exerciseId] as const,
   exerciseMedia: (orgId: string, exerciseId: string) => ['org', orgId, 'exercises', 'media', exerciseId] as const,
+  /** Every exercise's image in one call (the gallery). */
+  exerciseImages: (orgId: string) => ['org', orgId, 'exercises', 'images'] as const,
   /** Prefix of every workout query in the org (list · one) — a workout answer carries the reader's own numbers, so an ability change stales them all. */
   workoutsRoot: (orgId: string) => ['org', orgId, 'workouts'] as const,
   workouts: (orgId: string, filters?: Record<string, string | undefined>) =>

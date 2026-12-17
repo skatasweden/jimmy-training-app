@@ -94,7 +94,7 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 })
 
 // the exercise list behind "Byt övning" — two exercises to pick from
-vi.mock('@/features/coach/workouts/ExercisePicker', () => ({
+vi.mock('@/features/build/workouts/ExercisePicker', () => ({
   ExercisePicker: ({ onPick }: { onPick: (ex: { id: string; name: string }) => void }) => (
     <div data-testid="exercise-picker">
       {[{ id: 'ex9', name: 'Benpress' }, { id: 'ex8', name: 'Utfall' }].map((ex) => <button key={ex.id} type="button" onClick={() => onPick(ex)}>{ex.name}</button>)}

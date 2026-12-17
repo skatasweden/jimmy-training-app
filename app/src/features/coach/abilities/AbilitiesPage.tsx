@@ -24,7 +24,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { Segmented } from '@/components/ui/Segmented'
 import { ZoneBars } from '@/components/ui/ZoneBars'
-import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
+import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { EditableZones } from '@/features/train/abilities/ZoneSheet'
 

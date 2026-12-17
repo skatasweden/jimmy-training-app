@@ -13,6 +13,7 @@
  *   PUT    /:orgId/:exerciseId/media/:kind         raw body → sniff                        media.ts
  *   DELETE /:orgId/:exerciseId/media/:kind                                                 media.ts
  *   GET    /:orgId/:exerciseId/media-urls          signed URLs (1 h)                       media.ts
+ *   GET    /:orgId/images                          { images: id → signed image URL } (1 h) media.ts
  *   GET    /names                                  id → { sv, en, fi … } (no space needed) translations.ts
  *   PUT    /:orgId/:exerciseId/translations/:lang  { name, description? } — anybody         translations.ts
  *   DELETE /:orgId/:exerciseId/translations/:lang                                          translations.ts
@@ -26,7 +27,7 @@ import { createExercise } from './create.js'
 import { listExercises, parseHasVideo, readExercise, readExerciseRow } from './read.js'
 import { softDeleteExercise, updateExercise } from './update.js'
 import { listExerciseNames, removeExerciseTranslation, setExerciseTranslation } from './translations.js'
-import { declaredTooLarge, isMediaKind, setExerciseMedia, signExerciseMedia } from './media.js'
+import { declaredTooLarge, isMediaKind, setExerciseMedia, signAllExerciseImages, signExerciseMedia } from './media.js'
 
 export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
   const { supabase } = deps
@@ -53,6 +54,13 @@ export function createExerciseRoutes(deps: AppDeps): Hono<AppEnv> {
     })
     if (!list) return c.json({ error: 'list_failed' }, 500)
     return c.json(list)
+  })
+
+  // Every exercise's image in one call — the gallery's thumbnails (registered before /:orgId/:exerciseId).
+  app.get('/:orgId/images', m, async (c) => {
+    const r = await signAllExerciseImages(supabase)
+    if (!r) return c.json({ error: 'sign_failed' }, 500)
+    return c.json(r)
   })
 
   // A translation improves the shared list for everybody: any account may add or correct one.

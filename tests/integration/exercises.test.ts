@@ -264,6 +264,11 @@ describe('exercise library', () => {
     expect(objects2[0]).toMatch(/^image-[0-9a-f-]{36}\.jpg$/)
     // the DTO on GET carries the same media summary
     expect(((await (await api('GET', `/api/exercises/${orgId}/${squatId}`, owner.token)).json()) as Dto).media.image?.mime).toBe('image/jpeg')
+    // the gallery's ONE call: every exercise's image, keyed by id, signed and served
+    const all = (await (await api('GET', `/api/exercises/${orgId}/images`, athlete.token)).json()) as { images: Record<string, string>; expires_in: number }
+    expect(all.expires_in).toBe(3600)
+    expect(all.images[squatId]).toMatch(/^http/)
+    expect((await fetch(all.images[squatId]!)).status).toBe(200)
   })
 
   it('media: video upload (mp4 / mov / webm accepted), image and video coexist', async () => {

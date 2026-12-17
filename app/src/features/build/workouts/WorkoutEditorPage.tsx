@@ -8,17 +8,17 @@ import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/
 import { apiErrorText } from '@/lib/api-errors'
 import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout, type WorkoutInput, type WorkoutRowInput } from '@/hooks/useWorkouts'
 import { combineStatus, useAutosave } from '@/hooks/useAutosave'
-import { BackLink } from '@/components/ui/BackLink'
-import { Button, buttonClass } from '@/components/ui/Button'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
+import { Sheet } from '@/components/ui/Sheet'
+import { SoftCard } from '@/components/soft/SoftCard'
+import { DANGER_SMALL, PRIMARY, QUIET, QUIET_ICON, QUIET_SMALL } from '@/components/soft/soft'
+import { BuildTop, MoreIcon, SectionHead } from '../ui'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { toWorkoutInput, validateWorkoutValues, valuesFromWorkout, WorkoutMetaFields, type WorkoutFieldError, type WorkoutFormValues } from './WorkoutForm'
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
 
 /**
- * `/coach/workouts/new` (name → POST → lands on the editor) and `/coach/workouts/:workoutId`
+ * `/train/build/workouts/new` (name → POST → lands on the editor) and `/train/build/workouts/:workoutId`
  * (the builder: meta fields + rows). The editor autosaves (spec 2026-08-28 D1): meta PATCHes on a
  * 1 s debounce, rows PUT on a 2 s debounce, structural row changes save immediately, everything
  * flushes on blur/unmount. Duplicate + soft delete in the header, inline confirm — never a modal.
@@ -45,7 +45,7 @@ function CreateWorkout() {
     if (v) return
     try {
       const w = await create.mutateAsync(toWorkoutInput(values))
-      navigate(href(`/coach/workouts/${w.id}`), { replace: true })
+      navigate(href(`/train/build/workouts/${w.id}`), { replace: true })
       window.scrollTo({ top: 0 })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('workouts:errors.invalidName') })
@@ -54,14 +54,14 @@ function CreateWorkout() {
   }
 
   return (
-    <div className="max-w-[720px]">
-      <PageHeader title={t('workouts:editor.newTitle')} actions={<BackLink fallbackTo="/coach/workouts" />} />
-      <form onSubmit={submit} className="space-y-8" noValidate>
-        <WorkoutMetaFields values={values} onChange={setValues} error={error} compact />
-        <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
-          {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}
-          <Button type="submit" variant="primary" loading={create.isPending}>{t('workouts:editor.submitCreate')}</Button>
-        </div>
+    <div className="mx-auto max-w-[640px]">
+      <BuildTop back="/train/build/workouts" title={t('workouts:editor.newTitle')} />
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <SoftCard>
+          <WorkoutMetaFields values={values} onChange={setValues} error={error} compact />
+        </SoftCard>
+        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
+        <button type="submit" className={PRIMARY} disabled={create.isPending}>{t('workouts:editor.submitCreate')}</button>
       </form>
     </div>
   )
@@ -77,8 +77,11 @@ function EditWorkout({ workoutId }: { workoutId: string }) {
   if (!workout.data) {
     return (
       <>
-        <PageHeader title={t('workouts:list.title')} actions={<BackLink fallbackTo="/coach/workouts" />} />
-        <EmptyState text={t('workouts:errors.notFound')} action={<Link to={href('/coach/workouts')} className={buttonClass({ variant: 'ghost' })}>{t('common:actions.back')}</Link>} />
+        <BuildTop back="/train/build/workouts" title={t('workouts:list.title')} />
+        <SoftCard>
+          <p className="text-[0.95rem] leading-[1.6] text-muted">{t('workouts:errors.notFound')}</p>
+          <Link to={href('/train/build/workouts')} className={`${QUIET} mt-4`}>{t('common:actions.back')}</Link>
+        </SoftCard>
       </>
     )
   }
@@ -102,6 +105,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   const [error, setError] = useState<WorkoutFieldError | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
   // Two autosave engines — meta (PATCH, 1 s) and rows (PUT full list, 2 s; structural changes
@@ -172,7 +176,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
     try {
       await remove.mutateAsync(workout.id)
       suspendedRef.current = true
-      navigate(href('/coach/workouts'), { replace: true })
+      navigate(href('/train/build/workouts'), { replace: true })
     } catch (err) {
       setActionError(apiErrorText(err))
       setConfirming(false)
@@ -185,7 +189,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
       // The copy is made from server state — flush local edits first so they are part of it.
       await Promise.all([metaSave.flush(), rowsSave.flush()])
       const copy = await duplicate.mutateAsync(workout.id)
-      navigate(href(`/coach/workouts/${copy.id}`))
+      navigate(href(`/train/build/workouts/${copy.id}`))
       window.scrollTo({ top: 0 })
     } catch (err) {
       setActionError(apiErrorText(err))
@@ -193,57 +197,67 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   }
 
   return (
-    <div className="max-w-[860px]">
-      <PageHeader
-        eyebrow={workout.slug}
-        title={workout.name}
-        actions={
-          <>
-            <SaveStatusChip status={status} onRetry={flushAll} />
-            <BackLink fallbackTo="/coach/workouts" />
-            {confirming ? (
-              <>
-                <Button variant="danger" onClick={() => void onDelete()} loading={remove.isPending}>{t('workouts:editor.delete')}</Button>
-                <Button variant="ghost" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
-              </>
-            ) : (
-              <>
-                <Button variant="ghost" onClick={() => void onDuplicate()} loading={duplicate.isPending}>{t('workouts:editor.duplicate')}</Button>
-                <Button variant="ghost" onClick={() => setConfirming(true)}>{t('workouts:editor.delete')}</Button>
-              </>
-            )}
-          </>
-        }
+    <div className="mx-auto max-w-[640px]">
+      <BuildTop
+        back="/train/build/workouts"
+        title={values.name.trim() || workout.name}
+        status={<SaveStatusChip status={status} onRetry={flushAll} />}
+        action={<button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label={t('build:menu.workout')} className={QUIET_ICON} data-testid="editor-menu"><MoreIcon /></button>}
       />
-      {confirming ? <p className="mb-6 text-[0.9rem] text-muted">{t('workouts:editor.deleteConfirm', { name: workout.name })}</p> : null}
-      {actionError ? <p role="alert" className="mb-6 text-[0.85rem] text-danger">{actionError}</p> : null}
+      {actionError ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError}</p> : null}
 
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-10" noValidate>
-        <WorkoutMetaFields values={values} onChange={onValues} error={error} />
-        <section className="space-y-5">
-          <p className="eyebrow">{t('common:media.coverSection')}</p>
-          <MediaSlot
-            kind="image"
-            current={workout.cover}
-            url={workout.cover_url}
-            busy={uploadCover.isPending || removeCover.isPending}
-            label={t('common:media.cover')}
-            hint={t('common:media.coverHint')}
-            inputId="workoutCover"
-            onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
-            onRemove={async () => { await removeCover.mutateAsync() }}
-          />
-        </section>
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-8" noValidate>
         <WorkoutRowsBuilder
           orgId={orgId}
           drafts={drafts}
           onChange={onDrafts}
           errors={rowErrors}
-          exerciseHref={(exerciseId) => href(`/coach/exercises/${exerciseId}`)}
-          linkState={{ from: { label: workout.name, to: `/coach/workouts/${workout.id}` } }}
+          exerciseHref={(exerciseId) => href(`/train/build/exercises/${exerciseId}`)}
+          linkState={{ from: { label: workout.name, to: `/train/build/workouts/${workout.id}` } }}
         />
-        {error && error.field === null ? <p role="alert" className="text-[0.85rem] text-danger">{error.text}</p> : null}
+        <section className="space-y-3" aria-labelledby="woAbout">
+          <SectionHead id="woAbout" title={t('build:about.workout')} />
+          <SoftCard className="space-y-8">
+            <WorkoutMetaFields values={values} onChange={onValues} error={error} />
+            <div className="space-y-3">
+              <p className="text-[0.95rem] font-medium text-ink">{t('common:media.coverSection')}</p>
+              <MediaSlot
+                kind="image"
+                current={workout.cover}
+                url={workout.cover_url}
+                busy={uploadCover.isPending || removeCover.isPending}
+                label={t('common:media.cover')}
+                hint={t('common:media.coverHint')}
+                inputId="workoutCover"
+                onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
+                onRemove={async () => { await removeCover.mutateAsync() }}
+              />
+            </div>
+          </SoftCard>
+        </section>
+        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
+
+      {menu ? (
+        <Sheet label={values.name.trim() || workout.name} closeLabel={t('common:actions.close')} onClose={() => { setMenu(false); setConfirming(false) }}>
+          <div className="mt-4 space-y-2" data-testid="editor-menu-sheet">
+            {confirming ? (
+              <div className="space-y-4 rounded-control bg-surface p-4">
+                <p className="text-[0.95rem] leading-[1.6] text-ink">{t('workouts:editor.deleteConfirm', { name: workout.name })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={remove.isPending}>{t('workouts:editor.delete')}</button>
+                  <button type="button" className={QUIET_SMALL} onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={duplicate.isPending}>{t('workouts:editor.duplicate')}</button>
+                <button type="button" className={`${QUIET} w-full text-danger`} onClick={() => setConfirming(true)}>{t('workouts:editor.delete')}</button>
+              </>
+            )}
+          </div>
+        </Sheet>
+      ) : null}
     </div>
   )
 }

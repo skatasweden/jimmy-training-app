@@ -17,12 +17,14 @@ import { AccountPage } from './features/account/AccountPage'
 import { CoachLayout } from './features/coach/CoachLayout'
 import { ApiKeysPage } from './features/coach/api/ApiKeysPage'
 import { AbilitiesPage } from './features/coach/abilities/AbilitiesPage'
-import { ExercisesPage } from './features/coach/exercises/ExercisesPage'
-import { ExerciseEditorPage } from './features/coach/exercises/ExerciseEditorPage'
-import { WorkoutsPage } from './features/coach/workouts/WorkoutsPage'
-import { WorkoutEditorPage } from './features/coach/workouts/WorkoutEditorPage'
-import { ProgramsPage } from './features/coach/programs/ProgramsPage'
-import { ProgramEditorPage } from './features/coach/programs/ProgramEditorPage'
+import { ExercisesPage } from './features/build/exercises/ExercisesPage'
+import { ExerciseEditorPage } from './features/build/exercises/ExerciseEditorPage'
+import { WorkoutsPage } from './features/build/workouts/WorkoutsPage'
+import { WorkoutEditorPage } from './features/build/workouts/WorkoutEditorPage'
+import { ProgramsPage } from './features/build/programs/ProgramsPage'
+import { ProgramEditorPage } from './features/build/programs/ProgramEditorPage'
+import { BuildLayout } from './features/build/BuildLayout'
+import { BuildHubPage } from './features/build/BuildHubPage'
 import { TrainLayout } from './features/train/TrainLayout'
 import { TrainHomePage } from './features/train/today/TrainHomePage'
 import { TrainProgramsPage } from './features/train/programs/TrainProgramsPage'
@@ -85,7 +87,14 @@ function SpaceRoutes() {
     <Routes>
       <Route index element={<SpaceIndexRedirect />} />
       <Route path="coach" element={<CoachLayout />}>
-        <Route index element={<Navigate to="programs" replace />} />
+        <Route index element={<Navigate to="../train/build" replace />} />
+        <Route path="abilities" element={<AbilitiesPage />} />
+        <Route path="api" element={<ApiKeysPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      {/* Skapa (2026-12-17): the builders, the phone's way on every screen — reached from the Konto sheet and the desktop sidebar. */}
+      <Route path="train/build" element={<BuildLayout />}>
+        <Route index element={<BuildHubPage />} />
         <Route path="exercises" element={<ExercisesPage />} />
         <Route path="exercises/new" element={<ExerciseEditorPage />} />
         <Route path="exercises/:exerciseId" element={<ExerciseEditorPage />} />
@@ -95,8 +104,6 @@ function SpaceRoutes() {
         <Route path="programs" element={<ProgramsPage />} />
         <Route path="programs/new" element={<ProgramEditorPage />} />
         <Route path="programs/:programId" element={<ProgramEditorPage />} />
-        <Route path="abilities" element={<AbilitiesPage />} />
-        <Route path="api" element={<ApiKeysPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="train" element={<TrainLayout />}>
