@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { CARD, LIST_CARD, LIST_ROW_PAD, QUIET_SMALL } from '@/components/soft/soft'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -7,7 +8,6 @@ import { formatDate, sessionTitle, summaryLabel } from '@/lib/session'
 import { itemName } from '@/lib/schedule'
 import { apiErrorText } from '@/lib/api-errors'
 import { useDeletedSessions, useMySessions, useRestoreSession, type SessionListItem } from '@/hooks/useSessions'
-import { Button } from '@/components/ui/Button'
 import { useMySkippedItems } from '@/hooks/usePlan'
 import type { SkippedItem } from '@/hooks/useAssignments'
 import { Badge } from '@/components/ui/Badge'
@@ -43,7 +43,7 @@ export function HistoryPage() {
       {isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(list.error ?? skipped.error)}</p> : null}
       {loaded && rows.length === 0 ? <EmptyState text={t('sessions:history.empty')} /> : null}
       {rows.length > 0 ? (
-        <ul className="border-t border-line list-none p-0 m-0 animate-fade-up">
+        <ul className={`${LIST_CARD} animate-fade-up`}>
           {rows.map((r) => r.el)}
         </ul>
       ) : null}
@@ -63,9 +63,9 @@ function UndoDelete({ orgId }: { orgId: string }) {
   if (!deletedId) return null
   const dismiss = () => navigate(location.pathname, { replace: true, state: null })
   return (
-    <div role="status" data-testid="undo-delete" className="mb-6 flex items-center justify-between gap-3 border border-line px-4 py-3">
+    <div role="status" data-testid="undo-delete" className={`${CARD} mb-6 flex items-center justify-between gap-3 p-4`}>
       <span className="text-[0.95rem] text-ink">{t('sessions:delete.done')}</span>
-      <Button type="button" variant="ghost" loading={restore.isPending} onClick={() => void restore.mutateAsync(deletedId).then(dismiss, () => undefined)}>{t('sessions:delete.undo')}</Button>
+      <button type="button" className={QUIET_SMALL} disabled={restore.isPending} onClick={() => void restore.mutateAsync(deletedId).then(dismiss, () => undefined)}>{t('sessions:delete.undo')}</button>
     </div>
   )
 }
@@ -82,14 +82,14 @@ function DeletedSessions({ orgId }: { orgId: string }) {
       <button type="button" className="link-arrow inline-flex min-h-[44px] items-center" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{t('sessions:delete.listTitle')}</button>
       {open && deleted.data ? (
         deleted.data.length === 0 ? <p className="mt-2 text-[0.9rem] text-muted">{t('sessions:delete.listEmpty')}</p> : (
-          <ul className="mt-2 border-t border-line list-none p-0 m-0">
+          <ul className={`mt-2 ${LIST_CARD}`}>
             {deleted.data.map((s) => (
-              <li key={s.id} className="flex min-h-[56px] items-center justify-between gap-4 border-b border-line py-3">
+              <li key={s.id} className={`flex min-h-[56px] items-center justify-between gap-4 ${LIST_ROW_PAD} py-3`}>
                 <span className="min-w-0">
                   <span className="block text-[0.95rem] text-muted">{sessionTitle(s, t, names)}</span>
                   <span className="mt-1 block font-mono text-[0.78rem] tracking-[0.04em] uppercase text-faint">{formatDate(s.started_at, i18n.language)}</span>
                 </span>
-                <Button type="button" variant="ghost" loading={restore.isPending && restore.variables === s.id} onClick={() => void restore.mutateAsync(s.id).catch(() => undefined)}>{t('sessions:delete.restore')}</Button>
+                <button type="button" className={QUIET_SMALL} disabled={restore.isPending && restore.variables === s.id} onClick={() => void restore.mutateAsync(s.id).catch(() => undefined)}>{t('sessions:delete.restore')}</button>
               </li>
             ))}
           </ul>
@@ -105,8 +105,8 @@ function HistoryRow({ session: s }: { orgId: string; session: SessionListItem })
   const href = useOrgHref()
   const to = s.status === 'in_progress' ? href(`/train/session/${s.id}`) : href(`/train/history/${s.id}`)
   return (
-    <li className="border-b border-line" data-testid="history-row">
-      <Link to={to} className="flex min-h-[64px] items-center justify-between gap-4 py-4 [touch-action:manipulation]">
+    <li data-testid="history-row">
+      <Link to={to} className={`flex min-h-[64px] items-center justify-between gap-4 ${LIST_ROW_PAD} py-4 [touch-action:manipulation] active:bg-paper-2`}>
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-display text-[1.15rem] leading-[1.2] text-ink">{sessionTitle(s, t, names)}</span>
@@ -126,8 +126,8 @@ function SkippedRow({ item }: { item: SkippedItem }) {
   const { t, i18n } = useTranslation(['assignments', 'sessions'])
   const names = useContentName()
   return (
-    <li className="border-b border-line" data-testid="skipped-row">
-      <div className="flex min-h-[56px] items-center justify-between gap-4 py-4 opacity-70">
+    <li data-testid="skipped-row">
+      <div className={`flex min-h-[56px] items-center justify-between gap-4 ${LIST_ROW_PAD} py-4 opacity-70`}>
         <span className="min-w-0">
           <span className="text-[0.95rem] text-muted">
             {t('assignments:queue.skippedRow')} · {itemName(item, t, names)}

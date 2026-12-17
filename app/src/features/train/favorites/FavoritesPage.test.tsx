@@ -73,19 +73,23 @@ describe('FavoritesPage (slice 7b)', () => {
     expect(within(favRows[0]).getByText('5 övningar · 45 min')).toBeTruthy()
     // slice 3b: the cover thumb — image when the workout has a cover, the initial placeholder otherwise
     expect(within(favRows[0]).getByTestId('cover-thumb').querySelector('img')?.getAttribute('src')).toBe('https://x/ben.jpg')
+    // Favoriter is the first tab; Alla pass shows every workout of the space
+    expect(screen.queryByTestId('workout-row')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Alla pass' }))
     const allRows = screen.getAllByTestId('workout-row')
-    expect(allRows).toHaveLength(1)
+    expect(allRows).toHaveLength(2)
+    allRows.shift()
     expect(within(allRows[0]).getByText('Armar')).toBeTruthy()
     expect(within(allRows[0]).getByText('1 övning')).toBeTruthy()
     expect(within(allRows[0]).getByTestId('cover-thumb').textContent).toBe('A')
     // stars
-    const onStar = within(favRows[0]).getByRole('button', { name: 'Ta bort favorit' })
-    expect(onStar.getAttribute('aria-pressed')).toBe('true')
+    expect(within(favRows[0]).getByRole('button', { name: 'Ta bort favorit' }).getAttribute('aria-pressed')).toBe('true')
     const offStar = within(allRows[0]).getByRole('button', { name: 'Spara som favorit' })
     expect(offStar.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(offStar)
     await waitFor(() => expect(toggles).toContainEqual({ workoutId: 'w2', on: true }))
-    fireEvent.click(onStar)
+    fireEvent.click(screen.getByRole('tab', { name: /Favoriter/ }))
+    fireEvent.click(within(screen.getAllByTestId('favorite-row')[0]).getByRole('button', { name: 'Ta bort favorit' }))
     await waitFor(() => expect(toggles).toContainEqual({ workoutId: 'w1', on: false }))
   })
 
@@ -111,12 +115,15 @@ describe('FavoritesPage (slice 7b)', () => {
     expect(ended).toEqual([{ sessionId: 's-open', how: 'finish' }])
   })
 
-  it('every workout already starred → the "Alla pass" section is hidden', () => {
-    workouts.push(wo({}))
+  it('the search narrows the chosen tab by name', () => {
+    workouts.push(wo({}), wo({ id: 'w2', slug: 'armar', name: 'Armar' }))
     favorites.push({ workout_id: 'w1', created_at: '', workout: wo({}) })
     renderPage()
-    expect(screen.getAllByTestId('favorite-row')).toHaveLength(1)
-    expect(screen.queryByText('Alla pass')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Alla pass' }))
+    fireEvent.change(screen.getByTestId('favorites-search'), { target: { value: 'arm' } })
+    expect(screen.getAllByTestId('workout-row').map((r) => within(r).getByText(/Armar|Ben/).textContent)).toEqual(['Armar'])
+    fireEvent.change(screen.getByTestId('favorites-search'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Inget pass heter något med ”zzz”.')).toBeTruthy()
   })
 
   it('no favourites → the empty sentence; an open session → the resume line', () => {

@@ -5,12 +5,12 @@ import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { useProfiles, type ProfileSummary } from '@/hooks/useRequirementProfiles'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { QUIET, QUIET_SMALL } from '@/components/soft/soft'
+import { LIST_CARD, LIST_ROW_PAD, QUIET, QUIET_SMALL } from '@/components/soft/soft'
 import { levelName, profileDescription, profileName, useLang } from './profile-text'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
-const ROW = 'flex min-h-[64px] items-center gap-4 py-4 [touch-action:manipulation] active:bg-paper-2'
+const ROW = `flex min-h-[64px] items-center gap-4 ${LIST_ROW_PAD} py-4 [touch-action:manipulation] active:bg-paper-2`
 const Chevron = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-faint"><path d="m9 6 6 6-6 6" /></svg>
 
 /** The small tag an app profile carries while its targets are not reviewed. Never on your own. */
@@ -65,12 +65,12 @@ function ProfileRows({ profiles }: { profiles: ProfileSummary[] }) {
   const href = useOrgHref()
   const lang = useLang()
   return (
-    <ul className="m-0 list-none border-t border-line p-0">
+    <ul className={LIST_CARD}>
       {profiles.map((p) => {
         const description = profileDescription(p, lang)
         const meta = [p.levels.map((l) => levelName(p, l, t)).join(' · '), t('list.items', { count: p.items })].filter(Boolean).join(' · ')
         return (
-          <li key={p.id} className="border-b border-line">
+          <li key={p.id}>
             <Link to={href(`/train/profiles/${p.id}`)} className={ROW}>
               <div className="min-w-0 flex-1">
                 <p className="font-display text-[1.15rem] leading-[1.2] text-ink">{profileName(p, lang)}</p>

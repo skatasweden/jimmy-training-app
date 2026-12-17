@@ -1,7 +1,6 @@
 {
   "all": {
-    "empty": "Seurassa ei ole vielä treenejä.",
-    "title": "Kaikki treenit"
+    "empty": "Sinulla ei ole vielä treenejä."
   },
   "empty": "Ei vielä suosikkeja. Napauta treenin tähteä, niin se tulee tänne.",
   "meta": {
@@ -11,10 +10,18 @@
   },
   "resume": "Sinulla on treeni käynnissä.",
   "resumeLink": "Jatka treeniä",
+  "search": "Hae treenejä",
+  "searchEmpty": "Mikään treeni ei vastaa hakua ”{{q}}”.",
+  "searchPlaceholder": "Hae treenejä …",
   "star": {
     "add": "Tallenna suosikiksi",
     "remove": "Poista suosikki"
   },
   "start": "Aloita treeni",
-  "title": "Suosikkitreenit"
+  "title": "Suosikkitreenit",
+  "views": {
+    "all": "Kaikki treenit",
+    "favorites": "Suosikit",
+    "label": "Näytä"
+  }
 }

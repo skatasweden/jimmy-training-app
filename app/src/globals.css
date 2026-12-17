@@ -5,6 +5,16 @@
 /* The app surfaces share the public start page's world (start.css): paper ground, ink text,
    Bricolage Grotesque headings, Inter body, one green accent. Tokens live in tailwind.config.ts. */
 @layer base {
+  /* iOS Safari gives a date field an intrinsic width wider than a narrow sheet (Mätdag ran out of
+     its box, Erik 2026-12-17): let it shrink to its container like any other field. */
+  input[type='date'] {
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
+  }
   html {
     @apply bg-paper text-ink font-body antialiased;
     text-rendering: optimizelegibility;

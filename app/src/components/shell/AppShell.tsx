@@ -240,7 +240,7 @@ function MenuTab({ leaf, menu }: { leaf: NavLeaf; menu: NavLeaf[] }) {
           </ul>
           <div className="mt-6" data-testid="account-menu-language">
             <span className="eyebrow eyebrow--faint mb-2 block">{t('language.label')}</span>
-            <LanguagePicker size="lg" />
+            <LanguagePicker size="lg" tone="soft" />
           </div>
         </Sheet>,
         document.body,

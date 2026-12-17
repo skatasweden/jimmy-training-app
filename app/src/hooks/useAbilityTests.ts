@@ -55,7 +55,7 @@ export type TestInput = { ability: string; tested_on: string; note?: string | nu
 
 /** Mirrors server/ability/questions.ts. */
 export type QuestionKind = 'over' | 'under' | 'first_max'
-export type QuestionAnswer = 'update' | 'keep' | 'correct' | 'heavy_day' | 'lower' | 'pain' | 'lighter_start'
+export type QuestionAnswer = 'update' | 'keep' | 'correct' | 'heavy_day' | 'lower' | 'pain' | 'lighter_start' | 'skip'
 export interface AbilityQuestion {
   session_id: string
   exercise: { id: string; name: string }

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { LIST_CARD, LIST_ROW_PAD } from '@/components/soft/soft'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -174,9 +175,9 @@ export function ZoneTable({ zones, emptyText, stacked = false }: { zones: ZoneRo
     <section aria-labelledby="abilities-zones">
       <h2 id="abilities-zones" className={`mb-5 ${H2}`}>{t('abilities:zones.title')}</h2>
       {/* below md the columns stack: one zone per row, its numbers under its name (dashboard rule: tables collapse) */}
-      <ul className={`m-0 list-none border-t border-line p-0 tabular-nums ${stacked ? '' : 'md:hidden'}`} data-testid="zone-list">
+      <ul className={`${LIST_CARD} tabular-nums ${stacked ? '' : 'md:hidden'}`} data-testid="zone-list">
         {zones.map((z) => (
-          <li key={z.zone} className="border-b border-line py-4">
+          <li key={z.zone} className={`${LIST_ROW_PAD} py-4`}>
             <p className="flex items-center gap-3">
               <ZoneBars zone={z.zone} className="text-accent" />
               <span className="font-display text-[1.1rem] leading-[1.15] text-ink">{t(`workouts:zone.${z.level}`)}</span>

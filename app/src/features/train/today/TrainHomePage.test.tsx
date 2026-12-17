@@ -49,7 +49,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
   }
 })
 const openQuestions: { data: unknown[] } = { data: [] }
-vi.mock('@/hooks/useAbilityTests', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/hooks/useAbilityTests')>()), useOpenQuestions: () => openQuestions }))
+vi.mock('@/hooks/useAbilityTests', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/hooks/useAbilityTests')>()), useOpenQuestions: () => openQuestions, useAnswerQuestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: [{ workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } }] }) }))
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()

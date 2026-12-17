@@ -51,10 +51,20 @@ describe('SessionQuestions — the questions after a session', () => {
     expect(card.getByText('Tyngre än vanligt idag? Planen var 100 kg, du loggade 80 kg.')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/svag/i)
     const buttons = card.getAllByRole('button').map((b) => b.textContent)
-    expect(buttons).toEqual(['Bara en tung dag', 'Rätta setet', 'Jag har ont'])
+    // the offered answers, then "Hoppa över frågan" — always there, never one of the pills
+    expect(buttons).toEqual(['Bara en tung dag', 'Rätta setet', 'Jag har ont', 'Hoppa över frågan'])
     fireEvent.click(card.getByRole('button', { name: 'Jag har ont' }))
     await waitFor(() => expect(answer).toHaveBeenCalledWith({ sessionId: 's1', exerciseId: 'e1', answer: 'pain' }))
     expect((await screen.findByTestId('question-answered')).textContent).toMatch(/fysioterapeut eller läkare\. Inget ändras\./)
+  })
+
+  it('"Hoppa över frågan" closes the question and changes nothing', async () => {
+    questions.data = [q({ kind: 'under', logged: { weight_kg: 80, reps: 5, set_number: 1, position: 1 }, options: ['heavy_day', 'correct', 'pain'] })]
+    answer.mockResolvedValue({ answer: 'skip', one_rm_kg: null, advice: null })
+    render(<MemoryRouter><SessionQuestions orgId="o1" sessionId="s1" onCorrect={() => {}} /></MemoryRouter>)
+    fireEvent.click(within(screen.getByTestId('question-card')).getByRole('button', { name: 'Hoppa över frågan' }))
+    await waitFor(() => expect(answer).toHaveBeenCalledWith({ sessionId: 's1', exerciseId: 'e1', answer: 'skip' }))
+    expect((await screen.findByTestId('question-answered')).textContent).toMatch(/Inget ändras\./)
   })
 
   it('"Sänk förmågan" shows only when offered and asks for the kilos; "Rätta setet" opens the correction', async () => {

@@ -49,8 +49,9 @@ export function SessionRecordPage() {
         <Link to={href('/train/history')} className="link-arrow inline-flex min-h-[44px] items-center">{t('sessions:history.title')}</Link>
         {s.workout_id ? <FavoriteStar orgId={orgId} workoutId={s.workout_id} onError={() => setError(t('sessions:errors.generic'))} /> : null}
       </div>
-      <div className="mt-4"><SessionRecord session={s} /></div>
+      {/* the questions first: the person came here to answer them (Erik 2026-12-17) */}
       {s.status === 'completed' && !s.is_test ? <SessionQuestions orgId={orgId} sessionId={s.id} onCorrect={() => void onCorrect()} /> : null}
+      <div className="mt-4"><SessionRecord session={s} /></div>
       {s.status === 'completed' ? <TestToggle orgId={orgId} session={s} /> : null}
       {s.status === 'in_progress' ? (
         <div className="mt-8"><Link to={href(`/train/session/${s.id}`)} className={buttonClass({ size: 'athlete' })}>{t('sessions:actions.resume')}</Link></div>

@@ -6,6 +6,13 @@
 
 /** A card: white, 24px corners, one low ink-tinted shadow. */
 export const CARD = 'rounded-card bg-surface shadow-card'
+/**
+ * A list as one card (2026-12-17): the rows sit inside the white card, divided by soft lines —
+ * never a hairline list straight on the paper. Each row pads itself with `LIST_ROW_PAD`.
+ */
+export const LIST_CARD = 'm-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-card divide-y divide-line-soft'
+/** The side padding of a row inside a `LIST_CARD`. */
+export const LIST_ROW_PAD = 'px-5'
 /** The ONE green action of a screen: a full pill, 56px. */
 export const PRIMARY = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[1.05rem] font-semibold text-paper transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 [touch-action:manipulation]'
 const QUIET_BASE = 'flex items-center justify-center gap-2 rounded-full bg-paper-2 font-medium text-ink transition-transform duration-150 active:scale-[0.97] active:bg-paper-3 disabled:opacity-50 [touch-action:manipulation]'
@@ -29,3 +36,5 @@ export const QUIET_ICON = `${QUIET_BASE} h-12 w-12 shrink-0`
 export const FACT = 'inline-flex items-center gap-1.5 rounded-chip bg-accent-tint px-2.5 py-1.5 text-[0.85rem] font-medium leading-none text-accent'
 /** The same pill on a green card: paper with green text. */
 export const PRIMARY_ON_GREEN = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-paper px-6 text-[1.05rem] font-semibold text-accent transition-transform duration-150 active:scale-[0.98] [touch-action:manipulation]'
+/** A search above a list on the phone: a white round field with the card's shadow (Favoritpass, 2026-12-17). 16px so it never zooms. */
+export const SEARCH = 'block min-h-[48px] w-full rounded-full bg-surface px-5 font-body text-[16px] text-ink shadow-card outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/20'

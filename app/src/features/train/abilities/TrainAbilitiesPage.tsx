@@ -10,7 +10,7 @@ import { breakAfterSlash } from '@/lib/text'
 import { PERSON_METRICS, useAbilities, useSetExerciseMax, type ExerciseAbility, type PersonMetric } from '@/hooks/useAbilities'
 import type { PublicExerciseAbility } from '@/hooks/useSocial'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { QUIET } from '@/components/soft/soft'
+import { LIST_CARD, LIST_ROW_PAD, QUIET } from '@/components/soft/soft'
 import { ZoneTable, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { MaxSheet, MetricSheet } from './AbilitySheets'
 import { TestsSection } from './TestsSection'
@@ -20,7 +20,7 @@ const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
 const day = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(iso))
 /** A row that opens a sheet: 64px, press feedback, a chevron (DESIGN_SYSTEM "The phone, 2026-11-22"). */
-const ROW_BUTTON = 'flex w-full min-h-[64px] cursor-pointer items-center gap-4 py-3 text-left [touch-action:manipulation] active:bg-paper-2'
+const ROW_BUTTON = `flex w-full min-h-[64px] cursor-pointer items-center gap-4 ${LIST_ROW_PAD} py-3 text-left [touch-action:manipulation] active:bg-paper-2`
 const Chevron = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-faint"><path d="m9 6 6 6-6 6" /></svg>
 
 type Editing = null | { kind: 'metric'; metric: PersonMetric } | { kind: 'max'; start: { exercise: { id: string; name: string }; entered: ExerciseAbility['entered'] } | null }
@@ -63,7 +63,7 @@ export function TrainAbilitiesPage() {
       {abilities.isLoading ? <p className="text-[0.9rem] text-muted">{t('common:loading')}</p> : null}
       {abilities.isError ? <p className="text-[0.9rem] text-danger">{apiErrorText(abilities.error)}</p> : null}
       {data ? (
-        <div className="animate-fade-up space-y-12">
+        <div className="animate-fade-up space-y-10">
           <Metrics metrics={data.metrics} onEdit={(metric) => setEditing({ kind: 'metric', metric })} />
           <ZoneTable zones={data.zones} stacked />
           <Strength
@@ -103,11 +103,11 @@ export function Metrics({ metrics, idPrefix = 'phone-abilities', onEdit }: { met
     <section aria-labelledby={`${idPrefix}-metrics`}>
       <h2 id={`${idPrefix}-metrics`} className={`mb-4 ${H2}`}>{t('metrics.title')}</h2>
       {onEdit ? (
-        <ul className="m-0 list-none border-t border-line p-0" data-testid="phone-metrics">
+        <ul className={LIST_CARD} data-testid="phone-metrics">
           {PERSON_METRICS.map((m) => {
             const { value, unit } = parts(m)
             return (
-              <li key={m} className="border-b border-line">
+              <li key={m}>
                 <button type="button" aria-haspopup="dialog" onClick={() => onEdit(m)} className={ROW_BUTTON}>
                   <span className="min-w-0 flex-1 text-[0.95rem] text-muted">{t(`metrics.${m}.label`)}</span>
                   <span className={valueClass(value)}>{value || '—'}{unitSpan(unit)}</span>
@@ -118,11 +118,11 @@ export function Metrics({ metrics, idPrefix = 'phone-abilities', onEdit }: { met
           })}
         </ul>
       ) : (
-        <dl className="m-0 border-t border-line" data-testid="phone-metrics">
+        <dl className={LIST_CARD} data-testid="phone-metrics">
           {PERSON_METRICS.map((m) => {
             const { value, unit } = parts(m)
             return (
-              <div key={m} className="flex min-h-[52px] items-center justify-between gap-4 border-b border-line py-3">
+              <div key={m} className={`flex min-h-[52px] items-center justify-between gap-4 ${LIST_ROW_PAD} py-3`}>
                 <dt className="min-w-0 flex-1 text-[0.95rem] text-muted">{t(`metrics.${m}.label`)}</dt>
                 <dd className={valueClass(value)}>{value || '—'}{unitSpan(unit)}</dd>
               </div>
@@ -192,14 +192,14 @@ export function Strength({ exercises, idPrefix = 'phone-abilities', emptyText, o
         {exercises.length > 0 ? add : null}
       </div>
       {exercises.length === 0 ? <EmptyState text={emptyText ?? t('strength.empty')} action={add} /> : (
-        <ul className="m-0 list-none border-t border-line p-0" data-testid="phone-strength">
+        <ul className={LIST_CARD} data-testid="phone-strength">
           {exercises.map((e) => (
-            <li key={e.exercise.id} className="border-b border-line">
+            <li key={e.exercise.id}>
               {onEdit
                 ? <button type="button" aria-haspopup="dialog" onClick={() => onEdit(e)} className={ROW_BUTTON}>{text(e)}{value(e)}<Chevron /></button>
-                : <div className="flex min-h-[64px] items-center gap-4 py-3">{text(e)}{value(e)}</div>}
+                : <div className={`flex min-h-[64px] items-center gap-4 ${LIST_ROW_PAD} py-3`}>{text(e)}{value(e)}</div>}
               {onUse && e.suggestion && e.estimated ? (
-                <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-l-2 border-accent pl-4" data-testid="phone-suggestion">
+                <div className="mx-5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control bg-accent-tint p-4" data-testid="phone-suggestion">
                   <p className="min-w-0 flex-1 basis-[12rem] text-[0.92rem] leading-[1.5] text-ink">
                     {t('strength.suggestion', { weight: n(e.estimated.from.weight_kg), reps: e.estimated.from.reps, date: day(e.estimated.from.date, i18n.language), kg: n(e.suggestion.one_rm_kg) })}
                   </p>

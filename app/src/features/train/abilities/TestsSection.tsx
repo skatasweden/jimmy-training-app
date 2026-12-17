@@ -11,12 +11,12 @@ import {
 } from '@/hooks/useAbilityTests'
 import { Input } from '@/components/ui/Input'
 import { Sheet } from '@/components/ui/Sheet'
-import { PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
+import { LIST_CARD, LIST_ROW_PAD, PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
 import { BIG, MeasuredOnField, SheetField, useMeasuredOn } from './AbilitySheets'
 
 const H2 = 'font-display text-[1.35rem] leading-[1.15] text-ink'
 const META = 'font-mono text-[0.8rem] tracking-[0.02em] text-faint'
-const ROW_BUTTON = 'flex w-full min-h-[64px] cursor-pointer items-center gap-4 py-3 text-left [touch-action:manipulation] active:bg-paper-2'
+const ROW_BUTTON = `flex w-full min-h-[64px] cursor-pointer items-center gap-4 ${LIST_ROW_PAD} py-3 text-left [touch-action:manipulation] active:bg-paper-2`
 const Chevron = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-faint"><path d="m9 6 6 6-6 6" /></svg>
 /** "Testa igen" shows from this many days before the day is due. */
 export const RETEST_SOON_DAYS = 14
@@ -81,14 +81,14 @@ export function TestsSection({ orgId }: { orgId: string }) {
           if (rows.length === 0) return null
           return (
             <div key={cat}>
-              <h3 className="mb-2 text-[0.9rem] font-semibold text-accent">{t(`abilities:tests.categories.${cat}`)}</h3>
-              <ul className="m-0 list-none border-t border-line p-0">
+              <h3 className="mb-3 px-1 text-[0.9rem] font-semibold text-accent">{t(`abilities:tests.categories.${cat}`)}</h3>
+              <ul className={LIST_CARD}>
                 {rows.map((e) => {
                   const value = current(e)
                   const due = e.current?.retest_due_on ?? null
                   const dueSoon = due !== null && due <= soon
                   return (
-                    <li key={e.key} className="border-b border-line" data-testid="test-row">
+                    <li key={e.key} data-testid="test-row">
                       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(e.key)} className={ROW_BUTTON}>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[0.98rem] font-medium leading-[1.3] text-ink">{catalogText(e, i18n.language).name}</span>
