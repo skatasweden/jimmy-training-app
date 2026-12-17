@@ -70,13 +70,12 @@ function ProfileHeader() {
   )
 }
 
-/** Phone only: signing out lives here (the Konto sheet holds exactly its three rows) — and the one line that says where building happens. */
+/** Phone only: signing out lives here. */
 function PhoneFooter() {
   const { t } = useTranslation('common')
   const { signOut } = useAuth()
   return (
     <div className="space-y-4 lg:hidden" data-testid="phone-footer">
-      <p className="text-[0.9rem] leading-[1.6] text-muted">{t('nav.buildOnComputer')}</p>
       <SoftButton type="button" className="w-full" onClick={() => void signOut()}>{t('actions.logout')}</SoftButton>
     </div>
   )

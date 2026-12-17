@@ -27,7 +27,7 @@
  * solid when it is the page you are on. Details inside a solid shape are drawn in the paper
  * colour. Drawn for this app; no icon library.
  */
-export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell' | 'link' | 'target' | 'sliders'
+export type NavIconName = 'dumbbell' | 'plan' | 'star' | 'feed' | 'chart' | 'user' | 'gauge' | 'bell' | 'link' | 'target' | 'sliders' | 'plus'
 
 const PAPER = '#f6f5f1'
 const base = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const
@@ -116,6 +116,13 @@ export function NavIcon({ name, active = false }: { name: NavIconName; active?: 
           <path {...shape} d="M6.25 10.5a5.75 5.75 0 0 1 11.5 0v3c0 1.75.85 2.75 2 3.5v.75H4.25V17c1.15-.75 2-1.75 2-3.5v-3Z" />
           <circle {...solid} cx="12" cy="20.1" r="1.3" />
           <path {...stroke} stroke={active ? PAPER : 'currentColor'} d="M9.1 11a3 3 0 0 1 1.9-2.6" />
+        </svg>
+      )
+    case 'plus':
+      return (
+        <svg {...base} {...marker}>
+          <rect {...shape} x="3.5" y="3.5" width="17" height="17" rx="5" />
+          <path {...stroke} stroke={active ? PAPER : 'currentColor'} strokeWidth={2} d="M12 8.25v7.5M8.25 12h7.5" />
         </svg>
       )
     case 'user':

@@ -2,9 +2,13 @@
   "editor": {
     "delete": "Delete",
     "deleteConfirm": "Remove {{name}} from the library? It disappears from the list, but history that points to it is kept.",
+    "deleteExercise": "Delete the exercise",
     "deleted": "The exercise has been removed.",
+    "mediaAfterCreate": "You upload a picture and video once the exercise is created.",
     "newTitle": "New exercise",
+    "otherLanguages": "Names in other languages",
     "sectionBasics": "Basics",
+    "sectionKind": "What kind of exercise",
     "sectionMedia": "Media",
     "sectionMuscles": "Muscles",
     "sharedNote": "Somebody else added this exercise. You can use it in your workouts, but only the person who added it can change it.",

@@ -1,0 +1,57 @@
+{
+  "about": {
+    "program": "Tietoa ohjelmasta",
+    "workout": "Tietoa treenistä"
+  },
+  "days": {
+    "openWorkout": "Avaa treeni",
+    "title": "Päivät",
+    "weeks_one": "{{count}} viikko",
+    "weeks_other": "{{count}} viikkoa"
+  },
+  "gallery": {
+    "all": "Kaikki",
+    "choose": "Valitse liike",
+    "createAndChoose": "Luo ja valitse",
+    "createNamed": "Luo ”{{name}}”",
+    "createNew": "Uusi liike",
+    "filter": "Suodatin",
+    "filterCount_one": "Suodatin · {{count}}",
+    "filterCount_other": "Suodatin · {{count}}",
+    "noneFor": "Mikään liike ei sisällä sanaa ”{{q}}”. Luo se, niin kaikki voivat käyttää sitä.",
+    "preview": "Katso miten {{name}} tehdään",
+    "quickHint": "Loput – kuva, video, kuvaus – lisäät myöhemmin liikkeen sivulla.",
+    "search": "Hae liikettä",
+    "show_one": "Näytä {{count}} liike",
+    "show_other": "Näytä {{count}} liikettä",
+    "unchoose": "Poista valinnasta"
+  },
+  "hub": {
+    "exercises": "Liikkeet",
+    "exercisesText": "Yhteinen lista kuvineen ja videoineen.",
+    "lead": "Rakenna omat ohjelmasi, treenisi ja liikkeesi. Ohjelma koostuu treeneistä, treeni liikkeistä.",
+    "newExercise": "Uusi liike",
+    "newProgram": "Uusi ohjelma",
+    "newWorkout": "Uusi treeni",
+    "programs": "Ohjelmat",
+    "programsText": "Viikot tai päivät järjestyksessä, treenit niissä.",
+    "title": "Luo",
+    "workouts": "Treenit",
+    "workoutsText": "Liikkeet sarjoineen, toistoineen ja palautuksineen."
+  },
+  "menu": {
+    "program": "Ohjelman valikko",
+    "workout": "Treenin valikko"
+  },
+  "new": "Uusi",
+  "rows": {
+    "addN_one": "Lisää {{count}} liike",
+    "addN_other": "Lisää {{count}} liikettä",
+    "chooseSome": "Napauta haluamiasi liikkeitä",
+    "done": "Valmis",
+    "empty": "Treenissä ei ole vielä liikkeitä. Valitse ne kuvista.",
+    "openExercise": "Näytä liike",
+    "pick": "Valitse liikkeet",
+    "pickTitle": "Valitse liikkeet"
+  }
+}

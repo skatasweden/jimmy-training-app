@@ -138,3 +138,37 @@ export async function signExerciseMedia(supabase: SupabaseClient, row: Pick<Exer
   }
   return out
 }
+
+export interface SignedImageMap {
+  /** exercise id → signed image URL (1 h). Exercises without an image are absent. */
+  images: Record<string, string>
+  expires_in: number
+}
+
+/**
+ * The image of EVERY live exercise in ONE Storage call — the gallery's thumbnails (2026-12-17).
+ * One DB read (id + media only) and one `createSignedUrls`, instead of one request per tile.
+ * null on a DB or Storage error (route answers 500).
+ */
+export async function signAllExerciseImages(supabase: SupabaseClient): Promise<SignedImageMap | null> {
+  const { data, error } = await supabase
+    .from('exercises')
+    .select('id, media')
+    .is('org_id', null)
+    .is('deleted_at', null)
+    .not('media->image', 'is', null)
+    .limit(5000)
+  if (error) {
+    console.error('[exercise-media] image list failed', error.message)
+    return null
+  }
+  const rows = (data ?? []) as Array<{ id: string; media: ExerciseRow['media'] | null }>
+  const urls = await signObjectUrls(supabase, EXERCISE_MEDIA_BUCKET, rows.flatMap((r) => (r.media?.image?.path ? [r.media.image.path] : [])))
+  if (!urls) return null
+  const images: Record<string, string> = {}
+  for (const r of rows) {
+    const url = r.media?.image?.path ? urls.get(r.media.image.path) : undefined
+    if (url) images[r.id] = url
+  }
+  return { images, expires_in: SIGNED_URL_TTL_S }
+}

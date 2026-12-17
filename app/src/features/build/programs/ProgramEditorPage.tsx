@@ -8,18 +8,18 @@ import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayD
 import { apiErrorText } from '@/lib/api-errors'
 import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, usePrograms, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program, type ProgramDayInput, type ProgramInput } from '@/hooks/usePrograms'
 import { combineStatus, useAutosave } from '@/hooks/useAutosave'
-import { BackLink } from '@/components/ui/BackLink'
-import { Button, buttonClass } from '@/components/ui/Button'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
+import { Sheet } from '@/components/ui/Sheet'
+import { SoftCard } from '@/components/soft/SoftCard'
+import { DANGER_SMALL, PRIMARY, QUIET, QUIET_ICON, QUIET_SMALL } from '@/components/soft/soft'
+import { BuildTop, MoreIcon, SectionHead } from '../ui'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { ProgramMetaFields, toProgramInput, validateProgramValues, valuesFromProgram, type ProgramFieldError, type ProgramFormValues } from './ProgramForm'
 import { SequenceDaysBuilder } from './SequenceDaysBuilder'
 import { WeeklyGridEditor } from './WeeklyGridEditor'
 
 /**
- * `/coach/programs/new` (name + mode → POST → lands on the editor) and `/coach/programs/:programId`
+ * `/train/build/programs/new` (name + mode → POST → lands on the editor) and `/train/build/programs/:programId`
  * (the editor: meta fields + the ONE day editor for the program's mode). The editor autosaves
  * (spec 2026-08-28 D1): meta PATCHes on a 1 s debounce; days PUT on a 2 s debounce (every days PUT
  * rebuilds follower plan queues, so day text stays off the keystroke path) with structural changes
@@ -48,7 +48,7 @@ function CreateProgram() {
     if (v) return
     try {
       const p = await create.mutateAsync(toProgramInput(values))
-      navigate(href(`/coach/programs/${p.id}`), { replace: true })
+      navigate(href(`/train/build/programs/${p.id}`), { replace: true })
       window.scrollTo({ top: 0 })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_name') setError({ field: 'name', text: t('programs:errors.invalidName') })
@@ -58,14 +58,14 @@ function CreateProgram() {
   }
 
   return (
-    <div className="max-w-[720px]">
-      <PageHeader title={t('programs:editor.newTitle')} actions={<BackLink fallbackTo="/coach/programs" />} />
-      <form onSubmit={submit} className="space-y-8" noValidate>
-        <ProgramMetaFields values={values} onChange={setValues} error={error} compact />
-        <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
-          {error && error.field === null ? <p role="alert" className="mr-auto text-[0.85rem] text-danger">{error.text}</p> : null}
-          <Button type="submit" variant="primary" loading={create.isPending}>{t('programs:editor.submitCreate')}</Button>
-        </div>
+    <div className="mx-auto max-w-[640px]">
+      <BuildTop back="/train/build/programs" title={t('programs:editor.newTitle')} />
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <SoftCard>
+          <ProgramMetaFields values={values} onChange={setValues} error={error} compact />
+        </SoftCard>
+        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
+        <button type="submit" className={PRIMARY} disabled={create.isPending}>{t('programs:editor.submitCreate')}</button>
       </form>
     </div>
   )
@@ -81,8 +81,11 @@ function EditProgram({ programId }: { programId: string }) {
   if (!program.data) {
     return (
       <>
-        <PageHeader title={t('programs:list.title')} actions={<BackLink fallbackTo="/coach/programs" />} />
-        <EmptyState text={t('programs:errors.notFound')} action={<Link to={href('/coach/programs')} className={buttonClass({ variant: 'ghost' })}>{t('common:actions.back')}</Link>} />
+        <BuildTop back="/train/build/programs" title={t('programs:list.title')} />
+        <SoftCard>
+          <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:errors.notFound')}</p>
+          <Link to={href('/train/build/programs')} className={`${QUIET} mt-4`}>{t('common:actions.back')}</Link>
+        </SoftCard>
       </>
     )
   }
@@ -111,6 +114,7 @@ export function EditLoaded({ program }: { program: Program }) {
   const [error, setError] = useState<ProgramFieldError | null>(null)
   const [dayErrors, setDayErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [shareConfirm, setShareConfirm] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareError, setShareError] = useState<string | null>(null)
@@ -193,7 +197,7 @@ export function EditLoaded({ program }: { program: Program }) {
     try {
       await remove.mutateAsync(program.id)
       suspendedRef.current = true
-      navigate(href('/coach/programs'), { replace: true })
+      navigate(href('/train/build/programs'), { replace: true })
     } catch (err) {
       setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : apiErrorText(err))
       setConfirming(false)
@@ -221,101 +225,111 @@ export function EditLoaded({ program }: { program: Program }) {
       // The copy is made from server state — flush local edits first so they are part of it.
       await Promise.all([metaSave.flush(), daysSave.flush()])
       const copy = await duplicate.mutateAsync(program.id)
-      navigate(href(`/coach/programs/${copy.id}`))
+      navigate(href(`/train/build/programs/${copy.id}`))
       window.scrollTo({ top: 0 })
     } catch (err) {
       setActionError(apiErrorText(err))
     }
   }
 
-  return (
-    <div className="max-w-[1080px]">
-      <PageHeader
-        eyebrow={`${program.slug} · ${t(`programs:mode.${program.schedule_mode}`)}`}
-        title={program.name}
-        actions={
-          <>
-            <SaveStatusChip status={status} onRetry={flushAll} />
-            <BackLink fallbackTo="/coach/programs" />
-            {confirming ? (
-              <>
-                <Button variant="danger" onClick={() => void onDelete()} loading={remove.isPending}>{t('programs:editor.delete')}</Button>
-                <Button variant="ghost" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
-              </>
-            ) : (
-              <>
-                <Button variant="ghost" onClick={() => void onDuplicate()} loading={duplicate.isPending}>{t('programs:editor.duplicate')}</Button>
-                <Button variant="ghost" onClick={() => setConfirming(true)}>{t('programs:editor.delete')}</Button>
-              </>
-            )}
-          </>
-        }
-      />
-      {confirming ? <p className="mb-6 text-[0.9rem] text-muted">{t('programs:editor.deleteConfirm', { name: program.name })}</p> : null}
-      {actionError ? <p role="alert" className="mb-6 text-[0.85rem] text-danger">{actionError}</p> : null}
+  const daysEditor = values.schedule_mode === 'weekly' ? (
+    <WeeklyGridEditor
+      orgId={orgId}
+      drafts={drafts}
+      onChange={onDrafts}
+      lengthWeeks={lengthWeeks}
+      onLengthWeeks={onLengthWeeks}
+      errors={dayErrors}
+      workoutHref={(workoutId) => href(`/train/build/workouts/${workoutId}`)}
+      linkState={{ from: { label: program.name, to: `/train/build/programs/${program.id}` } }}
+    />
+  ) : (
+    <SequenceDaysBuilder
+      orgId={orgId}
+      drafts={drafts}
+      onChange={onDrafts}
+      errors={dayErrors}
+      workoutHref={(workoutId) => href(`/train/build/workouts/${workoutId}`)}
+      linkState={{ from: { label: program.name, to: `/train/build/programs/${program.id}` } }}
+    />
+  )
 
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-10" noValidate>
-        <div className="max-w-[720px]">
-          <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} categorySuggestions={categorySuggestions} />
-        </div>
-        <section className="max-w-[720px] space-y-5">
-          <p className="eyebrow">{t('common:media.coverSection')}</p>
-          <MediaSlot
-            kind="image"
-            current={program.cover}
-            url={program.cover_url}
-            busy={uploadCover.isPending || removeCover.isPending}
-            label={t('common:media.cover')}
-            hint={t('common:media.coverHint')}
-            inputId="programCover"
-            onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
-            onRemove={async () => { await removeCover.mutateAsync() }}
-          />
+  return (
+    <div className={`mx-auto ${values.schedule_mode === 'weekly' ? 'max-w-[960px]' : 'max-w-[640px]'}`}>
+      <BuildTop
+        back="/train/build/programs"
+        title={values.name.trim() || program.name}
+        status={<SaveStatusChip status={status} onRetry={flushAll} />}
+        action={<button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label={t('build:menu.program')} className={QUIET_ICON} data-testid="editor-menu"><MoreIcon /></button>}
+      />
+      {actionError ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError}</p> : null}
+
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-8" noValidate>
+        {daysEditor}
+        <section className="space-y-3" aria-labelledby="pgAbout">
+          <SectionHead id="pgAbout" title={t('build:about.program')} />
+          <SoftCard className="space-y-8">
+            <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} categorySuggestions={categorySuggestions} />
+            <div className="space-y-3">
+              <p className="text-[0.95rem] font-medium text-ink">{t('common:media.coverSection')}</p>
+              <MediaSlot
+                kind="image"
+                current={program.cover}
+                url={program.cover_url}
+                busy={uploadCover.isPending || removeCover.isPending}
+                label={t('common:media.cover')}
+                hint={t('common:media.coverHint')}
+                inputId="programCover"
+                onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
+                onRemove={async () => { await removeCover.mutateAsync() }}
+              />
+            </div>
+          </SoftCard>
         </section>
-        {values.schedule_mode === 'weekly' ? (
-          <WeeklyGridEditor
-            orgId={orgId}
-            drafts={drafts}
-            onChange={onDrafts}
-            lengthWeeks={lengthWeeks}
-            onLengthWeeks={onLengthWeeks}
-            errors={dayErrors}
-            workoutHref={(workoutId) => href(`/coach/workouts/${workoutId}`)}
-            linkState={{ from: { label: program.name, to: `/coach/programs/${program.id}` } }}
-          />
-        ) : (
-          <SequenceDaysBuilder
-            orgId={orgId}
-            drafts={drafts}
-            onChange={onDrafts}
-            errors={dayErrors}
-            workoutHref={(workoutId) => href(`/coach/workouts/${workoutId}`)}
-            linkState={{ from: { label: program.name, to: `/coach/programs/${program.id}` } }}
-          />
-        )}
-        {error && error.field === null ? <p role="alert" className="text-[0.85rem] text-danger">{error.text}</p> : null}
+        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
 
-      <section className="mt-10 max-w-[720px] border-t border-line pt-6">
-        <p className="eyebrow eyebrow--faint mb-3">{t('programs:share.title')}</p>
-        {program.visibility === 'public' ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <p className="text-[0.95rem] text-muted leading-[1.65]">{t('programs:share.publicState')}</p>
-            <Button variant="ghost" onClick={() => void onShare('private')} loading={shareBusy}>{t('programs:share.unpublish')}</Button>
-          </div>
-        ) : shareConfirm ? (
-          <div className="space-y-3">
-            <p className="max-w-[52ch] text-[0.95rem] text-muted leading-[1.65]">{t('programs:share.confirmText')}</p>
-            <div className="flex gap-3">
-              <Button variant="primary" onClick={() => void onShare('public')} loading={shareBusy}>{t('programs:share.confirm')}</Button>
-              <Button variant="ghost" onClick={() => setShareConfirm(false)}>{t('common:actions.cancel')}</Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="ghost" onClick={() => setShareConfirm(true)}>{t('programs:share.publish')}</Button>
-        )}
-        {shareError ? <p role="alert" className="mt-2 text-[0.85rem] text-danger">{shareError}</p> : null}
+      <section className="mt-8 space-y-3" aria-labelledby="pgShare">
+        <SectionHead id="pgShare" title={t('programs:share.title')} />
+        <SoftCard className="space-y-4">
+          {program.visibility === 'public' ? (
+            <>
+              <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:share.publicState')}</p>
+              <button type="button" className={`${QUIET} w-full`} onClick={() => void onShare('private')} disabled={shareBusy}>{t('programs:share.unpublish')}</button>
+            </>
+          ) : shareConfirm ? (
+            <>
+              <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:share.confirmText')}</p>
+              <button type="button" className={PRIMARY} onClick={() => void onShare('public')} disabled={shareBusy}>{t('programs:share.confirm')}</button>
+              <button type="button" className={`${QUIET} w-full`} onClick={() => setShareConfirm(false)}>{t('common:actions.cancel')}</button>
+            </>
+          ) : (
+            <button type="button" className={`${QUIET} w-full`} onClick={() => setShareConfirm(true)}>{t('programs:share.publish')}</button>
+          )}
+          {shareError ? <p role="alert" className="text-[0.9rem] text-danger">{shareError}</p> : null}
+        </SoftCard>
       </section>
+
+      {menu ? (
+        <Sheet label={values.name.trim() || program.name} closeLabel={t('common:actions.close')} onClose={() => { setMenu(false); setConfirming(false) }}>
+          <div className="mt-4 space-y-2" data-testid="editor-menu-sheet">
+            {confirming ? (
+              <div className="space-y-4 rounded-control bg-surface p-4">
+                <p className="text-[0.95rem] leading-[1.6] text-ink">{t('programs:editor.deleteConfirm', { name: program.name })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={remove.isPending}>{t('programs:editor.delete')}</button>
+                  <button type="button" className={QUIET_SMALL} onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={duplicate.isPending}>{t('programs:editor.duplicate')}</button>
+                <button type="button" className={`${QUIET} w-full text-danger`} onClick={() => setConfirming(true)}>{t('programs:editor.delete')}</button>
+              </>
+            )}
+          </div>
+        </Sheet>
+      ) : null}
     </div>
   )
 }

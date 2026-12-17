@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
-import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
+import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
 import { abilityName, levelName, profileName, useLang, useUnit } from './profile-text'
 
 const LABEL = 'mb-2 block text-[0.95rem] font-medium text-ink'

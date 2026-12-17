@@ -74,8 +74,7 @@ export function WorkoutMetaFields({
   const set = <K extends keyof WorkoutFormValues>(k: K, val: WorkoutFormValues[K]) => onChange({ ...values, [k]: val })
 
   return (
-    <section className="space-y-5">
-      {!compact ? <p className="eyebrow">{t('editor.sectionBasics')}</p> : null}
+    <div className="space-y-5">
       <Field label={t('fields.name')} htmlFor="woName" error={error?.field === 'name' ? error.text : null} hint={compact ? t('editor.createHint') : undefined}>
         <Input id="woName" required maxLength={WORKOUT_LIMITS.nameMax} value={values.name} onChange={(e) => set('name', e.target.value)} invalid={error?.field === 'name'} autoFocus={compact} />
       </Field>
@@ -95,6 +94,6 @@ export function WorkoutMetaFields({
           <TranslationFields idPrefix="wo" value={values.translations} onChange={(next) => set('translations', next)} nameMax={WORKOUT_LIMITS.nameMax} descriptionMax={WORKOUT_LIMITS.descriptionMax} />
         </>
       ) : null}
-    </section>
+    </div>
   )
 }

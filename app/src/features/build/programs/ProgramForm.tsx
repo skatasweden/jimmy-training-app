@@ -90,8 +90,7 @@ export function ProgramMetaFields({
   const set = <K extends keyof ProgramFormValues>(k: K, val: ProgramFormValues[K]) => onChange({ ...values, [k]: val })
 
   return (
-    <section className="space-y-5">
-      {!compact ? <p className="eyebrow">{t('editor.sectionBasics')}</p> : null}
+    <div className="space-y-5">
       <Field label={t('fields.name')} htmlFor="prName" error={error?.field === 'name' ? error.text : null} hint={compact ? t('editor.createHint') : undefined}>
         <Input id="prName" required maxLength={PROGRAM_LIMITS.nameMax} value={values.name} onChange={(e) => set('name', e.target.value)} invalid={error?.field === 'name'} autoFocus={compact} />
       </Field>
@@ -113,8 +112,9 @@ export function ProgramMetaFields({
       ) : null}
       <div className="grid gap-5 md:grid-cols-[1fr_180px]">
         <div className="block">
-          <span className="eyebrow eyebrow--faint mb-2 block">{t('fields.mode')}</span>
+          <span className="mb-2 block text-[0.95rem] font-medium text-ink">{t('fields.mode')}</span>
           <Segmented
+            tone="inset"
             options={SCHEDULE_MODES}
             value={values.schedule_mode}
             onChange={(m) => set('schedule_mode', m)}
@@ -144,6 +144,6 @@ export function ProgramMetaFields({
           </span>
         </label>
       ) : null}
-    </section>
+    </div>
   )
 }

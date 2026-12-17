@@ -2,9 +2,13 @@
   "editor": {
     "delete": "Ta bort",
     "deleteConfirm": "Ta bort {{name}} ur biblioteket? Den försvinner från listan men historik som pekar på den finns kvar.",
+    "deleteExercise": "Ta bort övningen",
     "deleted": "Övningen är borttagen.",
+    "mediaAfterCreate": "Bild och film laddar du upp när övningen är skapad.",
     "newTitle": "Ny övning",
+    "otherLanguages": "Namn på andra språk",
     "sectionBasics": "Grund",
+    "sectionKind": "Vilken sorts övning",
     "sectionMedia": "Media",
     "sectionMuscles": "Muskler",
     "sharedNote": "Någon annan har lagt till den här övningen. Du kan använda den i dina pass, men bara den som lade till den kan ändra den.",

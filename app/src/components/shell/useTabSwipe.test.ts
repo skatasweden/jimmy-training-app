@@ -38,7 +38,7 @@ describe('tab swipe — which gestures navigate, and where to (spec §8.2)', () 
       '/o/s1/train/history',
       '/o/s1/train/abilities',
       '/konto',
-      '/o/s1/coach/programs',
+      '/o/s1/train/build/programs',
     ]) {
       expect(tabSwipeDestination(tabs, path, swipe(-100))).toBeNull()
       expect(tabSwipeDestination(tabs, path, swipe(100))).toBeNull()

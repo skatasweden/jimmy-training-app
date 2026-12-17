@@ -13,7 +13,7 @@ import { NumberInput } from '@/components/ui/NumberInput'
 import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET } from '@/components/soft/soft'
-import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
+import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
 import { parsePace, shown } from '@/features/coach/abilities/AbilitiesPage'
 import { useExerciseName } from '@/hooks/useExerciseName'
 

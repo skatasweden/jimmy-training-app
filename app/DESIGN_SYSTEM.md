@@ -131,6 +131,23 @@ Favoriter, Flöde, Historik, Förmåga, Kontoinställningar) still follow "The p
 Tokens added in `tailwind.config.ts`: `surface` #ffffff · `accent-tint` #e4ece5 · `rest` #f4e6c8 ·
 `rest-ink` #5b4310 · radius `card` 24 / `control` 16 / `chip` 10 · shadow `card` / `dock`.
 
+## The builders on the phone, 2026-12-17 — `/o/:orgId/train/build/*`
+
+Erik, 2026-12-17: exercises, workouts and programs are built on the phone too, "with an iPhone
+vibe", the same way as the other phone pages. The builders are therefore soft-card pages (the
+recipes of "Soft cards" and "The phone" above), on the phone and on the computer alike — one
+page, wider at `lg` (`PageColumn column="build"`: 520px, 960px at `lg`). Reached from the Konto
+sheet's first row **Skapa** and from the sidebar's Bygg group.
+
+| Pattern | Rule | Reference |
+|---|---|---|
+| Fields | `BuildLayout` sets `FieldTone` to `soft`: a `Field` / `MediaSlot` label is sentence-case `text-[0.95rem] font-medium`, not an eyebrow. Choices are `Pills` (one) / `MultiPills` (many), never `ChipGroup`; two-way switches are `Segmented tone="inset"` | `components/ui/Field.tsx`, `features/build/ui.tsx` |
+| Page top | `BuildTop`: BackLink, an `H1`, the `SaveStatusChip` under it, one action on the right (`START_SMALL` "+ Ny" on a list, ⋯ `QUIET_ICON` opening a menu sheet on an editor) | `features/build/ui.tsx` |
+| Lists | ONE white `LIST_CARD`, 72px rows: a thumb (`Thumb`, 56px square for exercises, 72×54 for covers, letter fallback), name, one meta line, chevron | `programs/ProgramsPage.tsx` |
+| Ordered rows | `SortableRows tone="soft"`: a list card, the drag handle on the left, NO ↑/↓ in the row — the row is a button that opens a sheet where moving, editing and removing live | `workouts/WorkoutRowsBuilder.tsx` |
+| Exercise gallery | 2 / 3 / 4 columns of 4:5 tiles (`rounded-card`, picture or a big letter on `paper-2`, ▶ badge for video), the name + movement · equipment under it. Pick mode: tap = choose (green ring + a numbered badge), ▶ = preview sheet, the sticky `PRIMARY` adds them all. The last tile is the dashed **Skapa "…"** tile. The filtering runs in the browser over the one fetched list — never a request per filter | `exercises/ExerciseGallery.tsx` |
+| Weekly program | a white card per week on the phone (a row per weekday with day chips + a dashed round +), one grid card at `md`+; a chip opens the day sheet | `programs/WeeklyGridEditor.tsx` |
+
 ## Core identity
 
 - **One world, no floor change.** A visitor on `/` and a coach in the dashboard see the same
@@ -244,6 +261,9 @@ Each of these was earned by a real complaint in an earlier product — none is n
    complete-sheet pattern). Drag reorder always via `SortableRows`.
 
 ## Rules — coach dashboard (`/o/:orgId/coach/*`)
+
+> 2026-12-17: the builders (exercises, workouts, programs) left this surface — see "The builders on
+> the phone". What remains under `/coach` is Förmåga and API.
 
 - Navigation is `AppShell` — the nav tree in `components/shell/nav-tree.ts` is the ONLY place a
   link is declared (sidebar, bottom bar and Meny sheet all render it). Coach group: Hem, Övningar,

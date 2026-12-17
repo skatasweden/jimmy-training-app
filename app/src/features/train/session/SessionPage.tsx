@@ -27,7 +27,7 @@ import { SessionMediaPicker, UNDO_MS } from './media/SessionMediaPicker'
 import { ChevronLeftIcon, CloseIcon, MoreIcon, NextIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { createTapGuard } from './coach/tapGuard'
 import { STALE_MS, isStale, lastActivity } from './stale'
-import { ExercisePicker } from '@/features/coach/workouts/ExercisePicker'
+import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
 

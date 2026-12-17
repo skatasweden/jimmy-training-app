@@ -80,10 +80,13 @@ function useScrollTopOnNavigate() {
 }
 
 /** The page's main column inside the chrome: `wide` for the builders and lists, `narrow` for the phone-first training pages. */
-export function PageColumn({ column, children }: { column: 'wide' | 'narrow'; children: ReactNode }) {
+export function PageColumn({ column, children }: { column: 'wide' | 'narrow' | 'build'; children: ReactNode }) {
+  // `build` (Skapa, 2026-12-17): the phone column below lg, a wider one on a computer so the exercise gallery gets its columns.
   const mainColumn = column === 'narrow'
     ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
-    : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12'
+    : column === 'build'
+      ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:max-w-[960px] lg:pt-10'
+      : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12'
   return <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
 }
 

@@ -5,6 +5,7 @@ import { compressImage } from '@/lib/image-compress'
 import { MEDIA_LIMITS, type MediaKind, type MediaSummary } from '@/lib/media'
 import { apiErrorText } from '@/lib/api-errors'
 import { Button } from '@/components/ui/Button'
+import { useFieldLabel } from '@/components/ui/Field'
 
 const ACCEPT: Record<MediaKind, string> = {
   image: 'image/jpeg,image/png,image/webp',
@@ -44,6 +45,7 @@ export function MediaSlot({
   hint: string
   inputId: string
 }) {
+  const labelClass = useFieldLabel().replace('mb-2 ', '')
   const { t } = useTranslation('common')
   const inputRef = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<'idle' | 'compressing' | 'uploading'>('idle')
@@ -101,7 +103,7 @@ export function MediaSlot({
         </div>
       </div>
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="eyebrow eyebrow--faint">{label}</p>
+        <p className={labelClass}>{label}</p>
         {current ? (
           <p className="font-mono text-[0.85rem] tracking-[0.02em] text-faint">
             {current.mime} · {formatBytes(current.size_bytes)}

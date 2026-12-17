@@ -2,9 +2,13 @@
   "editor": {
     "delete": "Poista",
     "deleteConfirm": "Poistetaanko {{name}} kirjastosta? Se katoaa listalta, mutta siihen viittaava historia säilyy.",
+    "deleteExercise": "Poista liike",
     "deleted": "Liike on poistettu.",
+    "mediaAfterCreate": "Kuvan ja videon lataat, kun liike on luotu.",
     "newTitle": "Uusi liike",
+    "otherLanguages": "Nimet muilla kielillä",
     "sectionBasics": "Perustiedot",
+    "sectionKind": "Millainen liike",
     "sectionMedia": "Media",
     "sectionMuscles": "Lihakset",
     "sharedNote": "Joku muu on lisännyt tämän liikkeen. Voit käyttää sitä treeneissäsi, mutta vain lisääjä voi muuttaa sitä.",

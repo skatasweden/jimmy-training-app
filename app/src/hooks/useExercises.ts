@@ -106,6 +106,21 @@ export function useExerciseMediaUrls(orgId: string | undefined, exerciseId: stri
   })
 }
 
+/**
+ * The image of every exercise, keyed by id — ONE request for the whole gallery (2026-12-17),
+ * never one per tile. Signed for an hour; kept for 50 minutes.
+ */
+export function useExerciseImages(orgId: string | undefined) {
+  return useQuery({
+    queryKey: qk.exerciseImages(orgId ?? ''),
+    queryFn: () => apiJson<{ images: Record<string, string>; expires_in: number }>(`/api/exercises/${orgId}/images`),
+    enabled: !!orgId,
+    staleTime: 50 * 60 * 1000,
+    gcTime: 55 * 60 * 1000,
+    select: (d) => d.images,
+  })
+}
+
 export function useCreateExercise(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -165,6 +180,7 @@ export function useUploadExerciseMedia(orgId: string, exerciseId: string) {
     onSuccess: (ex) => {
       qc.setQueryData(qk.exercise(orgId, exerciseId), ex)
       void qc.invalidateQueries({ queryKey: qk.exerciseMedia(orgId, exerciseId) })
+      void qc.invalidateQueries({ queryKey: qk.exerciseImages(orgId) })
       void qc.invalidateQueries({ queryKey: qk.exercises(orgId) })
     },
   })
@@ -177,6 +193,7 @@ export function useRemoveExerciseMedia(orgId: string, exerciseId: string) {
     onSuccess: (ex) => {
       qc.setQueryData(qk.exercise(orgId, exerciseId), ex)
       void qc.invalidateQueries({ queryKey: qk.exerciseMedia(orgId, exerciseId) })
+      void qc.invalidateQueries({ queryKey: qk.exerciseImages(orgId) })
       void qc.invalidateQueries({ queryKey: qk.exercises(orgId) })
     },
   })

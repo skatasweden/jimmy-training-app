@@ -27,9 +27,9 @@ import { ExerciseEditorPage } from './ExerciseEditorPage'
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/o/o1/coach/exercises/e1']}>
+    <MemoryRouter initialEntries={['/o/o1/train/build/exercises/e1']}>
       <Routes>
-        <Route path="/o/o1/coach/exercises/:exerciseId" element={<ExerciseEditorPage />} />
+        <Route path="/o/o1/train/build/exercises/:exerciseId" element={<ExerciseEditorPage />} />
       </Routes>
     </MemoryRouter>,
   )
