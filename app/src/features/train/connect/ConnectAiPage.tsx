@@ -10,10 +10,11 @@ import { ACCEPT_SMALL, CARD, DANGER_SMALL, PRIMARY, QUIET_SMALL } from '@/compon
 /** How long the button says "Kopierad". */
 export const COPIED_MS = 2000
 /**
- * "Så här gör du" — a short animation (create, copy, paste into the AI app, done). Hidden until
- * the video exists (owner list 2026-12-16 §11: never an empty box). Set the URL to show it.
+ * The "how to connect" film (Erik 2026-12-17): ~1 min, 1080×1920, English captions, served as a
+ * static file from `app/public/video/`. The cover in front of it is code, not a picture, so its
+ * words follow the app's language; the film itself loads only after a tap on the cover.
  */
-export const HOW_TO_VIDEO_URL: string | null = null
+export const HOW_TO_VIDEO_URL = '/video/connect-claude.mp4'
 
 const DOTS = '••••••••••••'
 
@@ -78,13 +79,38 @@ export function ConnectAiPage() {
         </div>
       ) : null}
 
-      {HOW_TO_VIDEO_URL ? (
-        <section className="mt-8 border-t border-line-soft pt-4" data-testid="connect-howto">
-          <h2 className="mb-3 font-display text-[1.2rem] text-ink">{t('api:connect.howTo')}</h2>
-          <video src={HOW_TO_VIDEO_URL} controls playsInline className="w-full rounded" />
-        </section>
-      ) : null}
+      <HowToVideo />
     </>
+  )
+}
+
+/**
+ * "Så här gör du": a cover drawn in code (paper card, the film's own opening — the title with the
+ * name in green — and one green play disc), so it reads in the chosen language. A tap swaps the
+ * cover for the film, playing, with its controls; the file is not fetched before that.
+ */
+function HowToVideo() {
+  const { t } = useTranslation('api')
+  const [playing, setPlaying] = useState(false)
+  return (
+    <section className="mt-8 border-t border-line-soft pt-6" aria-labelledby="connect-howto-title" data-testid="connect-howto">
+      <h2 id="connect-howto-title" className="mb-4 font-display text-[1.2rem] text-ink">{t('connect.howTo')}</h2>
+      {playing ? (
+        <video src={HOW_TO_VIDEO_URL} controls autoPlay playsInline data-testid="connect-howto-video"
+          className="mx-auto block aspect-[9/16] max-h-[80vh] w-full max-w-[420px] rounded-card bg-ink" />
+      ) : (
+        <button type="button" onClick={() => setPlaying(true)} aria-label={t('connect.videoPlay')} data-testid="connect-howto-play"
+          className={`${CARD} group mx-auto flex w-full max-w-[420px] flex-col items-center px-6 pb-8 pt-7 text-center transition-transform duration-150 active:scale-[0.99] [touch-action:manipulation]`}>
+          <span className="font-mono text-[0.72rem] uppercase tracking-[0.12em] text-muted">{t('connect.videoMeta')}</span>
+          <span className="mt-3 font-display text-[clamp(1.5rem,1.25rem+1vw,1.9rem)] font-semibold leading-[1.1] tracking-[-0.02em] text-ink">
+            {t('connect.videoTitle')} <em className="not-italic text-accent">{t('connect.videoTitleEm')}</em>
+          </span>
+          <span aria-hidden className="mt-7 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-accent text-paper shadow-card transition-transform duration-150 group-hover:scale-105">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" className="ml-1"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" /></svg>
+          </span>
+        </button>
+      )}
+    </section>
   )
 }
 

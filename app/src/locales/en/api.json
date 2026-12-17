@@ -22,6 +22,10 @@
     "oldToggle_one": "Earlier connection ({{count}})",
     "oldToggle_other": "Earlier connections ({{count}})",
     "title": "Connect your AI",
+    "videoMeta": "Video · about a minute",
+    "videoPlay": "Play the film: How to connect Claude to Finsk Sisu",
+    "videoTitle": "How to connect Claude to",
+    "videoTitleEm": "Finsk Sisu",
     "warning": "Don't share the link. It gives full access to your account.",
     "yesDelete": "Yes, delete"
   },

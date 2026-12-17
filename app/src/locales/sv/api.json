@@ -22,6 +22,10 @@
     "oldToggle_one": "Tidigare koppling ({{count}})",
     "oldToggle_other": "Tidigare kopplingar ({{count}})",
     "title": "Koppla din AI",
+    "videoMeta": "Video · ca en minut",
+    "videoPlay": "Spela upp filmen: Så kopplar du Claude till Finsk Sisu",
+    "videoTitle": "Så kopplar du Claude till",
+    "videoTitleEm": "Finsk Sisu",
     "warning": "Dela inte länken. Den ger full tillgång till ditt konto.",
     "yesDelete": "Ja, radera"
   },
