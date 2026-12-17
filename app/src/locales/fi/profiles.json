@@ -45,7 +45,6 @@
     "weight": "Kuinka tärkeä (1–5)"
   },
   "gap": {
-    "all": "Kaikki vaatimukset",
     "askAi": "Pyydä tekoälyä",
     "back": "Kaikki vaatimusprofiilit",
     "confirmDelete": "Poistetaanko profiili? Sitä ei saa takaisin.",
@@ -55,8 +54,12 @@
     "edit": "Muokkaa",
     "empty": "Profiilissa ei ole vaatimuksia tällä tasolla.",
     "enter": "Syötä",
-    "focus": "Tästä on eniten hyötyä juuri nyt",
-    "focusEmpty": "Saavutat tavoitteen kaikessa, mitä olet testannut.",
+    "headings": {
+      "all": "Kaikki vaatimukset",
+      "focus": "Tästä on eniten hyötyä juuri nyt",
+      "strong": "Vahvuutesi",
+      "weak": "Heikkoutesi"
+    },
     "info": "Tietoa: {{name}}",
     "level": "Taso",
     "metShare": "{{percent}} % testatuista saavuttaa tavoitteen",
@@ -69,10 +72,12 @@
     "show": "Näytä",
     "shows": {
       "all": "Kaikki",
+      "focus": "Eniten hyötyä",
       "strong": "Vahvuudet",
       "weak": "Heikkoudet"
     },
     "showsEmpty": {
+      "focus": "Saavutat tavoitteen kaikessa, mitä olet testannut.",
       "strong": "Mitään vaatimusta ei ole vielä täytetty.",
       "weak": "Täytät vaatimuksen kaikessa, mitä olet testannut."
     },
@@ -84,7 +89,7 @@
     "competitive": "Kilpailu",
     "elite": "Huippu",
     "recreational": "Kuntoilu",
-    "starter": "Aloitus"
+    "starter": "Taso 1"
   },
   "list": {
     "app": "Sovelluksen profiilit",

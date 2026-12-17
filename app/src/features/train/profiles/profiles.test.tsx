@@ -118,19 +118,11 @@ describe('Kravprofiler — the gap to one profile', () => {
     const levels = within(screen.getByRole('group', { name: 'Nivå' }))
     expect(levels.getAllByRole('button').map((b) => b.textContent)).toEqual(['Motion', 'Tävling'])
 
-    const focus = within(screen.getByTestId('profile-focus'))
-    expect(focus.getByRole('heading', { name: 'Det här ger mest just nu' })).toBeTruthy()
-    const focusNames = focus.getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
-    expect(focusNames).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
-    // the side that counts sits behind the (i), not on the row
-    expect(focus.queryByText('Vänster sida räknas')).toBeNull()
-    fireEvent.click(focus.getByRole('button', { name: 'Om Knä mot vägg' }))
-    expect(focus.getByText('Vänster sida räknas')).toBeTruthy()
-
-    // the focus section comes before every other list
-    const order = ['profile-focus', 'profile-items', 'profile-untested'].map((id) => screen.getByTestId(id))
+    // one section, not two: what gives the most is a choice of the filter, not a card of its own
+    expect(screen.queryByTestId('profile-focus')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Alla krav' })).toBeTruthy()
+    const order = ['profile-items', 'profile-untested'].map((id) => screen.getByTestId(id))
     expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const all = within(screen.getByTestId('profile-items'))
     expect(all.queryByText('Hopp rakt upp')).toBeNull()
@@ -149,8 +141,19 @@ describe('Kravprofiler — the gap to one profile', () => {
     fireEvent.click(show.getByRole('button', { name: 'Svagheter' }))
     const weak = within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
     expect(weak).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    expect(screen.getByRole('heading', { name: 'Dina svagheter' })).toBeTruthy()
+    expect(screen.queryByTestId('profile-untested')).toBeNull()
     fireEvent.click(show.getByRole('button', { name: 'Styrkor' }))
     expect(within(screen.getByTestId('profile-items')).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual(['VO2max'])
+    // what gives the most: the server's focus, in its order, numbered
+    fireEvent.click(show.getByRole('button', { name: 'Ger mest nu' }))
+    const focus = within(screen.getByTestId('profile-items'))
+    expect(screen.getByRole('heading', { name: 'Det här ger mest just nu' })).toBeTruthy()
+    expect(focus.getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual(['Knä mot vägg', 'Knäböj × kroppsvikt'])
+    // the side that counts sits behind the (i), not on the row
+    expect(focus.queryByText('Vänster sida räknas')).toBeNull()
+    fireEvent.click(focus.getByRole('button', { name: 'Om Knä mot vägg' }))
+    expect(focus.getByText('Vänster sida räknas')).toBeTruthy()
     fireEvent.click(show.getByRole('button', { name: 'Alla' }))
 
     const untested = within(screen.getByTestId('profile-untested'))

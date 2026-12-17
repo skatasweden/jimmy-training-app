@@ -45,7 +45,6 @@
     "weight": "How important (1–5)"
   },
   "gap": {
-    "all": "All requirements",
     "askAi": "Ask your AI",
     "back": "All requirement profiles",
     "confirmDelete": "Delete the profile? It cannot be brought back.",
@@ -55,8 +54,12 @@
     "edit": "Edit",
     "empty": "The profile has no requirements at this level.",
     "enter": "Enter",
-    "focus": "What gives the most right now",
-    "focusEmpty": "You meet the target in everything you have tested.",
+    "headings": {
+      "all": "All requirements",
+      "focus": "What gives the most right now",
+      "strong": "Your strengths",
+      "weak": "Your weaknesses"
+    },
     "info": "About {{name}}",
     "level": "Level",
     "metShare": "{{percent}} % of what you tested meets the target",
@@ -69,10 +72,12 @@
     "show": "Show",
     "shows": {
       "all": "All",
+      "focus": "Gives most now",
       "strong": "Strengths",
       "weak": "Weaknesses"
     },
     "showsEmpty": {
+      "focus": "You meet the target in everything you have tested.",
       "strong": "No requirement is met yet.",
       "weak": "You meet the requirement in everything you have tested."
     },
@@ -84,7 +89,7 @@
     "competitive": "Competitive",
     "elite": "Elite",
     "recreational": "Recreational",
-    "starter": "Start"
+    "starter": "Level 1"
   },
   "list": {
     "app": "The app's profiles",

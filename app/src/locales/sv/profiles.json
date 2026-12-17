@@ -45,7 +45,6 @@
     "weight": "Hur viktigt (1–5)"
   },
   "gap": {
-    "all": "Alla krav",
     "askAi": "Be din AI",
     "back": "Alla kravprofiler",
     "confirmDelete": "Radera profilen? Den går inte att få tillbaka.",
@@ -55,8 +54,12 @@
     "edit": "Redigera",
     "empty": "Profilen har inga krav på den här nivån.",
     "enter": "Lägg in",
-    "focus": "Det här ger mest just nu",
-    "focusEmpty": "Du når målet i allt du har testat.",
+    "headings": {
+      "all": "Alla krav",
+      "focus": "Det här ger mest just nu",
+      "strong": "Dina styrkor",
+      "weak": "Dina svagheter"
+    },
     "info": "Om {{name}}",
     "level": "Nivå",
     "metShare": "{{percent}} % av det testade når målet",
@@ -69,10 +72,12 @@
     "show": "Visa",
     "shows": {
       "all": "Alla",
+      "focus": "Ger mest nu",
       "strong": "Styrkor",
       "weak": "Svagheter"
     },
     "showsEmpty": {
+      "focus": "Du når målet i allt du har testat.",
       "strong": "Inget krav är nått än.",
       "weak": "Du når kravet i allt du har testat."
     },
@@ -84,7 +89,7 @@
     "competitive": "Tävling",
     "elite": "Elit",
     "recreational": "Motion",
-    "starter": "Start"
+    "starter": "Nivå 1"
   },
   "list": {
     "app": "Appens profiler",
