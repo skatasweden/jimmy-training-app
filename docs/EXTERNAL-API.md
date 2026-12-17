@@ -502,12 +502,14 @@ day.
 - A connect link is an `api_keys` row with `kind = 'connect_link'`, minted by the ONE engine
   `server/api-keys/mint.ts` (`createConnectLink` / `getConnectLink` / `deleteConnectLink`): full
   access (`read` + `write`, like "Full access" on the desktop page), label "Koppla din AI", no
-  expiry. **At most one live link per account** (partial UNIQUE); "Skapa ny" revokes the old one
-  first (it answers 404 on the MCP endpoint at once) and makes a new one; "Radera" revokes it.
+  expiry. **One link per AI** (since 2026-12-17, migration `20261218000005`): each has its own
+  name (optional, default "Koppla din AI"); a new link never touches the others; "Radera" on a link
+  revokes that one (it answers 404 on the MCP endpoint at once).
   Keys made on the desktop page (`kind = 'key'`) are never touched; the link shows up in the
   desktop key list as metadata and can be revoked there too.
-- In-app routes (JWT, `requireMembership`, the caller's OWN link only): `GET`, `POST`, `DELETE
-  /api/api-keys/:orgId/connect-link`. The raw key is returned only to its signed-in owner.
+- In-app routes (JWT, `requireMembership`, the caller's OWN links only): `GET` / `POST
+  /api/api-keys/:orgId/connect-links` (`{ label? }`), `DELETE /api/api-keys/:orgId/connect-links/:keyId`.
+  The raw keys are returned only to their signed-in owner.
 - **Not in `/api/v1` or MCP, on purpose:** key management was never part of the open API (§3.5 —
   keys are made in the app), and an AI that holds a key has no use for reading or rotating the
   link it is connected through — rotating it would cut itself off. API keys are confined to

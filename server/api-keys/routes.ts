@@ -17,7 +17,7 @@ import type { AppEnv } from '../app-env.js'
 import type { AppDeps } from '../mountRoutes.js'
 import { COACH_ROLES, MEMBERSHIP_DENIED_BODY, requireMembership } from '../middleware/org-access.js'
 import { logUserEvent } from '../user/events.js'
-import { createConnectLink, deleteConnectLink, getConnectLink, listApiKeys, mintApiKey, revokeApiKey, type MintInput } from './mint.js'
+import { createConnectLink, deleteConnectLink, listApiKeys, listConnectLinks, mintApiKey, revokeApiKey, type MintInput } from './mint.js'
 
 export function createApiKeyRoutes(deps: AppDeps): Hono<AppEnv> {
   const { supabase } = deps
@@ -50,27 +50,22 @@ export function createApiKeyRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ key: r.raw, record: r.record }, 201)
   })
 
-  // ── the connect link — registered before /:orgId/:keyId so 'connect-link' is never a key id ──
-  app.get('/:orgId/connect-link', m, async (c) => {
+  // ── the connect links ("Koppla din AI") — the caller's OWN links only; raw keys go to their signed-in owner ──
+  app.get('/:orgId/connect-links', m, async (c) => {
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
-    const r = await getConnectLink(supabase, { orgId: c.get('orgId'), userId })
+    const r = await listConnectLinks(supabase, { orgId: c.get('orgId'), userId })
     if (!r.ok) return c.json({ error: r.error }, r.status)
     c.header('Cache-Control', 'no-store')
-    return c.json({ link: r.link ? { key: r.link.raw, record: r.link.record } : null })
+    return c.json({ links: r.links.map((l) => ({ key: l.raw, record: l.record })) })
   })
 
-  app.post('/:orgId/connect-link', m, async (c) => {
+  app.post('/:orgId/connect-links', m, async (c) => {
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
-    const r = await createConnectLink(supabase, { orgId: c.get('orgId'), userId, role: c.get('memberRole') })
+    const body = (await c.req.json().catch(() => ({}))) as { label?: unknown } | null
+    const r = await createConnectLink(supabase, { orgId: c.get('orgId'), userId, role: c.get('memberRole'), label: body && typeof body === 'object' ? body.label : undefined })
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    if (r.replaced) {
-      await logUserEvent(supabase, c, {
-        userId, performedBy: userId, eventType: 'api_key_revoked', orgId: c.get('orgId'),
-        details: { key_id: r.replaced.id, label: r.replaced.label, token_prefix: r.replaced.token_prefix, kind: 'connect_link' },
-      })
-    }
     await logUserEvent(supabase, c, {
       userId, performedBy: userId, eventType: 'api_key_created', orgId: c.get('orgId'),
       details: { key_id: r.record.id, label: r.record.label, token_prefix: r.record.token_prefix, scopes: r.record.scopes, kind: 'connect_link' },
@@ -79,10 +74,10 @@ export function createApiKeyRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ link: { key: r.raw, record: r.record } }, 201)
   })
 
-  app.delete('/:orgId/connect-link', m, async (c) => {
+  app.delete('/:orgId/connect-links/:keyId', m, async (c) => {
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403)
-    const r = await deleteConnectLink(supabase, { orgId: c.get('orgId'), userId })
+    const r = await deleteConnectLink(supabase, { orgId: c.get('orgId'), userId, keyId: c.req.param('keyId') })
     if (!r.ok) return c.json({ error: r.error }, r.status)
     await logUserEvent(supabase, c, {
       userId, performedBy: userId, eventType: 'api_key_revoked', orgId: c.get('orgId'),

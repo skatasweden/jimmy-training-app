@@ -10,19 +10,21 @@
   },
   "connect": {
     "confirmDelete": "Radera länken? Den slutar fungera direkt.",
-    "confirmRenew": "Den gamla länken slutar fungera. Skapa ny?",
     "copied": "Kopierad",
     "copy": "Kopiera länk",
     "copyFailed": "Kunde inte kopiera. Försök igen.",
     "create": "Skapa länk",
     "delete": "Radera",
+    "firstTitle": "Koppla din första AI",
     "hidden": "Länken är dold",
     "howTo": "Så här gör du",
-    "renew": "Skapa ny",
+    "made": "Skapad {{date}}",
+    "nameLabel": "Vad heter din AI? (frivilligt)",
+    "namePlaceholder": "Till exempel Claude eller ChatGPT",
+    "newTitle": "Ny koppling",
     "title": "Koppla din AI",
     "warning": "Dela inte länken. Den ger full tillgång till ditt konto.",
-    "yesDelete": "Ja, radera",
-    "yesRenew": "Ja, skapa ny"
+    "yesDelete": "Ja, radera"
   },
   "connector": {
     "copy": "Kopiera adressen",

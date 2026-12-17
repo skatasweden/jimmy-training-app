@@ -64,7 +64,9 @@ export function TestsSection({ orgId }: { orgId: string }) {
   const catalog = useAbilityCatalog(orgId)
   const [open, setOpen] = useState<string | null>(null)
   const current = useCurrentText()
-  const tests = (catalog.data ?? []).filter((e) => e.is_standard && e.storage === 'test')
+  // the standard tests, plus every other test that is yours or has a result — a sport's own test an
+  // AI recorded for a requirement profile (climbing, Erik 2026-12-17) must be here to see and change
+  const tests = (catalog.data ?? []).filter((e) => e.storage === 'test' && (e.is_standard || e.own || e.current !== null))
   const soon = addDays(localDay(), RETEST_SOON_DAYS)
   const openEntry = tests.find((e) => e.key === open) ?? null
 

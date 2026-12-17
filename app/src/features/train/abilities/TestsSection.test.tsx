@@ -37,6 +37,9 @@ describe('TestsSection — "Tester" on Förmåga', () => {
       entry({ key: 'standing_long_jump_cm', max: 400, texts: { sv: { name: 'Stående längdhopp', instructions: '' } } }),
       entry({ key: 'knee_to_wall_cm', category: 'mobility', sided: true, decimals: 1, max: 25, texts: { sv: { name: 'Knä mot vägg', instructions: 'Böj knät mot väggen.' } }, current: { value: null, left: 9, right: 10.5, measured_on: localDay(), retest_due_on: '2099-01-01' } }),
       entry({ key: 'max_hr_bpm', is_standard: false, storage: 'ability', texts: { sv: { name: 'Maxpuls', instructions: '' } } }),
+      // a sport's own test (climbing): listed once it has a result, so it can be seen and changed
+      entry({ key: 'max_hang_s', category: 'balance', is_standard: false, texts: { sv: { name: 'Häng på list', instructions: '' } }, current: { value: 30, left: null, right: null, measured_on: '2026-12-17', retest_due_on: '2099-01-01' } }),
+      entry({ key: 'campus_reach_cm', category: 'balance', is_standard: false, texts: { sv: { name: 'Campus-räckvidd', instructions: '' } } }),
     ]
     results.data = [{ id: 'r1', ability_key: 'knee_to_wall_cm', side: 'left', value: 8, tested_on: '2026-09-01', note: null, created_at: '2026-09-01T10:00:00Z' }]
   })
@@ -47,7 +50,10 @@ describe('TestsSection — "Tester" on Förmåga', () => {
     expect(screen.getByRole('heading', { name: 'Explosivitet' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Rörlighet' })).toBeTruthy()
     const rows = screen.getAllByTestId('test-row')
-    expect(rows).toHaveLength(3) // the non-standard max heart rate is not a test row
+    // the max heart rate is no test; a sport's test shows once it has a result, not before
+    expect(rows).toHaveLength(4)
+    expect(screen.getByText('Häng på list')).toBeTruthy()
+    expect(screen.queryByText('Campus-räckvidd')).toBeNull()
     expect(within(rows[0]!).getByText('42 cm')).toBeTruthy()
     expect(within(rows[0]!).getByTestId('retest-due').textContent).toMatch(/^Testa igen /)
     expect(within(rows[1]!).getByText('Inte testat')).toBeTruthy()

@@ -10,19 +10,21 @@
   },
   "connect": {
     "confirmDelete": "Delete the link? It stops working at once.",
-    "confirmRenew": "The old link will stop working. Create a new one?",
     "copied": "Copied",
     "copy": "Copy link",
     "copyFailed": "Could not copy. Try again.",
     "create": "Create link",
     "delete": "Delete",
+    "firstTitle": "Connect your first AI",
     "hidden": "The link is hidden",
     "howTo": "How it works",
-    "renew": "Create new",
+    "made": "Created {{date}}",
+    "nameLabel": "What is your AI called? (optional)",
+    "namePlaceholder": "For example Claude or ChatGPT",
+    "newTitle": "New connection",
     "title": "Connect your AI",
     "warning": "Don't share the link. It gives full access to your account.",
-    "yesDelete": "Yes, delete",
-    "yesRenew": "Yes, create new"
+    "yesDelete": "Yes, delete"
   },
   "connector": {
     "copy": "Copy the address",

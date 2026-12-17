@@ -10,19 +10,21 @@
   },
   "connect": {
     "confirmDelete": "Poistetaanko linkki? Se lakkaa toimimasta heti.",
-    "confirmRenew": "Vanha linkki lakkaa toimimasta. Luodaanko uusi?",
     "copied": "Kopioitu",
     "copy": "Kopioi linkki",
     "copyFailed": "Kopiointi ei onnistunut. Yritä uudelleen.",
     "create": "Luo linkki",
     "delete": "Poista",
+    "firstTitle": "Yhdistä ensimmäinen tekoälysi",
     "hidden": "Linkki on piilotettu",
     "howTo": "Näin se toimii",
-    "renew": "Luo uusi",
+    "made": "Luotu {{date}}",
+    "nameLabel": "Mikä tekoälysi nimi on? (vapaaehtoinen)",
+    "namePlaceholder": "Esimerkiksi Claude tai ChatGPT",
+    "newTitle": "Uusi yhteys",
     "title": "Yhdistä tekoälysi",
     "warning": "Älä jaa linkkiä. Se antaa täyden pääsyn tiliisi.",
-    "yesDelete": "Kyllä, poista",
-    "yesRenew": "Kyllä, luo uusi"
+    "yesDelete": "Kyllä, poista"
   },
   "connector": {
     "copy": "Kopioi osoite",
