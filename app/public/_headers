@@ -14,3 +14,7 @@
 # Content-hashed build assets never change for a given URL — cache them forever.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Product videos (the "how to connect" film): plain files, may be replaced under the same name.
+/video/*
+  Cache-Control: public, max-age=86400

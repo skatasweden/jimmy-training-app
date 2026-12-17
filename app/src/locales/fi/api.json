@@ -22,6 +22,10 @@
     "oldToggle_one": "Aiempi yhteys ({{count}})",
     "oldToggle_other": "Aiemmat yhteydet ({{count}})",
     "title": "Yhdistä tekoälysi",
+    "videoMeta": "Video · noin minuutti",
+    "videoPlay": "Toista video: Näin yhdistät Clauden Finsk Sisuun",
+    "videoTitle": "Näin yhdistät Clauden",
+    "videoTitleEm": "Finsk Sisuun",
     "warning": "Älä jaa linkkiä. Se antaa täyden pääsyn tiliisi.",
     "yesDelete": "Kyllä, poista"
   },

@@ -10,10 +10,11 @@ import { ACCEPT_SMALL, CARD, DANGER_SMALL, PRIMARY, QUIET_SMALL } from '@/compon
 /** How long the button says "Kopierad". */
 export const COPIED_MS = 2000
 /**
- * "Så här gör du" — a short animation (create, copy, paste into the AI app, done). Hidden until
- * the video exists (owner list 2026-12-16 §11: never an empty box). Set the URL to show it.
+ * The "how to connect" film (Erik 2026-12-17): ~1 min, 1080×1920, English captions, served as a
+ * static file from `app/public/video/`. The cover in front of it is code, not a picture, so its
+ * words follow the app's language; the film itself loads only after a tap on the cover.
  */
-export const HOW_TO_VIDEO_URL: string | null = null
+export const HOW_TO_VIDEO_URL = '/video/connect-claude.mp4'
 
 const DOTS = '••••••••••••'
 
@@ -78,13 +79,51 @@ export function ConnectAiPage() {
         </div>
       ) : null}
 
-      {HOW_TO_VIDEO_URL ? (
-        <section className="mt-8 border-t border-line-soft pt-4" data-testid="connect-howto">
-          <h2 className="mb-3 font-display text-[1.2rem] text-ink">{t('api:connect.howTo')}</h2>
-          <video src={HOW_TO_VIDEO_URL} controls playsInline className="w-full rounded" />
-        </section>
-      ) : null}
+      <HowToVideo />
     </>
+  )
+}
+
+/**
+ * "Så här gör du": ONE 9:16 frame, the film's own shape, from first look to playing — never a
+ * box that changes size, never a black bar. Before the tap the frame shows a cover drawn in code
+ * after the film's opening (the wordmark, the title with the name in green) and one green play
+ * disc, so its words follow the chosen language; the tap starts the film in the same frame, with
+ * its controls. The file is not fetched before that tap. The frame is as wide as the column, at
+ * most 420px, and never taller than 80% of the screen (the width follows the height cap).
+ */
+function HowToVideo() {
+  const { t } = useTranslation('api')
+  const video = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  function play() {
+    setPlaying(true)
+    void video.current?.play().catch(() => undefined)
+  }
+  return (
+    <section className="mt-8 border-t border-line-soft pt-6" aria-labelledby="connect-howto-title" data-testid="connect-howto">
+      <h2 id="connect-howto-title" className="mb-4 font-display text-[1.2rem] text-ink">{t('connect.howTo')}</h2>
+      <div className="relative mx-auto aspect-[9/16] w-full max-w-[min(420px,calc(80svh*9/16))] overflow-hidden rounded-card bg-paper shadow-card" data-testid="connect-howto-frame">
+        <video ref={video} src={HOW_TO_VIDEO_URL} controls={playing} preload="none" playsInline data-testid="connect-howto-video"
+          className="absolute inset-0 h-full w-full object-cover" />
+        {playing ? null : (
+          <button type="button" onClick={play} aria-label={t('connect.videoPlay')} data-testid="connect-howto-play"
+            className="group absolute inset-0 flex flex-col items-center bg-paper px-6 pt-[14%] text-center [touch-action:manipulation]">
+            <span aria-hidden className="flex items-center gap-2 font-display text-[1rem] font-bold text-ink">
+              <span className="flex h-6 w-6 items-center justify-center rounded-[3px] bg-accent text-[0.8rem] text-paper">S</span>
+              Finsk Sisu
+            </span>
+            <span className="mt-[14%] font-mono text-[0.72rem] uppercase tracking-[0.14em] text-muted">{t('connect.videoMeta')}</span>
+            <span className="mt-3 font-display text-[clamp(1.5rem,1.25rem+1vw,1.9rem)] font-semibold leading-[1.1] tracking-[-0.02em] text-ink">
+              {t('connect.videoTitle')} <em className="not-italic text-accent">{t('connect.videoTitleEm')}</em>
+            </span>
+            <span aria-hidden className="absolute left-1/2 top-[58%] flex h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-paper shadow-card transition-transform duration-150 group-hover:scale-105 group-active:scale-95">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" className="ml-1"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" /></svg>
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 

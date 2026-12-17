@@ -24,7 +24,7 @@ vi.mock('@/hooks/useApiKeys', async () => {
 const copy = vi.fn(async (_text: string) => true)
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (text: string) => copy(text) }))
 
-import { ConnectAiPage, COPIED_MS } from './ConnectAiPage'
+import { ConnectAiPage, COPIED_MS, HOW_TO_VIDEO_URL } from './ConnectAiPage'
 
 const url = (key: string) => `${window.location.origin}/api/v1/mcp/${key}`
 const renderPage = () => render(<MemoryRouter><ConnectAiPage /></MemoryRouter>)
@@ -43,10 +43,9 @@ describe('ConnectAiPage — "Koppla din AI": one button on top, earlier links be
     state.data = []
     renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Koppla din AI')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ny koppling')
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Skapa länk'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Ny koppling', 'Så här gör du'])
+    expect(within(screen.getByTestId('connect-new')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Skapa länk'])
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByTestId('connect-howto')).toBeNull()
     expect(document.body.textContent).not.toMatch(/\bAPI\b|MCP|token|nyckel/i)
   })
 
@@ -94,5 +93,27 @@ describe('ConnectAiPage — "Koppla din AI": one button on top, earlier links be
     expect(within(first).getByText('Radera länken? Den slutar fungera direkt.')).toBeTruthy()
     await act(async () => { fireEvent.click(within(first).getByTestId('connect-yes')) })
     expect(remove).toHaveBeenCalledWith('k1')
+  })
+
+  it('the film: one 9:16 frame — a cover in the chosen language over the film; the tap plays it in the same frame', async () => {
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    state.data = []
+    renderPage()
+    const film = screen.getByTestId('connect-howto-video') as HTMLVideoElement
+    expect(film.getAttribute('preload')).toBe('none')
+    expect(film.controls).toBe(false)
+    expect(screen.getByTestId('connect-howto-frame').className).toContain('aspect-[9/16]')
+    const play = screen.getByRole('button', { name: 'Spela upp filmen: Så kopplar du Claude till Finsk Sisu' })
+    expect(play.textContent).toContain('Så kopplar du Claude till Finsk Sisu')
+    fireEvent.click(play)
+    expect(playSpy).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('connect-howto-video')).toBe(film)
+    expect(film.getAttribute('src')).toBe(HOW_TO_VIDEO_URL)
+    expect(film.controls).toBe(true)
+    expect(screen.queryByTestId('connect-howto-play')).toBeNull()
+    playSpy.mockRestore()
+    await act(async () => { await i18n.changeLanguage('en') })
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Play the film: How to connect Claude to Finsk Sisu' })).toBeTruthy()
   })
 })
