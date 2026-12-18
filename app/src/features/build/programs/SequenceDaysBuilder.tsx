@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import type { FromState } from '@/components/ui/BackLink'
-import { canAddDays, dayTitle, duplicateDay, followAdoptedKey, newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
+import { canAddDays, dayTitle, duplicateDay, newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import { Sheet } from '@/components/ui/Sheet'
 import { SortableRows } from '@/components/ui/SortableRows'
@@ -48,13 +48,6 @@ export function SequenceDaysBuilder({
   const cover = (id: string) => library.data?.find((w) => w.id === id)?.cover_url ?? null
   const [picking, setPicking] = useState(false)
   const [openKey, setOpenKey] = useState<string | null>(null)
-  // A new day's save swaps its key for the server id: the open sheet follows it instead of closing.
-  const [seen, setSeen] = useState(drafts)
-  if (seen !== drafts) {
-    setSeen(drafts)
-    const k = followAdoptedKey(seen, drafts, openKey)
-    if (k !== openKey) setOpenKey(k)
-  }
   const open = openKey ? drafts.find((d) => d.key === openKey) ?? null : null
   const openIndex = open ? drafts.indexOf(open) : -1
   const roomForOne = canAddDays(drafts, 1)

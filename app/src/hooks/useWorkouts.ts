@@ -199,9 +199,13 @@ export function useUpdateWorkout(orgId: string, workoutId: string) {
 }
 
 /** The whole ordered row list in ONE atomic call (server RPC). Ids of existing rows are kept. */
+/** The rows PUT's mutation key: the program studio waits for an in-flight save before it re-opens a workout (spec 2026-12-18 §10.4). */
+export const workoutRowsMutationKey = (orgId: string, workoutId: string) => ['workout-rows', orgId, workoutId] as const
+
 export function useReplaceWorkoutRows(orgId: string, workoutId: string) {
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: workoutRowsMutationKey(orgId, workoutId),
     mutationFn: (rows: WorkoutRowInput[]) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/rows`, { method: 'PUT', body: JSON.stringify({ rows }) }),
     onSuccess: (w) => {
       refreshContentNames(orgId)
