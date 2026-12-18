@@ -29,6 +29,16 @@
 > 10. The screenshots are **not in the repo** (it is public): they are in
 >     `/Users/erikwennberg/Desktop/Project-jimmy-training-app/gitignored/lenus-comparison/shots/` (§14).
 
+> **Status (2026-12-18, end of day).** Recommendation (1) is **built** on branch
+> `work/lenus-builder` (not yet merged, waiting for Erik to see the screenshots): the workout
+> studio and the program studio from `lg` (outline · rows with a one-line editor · library), drag
+> from the library, Duplicera dagen / Duplicera veckan (also "med egna kopior av passen"), coach
+> totals + warnings in the outline, and the per-set-rest data-loss fix (§9 of the spec). The phone
+> is unchanged apart from the duplicate actions. Screenshots of our studio:
+> `gitignored/lenus-comparison/studio-shots/` (`qa-*` are the showcase). Still open: (2) the
+> exercise import, and the (3) follow-ups — formats/circuits, reusable blocks, progression, an
+> atomic server endpoint for "duplicate week with own copies", Ångra on "Ta bort dagen".
+
 ---
 
 ## Contents
