@@ -3,7 +3,7 @@
  * conversion to/from the API day shape, cell grouping for the weekly grid, titles. No business
  * rule lives here — positions and slots are derived by the server from array order (D4).
  */
-import type { ProgramDay, ProgramDayInput } from '@/hooks/usePrograms'
+import { PROGRAM_LIMITS, type ProgramDay, type ProgramDayInput } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
 import { cleanTranslationInput } from '@/components/language/TranslationFields'
 import type { Translations } from '@/lib/content-name'
@@ -122,4 +122,71 @@ export function maxPlannedWeek(drafts: DayDraft[]): number {
   let max = 0
   for (const d of drafts) if (d.week_number !== null && d.week_number > max) max = d.week_number
   return max
+}
+
+// ── Duplicating (spec 2026-12-18 §8.4) ──────────────────────────────────────────────────────────
+// Pure draft transforms; the editor saves the result through the ONE days PUT like any other
+// structural change. A copy is a new day: a fresh key and no id, so the server inserts it.
+
+/** The same day as a new one: a fresh key, no id, everything else (workout ref, label, notes, valfritt, translations) kept. */
+function copyOf(d: DayDraft, over: Partial<DayDraft> = {}): DayDraft {
+  const { id: _id, ...rest } = d
+  return { ...rest, ...(d.translations ? { translations: { ...d.translations } } : {}), ...over, key: newKey() }
+}
+
+/** A copy of the day (fresh key, no id, same workout ref/label/notes/is_optional/translations), right after the original. */
+export function duplicateDay(drafts: DayDraft[], key: string): DayDraft[] {
+  const i = drafts.findIndex((d) => d.key === key)
+  if (i < 0) return drafts
+  const next = [...drafts]
+  next.splice(i + 1, 0, copyOf(drafts[i]!))
+  return next
+}
+
+/** The days of `week` in array order (= slot order per cell). */
+export function weekDays(drafts: DayDraft[], week: number): DayDraft[] {
+  return drafts.filter((d) => d.week_number === week)
+}
+
+/**
+ * Copies every day of week `from` into week `to` (same weekday, same slot order).
+ * replace: week `to`'s own days are removed first. append: they stay; the copies follow them in each cell.
+ * remap (optional): replaces each copy's workout ref (own copies). from === to → unchanged.
+ */
+export function copyWeek(
+  drafts: DayDraft[],
+  from: number,
+  to: number,
+  mode: 'replace' | 'append',
+  remap?: (w: DayWorkoutRef) => DayWorkoutRef,
+): DayDraft[] {
+  if (from === to) return drafts
+  const source = weekDays(drafts, from)
+  if (source.length === 0) return drafts
+  const copies = source.map((d) => copyOf(d, { week_number: to, workout: d.workout && remap ? remap(d.workout) : d.workout }))
+  // Appending after everything keeps the target's own days first in each cell (array order = slot order).
+  const kept = mode === 'replace' ? drafts.filter((d) => d.week_number !== to) : drafts
+  return [...kept, ...copies]
+}
+
+/** True when `n` more days fit under PROGRAM_LIMITS.daysMax (400). */
+export function canAddDays(drafts: DayDraft[], n: number): boolean {
+  return drafts.length + Math.max(0, n) <= PROGRAM_LIMITS.daysMax
+}
+
+/**
+ * The key an open day sheet should follow after the drafts changed. A save gives a new day its
+ * server id as its key (the editor's adoption); the day stays at the same index, so the sheet
+ * follows it there instead of closing. Anything else (removed, replaced) → null.
+ */
+export function followAdoptedKey(prev: DayDraft[], next: DayDraft[], key: string | null): string | null {
+  if (key === null) return null
+  if (next.some((d) => d.key === key)) return key
+  const i = prev.findIndex((d) => d.key === key)
+  const was = prev[i]
+  const now = next[i]
+  if (!was || !now || was.id || prev.length !== next.length) return null
+  const adopted = !!now.id && now.key === now.id && !prev.some((d) => d.key === now.key)
+    && (now.workout?.id ?? null) === (was.workout?.id ?? null) && now.week_number === was.week_number && now.weekday === was.weekday
+  return adopted ? now.key : null
 }
