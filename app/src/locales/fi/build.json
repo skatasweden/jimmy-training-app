@@ -53,5 +53,15 @@
     "openExercise": "Näytä liike",
     "pick": "Valitse liikkeet",
     "pickTitle": "Valitse liikkeet"
+  },
+  "studio": {
+    "panes": {
+      "hideLibrary": "Piilota liikekirjasto",
+      "hideOutline": "Piilota yleiskuva",
+      "library": "Liikekirjasto",
+      "outline": "Yleiskuva",
+      "showLibrary": "Näytä liikekirjasto",
+      "showOutline": "Näytä yleiskuva"
+    }
   }
 }

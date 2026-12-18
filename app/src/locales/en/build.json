@@ -53,5 +53,15 @@
     "openExercise": "Show the exercise",
     "pick": "Choose exercises",
     "pickTitle": "Choose exercises"
+  },
+  "studio": {
+    "panes": {
+      "hideLibrary": "Hide the exercise library",
+      "hideOutline": "Hide the outline",
+      "library": "Exercise library",
+      "outline": "Outline",
+      "showLibrary": "Show the exercise library",
+      "showOutline": "Show the outline"
+    }
   }
 }

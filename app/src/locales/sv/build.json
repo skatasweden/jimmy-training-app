@@ -53,5 +53,15 @@
     "openExercise": "Visa övningen",
     "pick": "Välj övningar",
     "pickTitle": "Välj övningar"
+  },
+  "studio": {
+    "panes": {
+      "hideLibrary": "Dölj övningsbiblioteket",
+      "hideOutline": "Dölj översikten",
+      "library": "Övningsbiblioteket",
+      "outline": "Översikt",
+      "showLibrary": "Visa övningsbiblioteket",
+      "showOutline": "Visa översikten"
+    }
   }
 }
