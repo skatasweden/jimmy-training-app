@@ -60,13 +60,14 @@ describe('moveBlock', () => {
 })
 
 describe('nextFreeGroup', () => {
-  it('the first unused letter, case-insensitive; after Z comes A2', () => {
+  it('the first unused letter, case-insensitive; after Z come AA, AB … (letters only, so a label never reads as a number)', () => {
     expect(nextFreeGroup(list(null))).toBe('A')
     expect(nextFreeGroup(list('A', 'C'))).toBe('B')
     expect(nextFreeGroup(list('a', ' b '))).toBe('C')
     const all = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
-    expect(nextFreeGroup(list(...all))).toBe('A2')
-    expect(nextFreeGroup(list(...all, 'A2'))).toBe('B2')
+    expect(nextFreeGroup(list(...all))).toBe('AA')
+    expect(nextFreeGroup(list(...all, 'AA'))).toBe('AB')
+    expect(nextFreeGroup(list(...all, ...all.map((l) => `A${l}`)))).toBe('BA')
   })
 })
 

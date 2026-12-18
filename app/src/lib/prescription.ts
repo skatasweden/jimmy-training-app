@@ -263,7 +263,11 @@ export function rowFromDraft(d: RowDraft): WorkoutRowInput {
   return row
 }
 
-/** Superset labels per row: rows sharing a group get "A1", "A2", …; others get null. Same order as the list. */
+/**
+ * Superset labels per row: rows sharing a group get "A1", "A2", …; others get null. Same order as
+ * the list. A group typed with a digit at the end is separated from the row number ("A2-1"), so a
+ * label never reads as another group's.
+ */
 export function supersetLabels(groups: Array<string | null | undefined>): Array<string | null> {
   const seen = new Map<string, number>()
   return groups.map((g) => {
@@ -271,7 +275,7 @@ export function supersetLabels(groups: Array<string | null | undefined>): Array<
     if (!key) return null
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
-    return `${key}${n}`
+    return /\d$/.test(key) ? `${key}-${n}` : `${key}${n}`
   })
 }
 

@@ -223,5 +223,7 @@ describe('prescription helpers (slice 4)', () => {
 
   it('supersetLabels numbers rows within a group in list order', () => {
     expect(supersetLabels([null, 'a', 'B', 'A', '', 'b'])).toEqual([null, 'A1', 'B1', 'A2', null, 'B2'])
+    // a group typed with a digit at the end gets a separator: "A2" row 1 is "A2-1", never "A21"
+    expect(supersetLabels(['A2', 'A2', 'AA', 'AA'])).toEqual(['A2-1', 'A2-2', 'AA1', 'AA2'])
   })
 })

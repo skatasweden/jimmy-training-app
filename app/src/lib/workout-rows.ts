@@ -62,13 +62,22 @@ export function moveBlock(drafts: RowDraft[], keys: readonly string[], dir: -1 |
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 const norm = (g: string | null | undefined) => (g ?? '').trim().toUpperCase()
 
-/** The first of A…Z no row uses (case-insensitive); after Z: A2, B2 … (the column takes [A-Z0-9]{1,8}). */
+/** Group name n (0-based) in spreadsheet order: A … Z, AA … AZ, BA … — letters only. */
+function groupName(n: number): string {
+  let out = ''
+  for (let i = n + 1; i > 0; i = Math.floor((i - 1) / 26)) out = LETTERS[(i - 1) % 26]! + out
+  return out
+}
+
+/**
+ * The first of A, B … Z, AA, AB … no row uses (case-insensitive). Letters only, so the row label
+ * ("AA1") never runs a group number into the row number (the column takes [A-Z0-9]{1,8}).
+ */
 export function nextFreeGroup(drafts: RowDraft[]): string {
   const used = new Set(drafts.map((d) => norm(d.superset_group)).filter(Boolean))
-  for (let round = 1; ; round++) {
-    const suffix = round === 1 ? '' : String(round)
-    const free = LETTERS.find((l) => !used.has(`${l}${suffix}`))
-    if (free) return `${free}${suffix}`
+  for (let n = 0; ; n++) {
+    const name = groupName(n)
+    if (!used.has(name)) return name
   }
 }
 
