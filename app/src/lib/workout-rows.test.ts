@@ -101,7 +101,20 @@ describe('swapExercise', () => {
     for (const k of ['key', 'id', 'superset_group', 'sets', 'set_count', 'uniform', 'rest_s', 'tempo', 'notes', 'raw', 'target_kind', 'load_kind'] as const) expect(s[k]).toEqual(d[k])
     const raw = { sets: [{ time_s: 60, load: { kind: 'zone' as const, value: 2 } }, { distance_m: 400, load: { kind: 'kg' as const, value: 5 } }] }
     const r = draftFromRow({ ...row('r2'), prescription: raw })
-    expect(swapExercise(r, { id: 'e8', name: 'Y', load_type: 'time' }).raw).toBe(raw)
+    expect(swapExercise(r, { id: 'e8', name: 'Y', load_type: 'weight' }).raw).toBe(raw)
+  })
+
+  it('to another load type: that type\'s starter prescription, keeping the set count and the rest', () => {
+    const d = draftFromRow({ ...row('r1', 'A'), prescription: { sets: [1, 2, 3, 4].map(() => ({ reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 45 })), rest_s: 90, notes: 'Djupt.' } })
+    const s = swapExercise(d, { id: 'e9', name: 'Plankan', load_type: 'time' })
+    expect(s.exercise).toEqual({ name: 'Plankan', load_type: 'time', deleted: false })
+    for (const k of ['key', 'id', 'superset_group', 'notes'] as const) expect(s[k]).toEqual(d[k])
+    expect(rowFromDraft(s).prescription).toEqual({ sets: [1, 2, 3, 4].map(() => ({ time_s: 30, load: { kind: 'free' }, rest_s: 45 })), rest_s: 90, notes: 'Djupt.' })
+    // a row the builder could not express starts over too
+    const raw = draftFromRow({ ...row('r2'), prescription: { sets: [{ time_s: 60, load: { kind: 'zone', value: 2 } }, { distance_m: 400, load: { kind: 'kg', value: 5 } }], rest_s: 30 } })
+    const t = swapExercise(raw, { id: 'e8', name: 'Knäböj', load_type: 'bodyweight' })
+    expect(t.raw).toBeUndefined()
+    expect(rowFromDraft(t).prescription).toEqual({ sets: [1, 2].map(() => ({ reps: 10, load: { kind: 'bodyweight' } })), rest_s: 30 })
   })
 })
 

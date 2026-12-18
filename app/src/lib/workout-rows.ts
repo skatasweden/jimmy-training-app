@@ -4,7 +4,7 @@
  * function returns a new list (or the same list when nothing changes) — the editor hook saves it.
  */
 import type { LoadType } from '@/hooks/useExercises'
-import { newDraft, type RowDraft } from './prescription'
+import { effectiveSets, newDraft, type RowDraft } from './prescription'
 
 type ExerciseRef = { id: string; name: string; load_type: LoadType }
 
@@ -103,9 +103,33 @@ export function ungroup(drafts: RowDraft[], keys: readonly string[]): RowDraft[]
   return drafts.map((d) => (touched.has(norm(d.superset_group)) ? { ...d, superset_group: '' } : d))
 }
 
-/** Another exercise on the same row: the row keeps its id, its letter and its whole prescription. */
+/**
+ * Another exercise on the same row: the row keeps its id, its letter, its tempo and notes. Of
+ * the same load type it keeps its whole prescription; of another one (kilos make no sense for a
+ * plank) it starts over from that type's starter numbers (`starterDraft`) — with the same number
+ * of sets and the same rest, after each set and after the row.
+ */
 export function swapExercise(d: RowDraft, ex: ExerciseRef): RowDraft {
-  return { ...d, exercise_id: ex.id, exercise: { name: ex.name, load_type: ex.load_type, deleted: false } }
+  const exercise = { name: ex.name, load_type: ex.load_type, deleted: false }
+  if (!d.exercise || d.exercise.load_type === ex.load_type) return { ...d, exercise_id: ex.id, exercise }
+  const starter = starterDraft(ex)
+  const template = starter.sets[0]!
+  const rests = effectiveSets(d).map((s) => s.rest)
+  const count = Math.max(d.set_count, 1)
+  const uniform = rests.every((r) => r === rests[0])
+  const { raw: _raw, ...kept } = d
+  return {
+    ...kept,
+    exercise_id: ex.id,
+    exercise,
+    target_kind: starter.target_kind,
+    load_kind: starter.load_kind,
+    rm_reps: starter.rm_reps,
+    load_text: '',
+    set_count: count,
+    uniform,
+    sets: Array.from({ length: count }, (_, i) => ({ ...template, rest: (uniform ? rests[0] : rests[i]) ?? '' })),
+  }
 }
 
 /**
