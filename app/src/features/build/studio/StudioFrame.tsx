@@ -2,13 +2,15 @@ import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStudioChrome } from '@/components/shell/chrome'
 import { useStudio, type PaneSide } from './StudioContext'
+import { StudioDnd } from './StudioDnd'
 
 /**
  * THE desktop studio frame (spec 2026-12-18 §4): only ≥ lg. A slim top bar, then three panes that
  * scroll on their own — the outline (left), the middle, the library (right) — divided by hairlines.
  * A folded side pane is a 52px rail with one 44px round icon button. Below 1280px only one side
  * pane is open at a time (the scope's `panes`). While mounted the app sidebar folds away
- * (`useStudioChrome`), so the document itself never scrolls.
+ * (`useStudioChrome`), so the document itself never scrolls. The three panes share ONE `DndContext`
+ * (`StudioDnd`): the rows reorder in it and library items are dragged from the right into the rows.
  */
 
 /** Every own scroller of the studio (the phone-frame rule: each one says what happens sideways). */
@@ -41,29 +43,31 @@ export function StudioFrame({ top, left, middle, right, leftRailExtra, forceRigh
   }, [forceRightOpen, reveal])
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-paper" data-testid="studio">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line-soft bg-paper px-4">{top}</header>
-      <div className="flex min-h-0 flex-1">
-        {panes.left ? (
-          <aside id={PANE_ID.left} className={`${LEFT_W} flex min-h-0 shrink-0 flex-col border-r border-line-soft`} data-testid="studio-left">{left}</aside>
-        ) : (
-          <div className={`${RAIL} border-r border-line-soft`} data-testid="studio-left-rail">
-            <PaneToggle side="left" />
-            {leftRailExtra}
+    <StudioDnd>
+      <div className="flex h-[100dvh] flex-col bg-paper" data-testid="studio">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line-soft bg-paper px-4">{top}</header>
+        <div className="flex min-h-0 flex-1">
+          {panes.left ? (
+            <aside id={PANE_ID.left} className={`${LEFT_W} flex min-h-0 shrink-0 flex-col border-r border-line-soft`} data-testid="studio-left">{left}</aside>
+          ) : (
+            <div className={`${RAIL} border-r border-line-soft`} data-testid="studio-left-rail">
+              <PaneToggle side="left" />
+              {leftRailExtra}
+            </div>
+          )}
+          <div className={`${PANE_SCROLL} min-w-0`} id="studio-middle" data-testid="studio-middle">
+            <div className="mx-auto w-full max-w-[860px] px-6 pb-24 pt-6">{middle}</div>
           </div>
-        )}
-        <div className={`${PANE_SCROLL} min-w-0`} id="studio-middle" data-testid="studio-middle">
-          <div className="mx-auto w-full max-w-[860px] px-6 pb-24 pt-6">{middle}</div>
+          {panes.right ? (
+            <aside id={PANE_ID.right} className={`${RIGHT_W} flex min-h-0 shrink-0 flex-col border-l border-line-soft`} data-testid="studio-right">{right}</aside>
+          ) : (
+            <div className={`${RAIL} border-l border-line-soft`} data-testid="studio-right-rail">
+              <PaneToggle side="right" />
+            </div>
+          )}
         </div>
-        {panes.right ? (
-          <aside id={PANE_ID.right} className={`${RIGHT_W} flex min-h-0 shrink-0 flex-col border-l border-line-soft`} data-testid="studio-right">{right}</aside>
-        ) : (
-          <div className={`${RAIL} border-l border-line-soft`} data-testid="studio-right-rail">
-            <PaneToggle side="right" />
-          </div>
-        )}
       </div>
-    </div>
+    </StudioDnd>
   )
 }
 

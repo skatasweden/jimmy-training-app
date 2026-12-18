@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
+import { useDndMonitor, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import { useExerciseImages, type Exercise } from '@/hooks/useExercises'
 import { useExerciseName } from '@/hooks/useExerciseName'
@@ -15,6 +16,8 @@ import type { WorkoutEditor } from '../workouts/useWorkoutEditor'
 import { H2 } from '../ui'
 import { useOptionalStudio, useRegisterEditor, type ActiveEditor } from './StudioContext'
 import { StudioRow, type FocusField } from './StudioRow'
+import { useInStudioDnd } from './StudioDnd'
+import { insertAt, isLibraryDrag, resolveStudioDrop, ROWS_END_ID, type StudioDragEvent } from './studio-drop'
 
 /** Which rows are selected, which one shows Mer, and a pending request to bring a row into view. */
 export interface RowSelection {
@@ -49,6 +52,8 @@ const norm = (g: string) => g.trim().toUpperCase()
  * selected, and the keyboard. It registers itself as the scope's active editor, so "+" in the
  * library adds after the selection. Every change goes through the editor hook: typing via
  * `onDrafts(next)` (debounced), everything structural via `onDrafts(next, { structural: true })`.
+ * Inside the studio's `DndContext` (Track D) a library item dropped on the rows lands where the
+ * accent line shows — one structural change, the new row selected — exactly like "+".
  */
 export function RowsPane({ editor, workout, selection, exerciseHref, linkState }: {
   editor: WorkoutEditor
@@ -71,6 +76,9 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
   const paneRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef(editor)
   editorRef.current = editor
+  const inDnd = useInStudioDnd()
+  const [libDrag, setLibDrag] = useState<LibraryDrag>(null)
+  const onLibDrag = useCallback((next: LibraryDrag) => setLibDrag((cur) => (!!cur === !!next && cur?.index === next?.index ? cur : next)), [])
 
   const drafts = editor.drafts
   const keyOrder = useMemo(() => new Map(drafts.map((d, i) => [d.key, i])), [drafts])
@@ -163,6 +171,13 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
     structural(next)
     setSel((s) => ({ ...s, reveal: { key: focusKey, field: null, name: true, seq: ++revealSeq } }))
   }
+  /** A library item dropped at `index` of the rows (Track D): a new row there, selected — like "+". */
+  function dropAt(index: number, ex: Exercise) {
+    const d = starterDraft(ex)
+    structural(insertAt(editorRef.current.drafts, index, d))
+    setMenuKey(null)
+    setSel(selectOnly(d.key))
+  }
   function duplicate(d: RowDraft) {
     const { id: _id, ...rest } = d
     const copy: RowDraft = { ...rest, key: tempKey() }
@@ -232,8 +247,16 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
   const canGroup = ordered.length >= 2 && isContiguous(drafts, ordered)
   const canUngroup = ordered.some((k) => !!groups[keyOrder.get(k)!])
 
+  const emptyCard = (over: boolean) => (
+    <SoftCard className={`mx-auto mt-10 max-w-[520px] text-center ${over ? 'ring-2 ring-accent' : ''}`} data-testid="rows-empty">
+      <p className="text-[1rem] leading-[1.6] text-muted">{t('build:studio.empty.workout')}</p>
+      {libDrag ? <p className="mt-2 text-[0.95rem] font-semibold text-accent">{t('build:studio.drag.dropHere')}</p> : null}
+    </SoftCard>
+  )
+
   return (
     <div ref={paneRef} onKeyDown={onPaneKeyDown} data-testid="rows-pane">
+      {inDnd ? <LibraryDropMonitor keys={drafts.map((d) => d.key)} onDrag={onLibDrag} onDrop={dropAt} /> : null}
       <div className="sticky top-0 z-10 -mx-6 -mt-6 mb-4 flex min-h-[60px] flex-wrap items-center gap-2 border-b border-line-soft bg-paper px-6 py-2.5" data-testid="selection-toolbar">
         {undo ? (
           <p role="status" className="flex items-center gap-3 text-[0.95rem] text-ink" data-testid="undo-status">
@@ -257,58 +280,108 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
       </div>
 
       {drafts.length === 0 ? (
-        <SoftCard className="mx-auto mt-10 max-w-[520px] text-center" data-testid="rows-empty">
-          <p className="text-[1rem] leading-[1.6] text-muted">{t('build:studio.empty.workout')}</p>
-        </SoftCard>
+        inDnd ? <RowsEndZone dragging={!!libDrag}>{emptyCard}</RowsEndZone> : emptyCard(false)
       ) : (
-        <SortableRows
-          tone="soft"
-          ids={drafts.map((d) => d.key)}
-          onReorder={(keys) => structural(keys.map((k) => drafts.find((d) => d.key === k)!))}
-          labels={{ drag: t('workouts:rows.drag'), moveUp: t('workouts:rows.moveUp'), moveDown: t('workouts:rows.moveDown') }}
-          testId="studio-rows"
-          rowTestId={(i) => `studio-li-${i}`}
-          renderItem={(key, i) => {
-            const d = drafts[i]?.key === key ? drafts[i]! : drafts.find((x) => x.key === key)
-            if (!d) return null
-            const g = groups[i]!
-            const inRun = !!g && (groups[i - 1] === g || groups[i + 1] === g)
-            const first = inRun && groups[i - 1] !== g
-            const name = nameOf(d)
-            return (
-              <StudioRow
-                draft={d}
-                index={i}
-                count={drafts.length}
-                name={name}
-                image={images.data?.[d.exercise_id]}
-                label={labels[i] ?? null}
-                inRun={inRun}
-                caption={first ? t('build:studio.row.superset', { group: g, count: rounds.get(g) ?? 1 }) : null}
-                selected={ordered.includes(d.key)}
-                expanded={sel.expanded === d.key}
-                menuOpen={menuKey === d.key}
-                error={editor.rowErrors[d.key] ?? null}
-                step={stepFor(d)}
-                exerciseHref={d.exercise && !d.exercise.deleted ? exerciseHref(d.exercise_id) : null}
-                linkState={linkState}
-                focus={sel.reveal && sel.reveal.key === d.key ? { field: sel.reveal.field, seq: sel.reveal.seq } : null}
-                onChange={(nd) => editor.onDrafts(drafts.map((x) => (x.key === d.key ? nd : x)))}
-                onSelect={(e) => select(d.key, e)}
-                onFocusRow={() => { if (!ordered.includes(d.key)) setSel((s) => ({ ...s, keys: [d.key], anchor: d.key, expanded: s.expanded === d.key ? d.key : null, reveal: null })) }}
-                onKeyDown={(e) => onRowKeyDown(e, d, i)}
-                onExpand={(open, field) => setSel((s) => ({ ...s, keys: s.keys.includes(d.key) ? s.keys : [d.key], anchor: s.keys.includes(d.key) ? s.anchor : d.key, expanded: open ? d.key : null, reveal: open && field ? { key: d.key, field, seq: ++revealSeq } : s.reveal }))}
-                onMenu={(open) => setMenuKey(open ? d.key : null)}
-                onSwap={() => openLibrary('swap', d)}
-                onSimilar={() => openLibrary('similar', d)}
-                onRemove={() => removeWithUndo([d.key])}
-                onDuplicate={() => duplicate(d)}
-                onMove={(dir) => move([d.key], dir, d.key)}
-              />
-            )
-          }}
-        />
+        <>
+          <SortableRows
+            external={inDnd}
+            tone="soft"
+            ids={drafts.map((d) => d.key)}
+            onReorder={(keys) => structural(keys.map((k) => drafts.find((d) => d.key === k)!))}
+            labels={{ drag: t('workouts:rows.drag'), moveUp: t('workouts:rows.moveUp'), moveDown: t('workouts:rows.moveDown') }}
+            testId="studio-rows"
+            rowTestId={(i) => `studio-li-${i}`}
+            renderItem={(key, i) => {
+              const d = drafts[i]?.key === key ? drafts[i]! : drafts.find((x) => x.key === key)
+              if (!d) return null
+              const g = groups[i]!
+              const inRun = !!g && (groups[i - 1] === g || groups[i + 1] === g)
+              const first = inRun && groups[i - 1] !== g
+              const name = nameOf(d)
+              const line = libDrag?.index === i ? 'top' : libDrag?.index === drafts.length && i === drafts.length - 1 ? 'bottom' : null
+              return (
+                <>
+                  {line ? <span aria-hidden="true" className={`pointer-events-none absolute inset-x-2 z-20 h-0.5 rounded-full bg-accent ${line === 'top' ? '-top-px' : '-bottom-px'}`} data-testid="drop-line" /> : null}
+                  <StudioRow
+                    draft={d}
+                    index={i}
+                    count={drafts.length}
+                    name={name}
+                    image={images.data?.[d.exercise_id]}
+                    label={labels[i] ?? null}
+                    inRun={inRun}
+                    caption={first ? t('build:studio.row.superset', { group: g, count: rounds.get(g) ?? 1 }) : null}
+                    selected={ordered.includes(d.key)}
+                    expanded={sel.expanded === d.key}
+                    menuOpen={menuKey === d.key}
+                    error={editor.rowErrors[d.key] ?? null}
+                    step={stepFor(d)}
+                    exerciseHref={d.exercise && !d.exercise.deleted ? exerciseHref(d.exercise_id) : null}
+                    linkState={linkState}
+                    focus={sel.reveal && sel.reveal.key === d.key ? { field: sel.reveal.field, seq: sel.reveal.seq } : null}
+                    onChange={(nd) => editor.onDrafts(drafts.map((x) => (x.key === d.key ? nd : x)))}
+                    onSelect={(e) => select(d.key, e)}
+                    onFocusRow={() => { if (!ordered.includes(d.key)) setSel((s) => ({ ...s, keys: [d.key], anchor: d.key, expanded: s.expanded === d.key ? d.key : null, reveal: null })) }}
+                    onKeyDown={(e) => onRowKeyDown(e, d, i)}
+                    onExpand={(open, field) => setSel((s) => ({ ...s, keys: s.keys.includes(d.key) ? s.keys : [d.key], anchor: s.keys.includes(d.key) ? s.anchor : d.key, expanded: open ? d.key : null, reveal: open && field ? { key: d.key, field, seq: ++revealSeq } : s.reveal }))}
+                    onMenu={(open) => setMenuKey(open ? d.key : null)}
+                    onSwap={() => openLibrary('swap', d)}
+                    onSimilar={() => openLibrary('similar', d)}
+                    onRemove={() => removeWithUndo([d.key])}
+                    onDuplicate={() => duplicate(d)}
+                    onMove={(dir) => move([d.key], dir, d.key)}
+                  />
+                </>
+              )
+            }}
+          />
+          {inDnd ? <RowsEndZone dragging={!!libDrag} /> : null}
+        </>
       )}
+    </div>
+  )
+}
+
+/** A library drag in progress: where it would land (null = not over the rows). null = no library drag. */
+type LibraryDrag = { index: number | null } | null
+
+/** Follows the studio's drags (only rendered inside its `DndContext`): where a library item would land, and its drop. */
+function LibraryDropMonitor({ keys, onDrag, onDrop }: { keys: string[]; onDrag: (d: LibraryDrag) => void; onDrop: (index: number, ex: Exercise) => void }) {
+  const follow = (e: StudioDragEvent) => {
+    if (isLibraryDrag(e.active.id)) onDrag({ index: resolveStudioDrop(e, keys)?.index ?? null })
+  }
+  useDndMonitor({
+    onDragStart: (e) => { if (isLibraryDrag(e.active.id)) onDrag({ index: null }) },
+    onDragMove: follow,
+    onDragOver: follow,
+    onDragEnd: (e) => {
+      if (!isLibraryDrag(e.active.id)) return
+      onDrag(null)
+      const drop = resolveStudioDrop(e, keys)
+      if (drop) onDrop(drop.index, drop.exercise)
+    },
+    onDragCancel: () => onDrag(null),
+  })
+  return null
+}
+
+/**
+ * Under the rows (or around the empty card): dropping here adds last. Only a drop target while a
+ * library item is dragged — a row's reorder and its keyboard moves never see it.
+ */
+function RowsEndZone({ dragging, children }: { dragging: boolean; children?: (over: boolean) => ReactNode }) {
+  const { t } = useTranslation('build')
+  const { setNodeRef, isOver } = useDroppable({ id: ROWS_END_ID, disabled: !dragging })
+  const over = dragging && isOver
+  if (children) return <div ref={setNodeRef}>{children(over)}</div>
+  return (
+    <div
+      ref={setNodeRef}
+      aria-hidden="true"
+      className={`mt-3 flex h-16 items-center justify-center rounded-card border-2 border-dashed text-[0.9rem] font-medium transition-colors duration-150 ${!dragging ? 'border-transparent' : over ? 'border-accent bg-accent-tint text-accent' : 'border-line text-muted'}`}
+      data-testid="rows-end-zone"
+    >
+      {dragging ? t('studio.drag.dropHere') : null}
     </div>
   )
 }

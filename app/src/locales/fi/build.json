@@ -75,6 +75,10 @@
     "pickTitle": "Valitse liikkeet"
   },
   "studio": {
+    "drag": {
+      "dragHint": "Vedä treeniin",
+      "dropHere": "Pudota tähän"
+    },
     "empty": {
       "workout": "Treeni on tyhjä. Valitse liikkeet oikealla olevasta kirjastosta — klikkaa + tai kirjoita nimi ja paina Enter."
     },

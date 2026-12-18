@@ -1,3 +1,4 @@
+import { useDraggable } from '@dnd-kit/core'
 import { useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -12,6 +13,8 @@ import { filterExercises, hasExactName, hasVideo, NO_FILTER, sheetFilterCount, s
 import { QuickCreate } from '../exercises/QuickCreate'
 import { useStudio } from './StudioContext'
 import { PANE_SCROLL, PaneToggle } from './StudioFrame'
+import { useInStudioDnd } from './StudioDnd'
+import { libraryDragId, type LibraryDragData } from './studio-drop'
 
 /** The id `/` focuses (WorkoutStudio's global key). */
 export const LIBRARY_SEARCH_ID = 'studio-search'
@@ -27,6 +30,8 @@ const ROUND = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full tr
  * picture, the name, what it is, "I passet" — with ▶ for an inline preview and + that adds after
  * the selected row (Enter in the search adds the first hit). "Hitta liknande" and "Byt övning"
  * narrow it to the same movement, ranked by shared muscles. A missing exercise is created inline.
+ * Inside the studio an item can also be dragged (by its picture and name) into a position in the
+ * rows (Track D) — + and Enter stay the keyboard path.
  */
 export function LibraryPane({ disabledReason }: { disabledReason?: string | null }) {
   const { t } = useTranslation(['build', 'exercises', 'common'])
@@ -217,7 +222,11 @@ function FilterRow({ label, children }: { label: string; children: ReactNode }) 
   )
 }
 
-/** One exercise: picture, name, what it is; ▶ (or the row) opens its preview inline; + adds it (Byt in swap mode). */
+/**
+ * One exercise: picture, name, what it is; ▶ (or the row) opens its preview inline; + adds it (Byt
+ * in swap mode). In the studio the picture + name also drag it into the rows — with a mouse or a
+ * thumb only: the keyboard keeps Enter/Space for the preview and + for adding.
+ */
 function LibraryItem({ ex, name, image, inWorkout, open, onPreview, action, blocked, onChoose }: {
   ex: Exercise
   name: string
@@ -231,10 +240,25 @@ function LibraryItem({ ex, name, image, inWorkout, open, onPreview, action, bloc
 }) {
   const { t } = useTranslation(['build', 'exercises'])
   const meta = [t(`exercises:movement.${ex.movement_pattern}`), ...ex.equipment.slice(0, 2).map((e) => t(`exercises:equipment.${e}`))].join(' · ')
+  const inDnd = useInStudioDnd()
+  const canDrag = inDnd && action === 'add' && !blocked
+  const drag = useDraggable({ id: libraryDragId(ex.id), data: { kind: 'library', exercise: ex, name, image } satisfies LibraryDragData, disabled: !canDrag })
+  // the pointer and touch activators only — the keyboard one would take Enter/Space from the preview
+  const { onKeyDown: _keyboard, ...pointer } = (canDrag ? drag.listeners : undefined) ?? {}
   return (
-    <li className="[content-visibility:auto] [contain-intrinsic-size:auto_72px]" data-testid="library-item">
+    <li className={`[content-visibility:auto] [contain-intrinsic-size:auto_72px] ${drag.isDragging ? 'opacity-40' : ''}`} data-testid="library-item">
       <div className="flex min-h-[72px] items-center gap-3 px-3 py-2">
-        <button type="button" onClick={onPreview} aria-expanded={open} aria-label={t('build:studio.library.preview', { name })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <button
+          type="button"
+          ref={drag.setNodeRef}
+          {...pointer}
+          onClick={onPreview}
+          aria-expanded={open}
+          aria-label={t('build:studio.library.preview', { name })}
+          title={canDrag ? t('build:studio.drag.dragHint') : undefined}
+          className={`flex min-w-0 flex-1 items-center gap-3 text-left ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
+          data-testid="library-drag"
+        >
           <span className="relative flex h-[60px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-control bg-paper-2" aria-hidden="true">
             {image ? <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="font-display text-[1.2rem] leading-none text-faint">{(name.trim()[0] ?? '·').toUpperCase()}</span>}
           </span>
