@@ -15,6 +15,7 @@
     "invalidName": "Anna treenille nimi (enintään 120 merkkiä).",
     "notFound": "Treeniä ei ole, tai se on poistettu.",
     "rangeInvalid": "Maksimin pitää olla vähintään yhtä suuri kuin minimin.",
+    "restInvalid": "Lepo on 0–1800 sekuntia.",
     "setsRequired": "Vähintään yksi sarja.",
     "targetRequired": "Jokainen sarja tarvitsee tavoitteen (toistot, aika tai matka)."
   },
@@ -76,6 +77,8 @@
     "preview": "Näytä video: {{name}}",
     "remove": "Poista rivi",
     "rest": "Lepo (s)",
+    "restAfter": "Lepo jälkeen",
+    "restAfterHint": "Tyhjä = rivin lepo",
     "rir": "RIR",
     "rmReps": "RM (toistot)",
     "rpe": "RPE",

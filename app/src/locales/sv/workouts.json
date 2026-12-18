@@ -15,6 +15,7 @@
     "invalidName": "Skriv ett namn på passet (max 120 tecken).",
     "notFound": "Passet finns inte, eller så har det tagits bort.",
     "rangeInvalid": "Max måste vara minst lika stort som min.",
+    "restInvalid": "Vilan är 0–1800 sekunder.",
     "setsRequired": "Minst ett set.",
     "targetRequired": "Varje set behöver ett mål (reps, tid eller distans)."
   },
@@ -76,6 +77,8 @@
     "preview": "Visa klippet: {{name}}",
     "remove": "Ta bort raden",
     "rest": "Vila (s)",
+    "restAfter": "Vila efter",
+    "restAfterHint": "Tomt = radens vila",
     "rir": "RIR",
     "rmReps": "RM (reps)",
     "rpe": "RPE",

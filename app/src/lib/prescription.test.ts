@@ -33,7 +33,7 @@ describe('prescription helpers (slice 4)', () => {
     expect(d.set_count).toBe(2)
     expect(d.target_kind).toBe('reps')
     expect(d.load_kind).toBe('kg')
-    expect(d.sets[0]).toEqual({ value: '5', max: '', load: '80', rpe: '8', rir: '' })
+    expect(d.sets[0]).toEqual({ value: '5', max: '', load: '80', rpe: '8', rir: '', rest: '' })
     expect(rowFromDraft(d)).toEqual({ id: 'r1', exercise_id: 'e1', superset_group: 'A', prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rpe: 8 }, { reps: 5, load: { kind: 'kg', value: 80 }, rpe: 8 }], rest_s: 120, notes: 'Djupt.' } })
   })
 
@@ -56,7 +56,7 @@ describe('prescription helpers (slice 4)', () => {
     expect(d.load_kind).toBe('free')
     expect(d.id).toBeUndefined()
     d.set_count = 4
-    d.sets[0] = { value: '120', max: '', load: '', rpe: '7,5', rir: '' }
+    d.sets[0] = { value: '120', max: '', load: '', rpe: '7,5', rir: '', rest: '' }
     d.load_text = 'lugnt'
     const p = prescriptionFromDraft(d)
     expect(p.sets).toHaveLength(4)
@@ -129,7 +129,7 @@ describe('prescription helpers (slice 4)', () => {
     // switching a kilo row to zone: the kilos are not a zone → the default
     const fresh = newDraft({ id: 'e2', name: 'Löpning', load_type: 'time' })
     fresh.load_kind = 'zone'
-    fresh.sets[0] = { value: '600', max: '', load: '80', rpe: '', rir: '' }
+    fresh.sets[0] = { value: '600', max: '', load: '80', rpe: '', rir: '', rest: '' }
     expect(prescriptionFromDraft(fresh).sets[0]).toEqual({ time_s: 600, load: { kind: 'zone', value: DEFAULT_ZONE } })
     expect([zoneOfDraft(''), zoneOfDraft('5'), zoneOfDraft('0'), zoneOfDraft('2,5'), zoneOfDraft(' 3 ')]).toEqual([2, 5, 2, 2, 3])
     // watts and % of FTP are typed numbers like kilos
@@ -169,6 +169,56 @@ describe('prescription helpers (slice 4)', () => {
     const again = rewriteDraft(d)
     expect(again.raw).toBeUndefined()
     expect(rowFromDraft(again).prescription).toEqual({ sets: [1, 2, 3].map(() => ({ time_s: 1200, load: { kind: 'percent_max_hr', value: 75 } })), rest_s: 60 })
+  })
+
+  describe('per-set rest (spec 2026-12-18 §9) — an API-written rest after a set survives every builder save', () => {
+    const zone = (time_s: number, value: number, rest_s?: number) => ({ time_s, load: { kind: 'zone' as const, value }, ...(rest_s === undefined ? {} : { rest_s }) })
+
+    it('a uniform per-set rest round-trips', () => {
+      const p = { sets: [1, 2, 3, 4].map(() => zone(240, 4, 180)) }
+      const d = draftFromRow(row({ prescription: p }))
+      expect(d.uniform).toBe(true)
+      expect(d.sets[0].rest).toBe('180')
+      expect(d.raw).toBeUndefined()
+      expect(rowFromDraft(d).prescription).toEqual(p)
+    })
+
+    it('varied per-set rests with a row rest round-trip, and the row is varied', () => {
+      const p = { sets: [{ reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 180 }], rest_s: 90 }
+      const d = draftFromRow(row({ prescription: p }))
+      expect(d.uniform).toBe(false)
+      expect(rowFromDraft(d).prescription).toEqual(p)
+    })
+
+    it('zone intervals "5 min easy / 30 s hard" × 6 with rest 0 on every set round-trip — expressible, varied, not raw', () => {
+      const p = { sets: Array.from({ length: 6 }, () => [zone(300, 2, 0), zone(30, 4, 0)]).flat() }
+      const d = draftFromRow(row({ prescription: p }))
+      expect(d.raw).toBeUndefined()
+      expect(d.uniform).toBe(false)
+      expect(rowFromDraft(d).prescription).toEqual(p)
+    })
+
+    it('editing one set of a varied row keeps every rest', () => {
+      const p = { sets: [{ reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg' as const, value: 80 }, rest_s: 180 }], rest_s: 90 }
+      const d = draftFromRow(row({ prescription: p }))
+      const edited = { ...d, sets: d.sets.map((s, i) => (i === 0 ? { ...s, value: '6' } : s)) }
+      const out = rowFromDraft(edited).prescription
+      expect(out.sets.map((s) => s.rest_s)).toEqual([120, 120, 180])
+      expect(out.sets[0].reps).toBe(6)
+      expect(out.rest_s).toBe(90)
+    })
+
+    it('validateDraft refuses a rest that is not 0–1800 seconds, per set and per row', () => {
+      const d = newDraft({ id: 'e1', name: 'Knäböj', load_type: 'weight' })
+      d.sets[0].value = '5'
+      expect(validateDraft(d)).toBeNull()
+      for (const bad of ['1801', 'x']) expect(validateDraft({ ...d, sets: [{ ...d.sets[0], rest: bad }] })).toBe('restInvalid')
+      expect(validateDraft({ ...d, rest_s: '2000' })).toBe('restInvalid')
+      for (const ok of ['', '0']) {
+        expect(validateDraft({ ...d, sets: [{ ...d.sets[0], rest: ok }] })).toBeNull()
+        expect(validateDraft({ ...d, rest_s: ok })).toBeNull()
+      }
+    })
   })
 
   it('supersetLabels numbers rows within a group in list order', () => {

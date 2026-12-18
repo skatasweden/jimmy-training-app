@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LOAD_KINDS, WORKOUT_LIMITS, ZONE_LEVELS, levelOfZone, type LoadKind, type ZoneLevel } from '@/hooks/useWorkouts'
-import { TARGET_KINDS, VALUE_LOAD_KINDS, fmtLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
+import { TARGET_KINDS, VALUE_LOAD_KINDS, emptySet, fmtLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
 import { Button } from '@/components/ui/Button'
 import { Pills } from '@/components/ui/Pills'
 import { Field } from '@/components/ui/Field'
@@ -30,11 +30,13 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
   const zone = draft.load_kind === 'zone'
   const showRpe = draft.load_kind !== 'rpe' && (!zone || draft.sets.some((s) => s.rpe.trim() !== ''))
   const showRir = draft.load_kind !== 'rir' && (!zone || draft.sets.some((s) => s.rir.trim() !== ''))
+  // Rest after a set (spec 2026-12-18 §9): on every line when the sets vary; on the one template line only when it holds a value (written through the API) — never hidden, never clutter.
+  const showSetRest = !draft.uniform || (draft.sets[0]?.rest.trim() ?? '') !== ''
 
   function setCount(raw: string) {
     const n = Math.max(0, Math.min(WORKOUT_LIMITS.setsMax, Math.round(Number(raw) || 0)))
     const sets = [...draft.sets]
-    while (sets.length < n) sets.push({ ...(sets[sets.length - 1] ?? { value: '', max: '', load: '', rpe: '', rir: '' }) })
+    while (sets.length < n) sets.push({ ...(sets[sets.length - 1] ?? emptySet()) })
     onChange({ ...draft, set_count: n, sets: sets.slice(0, Math.max(n, 1)) })
   }
   function patchSet(i: number, patch: Partial<SetDraft>) {
@@ -85,7 +87,7 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
             onChange={(m) => {
               if (m === 'varied') {
                 // expand the template into per-set lines
-                const tpl = draft.sets[0] ?? { value: '', max: '', load: '', rpe: '', rir: '' }
+                const tpl = draft.sets[0] ?? emptySet()
                 onChange({ ...draft, uniform: false, sets: Array.from({ length: Math.max(draft.set_count, 1) }, (_, i) => ({ ...(draft.sets[i] ?? tpl) })) })
               } else onChange({ ...draft, uniform: true })
             }}
@@ -94,7 +96,7 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
           />
         </div>
         {(draft.uniform ? [0] : Array.from({ length: Math.max(draft.set_count, 1) }, (_, i) => i)).map((i) => {
-          const s = draft.sets[i] ?? { value: '', max: '', load: '', rpe: '', rir: '' }
+          const s = draft.sets[i] ?? emptySet()
           return (
             <div key={i} className="flex flex-wrap items-end gap-3">
               {!draft.uniform ? <span className="font-mono text-[0.75rem] uppercase tracking-[0.12em] text-faint w-[52px] pb-3">{t('rows.setN', { n: i + 1 })}</span> : null}
@@ -130,6 +132,11 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
               {showRir ? (
                 <Field label={t('rows.rir')} htmlFor={id(`rir${i}`)}>
                   <NumberInput id={id(`rir${i}`)} mode="numeric" widthClass="w-[80px]" maxLength={2} value={s.rir} onChange={(e) => patchSet(i, { rir: e.target.value })} />
+                </Field>
+              ) : null}
+              {showSetRest ? (
+                <Field label={t('rows.restAfter')} htmlFor={id(`rest${i}`)}>
+                  <NumberInput id={id(`rest${i}`)} mode="numeric" widthClass="w-[80px]" maxLength={4} placeholder={draft.rest_s.trim() || '–'} title={t('rows.restAfterHint')} value={s.rest} onChange={(e) => patchSet(i, { rest: e.target.value })} />
                 </Field>
               ) : null}
             </div>

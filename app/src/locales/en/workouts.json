@@ -15,6 +15,7 @@
     "invalidName": "Give the workout a name (max 120 characters).",
     "notFound": "The workout does not exist, or it has been deleted.",
     "rangeInvalid": "Max must be at least as large as min.",
+    "restInvalid": "Rest is 0–1800 seconds.",
     "setsRequired": "At least one set.",
     "targetRequired": "Every set needs a target (reps, time or distance)."
   },
@@ -76,6 +77,8 @@
     "preview": "Show the clip: {{name}}",
     "remove": "Remove row",
     "rest": "Rest (s)",
+    "restAfter": "Rest after",
+    "restAfterHint": "Empty = the row's rest",
     "rir": "RIR",
     "rmReps": "RM (reps)",
     "rpe": "RPE",
