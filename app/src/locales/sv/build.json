@@ -53,5 +53,121 @@
     "openExercise": "Visa övningen",
     "pick": "Välj övningar",
     "pickTitle": "Välj övningar"
+  },
+  "studio": {
+    "empty": {
+      "workout": "Passet är tomt. Välj övningar i biblioteket till höger — klicka + eller skriv ett namn och tryck Enter."
+    },
+    "library": {
+      "add": "Lägg till {{name}}",
+      "after": "Läggs in efter {{name}}",
+      "createAndAdd": "Skapa och lägg till",
+      "createAndSwap": "Skapa och byt",
+      "end": "Läggs in sist",
+      "filter": "Filter",
+      "filterCount_one": "Filter ({{count}})",
+      "filterCount_other": "Filter ({{count}})",
+      "inWorkout": "I passet",
+      "leave": "Tillbaka till alla övningar",
+      "muscles": "Muskler: {{list}}",
+      "noEditor": "Välj ett pass att lägga till i.",
+      "noneFor": "Ingen övning heter något med ”{{q}}”.",
+      "noneSimilar": "Inget liknande hittades.",
+      "preview": "Visa {{name}}",
+      "search": "Sök övning — Enter lägger till",
+      "searchLabel": "Sök i övningsbiblioteket",
+      "showAll": "Visa alla",
+      "similarTitle": "Liknar {{name}}",
+      "swap": "Byt",
+      "swapTitle": "Byt {{name}} mot …"
+    },
+    "outline": {
+      "about": "Om passet",
+      "empty": "Inga övningar än",
+      "hasError": "Raden har ett fel",
+      "hasWarning": "Coachen har något att säga om raden",
+      "rows": "Övningar"
+    },
+    "panes": {
+      "hideLibrary": "Dölj övningsbiblioteket",
+      "hideOutline": "Dölj översikten",
+      "library": "Övningsbiblioteket",
+      "outline": "Översikt",
+      "showLibrary": "Visa övningsbiblioteket",
+      "showOutline": "Visa översikten"
+    },
+    "row": {
+      "api": "Skriven via API",
+      "bodyweight": "Kroppsvikt",
+      "duplicate": "Duplicera raden",
+      "guide": "Med dina värden",
+      "less": "Mindre",
+      "load": {
+        "bodyweight": "Kroppsvikt",
+        "free": "Fritt",
+        "kg": "kg",
+        "percent_ftp": "% av FTP",
+        "percent_max_hr": "% av maxpuls",
+        "percent_rm": "% av",
+        "percent_top_set": "% av toppset",
+        "rir": "RIR",
+        "rpe": "RPE",
+        "watts": "W",
+        "zone": "Zon"
+      },
+      "menu": "Fler val för {{name}}",
+      "more": "Mer",
+      "percentOf": "% av",
+      "remove": "Ta bort",
+      "rest": "vila",
+      "rmSuffix": "RM",
+      "setsTimes": "set ×",
+      "similar": "Hitta liknande",
+      "superset": "Superset {{group}} · {{count}} varv",
+      "swap": "Byt övning",
+      "unit": {
+        "distance_m": "m",
+        "reps": "reps",
+        "reps_range": "reps",
+        "time_s": "s"
+      },
+      "varied": "Varierar per set"
+    },
+    "selection": {
+      "clear": "Avmarkera",
+      "count_one": "{{count}} markerad",
+      "count_other": "{{count}} markerade",
+      "group": "Gruppera som superset",
+      "needsRun": "Markera minst två övningar som står i följd",
+      "notGrouped": "Ingen av de markerade är i ett superset",
+      "remove": "Ta bort",
+      "removed": "Borttagen",
+      "undo": "Ångra",
+      "ungroup": "Dela upp"
+    },
+    "totals": {
+      "equipment": "Utrustning",
+      "estimated": "ca {{n}} min",
+      "exercises_one": "{{count}} övning",
+      "exercises_other": "{{count}} övningar",
+      "given": "Du har angett {{n}} min",
+      "noEquipment": "Ingen utrustning behövs.",
+      "sets_one": "{{count}} set",
+      "sets_other": "{{count}} set",
+      "stale": "Uppdateras när passet sparats",
+      "title": "Så går passet",
+      "work": "varav {{n}} min arbete"
+    },
+    "warnings": {
+      "count_one": "{{count}} sak att se över",
+      "count_other": "{{count}} saker att se över",
+      "intensity_missing": "inget säger hur hårt — välj en zon eller RPE.",
+      "none": "Inget att se över — coachen kan köra hela passet.",
+      "rest_missing": "ingen vila efter övningen, så klockan räknar uppåt.",
+      "timed_exercise_without_time": "övningen mäts i tid men seten saknar tid.",
+      "timing_in_notes": "anteckningen nämner en tid som klockan inte kan köra — skriv den i fälten.",
+      "title": "Att se över",
+      "unknown": "något att se över."
+    }
   }
 }

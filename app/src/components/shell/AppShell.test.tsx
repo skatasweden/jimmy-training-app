@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import i18n from '../../locales'
 
 const SPACE = { id: 's1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: true, created_at: '2026-08-28' }
@@ -17,6 +17,8 @@ let unread = 0
 vi.mock('@/hooks/useSocial', () => ({ useUnreadNotifications: () => ({ data: unread }) }))
 
 import { AppShell, PageColumn } from './AppShell'
+import { useStudioChrome } from './chrome'
+import { mockViewport, unmockViewport } from '@/test/viewport'
 
 /** The shell asks the QueryClient to refresh what is on the screen (pull to refresh). */
 let client = new QueryClient()
@@ -340,6 +342,58 @@ describe('AppShell (one account = one space)', () => {
         expect(loc()).toBe('/o/s1/train/programs')
         expect(animate).not.toHaveBeenCalled()
       })
+    })
+  })
+
+  describe('the studio chrome (spec 2026-12-18 §4.1)', () => {
+    afterEach(() => unmockViewport())
+
+    function StudioPage() { useStudioChrome(true); return <div>studio body</div> }
+    const classes = () => sidebar().className.split(/\s+/)
+    function renderStudio(path: string) {
+      return render(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/studio" element={<StudioPage />} />
+              <Route path="*" element={<PageColumn column="wide"><div>page body</div></PageColumn>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+        { wrapper },
+      )
+    }
+
+    it('a studio on screen folds the desktop sidebar away; leaving it gives the sidebar back', () => {
+      mockViewport(1280)
+      renderStudio('/studio')
+      expect(screen.getByText('studio body')).toBeTruthy()
+      expect(classes()).toContain('lg:hidden')
+      expect(classes()).not.toContain('lg:flex')
+      cleanup()
+      renderStudio('/elsewhere')
+      expect(classes()).toContain('lg:flex')
+      expect(classes()).not.toContain('lg:hidden')
+    })
+
+    it('unmounting the studio inside the same shell resets the flag', () => {
+      mockViewport(1280)
+      function Toggle() { const [on, setOn] = useState(true); return <>{on ? <StudioPage /> : null}<button onClick={() => setOn(false)}>leave</button></> }
+      render(
+        <MemoryRouter initialEntries={['/x']}>
+          <Routes><Route element={<AppShell />}><Route path="*" element={<Toggle />} /></Route></Routes>
+        </MemoryRouter>,
+        { wrapper },
+      )
+      expect(classes()).toContain('lg:hidden')
+      fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+      expect(classes()).toContain('lg:flex')
+    })
+
+    it('the studio column is the build column below lg and has no cap or padding at lg', () => {
+      render(<PageColumn column="studio"><div>x</div></PageColumn>)
+      const main = screen.getByRole('main')
+      for (const c of ['max-w-[520px]', 'px-5', 'lg:max-w-none', 'lg:px-0', 'lg:pt-0', 'lg:pb-0']) expect(main.className).toContain(c)
     })
   })
 })

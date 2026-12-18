@@ -231,4 +231,19 @@ describe('WorkoutRowsBuilder', () => {
     fireEvent.change(inputs[1], { target: { value: '85' } })
     expect(rowFromDraft(latest.drafts[0]).prescription.sets.map((s) => s.load.value)).toEqual([80, 85])
   })
+  it('per-set rests written through the API survive an edit in the row sheet (spec 2026-12-18 §9)', () => {
+    const intervals: WorkoutRow = {
+      id: 'r6', position: 0, exercise_id: 'e1', superset_group: null,
+      prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 120 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 180 }], rest_s: 90 },
+      exercise: { id: 'e1', name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat', deleted: false },
+    }
+    render(<Harness initial={[draftFromRow(intervals)]} />)
+    openRow(0)
+    expect(sheet().getAllByLabelText('Vila efter').map((i) => (i as HTMLInputElement).value)).toEqual(['120', '120', '180'])
+    fireEvent.change(sheet().getAllByLabelText('Reps')[0], { target: { value: '6' } })
+    const p = rowFromDraft(latest.drafts[0]).prescription
+    expect(p.sets.map((s) => s.reps)).toEqual([6, 5, 5])
+    expect(p.sets.map((s) => s.rest_s)).toEqual([120, 120, 180])
+    expect(p.rest_s).toBe(90)
+  })
 })

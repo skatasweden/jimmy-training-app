@@ -37,6 +37,8 @@ export interface SetDraft {
   load: string
   rpe: string
   rir: string
+  /** The rest after this set in seconds; '' = the row's rest (`RowDraft.rest_s`). Written by the API for intervals. */
+  rest: string
 }
 
 export interface RowDraft {
@@ -65,7 +67,7 @@ export interface RowDraft {
   raw?: Prescription
 }
 
-const emptySet = (): SetDraft => ({ value: '', max: '', load: '', rpe: '', rir: '' })
+export const emptySet = (): SetDraft => ({ value: '', max: '', load: '', rpe: '', rir: '', rest: '' })
 
 let tempSeq = 0
 export const tempKey = () => `new-${++tempSeq}-${Math.random().toString(36).slice(2, 8)}`
@@ -112,10 +114,10 @@ function targetOf(s: SetTarget): { kind: TargetKind; value: string; max: string 
 
 function setDraftOf(s: SetTarget): SetDraft {
   const t = targetOf(s)
-  return { value: t.value, max: t.max, load: str(s.load?.value), rpe: str(s.rpe), rir: str(s.rir) }
+  return { value: t.value, max: t.max, load: str(s.load?.value), rpe: str(s.rpe), rir: str(s.rir), rest: str(s.rest_s) }
 }
 
-const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b.max && a.load === b.load && a.rpe === b.rpe && a.rir === b.rir
+const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b.max && a.load === b.load && a.rpe === b.rpe && a.rir === b.rir && a.rest === b.rest
 
 /**
  * Can the builder's row model hold this prescription without changing it? Every set must share the
@@ -188,11 +190,24 @@ export function effectiveSets(d: RowDraft): SetDraft[] {
   return d.sets.slice(0, d.set_count)
 }
 
-/** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min. */
+/** The longest rest the server takes, after a set or a row (server PRESCRIPTION_LIMITS.restSMax). */
+export const REST_S_MAX = 1800
+
+/** '' is "not given"; anything else must be a whole number of seconds 0–REST_S_MAX. */
+function restOk(s: string): boolean {
+  const t = s.trim()
+  if (!t) return true
+  if (!/^\d+$/.test(t)) return false
+  return Number(t) <= REST_S_MAX
+}
+
+/** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min; a rest is 0–1800 s. */
 export function validateDraft(d: RowDraft): string | null {
   if (d.raw) return null // stored as it is — the server already accepted it
   if (d.set_count < 1) return 'setsRequired'
+  if (!restOk(d.rest_s)) return 'restInvalid'
   for (const s of effectiveSets(d)) {
+    if (!restOk(s.rest)) return 'restInvalid'
     const v = int(s.value)
     if (v === undefined || v < 1) return 'targetRequired'
     if (d.target_kind === 'reps_range') {
@@ -230,6 +245,8 @@ export function prescriptionFromDraft(d: RowDraft): Prescription {
     if (rpe !== undefined) set.rpe = rpe
     const rir = int(s.rir)
     if (rir !== undefined) set.rir = rir
+    const rest = int(s.rest)
+    if (rest !== undefined) set.rest_s = rest
     return set
   })
   const p: Prescription = { sets }

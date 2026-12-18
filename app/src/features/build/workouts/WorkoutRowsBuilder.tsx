@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useExerciseImages, type Exercise } from '@/hooks/useExercises'
 import type { FromState } from '@/components/ui/BackLink'
-import { newDraft as blankDraft, prescriptionFromDraft, summarizePrescription, supersetLabels, type RowDraft } from '@/lib/prescription'
+import { prescriptionFromDraft, summarizePrescription, supersetLabels, type RowDraft } from '@/lib/prescription'
 import { Input } from '@/components/ui/Input'
 import { Sheet } from '@/components/ui/Sheet'
 import { SortableRows } from '@/components/ui/SortableRows'
@@ -13,6 +13,7 @@ import { PRIMARY, QUIET, QUIET_SMALL, START_SMALL } from '@/components/soft/soft
 import { PlusIcon } from '@/features/train/session/icons'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { breakAfterSlash } from '@/lib/text'
+import { starterDraft } from '@/lib/workout-rows'
 import { ExerciseGallery } from '../exercises/ExerciseGallery'
 import { Chevron, SectionHead, Thumb } from '../ui'
 import { PrescriptionEditor } from './PrescriptionEditor'
@@ -70,7 +71,7 @@ export function WorkoutRowsBuilder({
   function addMany(list: Exercise[]) {
     setPicking(false)
     if (list.length === 0) return
-    onChange([...drafts, ...list.map(newDraft)], { structural: true })
+    onChange([...drafts, ...list.map(starterDraft)], { structural: true })
   }
 
   const addButton = <button type="button" onClick={() => setPicking(true)} className={START_SMALL} data-testid="rows-add"><PlusIcon size={16} />{t('workouts:rows.add')}</button>
@@ -143,18 +144,6 @@ export function WorkoutRowsBuilder({
       ) : null}
     </section>
   )
-}
-
-/**
- * A new row with numbers in it, so it is a working row the moment it lands (2026-12-17 — a row
- * chosen from the gallery is not opened, so an empty one would only say what is missing):
- * 3 × 10 reps, 3 × 30 s or 3 × 400 m, 60 s rest. Everything stays editable in the row's sheet.
- */
-function newDraft(ex: Exercise): RowDraft {
-  const d = blankDraft(ex)
-  const value = d.target_kind === 'time_s' ? '30' : d.target_kind === 'distance_m' ? '400' : d.target_kind === 'reps_range' ? '8' : '10'
-  const max = d.target_kind === 'reps_range' ? '12' : ''
-  return { ...d, rest_s: '60', sets: d.sets.map((s) => ({ ...s, value, max })) }
 }
 
 /** THE gallery in a sheet: tap pictures to choose them (numbered in the order tapped), then one green "Lägg till N övningar". */

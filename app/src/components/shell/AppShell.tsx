@@ -15,6 +15,7 @@ import { usePullToRefresh } from './usePullToRefresh'
 import { useTabSwipe } from './useTabSwipe'
 import { LanguagePicker } from '@/components/language/LanguagePicker'
 import { useLanguageSync } from '@/lib/language'
+import { ChromeProvider, useChrome } from './chrome'
 
 /**
  * THE signed-in chrome (spec `docs/superpowers/specs/2026-11-22-one-space-open-api-design.md`
@@ -49,22 +50,24 @@ export function AppShell() {
   const pull = usePullToRefresh(swipe.root, refreshAll)
 
   return (
-    <div ref={swipe.root} className="min-h-[100dvh] lg:flex">
-      <Sidebar groups={groups} spaceId={spaceId} />
-      <div className="min-w-0 flex-1">
-        <MobileTopRow spaceId={spaceId} />
-        <PullIndicator ref={pull.indicator} refreshing={pull.refreshing} />
-        {/* The slide moves the page up to 24% sideways; this clip keeps that movement from ever
-            widening the document, independent of the global html/body clip. `clip` (not
-            `hidden`) is no scroll container, so sticky elements in the page still stick. */}
-        <div className="overflow-x-clip">
-          <div ref={swipe.page}>
-            <Outlet />
+    <ChromeProvider>
+      <div ref={swipe.root} className="min-h-[100dvh] lg:flex">
+        <Sidebar groups={groups} spaceId={spaceId} />
+        <div className="min-w-0 flex-1">
+          <MobileTopRow spaceId={spaceId} />
+          <PullIndicator ref={pull.indicator} refreshing={pull.refreshing} />
+          {/* The slide moves the page up to 24% sideways; this clip keeps that movement from ever
+              widening the document, independent of the global html/body clip. `clip` (not
+              `hidden`) is no scroll container, so sticky elements in the page still stick. */}
+          <div className="overflow-x-clip">
+            <div ref={swipe.page}>
+              <Outlet />
+            </div>
           </div>
         </div>
+        <BottomBar tabs={tabs} />
       </div>
-      <BottomBar tabs={tabs} />
-    </div>
+    </ChromeProvider>
   )
 }
 
@@ -80,14 +83,17 @@ function useScrollTopOnNavigate() {
 }
 
 /** The page's main column inside the chrome: `wide` for the builders and lists, `narrow` for the phone-first training pages. */
-export function PageColumn({ column, children }: { column: 'wide' | 'narrow' | 'build'; children: ReactNode }) {
+export function PageColumn({ column, children }: { column: 'wide' | 'narrow' | 'build' | 'studio'; children: ReactNode }) {
   // `build` (Skapa, 2026-12-17): the phone column below lg, a wider one on a computer so the exercise gallery gets its columns.
+  // `studio` (2026-12-18): the same as `build` below lg; at lg the studio fills the screen itself — no width cap, no padding.
   const mainColumn = column === 'narrow'
-    ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10'
+    ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:pt-10 lg:pb-14'
     : column === 'build'
-      ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:max-w-[960px] lg:pt-10'
-      : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12'
-  return <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-14`}>{children}</main>
+      ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:max-w-[960px] lg:pt-10 lg:pb-14'
+      : column === 'studio'
+        ? 'mx-auto w-full max-w-[520px] px-5 pt-2 lg:max-w-none lg:px-0 lg:pt-0 lg:pb-0'
+        : 'mx-auto w-full max-w-[1180px] px-[clamp(1.25rem,5vw,3.5rem)] pt-6 lg:pt-12 lg:pb-14'
+  return <main className={`${mainColumn} pb-[calc(5rem+env(safe-area-inset-bottom))]`}>{children}</main>
 }
 
 function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
@@ -127,8 +133,10 @@ function AccountLinks({ spaceId, dense = false, onNavigate }: { spaceId: string 
 
 /** Desktop only (≥ lg). Sticky, full height, paper on a right hairline. The bell sits beside the wordmark. */
 function Sidebar({ groups, spaceId }: { groups: NavGroup[]; spaceId: string | null }) {
+  // a builder studio is on screen: it is full screen, its back link is the way out (spec 2026-12-18 §4.1)
+  const { studio } = useChrome()
   return (
-    <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6">
+    <aside className={`hidden ${studio ? 'lg:hidden' : 'lg:flex'} lg:sticky lg:top-0 lg:h-[100dvh] lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-soft lg:bg-paper lg:px-6 lg:py-6`} data-studio={studio || undefined}>
       <div className="flex min-h-[48px] items-center justify-between gap-2">
         <Wordmark />
         {spaceId ? <NotificationBell spaceId={spaceId} /> : null}

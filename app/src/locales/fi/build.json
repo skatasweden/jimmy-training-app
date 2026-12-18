@@ -53,5 +53,121 @@
     "openExercise": "Näytä liike",
     "pick": "Valitse liikkeet",
     "pickTitle": "Valitse liikkeet"
+  },
+  "studio": {
+    "empty": {
+      "workout": "Treeni on tyhjä. Valitse liikkeet oikealla olevasta kirjastosta — klikkaa + tai kirjoita nimi ja paina Enter."
+    },
+    "library": {
+      "add": "Lisää {{name}}",
+      "after": "Lisätään liikkeen {{name}} jälkeen",
+      "createAndAdd": "Luo ja lisää",
+      "createAndSwap": "Luo ja vaihda",
+      "end": "Lisätään viimeiseksi",
+      "filter": "Suodatin",
+      "filterCount_one": "Suodatin ({{count}})",
+      "filterCount_other": "Suodatin ({{count}})",
+      "inWorkout": "Treenissä",
+      "leave": "Takaisin kaikkiin liikkeisiin",
+      "muscles": "Lihakset: {{list}}",
+      "noEditor": "Valitse treeni, johon lisätään.",
+      "noneFor": "Mikään liike ei sisällä nimessään ”{{q}}”.",
+      "noneSimilar": "Samankaltaisia ei löytynyt.",
+      "preview": "Näytä {{name}}",
+      "search": "Hae liikettä — Enter lisää",
+      "searchLabel": "Hae liikekirjastosta",
+      "showAll": "Näytä kaikki",
+      "similarTitle": "Samankaltaisia kuin {{name}}",
+      "swap": "Vaihda",
+      "swapTitle": "Vaihda {{name}} liikkeeseen …"
+    },
+    "outline": {
+      "about": "Tietoa treenistä",
+      "empty": "Ei vielä liikkeitä",
+      "hasError": "Rivillä on virhe",
+      "hasWarning": "Valmentajalla on huomautettavaa rivistä",
+      "rows": "Liikkeet"
+    },
+    "panes": {
+      "hideLibrary": "Piilota liikekirjasto",
+      "hideOutline": "Piilota yleiskuva",
+      "library": "Liikekirjasto",
+      "outline": "Yleiskuva",
+      "showLibrary": "Näytä liikekirjasto",
+      "showOutline": "Näytä yleiskuva"
+    },
+    "row": {
+      "api": "Kirjoitettu API:n kautta",
+      "bodyweight": "Kehonpaino",
+      "duplicate": "Monista rivi",
+      "guide": "Sinun arvoillasi",
+      "less": "Vähemmän",
+      "load": {
+        "bodyweight": "Kehonpaino",
+        "free": "Vapaa",
+        "kg": "kg",
+        "percent_ftp": "% FTP:stä",
+        "percent_max_hr": "% maksimisykkeestä",
+        "percent_rm": "%",
+        "percent_top_set": "% huippusarjasta",
+        "rir": "RIR",
+        "rpe": "RPE",
+        "watts": "W",
+        "zone": "Tehoalue"
+      },
+      "menu": "Lisävalintoja: {{name}}",
+      "more": "Lisää",
+      "percentOf": "%",
+      "remove": "Poista",
+      "rest": "lepo",
+      "rmSuffix": "RM:stä",
+      "setsTimes": "sarjaa ×",
+      "similar": "Etsi samankaltaisia",
+      "superset": "Supersarja {{group}} · {{count}} kierrosta",
+      "swap": "Vaihda liike",
+      "unit": {
+        "distance_m": "m",
+        "reps": "toistoa",
+        "reps_range": "toistoa",
+        "time_s": "s"
+      },
+      "varied": "Vaihtelee sarjoittain"
+    },
+    "selection": {
+      "clear": "Poista valinta",
+      "count_one": "{{count}} valittu",
+      "count_other": "{{count}} valittua",
+      "group": "Yhdistä supersarjaksi",
+      "needsRun": "Valitse vähintään kaksi peräkkäistä liikettä",
+      "notGrouped": "Mikään valituista ei ole supersarjassa",
+      "remove": "Poista",
+      "removed": "Poistettu",
+      "undo": "Kumoa",
+      "ungroup": "Pura"
+    },
+    "totals": {
+      "equipment": "Välineet",
+      "estimated": "n. {{n}} min",
+      "exercises_one": "{{count}} liike",
+      "exercises_other": "{{count}} liikettä",
+      "given": "Olet merkinnyt {{n}} min",
+      "noEquipment": "Välineitä ei tarvita.",
+      "sets_one": "{{count}} sarja",
+      "sets_other": "{{count}} sarjaa",
+      "stale": "Päivittyy, kun treeni on tallennettu",
+      "title": "Näin treeni etenee",
+      "work": "josta {{n}} min työtä"
+    },
+    "warnings": {
+      "count_one": "{{count}} tarkistettava asia",
+      "count_other": "{{count}} tarkistettavaa asiaa",
+      "intensity_missing": "mikään ei kerro, kuinka kovaa — valitse tehoalue tai RPE.",
+      "none": "Ei tarkistettavaa — valmentaja voi vetää koko treenin.",
+      "rest_missing": "liikkeen jälkeen ei ole lepoa, joten kello laskee ylöspäin.",
+      "timed_exercise_without_time": "liike mitataan ajassa, mutta sarjoilta puuttuu aika.",
+      "timing_in_notes": "muistiinpanossa mainitaan aika, jota kello ei voi ajaa — kirjoita se kenttiin.",
+      "title": "Tarkistettavaa",
+      "unknown": "jotain tarkistettavaa."
+    }
   }
 }

@@ -53,3 +53,28 @@ export function hasExactName(all: readonly Exercise[], q: string): boolean {
   if (!n) return false
   return all.some((ex) => fold(ex.name) === n || Object.values(ex.translations ?? {}).some((t) => fold(t.name) === n))
 }
+
+/**
+ * "Hitta liknande" (spec 2026-12-18 §6.3.2): every other exercise with the same movement pattern,
+ * ranked by the muscles it shares with `target` — 2 points for a muscle that is primary for both,
+ * 1 for any other shared muscle (a muscle counts once; primary wins) — then by name. A target without
+ * muscles ranks by name alone.
+ */
+export function similarTo(target: Exercise, all: readonly Exercise[]): Exercise[] {
+  const primary = new Set(target.primary_muscles)
+  const any = new Set([...target.primary_muscles, ...target.secondary_muscles])
+  const score = (ex: Exercise) => {
+    let n = 0
+    const own = new Set(ex.primary_muscles)
+    for (const m of new Set([...ex.primary_muscles, ...ex.secondary_muscles])) {
+      if (own.has(m) && primary.has(m)) n += 2 // primary for both
+      else if (any.has(m)) n += 1 // shared, as a secondary on one side
+    }
+    return n
+  }
+  return all
+    .filter((ex) => ex.id !== target.id && ex.movement_pattern === target.movement_pattern)
+    .map((ex) => ({ ex, s: score(ex) }))
+    .sort((a, b) => b.s - a.s || a.ex.name.localeCompare(b.ex.name, 'sv'))
+    .map((x) => x.ex)
+}

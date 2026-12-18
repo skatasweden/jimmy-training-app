@@ -1,19 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
-import { EQUIPMENT, LOAD_TYPES, MOVEMENT_PATTERNS, useCreateExercise, useExerciseImages, useExerciseMediaUrls, useExercises, type Exercise, type LoadType, type MovementPattern } from '@/hooks/useExercises'
+import { EQUIPMENT, LOAD_TYPES, MOVEMENT_PATTERNS, useExerciseImages, useExerciseMediaUrls, useExercises, type Exercise } from '@/hooks/useExercises'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { CheckIcon, PlayIcon, PlusIcon } from '@/features/train/session/icons'
 import { DemoVideo } from '@/components/media/DemoVideo'
-import { Input } from '@/components/ui/Input'
 import { Pills } from '@/components/ui/Pills'
 import { Sheet } from '@/components/ui/Sheet'
 import { FACT, PRIMARY, QUIET, SEARCH } from '@/components/soft/soft'
 import { breakAfterSlash } from '@/lib/text'
 import { filterExercises, hasExactName, hasVideo, NO_FILTER, sheetFilterCount, type GalleryFilter } from './gallery-filter'
+import { QuickCreate } from './QuickCreate'
 
 const VIDEO = ['present', 'missing'] as const
 
@@ -220,50 +220,6 @@ function PreviewSheet({ orgId, ex, chosen, onClose, onPick }: { orgId: string; e
         {onPick ? <button type="button" onClick={onPick} className={chosen ? `${QUIET} w-full` : PRIMARY}>{chosen ? t('build:gallery.unchoose') : t('build:gallery.choose')}</button> : null}
       </div>
     </Sheet>
-  )
-}
-
-/** A missing exercise, made right where you build: its name, its load and its movement — the rest can wait for the exercise's page. */
-function QuickCreate({ orgId, initialName, onCancel, onCreated }: { orgId: string; initialName: string; onCancel: () => void; onCreated: (ex: Exercise) => void }) {
-  const { t } = useTranslation(['build', 'exercises', 'common'])
-  const create = useCreateExercise(orgId)
-  const [name, setName] = useState(initialName)
-  const [load, setLoad] = useState<LoadType>('weight')
-  const [movement, setMovement] = useState<MovementPattern>('other')
-  const [error, setError] = useState<string | null>(null)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!name.trim()) { setError(t('exercises:errors.invalidName')); return }
-    setError(null)
-    try {
-      onCreated(await create.mutateAsync({ name: name.trim(), load_type: load, movement_pattern: movement }))
-    } catch (err) {
-      setError(apiErrorText(err))
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-5" noValidate data-testid="quick-create">
-      <div>
-        <label htmlFor="qcName" className="mb-2 block text-[0.95rem] font-medium text-ink">{t('exercises:fields.name')}</label>
-        <Input id="qcName" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoFocus className="!text-[16px]" />
-        <p className="mt-2 text-[0.85rem] leading-[1.5] text-muted">{t('build:gallery.quickHint')}</p>
-      </div>
-      <div>
-        <p className="mb-2 text-[0.95rem] font-medium text-ink">{t('exercises:fields.loadType')}</p>
-        <Pills label={t('exercises:fields.loadType')} options={LOAD_TYPES} value={load} onChange={setLoad} render={(v) => t(`exercises:loadType.${v}`)} />
-      </div>
-      <div>
-        <p className="mb-2 text-[0.95rem] font-medium text-ink">{t('exercises:fields.movementPattern')}</p>
-        <Pills label={t('exercises:fields.movementPattern')} options={MOVEMENT_PATTERNS} value={movement} onChange={setMovement} render={(v) => t(`exercises:movement.${v}`)} />
-      </div>
-      {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
-      <div className="space-y-2">
-        <button type="submit" className={PRIMARY} disabled={create.isPending}>{t('build:gallery.createAndChoose')}</button>
-        <button type="button" onClick={onCancel} className={`${QUIET} w-full`}>{t('common:actions.cancel')}</button>
-      </div>
-    </form>
   )
 }
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Exercise } from '@/hooks/useExercises'
-import { filterExercises, hasExactName, NO_FILTER, sheetFilterCount } from './gallery-filter'
+import { filterExercises, hasExactName, NO_FILTER, sheetFilterCount, similarTo } from './gallery-filter'
 
 const ex = (over: Partial<Exercise>): Exercise => ({
   id: over.id ?? 'x', org_id: null, slug: over.slug ?? 'x', name: over.name ?? 'X', name_en: null, translations: over.translations ?? {},
-  description: null, movement_pattern: over.movement_pattern ?? 'other', primary_muscles: [], secondary_muscles: [],
+  description: null, movement_pattern: over.movement_pattern ?? 'other', primary_muscles: over.primary_muscles ?? [], secondary_muscles: over.secondary_muscles ?? [],
   equipment: over.equipment ?? [], load_type: over.load_type ?? 'weight', video_url: over.video_url ?? null,
   media: over.media ?? { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '',
 })
@@ -44,5 +44,25 @@ describe('the gallery filter (all in the browser, over the one list)', () => {
     expect(hasExactName(all, ' Knaboj ')).toBe(true)
     expect(hasExactName(all, 'knä')).toBe(false)
     expect(hasExactName(all, '')).toBe(false)
+  })
+
+  it('similarTo: same movement only, itself excluded, ranked by shared primary (2) over secondary (1) muscles, then by name', () => {
+    const target = ex({ id: 't', name: 'Knäböj', movement_pattern: 'squat', primary_muscles: ['quads', 'glutes'], secondary_muscles: ['core'] })
+    const pool = [
+      target,
+      ex({ id: 'p1', name: 'Utfall', movement_pattern: 'squat', secondary_muscles: ['quads'] }), // 1
+      ex({ id: 'p2', name: 'Frontböj', movement_pattern: 'squat', primary_muscles: ['quads', 'glutes'] }), // 4
+      ex({ id: 'p3', name: 'Bulgarisk', movement_pattern: 'squat', primary_muscles: ['glutes'], secondary_muscles: ['glutes', 'core'] }), // 2 + 1 (glutes once, primary wins)
+      ex({ id: 'p4', name: 'Benpress', movement_pattern: 'squat' }), // 0
+      ex({ id: 'p5', name: 'Marklyft', movement_pattern: 'hinge', primary_muscles: ['quads', 'glutes'] }), // other pattern
+      ex({ id: 'p6', name: 'Arton', movement_pattern: 'squat' }), // 0, sorts before Benpress
+    ]
+    expect(similarTo(target, pool).map((e) => e.id)).toEqual(['p2', 'p3', 'p1', 'p6', 'p4'])
+  })
+
+  it('similarTo: a target without muscles falls back to the movement pattern, by name', () => {
+    const target = ex({ id: 't', name: 'Knäböj', movement_pattern: 'squat' })
+    const pool = [ex({ id: 'b', name: 'Ö-böj', movement_pattern: 'squat', primary_muscles: ['quads'] }), ex({ id: 'a', name: 'Allböj', movement_pattern: 'squat' }), ex({ id: 'c', name: 'Rodd', movement_pattern: 'pull_h' })]
+    expect(similarTo(target, pool).map((e) => e.id)).toEqual(['a', 'b'])
   })
 })

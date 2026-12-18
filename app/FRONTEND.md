@@ -78,6 +78,16 @@ program builders and exercise names in the workout rows are `Link`s carrying
 `state.from = { label, to }`; `components/ui/BackLink` (the ONE back link) renders "Tillbaka till
 {parent}" from that state, falling back to the list on deep links/reloads.
 
+**The workout studio (2026-12-18, spec `docs/superpowers/specs/2026-12-18-desktop-builder-studio-design.md`):**
+`features/build/workouts/useWorkoutEditor.ts` holds the workout editor's state and its two
+autosaves (meta PATCH, rows PUT; a new row's local key survives the save that gives it an id) —
+the phone page and the studio render the same hook. `WorkoutEditorPage` picks the layout with
+`useIsDesktop()`. While a studio is mounted, `components/shell/chrome.tsx` (`ChromeProvider`,
+`useStudioChrome`) folds the AppShell sidebar away and `PageColumn column="studio"` drops the page
+column's cap and padding. `features/build/studio/StudioContext.tsx` is the studio's scope: the
+active editor the library adds into, the library mode (browse / similar / swap) and the pane state
+(`localStorage['studio.panes']`).
+
 ## Lib files
 
 | File | Exports | Purpose |
@@ -93,6 +103,8 @@ program builders and exercise names in the workout rows are `Link`s carrying
 | `lib/password-change.ts` | `changePassword()`, `requestReauthCode()` | the reauth-aware (GoTrue nonce) password flow shared by all surfaces |
 | `lib/org-context.tsx` | `OrgProvider`, `useActiveOrg()` | `{ orgId, org, role }` from the URL param + `GET /api/organizations/:orgId` and `/api/organizations/:orgId/my-role` (not `/me`) |
 | `lib/org-href.ts` | `useOrgHref()` | `href('/coach/programs')` → `/o/<orgId>/coach/programs` |
+| `lib/use-media-query.ts` | `useMediaQuery(query)`, `useIsDesktop()` (≥ 1024px), `useIsWide()` (≥ 1280px) | `useSyncExternalStore` over `matchMedia`; false when `matchMedia` is absent (jsdom) — absent means phone. The ONE switch between a phone page and a desktop studio |
+| `lib/workout-rows.ts` | `starterDraft`, `insertAfter`, `moveBlock`, `isContiguous`, `groupAsSuperset`, `ungroup`, `swapExercise`, `removeKeys` (+ `undo`) | Pure list operations on `RowDraft[]` shared by the phone builder and the studio; an undone removal comes back without its id (the save deleted it) |
 | `lib/query-keys.ts` | `qk` | `qk.orgs()`, `qk.org(orgId)`, `qk.myRole(orgId)`, `qk.members(orgId)`, `qk.profile()`, `qk.events()` |
 | `locales/index.ts` | default export (i18next instance), `resources` | i18n init — sv default, en, `t()` everywhere (there is no `lib/i18n.ts`) |
 
