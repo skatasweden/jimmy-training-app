@@ -63,6 +63,7 @@ Deep references (read on demand, not every session):
   deploy; `/loopbyggaren` is the entry point) → [`Loop-Ramverk/README.md`](Loop-Ramverk/README.md)
 - **The real training programs** (source PDFs/HTML + AI-readable markdown twins; the ski-program workbook, the 12-week warm-up protocol) → [`Tränningsprogram/README.md`](Tränningsprogram/README.md) — read the markdown twin, never parse the PDF/HTML; every file added there gets a markdown sibling in the same change
 - **The business behind the app** (Jimmy, Finsk Sisu, products, athletes, team, budget) → [`Bussines-finsksisu/README.md`](Bussines-finsksisu/README.md) — read it before any product/pricing/positioning decision; its `TODO.md` is the business-side daily list (maintained via the `todo-update` skill, read via `todo-planera`)
+- **The competitor Lenus** (the builder Jimmy loves — three panes, inline rows, formats, blocks; the capability matrix vs ours, the recommendation, the 45 missing team exercises + import plan) → [`docs/LENUS-COMPARISON.md`](docs/LENUS-COMPARISON.md) — read it before redesigning a builder or importing exercises
 - Production deploy → `.claude/skills/deploy-to-production/SKILL.md`
 
 ## Tech Stack (identical to keyholder — except the runtime, see `docs/RUNTIME-PARITY.md`)

@@ -42,7 +42,8 @@
 > - **Install:** `manifest.webmanifest` + icons + iOS meta, no service worker.
 
 Companion docs: `CLAUDE.md` (rules) · `docs/DOMAIN-MODEL.md` (entities + invariants) ·
-`docs/ARCHITECTURE.md` (where logic lives) · `docs/DIRECTORY_STRUCTURE.md` (tree).
+`docs/ARCHITECTURE.md` (where logic lives) · `docs/DIRECTORY_STRUCTURE.md` (tree) ·
+`docs/LENUS-COMPARISON.md` (the competitor Lenus vs our builders).
 
 ---
 
