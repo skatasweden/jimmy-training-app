@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import i18n from '../../../locales'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
 import type { ProgramDay } from '@/hooks/usePrograms'
@@ -24,10 +24,11 @@ const day = (id: string, workout: { id: string; name: string } | null, label: st
 })
 
 /** Harness: owns the drafts like the editor page does and exposes the latest value. */
-const latest: { drafts: DayDraft[]; structural: boolean[] } = { drafts: [], structural: [] }
+const latest: { drafts: DayDraft[]; structural: boolean[]; set: (d: DayDraft[]) => void } = { drafts: [], structural: [], set: () => {} }
 function Harness({ initial }: { initial: DayDraft[] }) {
   const [drafts, setDrafts] = useState(initial)
   latest.drafts = drafts
+  latest.set = setDrafts
   return <SequenceDaysBuilder orgId="o1" drafts={drafts} onChange={(next, opts) => { latest.structural.push(!!opts?.structural); setDrafts(next) }} />
 }
 
@@ -128,5 +129,22 @@ describe('SequenceDaysBuilder', () => {
     fireEvent.click(sheet().getByRole('button', { name: 'Klar' }))
     expect(within(screen.getByTestId('program-day-0')).getByText('Valfritt')).toBeTruthy()
     expect(latest.drafts.map(dayFromDraft)).toEqual([{ id: 'd1', workout_id: 'w1', label: null, notes: 'Lugnt tempo.', is_optional: true, translations: {} }])
+  })
+
+  it('Duplicera dagen: the copy lands right after the day (same workout and label, no id), the save is structural, and the sheet moves to the copy — also after its save adopts the server id', () => {
+    render(<Harness initial={[day('d1', { id: 'w1', name: 'Pass A' }), day('d2', { id: 'w2', name: 'Pass B' }, 'Intervaller'), day('d3', null, 'Vila')].map(draftFromDay)} />)
+    openDay(1)
+    fireEvent.click(sheet().getByRole('button', { name: 'Duplicera dagen' }))
+    expect(titles()).toEqual(['Pass A', 'Intervaller', 'Intervaller', 'Vila'])
+    expect(latest.structural.at(-1)).toBe(true)
+    expect(latest.drafts.map(dayFromDraft)[2]).toEqual({ workout_id: 'w2', label: 'Intervaller', notes: null, is_optional: false, translations: {} })
+    // the sheet now edits the copy (Dag 3), not the original
+    expect(screen.getByRole('dialog', { name: 'Dag 3 · Intervaller' })).toBeTruthy()
+    // the editor's save gives the copy its server id as key: the sheet stays on it
+    act(() => latest.set(latest.drafts.map((d, i) => (i === 2 ? { ...d, key: 's9', id: 's9' } : d))))
+    expect(screen.getByRole('dialog', { name: 'Dag 3 · Intervaller' })).toBeTruthy()
+    fireEvent.change(sheet().getByLabelText('Rubrik'), { target: { value: 'Intervaller 2' } })
+    expect(titles()).toEqual(['Pass A', 'Intervaller', 'Intervaller 2', 'Vila'])
+    expect(latest.drafts[2]!.id).toBe('s9')
   })
 })

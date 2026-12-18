@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
 import type { FromState } from '@/components/ui/BackLink'
-import { cellKey, dayTitle, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, type DayDraft } from '@/lib/program-days'
+import { canAddDays, cellKey, dayTitle, duplicateDay, followAdoptedKey, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, type DayDraft } from '@/lib/program-days'
 import { Pills } from '@/components/ui/Pills'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
@@ -24,7 +24,7 @@ const WEEKDAY_KEYS = WEEKDAYS.map(String) as unknown as readonly ('1' | '2' | '3
  * programs render as a week × weekday grid"). Each cell lists its days in slot order; "+" opens
  * the inline WorkoutPicker for that cell (or adds a rest marker); tapping a day opens the inline
  * day editor under that week (label / notes / valfritt · move to week/weekday · order in the cell
- * · remove). "Lägg till vecka" / "Ta bort sista veckan" drive `lengthWeeks` (the last week must be
+ * · duplicate · remove). "Lägg till vecka" / "Ta bort sista veckan" drive `lengthWeeks` (the last week must be
  * empty to be removed — the server refuses a shrink below a planned week anyway). From `md` the
  * grid is 7 columns; below it every week stacks as weekday rows — never a horizontal page scroll.
  * Controlled: array order inside a cell IS the slot order (server D4).
@@ -53,6 +53,13 @@ export function WeeklyGridEditor({
   const { t } = useTranslation(['programs', 'common'])
   const [pickingCell, setPickingCell] = useState<Cell | null>(null)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  // A new day's save swaps its key for the server id: the open sheet follows it instead of closing.
+  const [seen, setSeen] = useState(drafts)
+  if (seen !== drafts) {
+    setSeen(drafts)
+    const k = followAdoptedKey(seen, drafts, selectedKey)
+    if (k !== selectedKey) setSelectedKey(k)
+  }
   const byCell = groupByCell(drafts)
   const weeks = Array.from({ length: Math.max(1, lengthWeeks) }, (_, i) => i + 1)
   const selected = selectedKey ? drafts.find((d) => d.key === selectedKey) ?? null : null
@@ -104,6 +111,14 @@ export function WeeklyGridEditor({
     next[i] = other
     next[j] = d
     onChange(next, { structural: true })
+  }
+  /** Duplicera dagen (spec 2026-12-18 §8.4): the copy is the next slot of the same cell and its sheet opens. */
+  function duplicate(key: string) {
+    const i = drafts.findIndex((d) => d.key === key)
+    if (i < 0 || !canAddDays(drafts, 1)) return
+    const next = duplicateDay(drafts, key)
+    onChange(next, { structural: true })
+    setSelectedKey(next[i + 1]!.key)
   }
   function remove(key: string) {
     onChange(drafts.filter((d) => d.key !== key), { structural: true })
@@ -204,6 +219,8 @@ export function WeeklyGridEditor({
               onChange={(d) => patch(selected.key, d)}
               onMoveToCell={(c) => moveToCell(selected.key, c)}
               onMoveInCell={(dir) => moveInCell(selected.key, dir)}
+              canDuplicate={canAddDays(drafts, 1)}
+              onDuplicate={() => duplicate(selected.key)}
               onRemove={() => remove(selected.key)}
               onClose={() => setSelectedKey(null)}
             />
@@ -227,6 +244,8 @@ function DayEditor({
   onChange,
   onMoveToCell,
   onMoveInCell,
+  canDuplicate,
+  onDuplicate,
   onRemove,
   onClose,
 }: {
@@ -238,6 +257,8 @@ function DayEditor({
   onChange: (d: DayDraft) => void
   onMoveToCell: (c: Cell) => void
   onMoveInCell: (dir: -1 | 1) => void
+  canDuplicate: boolean
+  onDuplicate: () => void
   onRemove: () => void
   onClose: () => void
 }) {
@@ -293,6 +314,10 @@ function DayEditor({
       <div className="flex gap-2">
         <button type="button" className={`${QUIET_SMALL} flex-1`} onClick={() => onMoveInCell(-1)}>↑ {t('programs:days.moveUp')}</button>
         <button type="button" className={`${QUIET_SMALL} flex-1`} onClick={() => onMoveInCell(1)}>↓ {t('programs:days.moveDown')}</button>
+      </div>
+      <div>
+        <button type="button" className={`${QUIET_SMALL} w-full`} disabled={!canDuplicate} aria-describedby={canDuplicate ? undefined : `day-${draft.key}-dup-reason`} onClick={onDuplicate}>{t('build:programs.duplicateDay')}</button>
+        {canDuplicate ? null : <p id={`day-${draft.key}-dup-reason`} className="mt-1.5 text-[0.85rem] text-muted">{t('build:programs.tooMany', { max: PROGRAM_LIMITS.daysMax })}</p>}
       </div>
       <div className="space-y-2">
         <button type="button" className={PRIMARY} onClick={onClose}>{t('build:rows.done')}</button>

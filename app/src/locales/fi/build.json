@@ -44,6 +44,10 @@
     "workout": "Treenin valikko"
   },
   "new": "Uusi",
+  "programs": {
+    "duplicateDay": "Monista päivä",
+    "tooMany": "Ohjelmassa voi olla enintään {{max}} päivää."
+  },
   "rows": {
     "addN_one": "Lisää {{count}} liike",
     "addN_other": "Lisää {{count}} liikettä",

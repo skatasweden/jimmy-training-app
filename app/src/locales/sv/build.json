@@ -44,6 +44,10 @@
     "workout": "Passets meny"
   },
   "new": "Ny",
+  "programs": {
+    "duplicateDay": "Duplicera dagen",
+    "tooMany": "Ett program får ha högst {{max}} dagar."
+  },
   "rows": {
     "addN_one": "Lägg till {{count}} övning",
     "addN_other": "Lägg till {{count}} övningar",

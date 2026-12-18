@@ -23,19 +23,27 @@ const day = (id: string, week: number, weekday: number, workout: { id: string; n
   workout: workout ? { id: workout.id, name: workout.name, est_duration_min: null, exercise_count: 2, deleted: false, cover_url: null } : null,
 })
 
-const latest: { drafts: DayDraft[]; weeks: number } = { drafts: [], weeks: 0 }
+const latest: { drafts: DayDraft[]; weeks: number; log: string[] } = { drafts: [], weeks: 0, log: [] }
 function Harness({ initial, weeks }: { initial: DayDraft[]; weeks: number }) {
   const [drafts, setDrafts] = useState(initial)
   const [length, setLength] = useState(weeks)
   latest.drafts = drafts
   latest.weeks = length
-  return <WeeklyGridEditor orgId="o1" drafts={drafts} onChange={setDrafts} lengthWeeks={length} onLengthWeeks={setLength} />
+  return (
+    <WeeklyGridEditor
+      orgId="o1"
+      drafts={drafts}
+      onChange={(next, opts) => { latest.log.push(`days${opts?.structural ? ':structural' : ''}`); setDrafts(next) }}
+      lengthWeeks={length}
+      onLengthWeeks={(n) => { latest.log.push(`weeks:${n}`); setLength(n) }}
+    />
+  )
 }
 
 const cellChips = (week: number, wd: number) => Array.from(screen.getByTestId(`cell-${week}-${wd}`).querySelectorAll('button[aria-pressed]')).map((b) => b.getAttribute('title'))
 
 describe('WeeklyGridEditor', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); latest.log = [] })
 
   it('renders weeks × 7 cells with the planned days in slot order; add/remove week rules', () => {
     render(<Harness weeks={2} initial={[day('d1', 1, 1, { id: 'w1', name: 'Pass A' }), day('d2', 1, 1, { id: 'w2', name: 'Pass B' }), day('d3', 2, 7, null, 'Vila')].map(draftFromDay)} />)
@@ -118,5 +126,29 @@ describe('WeeklyGridEditor', () => {
     expect(within(screen.getByTestId('day-editor')).getByRole('link', { name: 'Öppna passet' }).getAttribute('href')).toBe('/o/o1/train/build/workouts/w1')
     fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Klar' }))
     expect(screen.queryByTestId('day-editor')).toBeNull()
+  })
+
+  it('Duplicera dagen: the copy is the next slot of the same cell, saved structurally, and its sheet opens', () => {
+    render(<Harness weeks={1} initial={[day('d1', 1, 2, { id: 'w1', name: 'Pass A' }), day('d2', 1, 2, { id: 'w2', name: 'Pass B' })].map(draftFromDay)} />)
+    fireEvent.click(within(screen.getByTestId('cell-1-2')).getByTitle('Pass A'))
+    fireEvent.click(within(screen.getByTestId('day-editor')).getByRole('button', { name: 'Duplicera dagen' }))
+    expect(cellChips(1, 2)).toEqual(['Pass A', 'Pass A', 'Pass B'])
+    expect(latest.log).toEqual(['days:structural'])
+    const chips = Array.from(screen.getByTestId('cell-1-2').querySelectorAll('button[aria-pressed]'))
+    expect(chips.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false'])
+    expect(latest.drafts.map(dayFromDraft)).toEqual([
+      { id: 'd1', workout_id: 'w1', week_number: 1, weekday: 2, label: null, notes: null, is_optional: false, translations: {} },
+      { workout_id: 'w1', week_number: 1, weekday: 2, label: null, notes: null, is_optional: false, translations: {} },
+      { id: 'd2', workout_id: 'w2', week_number: 1, weekday: 2, label: null, notes: null, is_optional: false, translations: {} },
+    ])
+  })
+
+  it('Duplicera dagen is disabled with the reason at 400 days', () => {
+    const full = Array.from({ length: 400 }, (_, i) => day(`d${i}`, 1, 1, null, 'Vila'))
+    render(<WeeklyGridEditor orgId="o1" drafts={full.map(draftFromDay)} onChange={() => {}} lengthWeeks={1} onLengthWeeks={() => {}} />)
+    fireEvent.click(within(screen.getByTestId('cell-1-1')).getAllByTitle('Vila')[0]!)
+    const editor = within(screen.getByTestId('day-editor'))
+    expect((editor.getByRole('button', { name: 'Duplicera dagen' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(editor.getByText('Ett program får ha högst 400 dagar.')).toBeTruthy()
   })
 })

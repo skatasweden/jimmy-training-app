@@ -44,6 +44,10 @@
     "workout": "Workout menu"
   },
   "new": "New",
+  "programs": {
+    "duplicateDay": "Duplicate the day",
+    "tooMany": "A program can have at most {{max}} days."
+  },
   "rows": {
     "addN_one": "Add {{count}} exercise",
     "addN_other": "Add {{count}} exercises",
