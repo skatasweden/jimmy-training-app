@@ -230,6 +230,16 @@ describe('the program studio (≥ lg)', () => {
     expect(within(screen.getByTestId('outline-cell-2-3')).getByRole('button', { name: 'Överkropp' })).toBeTruthy()
   })
 
+  it('weekly: Duplicera veckan with Replace removing the selected day selects its copy in that week', async () => {
+    renderStudio(programOf('weekly', [dayOf('d1', w1, [1, 1]), dayOf('d2', w2, [1, 3]), dayOf('d3', w1, [2, 3])], 2), '/?day=d3')
+    expect(screen.getByTestId('day-place').textContent).toBe('Vecka 2, Onsdag')
+    fireEvent.click(screen.getByTestId('outline-dup-week-1'))
+    await act(async () => { fireEvent.click(within(screen.getByTestId('duplicate-week-sheet')).getByRole('button', { name: 'Duplicera' })) })
+    expect(h.putDays.mock.calls[0]![0].map((d) => [d.workout_id, d.week_number, d.weekday])).toEqual([['w1', 1, 1], ['w2', 1, 3], ['w1', 2, 1], ['w2', 2, 3]])
+    expect(screen.getByTestId('day-place').textContent).toBe('Vecka 2, Onsdag')
+    expect(screen.getByTestId('day-title').textContent).toBe('Överkropp')
+  })
+
   it('a workout used on two days says so and makes an own copy for this day', async () => {
     const copy = workout('w9', 'Benpass (kopia)', w1.rows)
     h.workouts.w9 = copy

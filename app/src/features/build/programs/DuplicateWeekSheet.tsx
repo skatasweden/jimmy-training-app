@@ -154,8 +154,8 @@ export function useDuplicateWeek({ orgId, drafts, lengthWeeks, onChange, onLengt
   lengthWeeks: number
   onChange: (next: DayDraft[], opts?: { structural?: boolean }) => void
   onLengthWeeks: (n: number) => void
-  /** After the copies went in: the target week (the studio opens it). */
-  onDone?: (to: number) => void
+  /** After the copies went in: the target week (the studio opens it) and the days as they are now. */
+  onDone?: (to: number, next: DayDraft[]) => void
 }): { open: (week: number) => void; sheet: ReactNode } {
   const { t } = useTranslation(['build', 'common'])
   const [week, setWeek] = useState<number | null>(null)
@@ -192,9 +192,10 @@ export function useDuplicateWeek({ orgId, drafts, lengthWeeks, onChange, onLengt
     }
     const cur = live.current
     if (to > cur.lengthWeeks) cur.onLengthWeeks(to)
-    cur.onChange(copyWeek(cur.drafts, from, to, mode, remap), { structural: true })
+    const next = copyWeek(cur.drafts, from, to, mode, remap)
+    cur.onChange(next, { structural: true })
     setWeek(null)
-    cur.onDone?.(to)
+    cur.onDone?.(to, next)
   }
 
   const sheet = week !== null ? (

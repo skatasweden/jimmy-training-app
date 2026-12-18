@@ -18,7 +18,7 @@ import { apiErrorText } from '@/lib/api-errors'
 import { canAddDays, newRestDraft, newWorkoutDraft } from '@/lib/program-days'
 import { DayPanel, type DayWorkoutHandle } from './DayPanel'
 import { LibraryPane, LIBRARY_SEARCH_ID } from './LibraryPane'
-import { addDay, defaultTarget, initialDayKey, replaceWorkout, type DayTarget } from './program-target'
+import { addDay, copyInWeek, defaultTarget, initialDayKey, replaceWorkout, type DayTarget } from './program-target'
 import { ProgramOutline, type ProgramView } from './ProgramOutline'
 import { RightTabs, type RightTab } from './RightTabs'
 import { StudioScope, useStudio } from './StudioContext'
@@ -158,7 +158,12 @@ function Studio({ editor: base }: { editor: ProgramEditor }) {
     // guarded where the sheet opens (onDuplicateWeek) — never half-way through its copies
     onChange: base.onDrafts,
     onLengthWeeks: editor.onLengthWeeks,
-    onDone: (to) => setOpenWeeks((s) => new Set(s).add(to)),
+    onDone: (to, next) => {
+      setOpenWeeks((s) => new Set(s).add(to))
+      // Replace took the selected day away: open its copy in that week, not the program's first day
+      const cur = dayRef.current
+      if (cur && !next.some((d) => d.key === cur.key)) select(copyInWeek(drafts, next, cur.key, to))
+    },
   })
 
   // ---- the Pass tab: where a day goes, and putting it there ----

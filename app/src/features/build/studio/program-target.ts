@@ -63,3 +63,17 @@ export function replaceWorkout(drafts: DayDraft[], key: string, ref: DayWorkoutR
 export function sharedCount(drafts: DayDraft[], workoutId: string): number {
   return drafts.reduce((n, d) => (d.workout?.id === workoutId ? n + 1 : n), 0)
 }
+
+/**
+ * After a week was copied over another (Duplicera veckan, Replace) and the selected day `key` went
+ * with it: the copy that took its place — the same weekday and slot of `week`, else the last copy on
+ * that weekday, else the week's first day. null when the week has no days.
+ */
+export function copyInWeek(prev: DayDraft[], next: DayDraft[], key: string, week: number): string | null {
+  const old = prev.find((d) => d.key === key)
+  const inWeek = next.filter((d) => d.week_number === week)
+  if (!old) return inWeek[0]?.key ?? null
+  const slot = prev.filter((d) => d.week_number === old.week_number && d.weekday === old.weekday).findIndex((d) => d.key === key)
+  const sameDay = inWeek.filter((d) => d.weekday === old.weekday)
+  return (sameDay[slot] ?? sameDay[sameDay.length - 1] ?? inWeek[0])?.key ?? null
+}

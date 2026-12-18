@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
 import { newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
-import { addDay, defaultTarget, initialDayKey, nextFreeCell, replaceWorkout, sharedCount } from './program-target'
+import { addDay, copyInWeek, defaultTarget, initialDayKey, nextFreeCell, replaceWorkout, sharedCount } from './program-target'
 
 const w = (id: string): WorkoutSummary => ({ id, org_id: 'o1', slug: id, name: `Pass ${id}`, description: null, est_duration_min: 30, tags: [], exercise_count: 4, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' })
 const seq = (key: string, workout: string | null, id?: string): DayDraft => ({ ...(workout ? newWorkoutDraft(w(workout)) : newRestDraft('Vila')), key, ...(id ? { id } : {}) })
@@ -59,5 +59,15 @@ describe('program-target', () => {
     expect(sharedCount(ds, 'a')).toBe(2)
     expect(sharedCount(ds, 'b')).toBe(1)
     expect(sharedCount(next, 'a')).toBe(1)
+  })
+
+  it('copyInWeek: the copy that took a replaced day\'s place — same weekday and slot, else that weekday, else the week\'s first day', () => {
+    const at = (key: string, week: number, weekday: number): DayDraft => ({ ...newRestDraft('Vila', { week_number: week, weekday }), key })
+    const prev = [at('a', 1, 3), at('b', 1, 3), at('x', 2, 3), at('y', 2, 3), at('z', 2, 6)]
+    const next = [at('a', 1, 3), at('b', 1, 3), at('a2', 2, 3), at('b2', 2, 3)]
+    expect(copyInWeek(prev, next, 'y', 2)).toBe('b2')
+    expect(copyInWeek(prev, next, 'x', 2)).toBe('a2')
+    expect(copyInWeek(prev, [...next, at('c2', 2, 1)].sort((p, q) => p.weekday! - q.weekday!), 'z', 2)).toBe('c2')
+    expect(copyInWeek(prev, [at('a', 1, 3)], 'z', 2)).toBeNull()
   })
 })
