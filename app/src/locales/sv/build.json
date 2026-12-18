@@ -75,6 +75,10 @@
     "pickTitle": "Välj övningar"
   },
   "studio": {
+    "drag": {
+      "dragHint": "Dra in i passet",
+      "dropHere": "Släpp här"
+    },
     "empty": {
       "workout": "Passet är tomt. Välj övningar i biblioteket till höger — klicka + eller skriv ett namn och tryck Enter."
     },

@@ -30,6 +30,7 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 
 import { LibraryPane } from './LibraryPane'
 import { StudioScope, useRegisterEditor, useStudio, type LibraryMode } from './StudioContext'
+import { StudioDnd } from './StudioDnd'
 
 const editor = { insert: vi.fn(), insertAfter: vi.fn(), swap: vi.fn() }
 let setMode: (m: LibraryMode) => void = () => {}
@@ -41,8 +42,9 @@ function FakeEditor({ anchor }: { anchor: string | null }) {
   useEffect(() => { setMode = s.setLibraryMode; currentMode = s.libraryMode })
   return null
 }
-function renderPane(anchor: string | null = 'Knäböj') {
-  return render(<StudioScope><FakeEditor anchor={anchor} /><LibraryPane /></StudioScope>)
+function renderPane(anchor: string | null = 'Knäböj', opts: { dnd?: boolean } = {}) {
+  const pane = <LibraryPane />
+  return render(<StudioScope><FakeEditor anchor={anchor} />{opts.dnd ? <StudioDnd>{pane}</StudioDnd> : pane}</StudioScope>)
 }
 const items = () => screen.getAllByTestId('library-item').map((li) => li.querySelector('[data-testid="library-name"]')?.textContent)
 const search = () => screen.getByPlaceholderText('Sök övning — Enter lägger till')
@@ -123,5 +125,24 @@ describe('LibraryPane', () => {
     fireEvent.click(block.getByRole('button', { name: 'Hantel' }))
     fireEvent.click(within(screen.getByRole('group', { name: 'Rörelsemönster' })).getByRole('button', { name: 'Press horisontellt' }))
     expect(items()).toEqual(['Bänkpress'])
+  })
+
+  it('outside the studio frame nothing drags; inside it the picture + name drag (mouse/thumb) while click, + and Enter work as before', () => {
+    const { unmount } = renderPane()
+    expect(screen.getAllByTestId('library-drag')[0]!.getAttribute('title')).toBeNull()
+    unmount()
+    renderPane('Knäböj', { dnd: true })
+    const body = screen.getAllByTestId('library-drag')[2]!
+    expect(body.getAttribute('title')).toBe('Dra in i passet')
+    expect(body.className).toContain('cursor-grab')
+    expect(body.getAttribute('aria-roledescription')).toBeNull() // no keyboard drag: Enter/Space stay the preview's
+    fireEvent.keyDown(body, { key: 'Enter' })
+    fireEvent.click(body)
+    expect(body.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Lägg till Utfall' }))
+    expect(editor.insert).toHaveBeenCalledWith(library[2])
+    // swap mode: Byt is the only action, nothing to drag
+    act(() => setMode({ kind: 'swap', rowKey: 'k1', exerciseId: 'e1' }))
+    expect(screen.getAllByTestId('library-drag').every((b) => b.getAttribute('title') === null)).toBe(true)
   })
 })

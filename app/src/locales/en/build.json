@@ -75,6 +75,10 @@
     "pickTitle": "Choose exercises"
   },
   "studio": {
+    "drag": {
+      "dragHint": "Drag into the workout",
+      "dropHere": "Drop here"
+    },
     "empty": {
       "workout": "The workout is empty. Choose exercises in the library on the right — click + or type a name and press Enter."
     },
