@@ -296,5 +296,23 @@ describe('WeeklyGridEditor', () => {
         expect(cellChips(4, 1)).toEqual(['Pass A'])
       })
     })
+
+    it('the phone frame (320 px): the week title may shrink beside the pill, the sheet wraps its pills and its texts', () => {
+      render(<Harness weeks={52} initial={[day('a', 52, 1, { id: 'w1', name: 'Valfri kondition (cykel/löpning/rodd/airbike/simning/längdskidor)' })].map(draftFromDay)} />)
+      const pill = within(screen.getByTestId('week-52')).getByRole('button', { name: 'Duplicera vecka 52' })
+      // our own short words never wrap; the title next to it is the one that gives way
+      expect(pill.className).toContain('shrink-0')
+      expect(pill.previousElementSibling?.className).toContain('min-w-0')
+      expect(pill.textContent).toBe('Duplicera veckan')
+      fireEvent.click(pill)
+      // 52 weeks: 51 week pills and no "Ny vecka" (the default falls back to week 1) — they wrap inside the sheet
+      const to = dupSheet().getByRole('group', { name: 'Till vecka' })
+      expect(to.className).toContain('flex-wrap')
+      expect(within(to).getAllByRole('button')).toHaveLength(51)
+      expect(within(to).queryByRole('button', { name: /Ny vecka/ })).toBeNull()
+      expect(within(to).getByRole('button', { name: '1' }).getAttribute('aria-pressed')).toBe('true')
+      const own = dupSheet().getByLabelText('Med egna kopior av passen')
+      expect(own.nextElementSibling?.className).toContain('min-w-0')
+    })
   })
 })

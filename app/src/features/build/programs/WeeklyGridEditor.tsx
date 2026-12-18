@@ -26,8 +26,9 @@ const WEEKDAY_KEYS = WEEKDAYS.map(String) as unknown as readonly ('1' | '2' | '3
  * programs render as a week × weekday grid"). Each cell lists its days in slot order; "+" opens
  * the inline WorkoutPicker for that cell (or adds a rest marker); tapping a day opens the inline
  * day editor under that week (label / notes / valfritt · move to week/weekday · order in the cell
- * · duplicate · remove). Each week has a Duplicera veckan pill (`DuplicateWeekSheet`). "Lägg till vecka" / "Ta bort sista veckan" drive `lengthWeeks` (the last week must be
- * empty to be removed — the server refuses a shrink below a planned week anyway). From `md` the
+ * · duplicate · remove). Each week has a Duplicera veckan pill (`DuplicateWeekSheet`). "Lägg
+ * till vecka" / "Ta bort sista veckan" drive `lengthWeeks` (the last week must be empty to be
+ * removed — the server refuses a shrink below a planned week anyway). From `md` the
  * grid is 7 columns; below it every week stacks as weekday rows — never a horizontal page scroll.
  * Controlled: array order inside a cell IS the slot order (server D4).
  */

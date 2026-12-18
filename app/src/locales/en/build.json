@@ -50,7 +50,7 @@
     "copyFailed": "The workouts could not be copied. Nothing in the program changed.",
     "copying": "Copying the workouts … ({{done}} of {{total}})",
     "duplicateDay": "Duplicate the day",
-    "duplicateWeek": "Duplicate the week",
+    "duplicateWeek": "Duplicate week",
     "duplicateWeekTitle": "Duplicate week {{n}}",
     "emptyWeek": "The week is empty",
     "mode": "What is already in the week",

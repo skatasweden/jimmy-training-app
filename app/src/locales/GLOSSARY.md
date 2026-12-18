@@ -66,3 +66,4 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | förfrågan skickad / följer / följare | request sent / following / followers | pyyntö lähetetty / seuraat / seuraajat | the three states on a profile's follow button and its stats |
 | notiser | notifications | ilmoitukset | the bell and its page (`/train/notifications`); "Acceptera / Avböj" ↔ "Accept / Decline" |
 | om dig / profilbild | about you / profile picture | tietoa sinusta / profiilikuva | the bio (≤ 160) and avatar on Kontoinställningar |
+| duplicera | duplicate | monista | a copy as a new thing in your own space — Duplicera dagen / veckan in the program builder, Duplicera on a workout or program; the copy of a workout is named "… (kopia)" by the server |
