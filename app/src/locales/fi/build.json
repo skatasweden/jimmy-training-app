@@ -44,6 +44,26 @@
     "workout": "Treenin valikko"
   },
   "new": "Uusi",
+  "programs": {
+    "append": "Lisää",
+    "confirm": "Monista",
+    "copyFailed": "Treenejä ei voitu kopioida. Ohjelmaan ei tehty muutoksia.",
+    "copying": "Kopioidaan treenejä … ({{done}}/{{total}})",
+    "duplicateDay": "Monista päivä",
+    "duplicateWeek": "Monista viikko",
+    "duplicateWeekTitle": "Monista viikko {{n}}",
+    "emptyWeek": "Viikko on tyhjä",
+    "mode": "Mitä viikolla jo on",
+    "newWeek": "Uusi viikko ({{n}})",
+    "ownCopies": "Omilla kopioilla treeneistä",
+    "ownCopiesHint": "Jokainen treeni kopioidaan, joten voit muuttaa viikkoa {{week}} muuttamatta tätä viikkoa.",
+    "partialError": "{{done}}/{{total}} treeniä kopioitiin ennen kuin tapahtui virhe. Kopiot löytyvät treeneistäsi (”… (kopia)”). Ohjelmaan ei tehty muutoksia.",
+    "replace": "Korvaa",
+    "targetHasDays_one": "Viikolla {{week}} on jo {{count}} treeni.",
+    "targetHasDays_other": "Viikolla {{week}} on jo {{count}} treeniä.",
+    "to": "Viikkoon",
+    "tooMany": "Ohjelmassa voi olla enintään {{max}} päivää."
+  },
   "rows": {
     "addN_one": "Lisää {{count}} liike",
     "addN_other": "Lisää {{count}} liikettä",

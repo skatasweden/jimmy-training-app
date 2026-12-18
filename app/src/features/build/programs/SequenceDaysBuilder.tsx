@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useWorkouts, type WorkoutSummary } from '@/hooks/useWorkouts'
 import type { FromState } from '@/components/ui/BackLink'
-import { dayTitle, newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
+import { canAddDays, dayTitle, duplicateDay, followAdoptedKey, newRestDraft, newWorkoutDraft, type DayDraft } from '@/lib/program-days'
+import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import { Sheet } from '@/components/ui/Sheet'
 import { SortableRows } from '@/components/ui/SortableRows'
 import { SoftCard } from '@/components/soft/SoftCard'
@@ -18,7 +19,7 @@ import { Chevron, SectionHead, Thumb } from '../ui'
 /**
  * The sequence-mode editor (Skapa, 2026-12-17): the days in one white card ("Dag 1, Dag 2 …") —
  * the drag handle, the workout's cover, its name and what it holds. A tap on a day opens its
- * sheet: label, notes, valfritt, move, remove. "Lägg till dag" opens the workout picker in a
+ * sheet: label, notes, valfritt, move, duplicate, remove. "Lägg till dag" opens the workout picker in a
  * sheet. Controlled: the editor page owns `drafts` and autosaves them. Positions are never stored
  * client-side — array order IS the sequence.
  */
@@ -47,8 +48,16 @@ export function SequenceDaysBuilder({
   const cover = (id: string) => library.data?.find((w) => w.id === id)?.cover_url ?? null
   const [picking, setPicking] = useState(false)
   const [openKey, setOpenKey] = useState<string | null>(null)
+  // A new day's save swaps its key for the server id: the open sheet follows it instead of closing.
+  const [seen, setSeen] = useState(drafts)
+  if (seen !== drafts) {
+    setSeen(drafts)
+    const k = followAdoptedKey(seen, drafts, openKey)
+    if (k !== openKey) setOpenKey(k)
+  }
   const open = openKey ? drafts.find((d) => d.key === openKey) ?? null : null
   const openIndex = open ? drafts.indexOf(open) : -1
+  const roomForOne = canAddDays(drafts, 1)
 
   function remove(key: string) {
     setOpenKey(null)
@@ -65,6 +74,14 @@ export function SequenceDaysBuilder({
     const [d] = next.splice(i, 1)
     next.splice(to, 0, d!)
     onChange(next, { structural: true })
+  }
+  /** Duplicera dagen (spec 2026-12-18 §8.4): the copy lands right after the day and its sheet opens, so the coach edits the copy. */
+  function duplicate(key: string) {
+    const i = drafts.findIndex((d) => d.key === key)
+    if (i < 0 || !canAddDays(drafts, 1)) return
+    const next = duplicateDay(drafts, key)
+    onChange(next, { structural: true })
+    setOpenKey(next[i + 1]!.key)
   }
   function addWorkout(w: WorkoutSummary) {
     onChange([...drafts, newWorkoutDraft(w)], { structural: true })
@@ -135,6 +152,10 @@ export function SequenceDaysBuilder({
             <div className="flex gap-2">
               <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={openIndex <= 0} onClick={() => move(open.key, -1)}>↑ {t('programs:days.moveUp')}</button>
               <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={openIndex >= drafts.length - 1} onClick={() => move(open.key, 1)}>↓ {t('programs:days.moveDown')}</button>
+            </div>
+            <div>
+              <button type="button" className={`${QUIET_SMALL} w-full`} disabled={!roomForOne} aria-describedby={roomForOne ? undefined : 'seq-dup-reason'} onClick={() => duplicate(open.key)}>{t('build:programs.duplicateDay')}</button>
+              {roomForOne ? null : <p id="seq-dup-reason" className="mt-1.5 text-[0.85rem] text-muted">{t('build:programs.tooMany', { max: PROGRAM_LIMITS.daysMax })}</p>}
             </div>
             <div className="space-y-2">
               <button type="button" className={PRIMARY} onClick={() => setOpenKey(null)}>{t('build:rows.done')}</button>

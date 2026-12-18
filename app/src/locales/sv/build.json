@@ -44,6 +44,26 @@
     "workout": "Passets meny"
   },
   "new": "Ny",
+  "programs": {
+    "append": "Lägg till",
+    "confirm": "Duplicera",
+    "copyFailed": "Passen kunde inte kopieras. Inget ändrades i programmet.",
+    "copying": "Kopierar passen … ({{done}} av {{total}})",
+    "duplicateDay": "Duplicera dagen",
+    "duplicateWeek": "Duplicera veckan",
+    "duplicateWeekTitle": "Duplicera vecka {{n}}",
+    "emptyWeek": "Veckan är tom",
+    "mode": "Det som redan finns i veckan",
+    "newWeek": "Ny vecka ({{n}})",
+    "ownCopies": "Med egna kopior av passen",
+    "ownCopiesHint": "Varje pass kopieras, så du kan ändra vecka {{week}} utan att den här veckan ändras.",
+    "partialError": "{{done}} av {{total}} pass kopierades innan det blev fel. Kopiorna finns bland dina pass (”… (kopia)”). Inget ändrades i programmet.",
+    "replace": "Ersätt",
+    "targetHasDays_one": "Vecka {{week}} har redan {{count}} pass.",
+    "targetHasDays_other": "Vecka {{week}} har redan {{count}} pass.",
+    "to": "Till vecka",
+    "tooMany": "Ett program får ha högst {{max}} dagar."
+  },
   "rows": {
     "addN_one": "Lägg till {{count}} övning",
     "addN_other": "Lägg till {{count}} övningar",

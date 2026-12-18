@@ -68,3 +68,4 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | om dig / profilbild | about you / profile picture | tietoa sinusta / profiilikuva | the bio (≤ 160) and avatar on Kontoinställningar |
 | studio (byggarna på datorn) | studio | studio | the three-pane builder from `lg`: outline · rows · library; in UI text it is never named — the panes are "Översikt" / "Övningsbiblioteket" |
 | varv | round(s) | kierros | one pass through a superset: "Superset A · 3 varv" ↔ "Superset A · 3 rounds" |
+| duplicera | duplicate | monista | a copy as a new thing in your own space — Duplicera dagen / veckan in the program builder, Duplicera on a workout or program; the copy of a workout is named "… (kopia)" by the server |
