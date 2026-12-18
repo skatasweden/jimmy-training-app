@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
-import { canAddDays, weekDays, type DayDraft } from '@/lib/program-days'
+import { useDuplicateWorkout } from '@/hooks/useWorkouts'
+import { apiErrorText } from '@/lib/api-errors'
+import { canAddDays, copyWeek, weekDays, type DayDraft, type DayWorkoutRef } from '@/lib/program-days'
 import { Pills } from '@/components/ui/Pills'
 import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
@@ -131,4 +133,84 @@ export function DuplicateWeekSheet({
     </Sheet>,
     document.body,
   )
+}
+
+/**
+ * Duplicera veckan as a flow (spec 2026-12-18 §8.4), shared by the phone grid and the studio's
+ * outline: `open(week)` shows the sheet; confirming grows the program FIRST when the target is a
+ * new week, then the copies go in as one structural change (the editor's days engine flushes the
+ * meta before the days PUT, so the server already knows the new week).
+ *
+ * With own copies: every distinct live workout of the week is duplicated first, one call at a
+ * time (`POST …/workouts/:id/duplicate`, the existing endpoint); the copies then replace the
+ * workout refs of the new days. A failure stops the flow and changes NO day — the copies made so
+ * far stay among the workouts (named "… (kopia)") and the sheet says so. The flow finishes on the
+ * editor's LATEST drafts and callbacks (a save may have adopted ids meanwhile), and not at all
+ * once the caller is gone.
+ */
+export function useDuplicateWeek({ orgId, drafts, lengthWeeks, onChange, onLengthWeeks, onDone }: {
+  orgId: string
+  drafts: DayDraft[]
+  lengthWeeks: number
+  onChange: (next: DayDraft[], opts?: { structural?: boolean }) => void
+  onLengthWeeks: (n: number) => void
+  /** After the copies went in: the target week (the studio opens it). */
+  onDone?: (to: number) => void
+}): { open: (week: number) => void; sheet: ReactNode } {
+  const { t } = useTranslation(['build', 'common'])
+  const [week, setWeek] = useState<number | null>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const duplicateWorkout = useDuplicateWorkout(orgId)
+  const live = useRef({ drafts, lengthWeeks, onChange, onLengthWeeks, onDone })
+  useLayoutEffect(() => { live.current = { drafts, lengthWeeks, onChange, onLengthWeeks, onDone } })
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+
+  async function confirm(from: number, { to, mode, ownCopies }: DuplicateWeekChoice) {
+    setError(null)
+    let remap: ((w: DayWorkoutRef) => DayWorkoutRef) | undefined
+    if (ownCopies) {
+      const ids = [...new Set(weekDays(live.current.drafts, from).flatMap((d) => (d.workout && !d.workout.deleted ? [d.workout.id] : [])))]
+      const copies = new Map<string, DayWorkoutRef>()
+      for (const [i, id] of ids.entries()) {
+        setProgress({ done: i + 1, total: ids.length })
+        try {
+          const w = await duplicateWorkout.mutateAsync(id)
+          copies.set(id, { id: w.id, name: w.name, est_duration_min: w.est_duration_min, exercise_count: w.rows.length, deleted: false })
+        } catch (err) {
+          if (!mounted.current) return
+          setProgress(null)
+          const what = i > 0 ? t('build:programs.partialError', { done: i, total: ids.length }) : t('build:programs.copyFailed')
+          setError(`${what} ${apiErrorText(err)}`)
+          return
+        }
+        if (!mounted.current) return
+      }
+      setProgress(null)
+      remap = (w) => copies.get(w.id) ?? w
+    }
+    const cur = live.current
+    if (to > cur.lengthWeeks) cur.onLengthWeeks(to)
+    cur.onChange(copyWeek(cur.drafts, from, to, mode, remap), { structural: true })
+    setWeek(null)
+    cur.onDone?.(to)
+  }
+
+  const sheet = week !== null ? (
+    <DuplicateWeekSheet
+      week={week}
+      lengthWeeks={lengthWeeks}
+      drafts={drafts}
+      onCancel={() => { setWeek(null); setError(null) }}
+      onConfirm={(choice) => { void confirm(week, choice) }}
+      busyLabel={progress ? t('build:programs.copying', progress) : null}
+      error={error}
+    />
+  ) : null
+
+  return {
+    open: (w: number) => { setError(null); setWeek(w) },
+    sheet,
+  }
 }
