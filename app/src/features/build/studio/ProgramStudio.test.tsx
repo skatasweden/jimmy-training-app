@@ -166,7 +166,7 @@ describe('the program studio (≥ lg)', () => {
     fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Antal set · Knäböj'), { target: { value: '' } })
     await act(async () => { fireEvent.click(screen.getByTestId('outline-day-title-1')) })
     expect(screen.getByTestId('day-place').textContent).toBe('Dag 1')
-    expect(screen.getByTestId('day-leave-blocked').textContent).toBe('Rätta den markerade övningen innan du byter dag — annars sparas den inte.')
+    expect(screen.getByTestId('day-leave-blocked').textContent).toBe('Rätta den markerade övningen först — annars sparas den inte.')
     expect(screen.getByTestId('studio-row-0').getAttribute('data-selected')).toBe('true')
     expect(h.putRows).not.toHaveBeenCalled()
     // fixed → the switch goes through and the edit is saved on the way out
@@ -241,6 +241,27 @@ describe('the program studio (≥ lg)', () => {
     expect(h.putDays.mock.calls.at(-1)![0].map((d) => d.workout_id)).toEqual(['w9', 'w1'])
     expect(screen.getByTestId('day-title').textContent).toBe('Benpass (kopia)')
     expect(screen.queryByTestId('day-shared')).toBeNull()
+  })
+
+  it('the own copy is made after the pending edit of the shared workout is saved (it carries the edit)', async () => {
+    const order: string[] = []
+    const copy = workout('w9', 'Benpass (kopia)', w1.rows)
+    h.workouts.w9 = copy
+    h.putRows.mockImplementation(async (id, rows) => { order.push(`put:${id}`); return { ...h.workouts[id]!, rows: rows.map((r, position) => ({ id: r.id ?? `n${position}`, position, exercise_id: r.exercise_id, superset_group: null, prescription: r.prescription, exercise: null })) } })
+    h.duplicate.mockImplementation(async (id) => { order.push(`duplicate:${id}`); return copy })
+    renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w1)]))
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Vila (s) · Knäböj'), { target: { value: '150' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Gör en egen kopia för den här dagen' })) })
+    expect(order.slice(0, 2)).toEqual(['put:w1', 'duplicate:w1'])
+    expect(h.putRows.mock.calls[0]![1][0]!.prescription.rest_s).toBe(150)
+  })
+
+  it('no own copy while a row of the shared workout is invalid — the row says why', async () => {
+    renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w1)]))
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Antal set · Knäböj'), { target: { value: '' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Gör en egen kopia för den här dagen' })) })
+    expect(h.duplicate).not.toHaveBeenCalled()
+    expect(screen.getByTestId('day-leave-blocked')).toBeTruthy()
   })
 
   describe('the Pass tab', () => {

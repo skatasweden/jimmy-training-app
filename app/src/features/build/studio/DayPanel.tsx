@@ -102,7 +102,14 @@ export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, on
   async function ownCopy() {
     if (!live) return
     setCopyError(null)
+    // The copy is made from server state: the workout's pending edits are saved first.
+    const open = workoutRef.current
+    if (open && !open.leave()) return
     try {
+      if (open && (await open.flush()) !== 'saved') {
+        setCopyError(t('common:autosave.error'))
+        return
+      }
       const w = await duplicateWorkout.mutateAsync(live.id)
       onDrafts(replaceWorkout(editor.drafts, day.key, { id: w.id, name: w.name, est_duration_min: w.est_duration_min, exercise_count: w.rows.length, deleted: false }), { structural: true })
     } catch (err) {

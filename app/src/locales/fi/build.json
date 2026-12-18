@@ -133,7 +133,7 @@
       "days": "Päivät",
       "deleted": "Treeni on poistettu. Vaihda toiseen treeniin tai poista päivä.",
       "emptyProgram": "Lisää ensimmäinen päivä — valitse treeni oikealta tai luo uusi.",
-      "fixBeforeLeave": "Korjaa korostettu liike ennen kuin vaihdat päivää — muuten sitä ei tallenneta.",
+      "fixBeforeLeave": "Korjaa korostettu liike ensin — muuten sitä ei tallenneta.",
       "loadFailed": "Treeniä ei voitu hakea.",
       "loading": "Haetaan treeniä…",
       "newWorkout": "Uusi treeni ”{{name}}”",
