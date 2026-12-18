@@ -246,4 +246,23 @@ describe('WorkoutRowsBuilder', () => {
     expect(p.sets.map((s) => s.rest_s)).toEqual([120, 120, 180])
     expect(p.rest_s).toBe(90)
   })
+
+  it('at 60 rows "Lägg till" is off with the reason; the gallery never adds past 60', () => {
+    const rows = Array.from({ length: 60 }, (_, i) => draftFromRow(row(`r${i}`, 'e1', 'Knäböj')))
+    render(<Harness initial={rows} />)
+    const add = screen.getByTestId('rows-add') as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    expect(screen.getByText('Ett pass får ha högst 60 övningar.')).toBeTruthy()
+  })
+
+  it('the gallery cannot choose more exercises than the workout has room for', () => {
+    const rows = Array.from({ length: 59 }, (_, i) => draftFromRow(row(`r${i}`, 'e1', 'Knäböj')))
+    render(<Harness initial={rows} />)
+    fireEvent.click(screen.getByTestId('rows-add'))
+    fireEvent.click(tile('Knäböj'))
+    fireEvent.click(tile('Rodd'))
+    const pick = screen.getByTestId('pick-add') as HTMLButtonElement
+    expect(pick.disabled).toBe(true)
+    expect(within(screen.getByTestId('pick-sheet').parentElement!).getByText('Ett pass får ha högst 60 övningar.')).toBeTruthy()
+  })
 })

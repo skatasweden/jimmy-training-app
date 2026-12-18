@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useExerciseImages, type Exercise } from '@/hooks/useExercises'
+import { WORKOUT_LIMITS } from '@/hooks/useWorkouts'
 import type { FromState } from '@/components/ui/BackLink'
 import { prescriptionFromDraft, summarizePrescription, supersetLabels, type RowDraft } from '@/lib/prescription'
 import { Input } from '@/components/ui/Input'
@@ -68,13 +69,21 @@ export function WorkoutRowsBuilder({
     next.splice(to, 0, d!)
     onChange(next, { structural: true })
   }
+  // the server takes at most WORKOUT_LIMITS.rowsMax rows
+  const room = Math.max(0, WORKOUT_LIMITS.rowsMax - drafts.length)
+  const tooMany = t('build:rows.tooMany', { max: WORKOUT_LIMITS.rowsMax })
   function addMany(list: Exercise[]) {
     setPicking(false)
     if (list.length === 0) return
-    onChange([...drafts, ...list.map(starterDraft)], { structural: true })
+    onChange([...drafts, ...list.slice(0, room).map(starterDraft)], { structural: true })
   }
 
-  const addButton = <button type="button" onClick={() => setPicking(true)} className={START_SMALL} data-testid="rows-add"><PlusIcon size={16} />{t('workouts:rows.add')}</button>
+  const addButton = (
+    <span className="flex flex-col items-end gap-1">
+      <button type="button" onClick={() => setPicking(true)} disabled={room === 0} title={room === 0 ? tooMany : undefined} className={START_SMALL} data-testid="rows-add"><PlusIcon size={16} />{t('workouts:rows.add')}</button>
+      {room === 0 ? <span className="text-[0.82rem] text-muted">{tooMany}</span> : null}
+    </span>
+  )
 
   return (
     <section className="space-y-3" aria-labelledby="woRows">
@@ -116,7 +125,7 @@ export function WorkoutRowsBuilder({
         />
       )}
 
-      {picking ? createPortal(<PickSheet orgId={orgId} onClose={() => setPicking(false)} onAdd={addMany} />, document.body) : null}
+      {picking ? createPortal(<PickSheet orgId={orgId} room={room} tooMany={tooMany} onClose={() => setPicking(false)} onAdd={addMany} />, document.body) : null}
 
       {open ? createPortal(
         <Sheet label={exName({ id: open.exercise_id, name: open.exercise?.name ?? '—' })} closeLabel={t('common:actions.close')} onClose={() => setOpenKey(null)}>
@@ -147,7 +156,7 @@ export function WorkoutRowsBuilder({
 }
 
 /** THE gallery in a sheet: tap pictures to choose them (numbered in the order tapped), then one green "Lägg till N övningar". */
-function PickSheet({ orgId, onClose, onAdd }: { orgId: string; onClose: () => void; onAdd: (list: Exercise[]) => void }) {
+function PickSheet({ orgId, room, tooMany, onClose, onAdd }: { orgId: string; room: number; tooMany: string; onClose: () => void; onAdd: (list: Exercise[]) => void }) {
   const { t } = useTranslation(['build', 'common'])
   const [chosen, setChosen] = useState<Exercise[]>([])
   const toggle = (ex: Exercise) => setChosen((c) => (c.some((x) => x.id === ex.id) ? c.filter((x) => x.id !== ex.id) : [...c, ex]))
@@ -157,7 +166,8 @@ function PickSheet({ orgId, onClose, onAdd }: { orgId: string; onClose: () => vo
         <ExerciseGallery orgId={orgId} mode="pick" selected={chosen.map((x) => x.id)} onToggle={toggle} />
       </div>
       <div className="pointer-events-none sticky bottom-0 -mx-5 -mb-[calc(1.5rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-paper via-paper to-transparent px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-6">
-        <button type="button" disabled={chosen.length === 0} onClick={() => onAdd(chosen)} className={`${PRIMARY} pointer-events-auto shadow-dock`} data-testid="pick-add">
+        {chosen.length > room ? <p role="alert" className="mb-2 text-center text-[0.88rem] font-medium text-danger">{tooMany}</p> : null}
+        <button type="button" disabled={chosen.length === 0 || chosen.length > room} onClick={() => onAdd(chosen)} className={`${PRIMARY} pointer-events-auto shadow-dock`} data-testid="pick-add">
           {chosen.length ? t('build:rows.addN', { count: chosen.length }) : t('build:rows.chooseSome')}
         </button>
       </div>

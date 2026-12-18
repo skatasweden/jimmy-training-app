@@ -49,7 +49,7 @@ function Harness({ rows }: { rows: WorkoutRow[] }) {
   const editor = {
     workout: w, values: {} as WorkoutEditor['values'], drafts, error: null, rowErrors: {}, status: 'saved',
     onValues: () => {}, onDrafts: (next: RowDraft[], opts?: { structural?: boolean }) => { calls.push({ drafts: next, structural: !!opts?.structural }); setDrafts(next) },
-    flushAll: () => {}, onDelete: async () => true, onDuplicate: async () => {}, actionError: null, deleting: false, duplicating: false,
+    flushAll: async () => 'saved' as const, onDelete: async () => true, onDuplicate: async () => {}, actionError: null, deleting: false, duplicating: false,
     cover: { busy: false, upload: async () => {}, remove: async () => {} },
   } satisfies WorkoutEditor
   return (

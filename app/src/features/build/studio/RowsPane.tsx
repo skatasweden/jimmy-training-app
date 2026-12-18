@@ -3,7 +3,7 @@ import { useDndMonitor, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import { useExerciseImages, type Exercise } from '@/hooks/useExercises'
 import { useExerciseName } from '@/hooks/useExerciseName'
-import type { Workout } from '@/hooks/useWorkouts'
+import { WORKOUT_LIMITS, type Workout } from '@/hooks/useWorkouts'
 import type { CoachStep } from '@/hooks/useSessions'
 import { useActiveOrg } from '@/lib/org-context'
 import { supersetLabels, tempKey, type RowDraft } from '@/lib/prescription'
@@ -88,12 +88,19 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
   const nameOf = (d: RowDraft) => (d.exercise ? exName({ id: d.exercise_id, name: d.exercise.name }) : '—')
 
   const structural = (next: RowDraft[]) => editorRef.current.onDrafts(next, { structural: true })
+  /** Room for one more row? The server takes at most WORKOUT_LIMITS.rowsMax. */
+  const hasRoom = () => editorRef.current.drafts.length < WORKOUT_LIMITS.rowsMax
+  const full = drafts.length >= WORKOUT_LIMITS.rowsMax ? t('build:rows.tooMany', { max: WORKOUT_LIMITS.rowsMax }) : null
 
   // ---- the library adds into this pane ----
   const anchorKey = ordered.length ? ordered[ordered.length - 1]! : null
   const anchorDraft = anchorKey ? drafts.find((d) => d.key === anchorKey) ?? null : null
+  // The library re-renders when the active editor changes, so it depends on which exercises are in
+  // the workout — never on the drafts themselves, which change on every keystroke.
+  const exerciseKey = [...new Set(drafts.map((d) => d.exercise_id))].sort().join('\n')
   const active = useMemo<ActiveEditor>(() => {
     const add = (after: string | null, ex: Exercise) => {
+      if (!hasRoom()) return
       const d = starterDraft(ex)
       structural(insertAfter(editorRef.current.drafts, after, [d]))
       setMenuKey(null)
@@ -104,14 +111,15 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
       insertAfter: (rowKey, ex) => add(rowKey, ex),
       swap: (rowKey, ex) => structural(editorRef.current.drafts.map((d) => (d.key === rowKey ? swapExercise(d, ex) : d))),
       anchorName: anchorDraft ? nameOf(anchorDraft) : null,
-      exerciseIds: new Set(drafts.map((d) => d.exercise_id)),
+      exerciseIds: new Set(exerciseKey ? exerciseKey.split('\n') : []),
+      full,
       rowName: (rowKey) => {
         const d = editorRef.current.drafts.find((x) => x.key === rowKey)
         return d ? nameOf(d) : '—'
       },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drafts, anchorKey, anchorDraft?.exercise_id, exName])
+  }, [exerciseKey, full, anchorKey, anchorDraft?.exercise_id, exName])
   useRegisterEditor(active)
 
   // selecting another row (or removing it) leaves "similar to" / "swap" for the row it was about
@@ -173,12 +181,14 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
   }
   /** A library item dropped at `index` of the rows (Track D): a new row there, selected — like "+". */
   function dropAt(index: number, ex: Exercise) {
+    if (!hasRoom()) return
     const d = starterDraft(ex)
     structural(insertAt(editorRef.current.drafts, index, d))
     setMenuKey(null)
     setSel(selectOnly(d.key))
   }
   function duplicate(d: RowDraft) {
+    if (!hasRoom()) return
     const { id: _id, ...rest } = d
     const copy: RowDraft = { ...rest, key: tempKey() }
     structural(insertAfter(editorRef.current.drafts, d.key, [copy]))
@@ -314,6 +324,7 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
                     selected={ordered.includes(d.key)}
                     expanded={sel.expanded === d.key}
                     menuOpen={menuKey === d.key}
+                    full={full}
                     error={editor.rowErrors[d.key] ?? null}
                     step={stepFor(d)}
                     exerciseHref={d.exercise && !d.exercise.deleted ? exerciseHref(d.exercise_id) : null}

@@ -6,8 +6,8 @@ export interface AutosaveController<T> {
   status: AutosaveStatus
   /** Debounced save of the current draft — call on every text edit. */
   schedule: () => void
-  /** Save now — structural changes (add/remove/reorder/pick) and field blur. */
-  flush: () => Promise<void>
+  /** Save now — structural changes (add/remove/reorder/pick) and field blur. Resolves to how it ended. */
+  flush: () => Promise<AutosaveStatus>
   /** Re-run a failed save (the chip's "Försök igen"). */
   retry: () => void
   /**
@@ -50,11 +50,11 @@ export function useAutosave<T>(opts: {
   saveRef.current = opts.save
   const dirtyRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const inFlightRef = useRef<Promise<void> | null>(null)
+  const inFlightRef = useRef<Promise<AutosaveStatus> | null>(null)
   const queuedRef = useRef(false)
   const lastSavedRef = useRef<string | null>(opts.initial === undefined ? null : JSON.stringify(opts.initial))
 
-  const run = useCallback((): Promise<void> => {
+  const run = useCallback((): Promise<AutosaveStatus> => {
     if (inFlightRef.current) {
       queuedRef.current = true
       return inFlightRef.current
@@ -62,32 +62,34 @@ export function useAutosave<T>(opts: {
     const payload = serializeRef.current()
     if (payload === null) {
       setStatus('invalid')
-      return Promise.resolve()
+      return Promise.resolve('invalid')
     }
     const fingerprint = JSON.stringify(payload)
     if (fingerprint === lastSavedRef.current) {
       dirtyRef.current = false
       setStatus('saved')
-      return Promise.resolve()
+      return Promise.resolve('saved')
     }
     setStatus('saving')
-    const p = (async () => {
+    const p = (async (): Promise<AutosaveStatus> => {
       try {
         await saveRef.current(payload)
         lastSavedRef.current = fingerprint
         inFlightRef.current = null
         if (queuedRef.current) {
           queuedRef.current = false
-          await run()
-        } else {
-          dirtyRef.current = false
-          setStatus('saved')
+          return await run()
         }
+        dirtyRef.current = false
+        setStatus('saved')
+        return 'saved'
       } catch {
         // The draft stays dirty so blur/unmount/retry try again; details are not surfaced (G8).
         inFlightRef.current = null
         queuedRef.current = false
-        setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error')
+        const failed = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error'
+        setStatus(failed)
+        return failed
       }
     })()
     inFlightRef.current = p
@@ -109,7 +111,7 @@ export function useAutosave<T>(opts: {
     }, delayMs)
   }, [delayMs, run])
 
-  const flush = useCallback((): Promise<void> => {
+  const flush = useCallback((): Promise<AutosaveStatus> => {
     if (timerRef.current) {
       clearTimeout(timerRef.current)
       timerRef.current = null

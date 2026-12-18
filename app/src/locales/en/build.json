@@ -72,7 +72,8 @@
     "empty": "No exercises in the workout yet. Choose them from the pictures.",
     "openExercise": "Show the exercise",
     "pick": "Choose exercises",
-    "pickTitle": "Choose exercises"
+    "pickTitle": "Choose exercises",
+    "tooMany": "A workout can have at most {{max}} exercises."
   },
   "studio": {
     "drag": {
@@ -133,6 +134,7 @@
       "days": "Days",
       "deleted": "The workout was deleted. Switch to another workout, or remove the day.",
       "emptyProgram": "Add the first day — pick a workout on the right, or create a new one.",
+      "fixBeforeLeave": "Fix the highlighted exercise first — otherwise it is not saved.",
       "loadFailed": "The workout could not be loaded.",
       "loading": "Loading the workout…",
       "newWorkout": "New workout “{{name}}”",

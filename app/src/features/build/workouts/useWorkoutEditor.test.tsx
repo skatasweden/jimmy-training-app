@@ -78,4 +78,23 @@ describe('useWorkoutEditor', () => {
       vi.useRealTimers()
     }
   })
+
+  it('typing during an in-flight save never makes a new row adopt another row\'s server id', async () => {
+    const two: Workout = { ...workout, rows: [workout.rows[0]!, { ...workout.rows[0]!, id: 'rC', position: 1 }] }
+    let release!: () => void
+    putRows.mockImplementationOnce((rows) => new Promise((res) => { release = () => res(serverAnswer(rows)) }))
+    const { result } = renderHook(() => useWorkoutEditor(two), { wrapper })
+    const X = { ...starterDraft({ id: 'e2', name: 'X', load_type: 'weight' }), key: 'kX' }
+    const Y = { ...starterDraft({ id: 'e3', name: 'Y', load_type: 'weight' }), key: 'kY' }
+    // "+" X after A — save 1 in flight.
+    act(() => { const d = result.current.drafts; result.current.onDrafts([d[0]!, X, d[1]!], { structural: true }) })
+    // "+" Y after X — queued behind save 1.
+    act(() => { const d = result.current.drafts; result.current.onDrafts([d[0]!, d[1]!, Y, d[2]!], { structural: true }) })
+    // Typing in Y while save 1 is still in flight.
+    act(() => { result.current.onDrafts(result.current.drafts.map((d) => (d.key === 'kY' ? { ...d, notes: 'x' } : d))) })
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 10)) })
+    expect(result.current.drafts.find((d) => d.key === 'kX')!.id).toBe('r9')
+    const ids = putRows.mock.calls.at(-1)![0].map((r) => r.id)
+    expect(ids).toEqual(['r1', 'r9', undefined, 'rC'])
+  })
 })

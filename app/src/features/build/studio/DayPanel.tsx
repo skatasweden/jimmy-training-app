@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type MutableRefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
@@ -7,6 +7,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import { useDuplicateWorkout, useWorkout, workoutRowsMutationKey, type Workout } from '@/hooks/useWorkouts'
+import { validateDraft } from '@/lib/prescription'
 import { useContentName } from '@/hooks/useContentName'
 import type { AutosaveStatus } from '@/hooks/useAutosave'
 import { canAddDays, duplicateDay, type DayDraft } from '@/lib/program-days'
@@ -24,6 +25,17 @@ import { replaceWorkout, sharedCount, type Cell } from './program-target'
 import { RowsPane, selectOnly, useRowSelection } from './RowsPane'
 import { WARNING_FIELD } from './WorkoutOutline'
 
+/** What the studio holds of the open day's workout editor. */
+export interface DayWorkoutHandle {
+  /** Save everything now; resolves to how it ended. */
+  flush: () => Promise<AutosaveStatus>
+  /**
+   * May the day be left (another day, another workout, another view)? false = a row is invalid
+   * and would not be saved: that row is selected and the reason shown — never dropped silently.
+   */
+  leave: () => boolean
+}
+
 /** A 40px quiet pill — the studio's pointer-first size (spec 2026-12-18 §4.4). */
 const TOOL = 'inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full bg-paper-2 px-4 text-[0.88rem] font-medium text-ink transition-colors duration-150 hover:bg-paper-3 disabled:cursor-not-allowed disabled:opacity-40'
 const LINK = 'inline-flex min-h-[40px] items-center text-[0.9rem] font-medium text-accent underline underline-offset-4 hover:text-ink'
@@ -35,7 +47,7 @@ const LINK = 'inline-flex min-h-[40px] items-center text-[0.9rem] font-medium te
  * workout studio's own rows (`DayWorkout`), so the library adds straight into it. Day fields write
  * through the program's days engine (debounced); the rows through the workout's own engine.
  */
-export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, flushRef }: {
+export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, onLeft, workoutRef }: {
   editor: ProgramEditor
   day: DayDraft
   /** "Dag 3" or "Vecka 3, onsdag". */
@@ -44,7 +56,9 @@ export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, fl
   /** Byt pass: the Pass tab replaces this day's workout. */
   onReplace: () => void
   onStatus: (s: AutosaveStatus) => void
-  flushRef: MutableRefObject<(() => void) | null>
+  /** The day's workout editor closed: its last save — the studio's chip follows it (and retries it). */
+  onLeft: (flush: () => Promise<AutosaveStatus>) => void
+  workoutRef: MutableRefObject<DayWorkoutHandle | null>
 }) {
   const { t } = useTranslation(['build', 'programs', 'common'])
   const { orgId } = useActiveOrg()
@@ -88,7 +102,14 @@ export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, fl
   async function ownCopy() {
     if (!live) return
     setCopyError(null)
+    // The copy is made from server state: the workout's pending edits are saved first.
+    const open = workoutRef.current
+    if (open && !open.leave()) return
     try {
+      if (open && (await open.flush()) !== 'saved') {
+        setCopyError(t('common:autosave.error'))
+        return
+      }
       const w = await duplicateWorkout.mutateAsync(live.id)
       onDrafts(replaceWorkout(editor.drafts, day.key, { id: w.id, name: w.name, est_duration_min: w.est_duration_min, exercise_count: w.rows.length, deleted: false }), { structural: true })
     } catch (err) {
@@ -153,7 +174,7 @@ export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, fl
       </form>
 
       {live ? (
-        <DayWorkout key={live.id} workoutId={live.id} linkState={linkState} onStatus={onStatus} flushRef={flushRef} />
+        <DayWorkout key={live.id} workoutId={live.id} linkState={linkState} onStatus={onStatus} onLeft={onLeft} workoutRef={workoutRef} />
       ) : !workout ? (
         <p className="mt-6 px-1 text-[0.92rem] text-muted" data-testid="day-rest">{t('build:studio.program.restNoExercises')}</p>
       ) : null}
@@ -168,11 +189,12 @@ export function DayPanel({ editor, day, place, onSelect, onReplace, onStatus, fl
  * from the cache until the save has landed ("Sparar …"), so a later edit never sends a list
  * without the in-flight change.
  */
-function DayWorkout({ workoutId, linkState, onStatus, flushRef }: {
+function DayWorkout({ workoutId, linkState, onStatus, onLeft, workoutRef }: {
   workoutId: string
   linkState: { from: FromState }
   onStatus: (s: AutosaveStatus) => void
-  flushRef: MutableRefObject<(() => void) | null>
+  onLeft: (flush: () => Promise<AutosaveStatus>) => void
+  workoutRef: MutableRefObject<DayWorkoutHandle | null>
 }) {
   const { t } = useTranslation('build')
   const { orgId } = useActiveOrg()
@@ -186,15 +208,16 @@ function DayWorkout({ workoutId, linkState, onStatus, flushRef }: {
   if (!ready) body = <p className="text-[0.92rem] text-muted" role="status" data-testid="day-workout-saving">{t('build:studio.program.saving')}</p>
   else if (q.isLoading) body = <p className="text-[0.92rem] text-muted" role="status">{t('build:studio.program.loading')}</p>
   else if (!q.data) body = <p className="text-[0.92rem] text-danger" role="alert">{t('build:studio.program.loadFailed')}</p>
-  else return <DayWorkoutLoaded key={q.data.id} workout={q.data} linkState={linkState} onStatus={onStatus} flushRef={flushRef} />
+  else return <DayWorkoutLoaded key={q.data.id} workout={q.data} linkState={linkState} onStatus={onStatus} onLeft={onLeft} workoutRef={workoutRef} />
   return <div className="mt-10">{body}</div>
 }
 
-function DayWorkoutLoaded({ workout, linkState, onStatus, flushRef }: {
+function DayWorkoutLoaded({ workout, linkState, onStatus, onLeft, workoutRef }: {
   workout: Workout
   linkState: { from: FromState }
   onStatus: (s: AutosaveStatus) => void
-  flushRef: MutableRefObject<(() => void) | null>
+  onLeft: (flush: () => Promise<AutosaveStatus>) => void
+  workoutRef: MutableRefObject<DayWorkoutHandle | null>
 }) {
   const { t } = useTranslation(['build', 'workouts'])
   const href = useOrgHref()
@@ -204,19 +227,38 @@ function DayWorkoutLoaded({ workout, linkState, onStatus, flushRef }: {
   const saved = editor.status === 'saved'
   const totals = totalsView(workout.coach, editor.drafts.length)
   const warnings = saved ? warningsByKey(workout, editor.drafts) : []
+  const [blocked, setBlocked] = useState(false)
+  const invalid = Object.keys(editor.rowErrors).length > 0
+  if (blocked && !invalid) setBlocked(false)
 
   // the top bar's chip and its retry speak for this workout too
   useEffect(() => { onStatus(editor.status) }, [editor.status, onStatus])
-  useEffect(() => () => onStatus('saved'), [onStatus])
-  const flush = editor.flushAll
+  const editorRef = useRef(editor)
+  useLayoutEffect(() => { editorRef.current = editor })
+  // closing: this workout's last save is handed to the studio, whose chip follows it to the end
+  useEffect(() => () => {
+    onStatus('saved')
+    onLeft(editorRef.current.flushAll)
+  }, [onStatus, onLeft])
   useLayoutEffect(() => {
-    flushRef.current = flush
-    return () => { if (flushRef.current === flush) flushRef.current = null }
-  })
+    const handle: DayWorkoutHandle = {
+      flush: () => editorRef.current.flushAll(),
+      leave: () => {
+        const bad = editorRef.current.drafts.find((d) => validateDraft(d))
+        if (!bad) return true
+        setBlocked(true)
+        setSel(selectOnly(bad.key, { name: true }))
+        return false
+      },
+    }
+    workoutRef.current = handle
+    return () => { if (workoutRef.current === handle) workoutRef.current = null }
+  }, [workoutRef, setSel])
 
   return (
     <div className="mt-8 pt-6" onBlur={editor.flushAll} data-testid="day-workout">
       {editor.actionError ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{editor.actionError}</p> : null}
+      {blocked ? <p role="alert" className="mb-4 text-[0.9rem] font-medium text-danger" data-testid="day-leave-blocked">{t('build:studio.program.fixBeforeLeave')}</p> : null}
       <RowsPane
         editor={editor}
         workout={workout}

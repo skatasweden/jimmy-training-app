@@ -100,4 +100,20 @@ describe('useProgramEditor', () => {
       vi.useRealTimers()
     }
   })
+
+  it('typing during an in-flight save never makes a new day adopt another day\'s server id', async () => {
+    const two: Program = { ...program, days: [day('d1', 1, 1), day('dC', 1, 5)] }
+    let release!: () => void
+    putDays.mockImplementationOnce((days) => new Promise((res) => { release = () => res(serverAnswer(days)) }))
+    const { result } = renderHook(() => useProgramEditor(two), { wrapper })
+    const X = { ...newWorkoutDraft(summary, { week_number: 1, weekday: 2 }), key: 'kX' }
+    const Y = { ...newWorkoutDraft(summary, { week_number: 1, weekday: 3 }), key: 'kY' }
+    act(() => { const d = result.current.drafts; result.current.onDrafts([d[0]!, X, d[1]!], { structural: true }) })
+    act(() => { const d = result.current.drafts; result.current.onDrafts([d[0]!, d[1]!, Y, d[2]!], { structural: true }) })
+    act(() => { result.current.onDrafts(result.current.drafts.map((d) => (d.key === 'kY' ? { ...d, notes: 'x' } : d))) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); release(); await new Promise((r) => setTimeout(r, 10)) })
+    expect(result.current.drafts.find((d) => d.key === 'kX')!.id).toBe('d9')
+    const ids = putDays.mock.calls.at(-1)![0].map((d) => d.id)
+    expect(ids).toEqual(['d1', 'd9', undefined, 'dC'])
+  })
 })

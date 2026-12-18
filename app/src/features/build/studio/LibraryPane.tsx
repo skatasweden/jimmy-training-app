@@ -59,7 +59,8 @@ export function LibraryPane({ disabledReason }: { disabledReason?: string | null
   const offerCreate = !!q && !hasExactName(all, q)
   const more = sheetFilterCount(f)
   const swapping = mode.kind === 'swap'
-  const blocked = disabledReason ?? (editor ? null : t('build:studio.library.noEditor'))
+  // a swap replaces a row, so a full workout still swaps; adding waits for room
+  const blocked = disabledReason ?? (!editor ? t('build:studio.library.noEditor') : swapping ? null : editor.full)
   const rowName = mode.kind === 'browse' ? null : editor?.rowName(mode.rowKey) ?? null
 
   function choose(ex: Exercise) {

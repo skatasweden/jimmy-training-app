@@ -72,7 +72,8 @@
     "empty": "Inga övningar i passet än. Välj dem bland bilderna.",
     "openExercise": "Visa övningen",
     "pick": "Välj övningar",
-    "pickTitle": "Välj övningar"
+    "pickTitle": "Välj övningar",
+    "tooMany": "Ett pass får ha högst {{max}} övningar."
   },
   "studio": {
     "drag": {
@@ -133,6 +134,7 @@
       "days": "Dagar",
       "deleted": "Passet är borttaget. Byt till ett annat pass, eller ta bort dagen.",
       "emptyProgram": "Lägg till den första dagen — välj ett pass till höger, eller skapa ett nytt.",
+      "fixBeforeLeave": "Rätta den markerade övningen först — annars sparas den inte.",
       "loadFailed": "Passet kunde inte hämtas.",
       "loading": "Laddar passet…",
       "newWorkout": "Nytt pass ”{{name}}”",

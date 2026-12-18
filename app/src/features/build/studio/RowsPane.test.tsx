@@ -42,7 +42,7 @@ function Harness({ rows }: { rows: WorkoutRow[] }) {
   const editor = {
     workout: w, values: {} as WorkoutEditor['values'], drafts, error: null, rowErrors: {}, status: 'saved',
     onValues: () => {}, onDrafts: (next: RowDraft[], opts?: { structural?: boolean }) => { calls.push({ drafts: next, structural: !!opts?.structural }); setDrafts(next) },
-    flushAll: () => {}, onDelete: async () => true, onDuplicate: async () => {}, actionError: null, deleting: false, duplicating: false,
+    flushAll: async () => 'saved' as const, onDelete: async () => true, onDuplicate: async () => {}, actionError: null, deleting: false, duplicating: false,
     cover: { busy: false, upload: async () => {}, remove: async () => {} },
   } satisfies WorkoutEditor
   return (
@@ -169,6 +169,30 @@ describe('RowsPane (the studio middle)', () => {
     expect(within(screen.getByTestId('compact-1')).getByText('Skriven via API')).toBeTruthy()
     fireEvent.click(within(screen.getByTestId('compact-0')).getByTestId('row-summary'))
     expect(screen.getByTestId('row-expanded-0')).toBeTruthy()
+  })
+
+  it('a row whose sets carry their own rest (API-written) shows and edits that rest; differing rests show the row as varied', () => {
+    const perSet = row('r1', 'Knäböj', null, { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }] })
+    const mixed = row('r2', 'Rodd', null, { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 90 }] })
+    render(<Harness rows={[perSet, mixed]} />)
+    const line = within(screen.getByTestId('compact-0'))
+    expect((line.getByLabelText('Vila (s) · Knäböj') as HTMLInputElement).value).toBe('60')
+    fireEvent.change(line.getByLabelText('Vila (s) · Knäböj'), { target: { value: '120' } })
+    expect(rowFromDraft(latest().drafts[0]!).prescription.sets.map((x) => x.rest_s)).toEqual([120, 120])
+    expect(within(screen.getByTestId('compact-1')).getByTestId('row-summary')).toBeTruthy()
+    expect(within(screen.getByTestId('compact-1')).queryByLabelText('Vila (s) · Rodd')).toBeNull()
+  })
+
+  it('typing in a row keeps the active editor the same object (the library does not re-render per keystroke)', () => {
+    render(<Harness rows={three()} />)
+    const before = active
+    expect(before).not.toBeNull()
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Vila (s) · Knäböj'), { target: { value: '120' } })
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Reps · Knäböj'), { target: { value: '8' } })
+    expect(active).toBe(before)
+    act(() => { active!.insert(exercise('x9', 'Utfall')) })
+    expect(active).not.toBe(before)
+    expect(active!.exerciseIds.has('x9')).toBe(true)
   })
 
   it('an empty workout shows the one calm sentence', () => {
