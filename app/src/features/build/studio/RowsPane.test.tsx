@@ -147,6 +147,20 @@ describe('RowsPane (the studio middle)', () => {
     expect(screen.getByTestId('studio-row-1').dataset.selected).toBeUndefined()
   })
 
+  it('a click on a row\'s body focuses the row, so its keys work next (Alt+↓, Delete); Shift-click selects no page text', () => {
+    render(<Harness rows={three()} />)
+    fireEvent.click(screen.getByTestId('compact-0'))
+    expect(document.activeElement).toBe(nameButton(0))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', altKey: true })
+    expect(names()).toEqual(['Rodd', 'Knäböj', 'Bänkpress'])
+    const shiftDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true })
+    screen.getByTestId('compact-2').dispatchEvent(shiftDown)
+    expect(shiftDown.defaultPrevented).toBe(true)
+    const plainDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    screen.getByTestId('compact-2').dispatchEvent(plainDown)
+    expect(plainDown.defaultPrevented).toBe(false)
+  })
+
   it('a varied row shows its summary; a row the API wrote in another shape says so', () => {
     const varied = row('r1', 'Knäböj', null, { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 3, load: { kind: 'kg', value: 90 } }], rest_s: 120 })
     const raw = row('r2', 'Rodd', null, { sets: [{ time_s: 600, load: { kind: 'zone', value: 2 } }, { distance_m: 400, load: { kind: 'zone', value: 4 } }] })

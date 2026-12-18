@@ -97,6 +97,12 @@ export function StudioRow(p: StudioRowProps) {
     const el = e.target as HTMLElement
     if (el.closest('input,textarea,a,[role="group"],button:not([data-row-name])')) return
     p.onSelect({ shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey })
+    // the row's keys (↑/↓, Alt+↑/↓, Enter, Delete) live on its name button: a click on the body gives it the focus
+    e.currentTarget.querySelector<HTMLElement>('[data-row-name]')?.focus({ preventScroll: true })
+  }
+  /** Shift-click selects rows, never the page's text between them. */
+  function onRowMouseDown(e: MouseEvent<HTMLDivElement>) {
+    if (e.shiftKey && !(e.target as HTMLElement).closest('input,textarea')) e.preventDefault()
   }
   function onFocus(e: FocusEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('[data-row-name]')) return
@@ -109,6 +115,7 @@ export function StudioRow(p: StudioRowProps) {
     <div
       className={`group relative my-1 rounded-control border-l-[3px] py-2 pl-3 pr-1 transition-colors duration-150 ${p.inRun ? 'border-accent' : 'border-transparent'} ${p.selected ? 'bg-paper-2' : 'hover:bg-paper/60'}`}
       onClick={onRowClick}
+      onMouseDown={onRowMouseDown}
       onFocus={onFocus}
       data-row-key={d.key}
       data-selected={p.selected || undefined}
