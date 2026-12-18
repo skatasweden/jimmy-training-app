@@ -6,19 +6,17 @@ import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
 import type { FromState } from '@/components/ui/BackLink'
 import { canAddDays, cellKey, dayTitle, duplicateDay, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, type DayDraft } from '@/lib/program-days'
-import { Pills } from '@/components/ui/Pills'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
 import { PlusIcon } from '@/features/train/session/icons'
 import { SectionHead } from '../ui'
-import { NumberInput } from '@/components/ui/NumberInput'
 import { DayFields } from './DayFields'
+import { DayMoveFields } from './DayMoveFields'
 import { WorkoutPicker } from './WorkoutPicker'
 import { CopyIcon, useDuplicateWeek } from './DuplicateWeekSheet'
 import { useContentName } from '@/hooks/useContentName'
 
 type Cell = { week_number: number; weekday: number }
-const WEEKDAY_KEYS = WEEKDAYS.map(String) as unknown as readonly ('1' | '2' | '3' | '4' | '5' | '6' | '7')[]
 
 /**
  * The weekly-mode editor: a week × ISO-weekday grid of hairline cells (DESIGN_SYSTEM "weekly
@@ -276,23 +274,10 @@ function DayEditor({
 }) {
   const names = useContentName()
   const { t } = useTranslation(['programs', 'common'])
-  const [weekText, setWeekText] = useState(String(draft.week_number ?? 1))
-  const week = draft.week_number ?? 1
-  const weekday = draft.weekday ?? 1
   const meta: string[] = []
   if (draft.workout) {
     meta.push(t('programs:days.exercises', { count: draft.workout.exercise_count }))
     if (draft.workout.est_duration_min) meta.push(t('programs:days.minutes', { n: draft.workout.est_duration_min }))
-  }
-
-  function commitWeek(raw: string) {
-    const n = Math.round(Number(raw.trim()))
-    if (!Number.isFinite(n) || n < 1 || n > lengthWeeks) {
-      setWeekText(String(week))
-      return
-    }
-    setWeekText(String(n))
-    if (n !== week) onMoveToCell({ week_number: n, weekday })
   }
 
   return (
@@ -305,22 +290,7 @@ function DayEditor({
         ) : null}
       </div>
 
-      <div className="grid gap-5 md:grid-cols-[120px_1fr]">
-        <div className="block">
-          <label htmlFor={`day-${draft.key}-week`} className="mb-2 block text-[0.95rem] font-medium text-ink">{t('programs:days.week')}</label>
-          <NumberInput id={`day-${draft.key}-week`} mode="numeric" maxLength={2} value={weekText} onChange={(e) => setWeekText(e.target.value)} onBlur={(e) => commitWeek(e.target.value)} />
-        </div>
-        <div className="block">
-          <span className="mb-2 block text-[0.95rem] font-medium text-ink">{t('programs:days.weekday')}</span>
-          <Pills
-            options={WEEKDAY_KEYS}
-            value={String(weekday) as (typeof WEEKDAY_KEYS)[number]}
-            onChange={(v) => { if (v) onMoveToCell({ week_number: week, weekday: Number(v) }) }}
-            label={t('programs:days.weekday')}
-            render={(v) => t(`programs:weekdayShort.${v}`)}
-          />
-        </div>
-      </div>
+      <DayMoveFields draft={draft} lengthWeeks={lengthWeeks} onMoveToCell={onMoveToCell} />
 
       <DayFields draft={draft} onChange={onChange} error={error} />
       <div className="flex gap-2">
