@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
-import type { WorkoutSummary } from '@/hooks/useWorkouts'
+import { useDuplicateWorkout, type WorkoutSummary } from '@/hooks/useWorkouts'
+import { apiErrorText } from '@/lib/api-errors'
 import type { FromState } from '@/components/ui/BackLink'
-import { canAddDays, cellKey, copyWeek, dayTitle, duplicateDay, followAdoptedKey, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, type DayDraft } from '@/lib/program-days'
+import { canAddDays, cellKey, copyWeek, dayTitle, duplicateDay, followAdoptedKey, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, weekDays, type DayDraft, type DayWorkoutRef } from '@/lib/program-days'
 import { Pills } from '@/components/ui/Pills'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
@@ -62,6 +63,15 @@ export function WeeklyGridEditor({
     if (k !== selectedKey) setSelectedKey(k)
   }
   const [dupWeek, setDupWeek] = useState<number | null>(null)
+  const [dupProgress, setDupProgress] = useState<{ done: number; total: number } | null>(null)
+  const [dupError, setDupError] = useState<string | null>(null)
+  const duplicateWorkout = useDuplicateWorkout(orgId)
+  // The own-copies flow awaits several calls: it finishes on the editor's LATEST drafts and
+  // callbacks (a save may have adopted ids meanwhile), and not at all once the grid is gone.
+  const live = useRef({ drafts, lengthWeeks, onChange, onLengthWeeks })
+  useLayoutEffect(() => { live.current = { drafts, lengthWeeks, onChange, onLengthWeeks } })
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const byCell = groupByCell(drafts)
   const weeks = Array.from({ length: Math.max(1, lengthWeeks) }, (_, i) => i + 1)
   const selected = selectedKey ? drafts.find((d) => d.key === selectedKey) ?? null : null
@@ -130,11 +140,43 @@ export function WeeklyGridEditor({
    * Duplicera veckan (spec 2026-12-18 §8.4): a new target week grows the program FIRST, then the
    * copies go in as one structural change (the editor's days engine flushes the meta before the
    * days PUT, so the server already knows the new week).
+   *
+   * With own copies: every distinct live workout of the week is duplicated first, one call at a
+   * time (`POST …/workouts/:id/duplicate`, the existing endpoint); the copies then replace the
+   * workout refs of the new days. A failure stops the flow and changes NO day — the copies made
+   * so far stay among the workouts (named "… (kopia)") and the sheet says so.
    */
-  function confirmDuplicateWeek(from: number, { to, mode }: DuplicateWeekChoice) {
-    if (to > lengthWeeks) onLengthWeeks(to)
-    onChange(copyWeek(drafts, from, to, mode), { structural: true })
+  async function confirmDuplicateWeek(from: number, { to, mode, ownCopies }: DuplicateWeekChoice) {
+    setDupError(null)
+    let remap: ((w: DayWorkoutRef) => DayWorkoutRef) | undefined
+    if (ownCopies) {
+      const ids = [...new Set(weekDays(live.current.drafts, from).flatMap((d) => (d.workout && !d.workout.deleted ? [d.workout.id] : [])))]
+      const copies = new Map<string, DayWorkoutRef>()
+      for (const [i, id] of ids.entries()) {
+        setDupProgress({ done: i + 1, total: ids.length })
+        try {
+          const w = await duplicateWorkout.mutateAsync(id)
+          copies.set(id, { id: w.id, name: w.name, est_duration_min: w.est_duration_min, exercise_count: w.rows.length, deleted: false })
+        } catch (err) {
+          if (!mounted.current) return
+          setDupProgress(null)
+          const what = i > 0 ? t('build:programs.partialError', { done: i, total: ids.length }) : t('build:programs.copyFailed')
+          setDupError(`${what} ${apiErrorText(err)}`)
+          return
+        }
+        if (!mounted.current) return
+      }
+      setDupProgress(null)
+      remap = (w) => copies.get(w.id) ?? w
+    }
+    const cur = live.current
+    if (to > cur.lengthWeeks) cur.onLengthWeeks(to)
+    cur.onChange(copyWeek(cur.drafts, from, to, mode, remap), { structural: true })
     setDupWeek(null)
+  }
+  function closeDuplicateWeek() {
+    setDupWeek(null)
+    setDupError(null)
   }
   function addWeek() {
     if (lengthWeeks < PROGRAM_LIMITS.lengthWeeksMax) onLengthWeeks(lengthWeeks + 1)
@@ -174,7 +216,7 @@ export function WeeklyGridEditor({
               {/* the 88px week cell at md+ has room for the icon only; the name is the aria-label */}
               <button
                 type="button"
-                onClick={() => { setSelectedKey(null); setPickingCell(null); setDupWeek(week) }}
+                onClick={() => { setSelectedKey(null); setPickingCell(null); setDupError(null); setDupWeek(week) }}
                 disabled={!drafts.some((d) => d.week_number === week)}
                 aria-label={t('build:programs.duplicateWeekTitle', { n: week })}
                 title={drafts.some((d) => d.week_number === week) ? t('build:programs.duplicateWeekTitle', { n: week }) : t('build:programs.emptyWeek')}
@@ -238,8 +280,10 @@ export function WeeklyGridEditor({
           week={dupWeek}
           lengthWeeks={lengthWeeks}
           drafts={drafts}
-          onCancel={() => setDupWeek(null)}
-          onConfirm={(choice) => confirmDuplicateWeek(dupWeek, choice)}
+          onCancel={closeDuplicateWeek}
+          onConfirm={(choice) => { void confirmDuplicateWeek(dupWeek, choice) }}
+          busyLabel={dupProgress ? t('build:programs.copying', dupProgress) : null}
+          error={dupError}
         />
       ) : null}
       {selected ? createPortal(

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useState } from 'react'
 import i18n from '../../../locales'
@@ -11,9 +11,10 @@ const library: WorkoutSummary[] = [
   { id: 'w1', org_id: 'o1', slug: 'pass-a', name: 'Pass A', description: null, est_duration_min: 45, tags: [], exercise_count: 3, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' },
   { id: 'w2', org_id: 'o1', slug: 'pass-b', name: 'Pass B', description: null, est_duration_min: null, tags: [], exercise_count: 1, cover: null, cover_url: null, created_by: null, created_at: '', updated_at: '' },
 ]
+const dup = vi.hoisted(() => ({ mutateAsync: vi.fn() }))
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
-  return { ...mod, useWorkouts: () => ({ data: library, isLoading: false, isError: false }) }
+  return { ...mod, useWorkouts: () => ({ data: library, isLoading: false, isError: false }), useDuplicateWorkout: () => dup }
 })
 
 import { WeeklyGridEditor } from './WeeklyGridEditor'
@@ -43,7 +44,7 @@ function Harness({ initial, weeks }: { initial: DayDraft[]; weeks: number }) {
 const cellChips = (week: number, wd: number) => Array.from(screen.getByTestId(`cell-${week}-${wd}`).querySelectorAll('button[aria-pressed]')).map((b) => b.getAttribute('title'))
 
 describe('WeeklyGridEditor', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); latest.log = [] })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); latest.log = []; dup.mutateAsync.mockReset() })
 
   it('renders weeks × 7 cells with the planned days in slot order; add/remove week rules', () => {
     render(<Harness weeks={2} initial={[day('d1', 1, 1, { id: 'w1', name: 'Pass A' }), day('d2', 1, 1, { id: 'w2', name: 'Pass B' }), day('d3', 2, 7, null, 'Vila')].map(draftFromDay)} />)
@@ -218,6 +219,82 @@ describe('WeeklyGridEditor', () => {
       fireEvent.click(dupSheet().getByRole('button', { name: 'Avbryt' }))
       expect(screen.queryByTestId('duplicate-week-sheet')).toBeNull()
       expect(latest.log).toEqual([])
+    })
+
+    describe('… med egna kopior av passen', () => {
+      /** A server answer for POST …/workouts/:id/duplicate. */
+      const copyOf = (id: string) => ({ id: `c-${id}`, name: `Pass ${id} (kopia)`, est_duration_min: 40, rows: [{}, {}, {}] })
+      const deferred = () => {
+        let resolve!: (v: unknown) => void
+        let reject!: (e: unknown) => void
+        const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+        return { promise, resolve, reject }
+      }
+      const week1 = () => [
+        day('a', 1, 1, { id: 'w1', name: 'Pass A' }),
+        day('b', 1, 3, { id: 'w1', name: 'Pass A' }),
+        day('c', 1, 5, { id: 'w2', name: 'Pass B' }),
+        day('d', 1, 7, null, 'Vila'),
+        { ...day('e', 1, 6, { id: 'w7', name: 'Gammalt' }), workout: { id: 'w7', name: 'Gammalt', est_duration_min: null, exercise_count: 1, deleted: true, cover_url: null } },
+      ].map(draftFromDay)
+
+      it('copies each distinct live workout once, one at a time, shows the progress, then the new days point at the copies', async () => {
+        const first = deferred()
+        const second = deferred()
+        dup.mutateAsync.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        render(<Harness weeks={2} initial={week1()} />)
+        openDup(1)
+        expect(dupSheet().getByText('Varje pass kopieras, så du kan ändra vecka 2 utan att den här veckan ändras.')).toBeTruthy()
+        fireEvent.click(dupSheet().getByLabelText('Med egna kopior av passen'))
+        fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+        // sequential: the second copy is asked for only after the first answered
+        expect(dup.mutateAsync.mock.calls).toEqual([['w1']])
+        expect(dupSheet().getByRole('button', { name: 'Kopierar passen … (1 av 2)' })).toBeTruthy()
+        expect((dupSheet().getByRole('button', { name: 'Avbryt' }) as HTMLButtonElement).disabled).toBe(true)
+        await act(async () => { first.resolve(copyOf('w1')) })
+        expect(dup.mutateAsync.mock.calls).toEqual([['w1'], ['w2']])
+        expect(dupSheet().getByRole('button', { name: 'Kopierar passen … (2 av 2)' })).toBeTruthy()
+        expect(latest.log).toEqual([])
+        await act(async () => { second.resolve(copyOf('w2')) })
+        await waitFor(() => expect(screen.queryByTestId('duplicate-week-sheet')).toBeNull())
+        expect(latest.log).toEqual(['days:structural'])
+        // a workout used twice is copied once and both days point at that copy; rest and deleted days are copied as they are
+        const week2 = latest.drafts.filter((d) => d.week_number === 2)
+        expect(week2.map((d) => [d.weekday, d.workout?.id ?? null])).toEqual([[1, 'c-w1'], [3, 'c-w1'], [5, 'c-w2'], [7, null], [6, 'w7']])
+        expect(week2[0]!.workout).toEqual({ id: 'c-w1', name: 'Pass w1 (kopia)', est_duration_min: 40, exercise_count: 3, deleted: false })
+        expect(cellChips(2, 1)).toEqual(['Pass w1 (kopia)'])
+        // week 1 still uses the originals
+        expect(latest.drafts.filter((d) => d.week_number === 1).map((d) => d.workout?.id ?? null)).toEqual(['w1', 'w1', 'w2', null, 'w7'])
+      })
+
+      it('a failing copy stops the flow: no day changes, the sheet stays open and says how far it got', async () => {
+        dup.mutateAsync.mockResolvedValueOnce(copyOf('w1')).mockRejectedValueOnce(new Error('boom'))
+        render(<Harness weeks={2} initial={week1()} />)
+        openDup(1)
+        fireEvent.click(dupSheet().getByLabelText('Med egna kopior av passen'))
+        fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toBe('1 av 2 pass kopierades innan det blev fel. Kopiorna finns bland dina pass (”… (kopia)”). Inget ändrades i programmet. Något gick fel. Försök igen.')
+        expect(dup.mutateAsync).toHaveBeenCalledTimes(2)
+        expect(latest.log).toEqual([])
+        expect(latest.drafts.filter((d) => d.week_number === 2)).toEqual([])
+        expect(screen.getByTestId('duplicate-week-sheet')).toBeTruthy()
+        expect(dupSheet().getByRole('button', { name: 'Duplicera' })).toBeTruthy()
+      })
+
+      it('without the box, or for a week of rest days only, nothing is copied', () => {
+        render(<Harness weeks={3} initial={[day('r', 1, 7, null, 'Vila'), day('a', 3, 1, { id: 'w1', name: 'Pass A' })].map(draftFromDay)} />)
+        openDup(1)
+        expect(dupSheet().queryByLabelText('Med egna kopior av passen')).toBeNull()
+        fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+        expect(dup.mutateAsync).not.toHaveBeenCalled()
+        expect(cellChips(2, 7)).toEqual(['Vila'])
+        openDup(3)
+        expect(dupSheet().getByLabelText('Med egna kopior av passen')).toBeTruthy()
+        fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+        expect(dup.mutateAsync).not.toHaveBeenCalled()
+        expect(cellChips(4, 1)).toEqual(['Pass A'])
+      })
     })
   })
 })
