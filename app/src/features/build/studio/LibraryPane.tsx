@@ -105,17 +105,23 @@ export function LibraryPane({ disabledReason }: { disabledReason?: string | null
               className="block min-h-[44px] w-full rounded-full bg-surface px-4 font-body text-[16px] text-ink shadow-card outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ink/20"
             />
           </label>
+          <button type="button" aria-expanded={filtersOpen} aria-controls="studio-library-filters" onClick={() => setFiltersOpen((o) => !o)} className={pill(more > 0 || filtersOpen)} data-testid="library-filter">
+            {more ? t('build:studio.library.filterCount', { count: more }) : t('build:studio.library.filter')}
+          </button>
           <PaneToggle side="right" />
         </div>
 
-        <div role="group" aria-label={t('exercises:list.filterMovement')} className="flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label={t('exercises:list.filterMovement')}
+          onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY }}
+          className="-mx-4 flex gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-1 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          data-testid="library-movements"
+        >
           <button type="button" aria-pressed={f.movement === null} onClick={() => setF({ ...f, movement: null })} className={pill(f.movement === null)}>{t('build:gallery.all')}</button>
           {MOVEMENT_PATTERNS.map((m) => (
             <button key={m} type="button" aria-pressed={f.movement === m} onClick={() => setF({ ...f, movement: f.movement === m ? null : m })} className={pill(f.movement === m)}>{t(`exercises:movement.${m}`)}</button>
           ))}
-          <button type="button" aria-expanded={filtersOpen} aria-controls="studio-library-filters" onClick={() => setFiltersOpen((o) => !o)} className={pill(more > 0)} data-testid="library-filter">
-            {more ? t('build:studio.library.filterCount', { count: more }) : t('build:studio.library.filter')}
-          </button>
         </div>
 
         {filtersOpen ? (

@@ -19,6 +19,8 @@ export type FocusField = 'target' | 'load' | 'zone' | 'rest' | 'notes'
 
 /** The compact line's inputs: 40px, pointer-first (spec 2026-12-18 §4.4), text stays 16px. */
 const COMPACT = '!h-10 !py-0 !px-2.5'
+/** Numbers stay with their words: the line breaks between groups, never inside one. */
+const GROUP = 'inline-flex items-center gap-x-1.5 whitespace-nowrap'
 /** A unit word that opens Mer on its kind pills. */
 const UNIT = 'inline-flex min-h-[40px] items-center rounded-control px-1.5 text-[0.95rem] text-muted underline decoration-line decoration-dotted underline-offset-4 hover:text-ink hover:decoration-ink'
 /** A row action: 36px quiet icon button inside a 40px target. */
@@ -112,9 +114,9 @@ export function StudioRow(p: StudioRowProps) {
       data-selected={p.selected || undefined}
       data-testid={`studio-row-${p.index}`}
     >
-      <div className="flex gap-3">
+      <div className="flex gap-2.5">
         <span className="relative mt-0.5 shrink-0" aria-hidden="true">
-          <span className="flex h-[60px] w-[48px] items-center justify-center overflow-hidden rounded-control bg-paper-2">
+          <span className="flex h-[50px] w-[40px] items-center justify-center overflow-hidden rounded-control bg-paper-2">
             {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="font-display text-[1.2rem] leading-none text-faint">{(p.name.trim()[0] ?? '·').toUpperCase()}</span>}
           </span>
           {p.label ? <span className="absolute -left-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1 text-[0.7rem] font-semibold text-paper">{p.label}</span> : null}
@@ -135,19 +137,21 @@ export function StudioRow(p: StudioRowProps) {
             </button>
           </div>
 
-          <div className="[grid-area:line] mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums text-[0.95rem]" data-testid={`compact-${p.index}`}>
+          <div className="[grid-area:line] mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 tabular-nums text-[0.95rem]" data-testid={`compact-${p.index}`}>
             <CompactLine draft={d} error={p.error} onChange={p.onChange} onUnit={(field) => p.onExpand(true, field ?? undefined)} id={id} of={of} />
-            <button type="button" onClick={() => p.onExpand(!p.expanded)} aria-expanded={p.expanded} aria-controls={id('more')} className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-full px-3 text-[0.9rem] font-medium text-ink hover:bg-paper-3" data-testid={`row-more-${p.index}`}>
-              {p.expanded ? t('build:studio.row.less') : t('build:studio.row.more')}
-              <ChevronDownIcon size={16} className={p.expanded ? 'rotate-180' : ''} />
-            </button>
           </div>
 
-          <div className={`[grid-area:act] flex items-start transition-opacity duration-150 ${p.selected || p.menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
+          <div className="[grid-area:act] flex items-start">
+            <span className={`flex transition-opacity duration-150 ${p.selected || p.menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
             <button type="button" onClick={p.onSwap} className={ACTION} aria-label={`${t('build:studio.row.swap')} · ${p.name}`} title={t('build:studio.row.swap')}><SwapIcon /></button>
             <button type="button" onClick={p.onSimilar} className={ACTION} aria-label={`${t('build:studio.row.similar')} · ${p.name}`} title={t('build:studio.row.similar')}><SimilarIcon /></button>
             <button type="button" onClick={() => p.onMenu(!p.menuOpen)} aria-expanded={p.menuOpen} className={ACTION} aria-label={t('build:studio.row.menu', { name: p.name })} title={t('build:studio.row.menu', { name: p.name })}><MoreIcon size={20} /></button>
             <button type="button" onClick={p.onRemove} className={ACTION} aria-label={`${t('build:studio.row.remove')} · ${p.name}`} title={t('build:studio.row.remove')}><CloseIcon size={18} /></button>
+            </span>
+            <button type="button" onClick={() => p.onExpand(!p.expanded)} aria-expanded={p.expanded} aria-controls={id('more')} className="ml-1 inline-flex min-h-[40px] items-center gap-1 rounded-full px-3 text-[0.9rem] font-medium text-ink hover:bg-paper-3" data-testid={`row-more-${p.index}`}>
+              {p.expanded ? t('build:studio.row.less') : t('build:studio.row.more')}
+              <ChevronDownIcon size={16} className={p.expanded ? 'rotate-180' : ''} />
+            </button>
           </div>
 
           <div className="[grid-area:more] min-w-0">
@@ -252,21 +256,29 @@ function CompactLine({ draft: d, error, onChange, onUnit, id, of }: {
 
   return (
     <>
-      <NumberInput id={id('sets')} mode="numeric" widthClass="w-[56px]" className={COMPACT} maxLength={2} value={d.set_count ? String(d.set_count) : ''} onChange={(e) => setCount(e.target.value)} aria-label={of(t('workouts:rows.setCount'))} invalid={error !== null && d.set_count < 1} />
-      <span className="text-muted">{t('build:studio.row.setsTimes')}</span>
-      <NumberInput id={id('target')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={7} value={s.value} onChange={(e) => patchSet({ value: e.target.value })} aria-label={of(t(`workouts:target.${d.target_kind}`))} invalid={error !== null && !s.value.trim()} />
-      {d.target_kind === 'reps_range' ? (
-        <>
-          <span className="text-muted">–</span>
-          <NumberInput id={id('max')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={3} value={s.max} onChange={(e) => patchSet({ max: e.target.value })} aria-label={of(t('workouts:target.max'))} invalid={error !== null && !s.max.trim()} />
-        </>
-      ) : null}
-      <button type="button" className={UNIT} onClick={() => onUnit('target')}>{unitOfTarget}</button>
-      <span className="text-muted">@</span>
-      {load}
-      <span className="text-muted">· {t('build:studio.row.rest')}</span>
-      <NumberInput id={id('rest')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={4} value={d.rest_s} onChange={(e) => onChange({ ...d, rest_s: e.target.value })} aria-label={of(t('workouts:rows.rest'))} placeholder="–" invalid={restBad} />
-      <span className="text-muted">s</span>
+      <span className={GROUP}>
+        <NumberInput id={id('sets')} mode="numeric" widthClass="w-[56px]" className={COMPACT} maxLength={2} value={d.set_count ? String(d.set_count) : ''} onChange={(e) => setCount(e.target.value)} aria-label={of(t('workouts:rows.setCount'))} invalid={error !== null && d.set_count < 1} />
+        <span className="text-muted">{t('build:studio.row.setsTimes')}</span>
+      </span>
+      <span className={GROUP}>
+        <NumberInput id={id('target')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={7} value={s.value} onChange={(e) => patchSet({ value: e.target.value })} aria-label={of(t(`workouts:target.${d.target_kind}`))} invalid={error !== null && !s.value.trim()} />
+        {d.target_kind === 'reps_range' ? (
+          <>
+            <span className="text-muted">–</span>
+            <NumberInput id={id('max')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={3} value={s.max} onChange={(e) => patchSet({ max: e.target.value })} aria-label={of(t('workouts:target.max'))} invalid={error !== null && !s.max.trim()} />
+          </>
+        ) : null}
+        <button type="button" className={UNIT} onClick={() => onUnit('target')}>{unitOfTarget}</button>
+      </span>
+      <span className={GROUP}>
+        <span className="text-muted">@</span>
+        {load}
+      </span>
+      <span className={GROUP}>
+        <span className="text-muted">· {t('build:studio.row.rest')}</span>
+        <NumberInput id={id('rest')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={4} value={d.rest_s} onChange={(e) => onChange({ ...d, rest_s: e.target.value })} aria-label={of(t('workouts:rows.rest'))} placeholder="–" invalid={restBad} />
+        <span className="text-muted">s</span>
+      </span>
     </>
   )
 }

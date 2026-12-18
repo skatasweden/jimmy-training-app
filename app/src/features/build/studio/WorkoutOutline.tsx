@@ -20,7 +20,7 @@ export const WARNING_FIELD: Record<string, FocusField> = {
   intensity_missing: 'load',
 }
 
-const TAB = (on: boolean) => `min-h-[40px] flex-1 rounded-full px-3 text-[0.9rem] font-medium transition-colors duration-150 ${on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-2'}`
+const TAB = (on: boolean) => `min-h-[40px] flex-1 whitespace-nowrap rounded-full px-2.5 text-[0.88rem] font-medium transition-colors duration-150 ${on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-2'}`
 const HEAD = 'mb-2 font-mono text-[0.72rem] uppercase tracking-[0.12em] text-faint'
 
 /**

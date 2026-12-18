@@ -7,13 +7,15 @@ import { ApiError } from '@/lib/api-client'
 import { apiErrorText } from '@/lib/api-errors'
 import { useCreateWorkout, useWorkout, type Workout } from '@/hooks/useWorkouts'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
-import { Sheet } from '@/components/ui/Sheet'
 import { SoftCard } from '@/components/soft/SoftCard'
-import { DANGER_SMALL, PRIMARY, QUIET, QUIET_ICON, QUIET_SMALL } from '@/components/soft/soft'
+import { PRIMARY, QUIET, QUIET_ICON } from '@/components/soft/soft'
 import { BuildTop, MoreIcon, SectionHead } from '../ui'
-import { MediaSlot } from '@/components/media/MediaSlot'
 import { toWorkoutInput, validateWorkoutValues, valuesFromWorkout, WorkoutMetaFields, type WorkoutFieldError, type WorkoutFormValues } from './WorkoutForm'
-import { useWorkoutEditor } from './useWorkoutEditor'
+import { useWorkoutEditor, type WorkoutEditor } from './useWorkoutEditor'
+import { WorkoutAbout } from './WorkoutAbout'
+import { WorkoutMenuSheet } from './WorkoutMenuSheet'
+import { useIsDesktop } from '@/lib/use-media-query'
+import { WorkoutStudio } from '../studio/WorkoutStudio'
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
 
 /**
@@ -21,6 +23,8 @@ import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
  * (the builder: meta fields + rows). The editor autosaves (spec 2026-08-28 D1): meta PATCHes on a
  * 1 s debounce, rows PUT on a 2 s debounce, structural row changes save immediately, everything
  * flushes on blur/unmount. Duplicate + soft delete in the header, inline confirm — never a modal.
+ * From lg (1024px) the same editor state renders as the workout studio (spec 2026-12-18 §6):
+ * outline · inline rows · library, one write path (`useWorkoutEditor`).
  */
 export function WorkoutEditorPage() {
   const { workoutId } = useParams<{ workoutId: string }>()
@@ -88,18 +92,17 @@ function EditWorkout({ workoutId }: { workoutId: string }) {
 }
 
 export function EditLoaded({ workout }: { workout: Workout }) {
+  const editor = useWorkoutEditor(workout)
+  return useIsDesktop() ? <WorkoutStudio workout={workout} editor={editor} /> : <PhoneEditor workout={workout} editor={editor} />
+}
+
+/** Below lg: the one-column editor (unchanged since 2026-08-28; rows in sheets). */
+function PhoneEditor({ workout, editor }: { workout: Workout; editor: WorkoutEditor }) {
   const { t } = useTranslation(['workouts', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const editor = useWorkoutEditor(workout)
-  const { values, drafts, error, rowErrors, status, onValues, onDrafts, flushAll, actionError } = editor
-  const [confirming, setConfirming] = useState(false)
+  const { values, drafts, error, rowErrors, status, onDrafts, flushAll, actionError } = editor
   const [menu, setMenu] = useState(false)
-
-  async function onDelete() {
-    if (!(await editor.onDelete())) setConfirming(false)
-  }
-  const onDuplicate = editor.onDuplicate
 
   return (
     <div className="mx-auto max-w-[640px]">
@@ -122,47 +125,12 @@ export function EditLoaded({ workout }: { workout: Workout }) {
         />
         <section className="space-y-3" aria-labelledby="woAbout">
           <SectionHead id="woAbout" title={t('build:about.workout')} />
-          <SoftCard className="space-y-8">
-            <WorkoutMetaFields values={values} onChange={onValues} error={error} />
-            <div className="space-y-3">
-              <p className="text-[0.95rem] font-medium text-ink">{t('common:media.coverSection')}</p>
-              <MediaSlot
-                kind="image"
-                current={workout.cover}
-                url={workout.cover_url}
-                busy={editor.cover.busy}
-                label={t('common:media.cover')}
-                hint={t('common:media.coverHint')}
-                inputId="workoutCover"
-                onUpload={editor.cover.upload}
-                onRemove={editor.cover.remove}
-              />
-            </div>
-          </SoftCard>
+          <WorkoutAbout editor={editor} workout={workout} />
         </section>
         {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
 
-      {menu ? (
-        <Sheet label={values.name.trim() || workout.name} closeLabel={t('common:actions.close')} onClose={() => { setMenu(false); setConfirming(false) }}>
-          <div className="mt-4 space-y-2" data-testid="editor-menu-sheet">
-            {confirming ? (
-              <div className="space-y-4 rounded-control bg-surface p-4">
-                <p className="text-[0.95rem] leading-[1.6] text-ink">{t('workouts:editor.deleteConfirm', { name: workout.name })}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={editor.deleting}>{t('workouts:editor.delete')}</button>
-                  <button type="button" className={QUIET_SMALL} onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={editor.duplicating}>{t('workouts:editor.duplicate')}</button>
-                <button type="button" className={`${QUIET} w-full text-danger`} onClick={() => setConfirming(true)}>{t('workouts:editor.delete')}</button>
-              </>
-            )}
-          </div>
-        </Sheet>
-      ) : null}
+      {menu ? <WorkoutMenuSheet editor={editor} label={values.name.trim() || workout.name} onClose={() => setMenu(false)} /> : null}
     </div>
   )
 }
