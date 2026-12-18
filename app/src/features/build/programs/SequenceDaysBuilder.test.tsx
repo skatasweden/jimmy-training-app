@@ -131,7 +131,7 @@ describe('SequenceDaysBuilder', () => {
     expect(latest.drafts.map(dayFromDraft)).toEqual([{ id: 'd1', workout_id: 'w1', label: null, notes: 'Lugnt tempo.', is_optional: true, translations: {} }])
   })
 
-  it('Duplicera dagen: the copy lands right after the day (same workout and label, no id), the save is structural, and the sheet moves to the copy — also after its save adopts the server id', () => {
+  it('Duplicera dagen: the copy lands right after the day (same workout and label, no id), the save is structural, and the sheet moves to the copy — also after its save adopts the server id (the editor keeps the key)', () => {
     render(<Harness initial={[day('d1', { id: 'w1', name: 'Pass A' }), day('d2', { id: 'w2', name: 'Pass B' }, 'Intervaller'), day('d3', null, 'Vila')].map(draftFromDay)} />)
     openDay(1)
     fireEvent.click(sheet().getByRole('button', { name: 'Duplicera dagen' }))
@@ -140,8 +140,8 @@ describe('SequenceDaysBuilder', () => {
     expect(latest.drafts.map(dayFromDraft)[2]).toEqual({ workout_id: 'w2', label: 'Intervaller', notes: null, is_optional: false, translations: {} })
     // the sheet now edits the copy (Dag 3), not the original
     expect(screen.getByRole('dialog', { name: 'Dag 3 · Intervaller' })).toBeTruthy()
-    // the editor's save gives the copy its server id as key: the sheet stays on it
-    act(() => latest.set(latest.drafts.map((d, i) => (i === 2 ? { ...d, key: 's9', id: 's9' } : d))))
+    // the editor's save gives the copy its server id and keeps its key: the sheet stays on it
+    act(() => latest.set(latest.drafts.map((d, i) => (i === 2 ? { ...d, id: 's9' } : d))))
     expect(screen.getByRole('dialog', { name: 'Dag 3 · Intervaller' })).toBeTruthy()
     fireEvent.change(sheet().getByLabelText('Rubrik'), { target: { value: 'Intervaller 2' } })
     expect(titles()).toEqual(['Pass A', 'Intervaller', 'Intervaller 2', 'Vila'])

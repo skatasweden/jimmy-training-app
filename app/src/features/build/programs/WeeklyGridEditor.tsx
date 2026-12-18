@@ -6,7 +6,7 @@ import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
 import { useDuplicateWorkout, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { apiErrorText } from '@/lib/api-errors'
 import type { FromState } from '@/components/ui/BackLink'
-import { canAddDays, cellKey, copyWeek, dayTitle, duplicateDay, followAdoptedKey, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, weekDays, type DayDraft, type DayWorkoutRef } from '@/lib/program-days'
+import { canAddDays, cellKey, copyWeek, dayTitle, duplicateDay, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, WEEKDAYS, weekDays, type DayDraft, type DayWorkoutRef } from '@/lib/program-days'
 import { Pills } from '@/components/ui/Pills'
 import { Sheet } from '@/components/ui/Sheet'
 import { PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
@@ -56,13 +56,6 @@ export function WeeklyGridEditor({
   const { t } = useTranslation(['programs', 'common'])
   const [pickingCell, setPickingCell] = useState<Cell | null>(null)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  // A new day's save swaps its key for the server id: the open sheet follows it instead of closing.
-  const [seen, setSeen] = useState(drafts)
-  if (seen !== drafts) {
-    setSeen(drafts)
-    const k = followAdoptedKey(seen, drafts, selectedKey)
-    if (k !== selectedKey) setSelectedKey(k)
-  }
   const [dupWeek, setDupWeek] = useState<number | null>(null)
   const [dupProgress, setDupProgress] = useState<{ done: number; total: number } | null>(null)
   const [dupError, setDupError] = useState<string | null>(null)

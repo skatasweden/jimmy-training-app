@@ -173,20 +173,3 @@ export function copyWeek(
 export function canAddDays(drafts: DayDraft[], n: number): boolean {
   return drafts.length + Math.max(0, n) <= PROGRAM_LIMITS.daysMax
 }
-
-/**
- * The key an open day sheet should follow after the drafts changed. A save gives a new day its
- * server id as its key (the editor's adoption); the day stays at the same index, so the sheet
- * follows it there instead of closing. Anything else (removed, replaced) → null.
- */
-export function followAdoptedKey(prev: DayDraft[], next: DayDraft[], key: string | null): string | null {
-  if (key === null) return null
-  if (next.some((d) => d.key === key)) return key
-  const i = prev.findIndex((d) => d.key === key)
-  const was = prev[i]
-  const now = next[i]
-  if (!was || !now || was.id || prev.length !== next.length) return null
-  const adopted = !!now.id && now.key === now.id && !prev.some((d) => d.key === now.key)
-    && (now.workout?.id ?? null) === (was.workout?.id ?? null) && now.week_number === was.week_number && now.weekday === was.weekday
-  return adopted ? now.key : null
-}

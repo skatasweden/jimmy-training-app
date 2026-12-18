@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ProgramDay } from '@/hooks/usePrograms'
 import type { WorkoutSummary } from '@/hooks/useWorkouts'
-import { canAddDays, cellKey, copyWeek, dayFromDraft, dayTitle, draftFromDay, duplicateDay, followAdoptedKey, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, validateDayDraft, weekDays, type DayDraft, type DayWorkoutRef } from './program-days'
+import { canAddDays, cellKey, copyWeek, dayFromDraft, dayTitle, draftFromDay, duplicateDay, groupByCell, maxPlannedWeek, newRestDraft, newWorkoutDraft, validateDayDraft, weekDays, type DayDraft, type DayWorkoutRef } from './program-days'
 
 const day = (over: Partial<ProgramDay>): ProgramDay => ({
   id: 'd1', workout_id: 'w1', sequence_index: 1, week_number: null, weekday: null, slot: 1, label: null, notes: null, is_optional: false,
@@ -143,19 +143,5 @@ describe('duplicating days and weeks (spec 2026-12-18 §8.4)', () => {
     expect(canAddDays(many(400), 1)).toBe(false)
     expect(canAddDays(many(400), 0)).toBe(true)
     expect(canAddDays(many(10), -3)).toBe(true)
-  })
-
-  it('followAdoptedKey: a selected new day keeps being selected after its save swaps the key for the server id', () => {
-    const before = [draftFromDay(day({ id: 'd1' })), newWorkoutDraft(summary)]
-    const tmp = before[1]!.key
-    const after = [before[0]!, { ...before[1]!, key: 's9', id: 's9' }]
-    expect(followAdoptedKey(before, after, tmp)).toBe('s9')
-    expect(followAdoptedKey(before, before, tmp)).toBe(tmp)
-    expect(followAdoptedKey(before, after, 'd1')).toBe('d1')
-    expect(followAdoptedKey(before, after, null)).toBeNull()
-    // the day was removed (not adopted) → nothing to follow
-    expect(followAdoptedKey(before, [before[0]!], tmp)).toBeNull()
-    // something else sits there now (not an adopted copy of it) → nothing to follow
-    expect(followAdoptedKey(before, [before[0]!, draftFromDay(day({ id: 'd7' }))], tmp)).toBeNull()
   })
 })

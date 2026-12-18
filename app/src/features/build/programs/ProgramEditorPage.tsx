@@ -1,21 +1,21 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
-import { dayFromDraft, draftFromDay, maxPlannedWeek, validateDayDraft, type DayDraft } from '@/lib/program-days'
 import { apiErrorText } from '@/lib/api-errors'
-import { PROGRAM_LIMITS, useCreateProgram, useDeleteProgram, useDuplicateProgram, useProgram, usePrograms, useRemoveProgramCover, useReplaceProgramDays, useUpdateProgram, useUploadProgramCover, type Program, type ProgramDayInput, type ProgramInput } from '@/hooks/usePrograms'
-import { combineStatus, useAutosave } from '@/hooks/useAutosave'
+import { useCreateProgram, useProgram, type Program } from '@/hooks/usePrograms'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
-import { Sheet } from '@/components/ui/Sheet'
 import { SoftCard } from '@/components/soft/SoftCard'
-import { DANGER_SMALL, PRIMARY, QUIET, QUIET_ICON, QUIET_SMALL } from '@/components/soft/soft'
+import { PRIMARY, QUIET, QUIET_ICON } from '@/components/soft/soft'
 import { BuildTop, MoreIcon, SectionHead } from '../ui'
-import { MediaSlot } from '@/components/media/MediaSlot'
 import { ProgramMetaFields, toProgramInput, validateProgramValues, valuesFromProgram, type ProgramFieldError, type ProgramFormValues } from './ProgramForm'
+import { ProgramAbout } from './ProgramAbout'
+import { ProgramMenuSheet } from './ProgramMenuSheet'
+import { ProgramShare } from './ProgramShare'
 import { SequenceDaysBuilder } from './SequenceDaysBuilder'
+import { useProgramEditor, type ProgramEditor } from './useProgramEditor'
 import { WeeklyGridEditor } from './WeeklyGridEditor'
 
 /**
@@ -93,144 +93,17 @@ function EditProgram({ programId }: { programId: string }) {
 }
 
 export function EditLoaded({ program }: { program: Program }) {
+  const editor = useProgramEditor(program)
+  return <PhoneEditor editor={editor} />
+}
+
+/** Below lg: the phone page (Skapa, 2026-12-17) — the days, "Om programmet", "Dela offentligt", the ⋯ menu. */
+function PhoneEditor({ editor }: { editor: ProgramEditor }) {
   const { t } = useTranslation(['programs', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const navigate = useNavigate()
-  const update = useUpdateProgram(orgId, program.id)
-  const replaceDays = useReplaceProgramDays(orgId, program.id)
-  const remove = useDeleteProgram(orgId)
-  const duplicate = useDuplicateProgram(orgId)
-  const uploadCover = useUploadProgramCover(orgId, program.id)
-  const removeCover = useRemoveProgramCover(orgId, program.id)
-  const all = usePrograms(orgId)
-  const categorySuggestions = useMemo(
-    () => Array.from(new Set((all.data ?? []).map((p) => p.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b, 'sv')),
-    [all.data],
-  )
-
-  const [values, setValues] = useState<ProgramFormValues>(() => valuesFromProgram(program))
-  const [drafts, setDrafts] = useState<DayDraft[]>(() => program.days.map(draftFromDay))
-  const [error, setError] = useState<ProgramFieldError | null>(null)
-  const [dayErrors, setDayErrors] = useState<Record<string, string>>({})
-  const [confirming, setConfirming] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [shareConfirm, setShareConfirm] = useState(false)
-  const [shareBusy, setShareBusy] = useState(false)
-  const [shareError, setShareError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const modeLocked = drafts.length > 0 || program.days.length > 0
-  const lengthWeeks = Math.min(PROGRAM_LIMITS.lengthWeeksMax, Math.max(PROGRAM_LIMITS.lengthWeeksMin, Math.round(Number(values.length_weeks)) || PROGRAM_LIMITS.lengthWeeksDefault))
-
-  // Two autosave engines — meta (PATCH, 1 s) and days (PUT full list, 2 s — every days PUT
-  // rebuilds follower plan queues; structural changes flush immediately). Meta validity depends on
-  // the drafts too (length_weeks may never drop below the highest planned week), so meta
-  // serializes from live refs. The days engine flushes the meta FIRST so "add a week, plan into
-  // it" keeps its meta-before-days ordering. `suspendedRef` silences the exit flush after delete.
-  const suspendedRef = useRef(false)
-  const valuesRef = useRef(values)
-  const draftsRef = useRef(drafts)
-  const metaSave = useAutosave<ProgramInput>({
-    serialize: () => {
-      if (suspendedRef.current) return null
-      if (validateProgramValues(valuesRef.current, t, maxPlannedWeek(draftsRef.current))) return null
-      return toProgramInput(valuesRef.current)
-    },
-    save: async (input) => { await update.mutateAsync(input) },
-    initial: toProgramInput(valuesFromProgram(program)),
-  })
-  const sentKeysRef = useRef<string[]>([])
-  const daysSave = useAutosave<ProgramDayInput[]>({
-    serialize: () => {
-      if (suspendedRef.current) return null
-      const ds = draftsRef.current
-      for (const d of ds) if (validateDayDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
-      return ds.map(dayFromDraft)
-    },
-    save: async (days) => {
-      await metaSave.flush()
-      const p = await replaceDays.mutateAsync(days)
-      const keys = sentKeysRef.current
-      const adopt = (d: DayDraft): DayDraft => {
-        const i = keys.indexOf(d.key)
-        const sd = i >= 0 ? p.days[i] : undefined
-        return sd && !d.id ? { ...d, key: sd.id, id: sd.id } : d
-      }
-      draftsRef.current = draftsRef.current.map(adopt)
-      setDrafts((prev) => prev.map(adopt))
-      if (draftsRef.current.every((d) => !validateDayDraft(d))) daysSave.reseed(draftsRef.current.map(dayFromDraft))
-    },
-    delayMs: 2000,
-    initial: program.days.map(draftFromDay).map(dayFromDraft),
-  })
-  const status = combineStatus(metaSave.status, daysSave.status)
-
-  function onValues(v: ProgramFormValues) {
-    // A mode switch (only possible with zero days) resets the length to the default / nothing.
-    if (v.schedule_mode !== values.schedule_mode) v = { ...v, length_weeks: v.schedule_mode === 'weekly' ? String(PROGRAM_LIMITS.lengthWeeksDefault) : '' }
-    setValues(v)
-    valuesRef.current = v
-    setError(validateProgramValues(v, t, maxPlannedWeek(draftsRef.current)))
-    metaSave.schedule()
-  }
-  function onDrafts(next: DayDraft[], opts?: { structural?: boolean }) {
-    setDrafts(next)
-    draftsRef.current = next
-    const errs: Record<string, string> = {}
-    for (const d of next) {
-      const k = validateDayDraft(d)
-      if (k) errs[d.key] = t(`programs:errors.${k}`)
-    }
-    setDayErrors(errs)
-    if (opts?.structural) void daysSave.flush()
-    else daysSave.schedule()
-  }
-  function onLengthWeeks(n: number) { onValues({ ...values, length_weeks: String(n) }) }
-  function flushAll() {
-    void metaSave.flush()
-    void daysSave.flush()
-  }
-
-  async function onDelete() {
-    setActionError(null)
-    try {
-      await remove.mutateAsync(program.id)
-      suspendedRef.current = true
-      navigate(href('/train/build/programs'), { replace: true })
-    } catch (err) {
-      setActionError(err instanceof ApiError && err.code === 'program_in_use' ? t('programs:errors.programInUse') : apiErrorText(err))
-      setConfirming(false)
-    }
-  }
-
-  // Publishing is an explicit act with its own confirm and its own error surface — NEVER routed
-  // through the autosave engine, whose silent chip would swallow the 400 empty_program answer.
-  async function onShare(visibility: 'private' | 'public') {
-    setShareError(null)
-    setShareBusy(true)
-    try {
-      await update.mutateAsync({ visibility })
-      setShareConfirm(false)
-    } catch (err) {
-      setShareError(err instanceof ApiError && err.code === 'empty_program' ? t('programs:share.emptyError') : apiErrorText(err))
-    } finally {
-      setShareBusy(false)
-    }
-  }
-
-  async function onDuplicate() {
-    setActionError(null)
-    try {
-      // The copy is made from server state — flush local edits first so they are part of it.
-      await Promise.all([metaSave.flush(), daysSave.flush()])
-      const copy = await duplicate.mutateAsync(program.id)
-      navigate(href(`/train/build/programs/${copy.id}`))
-      window.scrollTo({ top: 0 })
-    } catch (err) {
-      setActionError(apiErrorText(err))
-    }
-  }
+  const { program, values, drafts, error, dayErrors, status, lengthWeeks, flushAll, onDrafts, actionError } = editor
 
   const daysEditor = values.schedule_mode === 'weekly' ? (
     <WeeklyGridEditor
@@ -238,7 +111,7 @@ export function EditLoaded({ program }: { program: Program }) {
       drafts={drafts}
       onChange={onDrafts}
       lengthWeeks={lengthWeeks}
-      onLengthWeeks={onLengthWeeks}
+      onLengthWeeks={editor.onLengthWeeks}
       errors={dayErrors}
       workoutHref={(workoutId) => href(`/train/build/workouts/${workoutId}`)}
       linkState={{ from: { label: program.name, to: `/train/build/programs/${program.id}` } }}
@@ -268,68 +141,17 @@ export function EditLoaded({ program }: { program: Program }) {
         {daysEditor}
         <section className="space-y-3" aria-labelledby="pgAbout">
           <SectionHead id="pgAbout" title={t('build:about.program')} />
-          <SoftCard className="space-y-8">
-            <ProgramMetaFields values={values} onChange={onValues} error={error} modeLocked={modeLocked} categorySuggestions={categorySuggestions} />
-            <div className="space-y-3">
-              <p className="text-[0.95rem] font-medium text-ink">{t('common:media.coverSection')}</p>
-              <MediaSlot
-                kind="image"
-                current={program.cover}
-                url={program.cover_url}
-                busy={uploadCover.isPending || removeCover.isPending}
-                label={t('common:media.cover')}
-                hint={t('common:media.coverHint')}
-                inputId="programCover"
-                onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
-                onRemove={async () => { await removeCover.mutateAsync() }}
-              />
-            </div>
-          </SoftCard>
+          <ProgramAbout editor={editor} />
         </section>
         {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
 
       <section className="mt-8 space-y-3" aria-labelledby="pgShare">
         <SectionHead id="pgShare" title={t('programs:share.title')} />
-        <SoftCard className="space-y-4">
-          {program.visibility === 'public' ? (
-            <>
-              <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:share.publicState')}</p>
-              <button type="button" className={`${QUIET} w-full`} onClick={() => void onShare('private')} disabled={shareBusy}>{t('programs:share.unpublish')}</button>
-            </>
-          ) : shareConfirm ? (
-            <>
-              <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:share.confirmText')}</p>
-              <button type="button" className={PRIMARY} onClick={() => void onShare('public')} disabled={shareBusy}>{t('programs:share.confirm')}</button>
-              <button type="button" className={`${QUIET} w-full`} onClick={() => setShareConfirm(false)}>{t('common:actions.cancel')}</button>
-            </>
-          ) : (
-            <button type="button" className={`${QUIET} w-full`} onClick={() => setShareConfirm(true)}>{t('programs:share.publish')}</button>
-          )}
-          {shareError ? <p role="alert" className="text-[0.9rem] text-danger">{shareError}</p> : null}
-        </SoftCard>
+        <ProgramShare editor={editor} />
       </section>
 
-      {menu ? (
-        <Sheet label={values.name.trim() || program.name} closeLabel={t('common:actions.close')} onClose={() => { setMenu(false); setConfirming(false) }}>
-          <div className="mt-4 space-y-2" data-testid="editor-menu-sheet">
-            {confirming ? (
-              <div className="space-y-4 rounded-control bg-surface p-4">
-                <p className="text-[0.95rem] leading-[1.6] text-ink">{t('programs:editor.deleteConfirm', { name: program.name })}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={remove.isPending}>{t('programs:editor.delete')}</button>
-                  <button type="button" className={QUIET_SMALL} onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={duplicate.isPending}>{t('programs:editor.duplicate')}</button>
-                <button type="button" className={`${QUIET} w-full text-danger`} onClick={() => setConfirming(true)}>{t('programs:editor.delete')}</button>
-              </>
-            )}
-          </div>
-        </Sheet>
-      ) : null}
+      {menu ? <ProgramMenuSheet editor={editor} label={values.name.trim() || program.name} onClose={() => setMenu(false)} /> : null}
     </div>
   )
 }
