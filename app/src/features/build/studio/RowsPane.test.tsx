@@ -169,6 +169,18 @@ describe('RowsPane (the studio middle)', () => {
     expect(within(screen.getByTestId('compact-1')).queryByLabelText('Vila (s) · Rodd')).toBeNull()
   })
 
+  it('typing in a row keeps the active editor the same object (the library does not re-render per keystroke)', () => {
+    render(<Harness rows={three()} />)
+    const before = active
+    expect(before).not.toBeNull()
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Vila (s) · Knäböj'), { target: { value: '120' } })
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Reps · Knäböj'), { target: { value: '8' } })
+    expect(active).toBe(before)
+    act(() => { active!.insert(exercise('x9', 'Utfall')) })
+    expect(active).not.toBe(before)
+    expect(active!.exerciseIds.has('x9')).toBe(true)
+  })
+
   it('an empty workout shows the one calm sentence', () => {
     render(<Harness rows={[]} />)
     expect(screen.getByTestId('rows-empty').textContent).toContain('Passet är tomt')

@@ -95,6 +95,9 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
   // ---- the library adds into this pane ----
   const anchorKey = ordered.length ? ordered[ordered.length - 1]! : null
   const anchorDraft = anchorKey ? drafts.find((d) => d.key === anchorKey) ?? null : null
+  // The library re-renders when the active editor changes, so it depends on which exercises are in
+  // the workout — never on the drafts themselves, which change on every keystroke.
+  const exerciseKey = [...new Set(drafts.map((d) => d.exercise_id))].sort().join('\n')
   const active = useMemo<ActiveEditor>(() => {
     const add = (after: string | null, ex: Exercise) => {
       if (!hasRoom()) return
@@ -108,7 +111,7 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
       insertAfter: (rowKey, ex) => add(rowKey, ex),
       swap: (rowKey, ex) => structural(editorRef.current.drafts.map((d) => (d.key === rowKey ? swapExercise(d, ex) : d))),
       anchorName: anchorDraft ? nameOf(anchorDraft) : null,
-      exerciseIds: new Set(drafts.map((d) => d.exercise_id)),
+      exerciseIds: new Set(exerciseKey ? exerciseKey.split('\n') : []),
       full,
       rowName: (rowKey) => {
         const d = editorRef.current.drafts.find((x) => x.key === rowKey)
@@ -116,7 +119,7 @@ export function RowsPane({ editor, workout, selection, exerciseHref, linkState }
       },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drafts, anchorKey, anchorDraft?.exercise_id, exName])
+  }, [exerciseKey, full, anchorKey, anchorDraft?.exercise_id, exName])
   useRegisterEditor(active)
 
   // selecting another row (or removing it) leaves "similar to" / "swap" for the row it was about
