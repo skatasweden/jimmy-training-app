@@ -55,6 +55,14 @@
     "pickTitle": "Välj övningar"
   },
   "studio": {
+    "empty": {
+      "workout": "Passet är tomt. Välj övningar i biblioteket till höger — klicka + eller skriv ett namn och tryck Enter."
+    },
+    "outline": {
+      "about": "Om passet",
+      "empty": "Inga övningar än",
+      "rows": "Övningar"
+    },
     "panes": {
       "hideLibrary": "Dölj övningsbiblioteket",
       "hideOutline": "Dölj översikten",
@@ -62,6 +70,55 @@
       "outline": "Översikt",
       "showLibrary": "Visa övningsbiblioteket",
       "showOutline": "Visa översikten"
+    },
+    "row": {
+      "api": "Skriven via API",
+      "bodyweight": "Kroppsvikt",
+      "duplicate": "Duplicera raden",
+      "guide": "Med dina värden",
+      "less": "Mindre",
+      "load": {
+        "bodyweight": "Kroppsvikt",
+        "free": "Fritt",
+        "kg": "kg",
+        "percent_ftp": "% av FTP",
+        "percent_max_hr": "% av maxpuls",
+        "percent_rm": "% av",
+        "percent_top_set": "% av toppset",
+        "rir": "RIR",
+        "rpe": "RPE",
+        "watts": "W",
+        "zone": "Zon"
+      },
+      "menu": "Fler val för {{name}}",
+      "more": "Mer",
+      "percentOf": "% av",
+      "remove": "Ta bort",
+      "rest": "vila",
+      "rmSuffix": "RM",
+      "setsTimes": "set ×",
+      "similar": "Hitta liknande",
+      "superset": "Superset {{group}} · {{count}} varv",
+      "swap": "Byt övning",
+      "unit": {
+        "distance_m": "m",
+        "reps": "reps",
+        "reps_range": "reps",
+        "time_s": "s"
+      },
+      "varied": "Varierar per set"
+    },
+    "selection": {
+      "clear": "Avmarkera",
+      "count_one": "{{count}} markerad",
+      "count_other": "{{count}} markerade",
+      "group": "Gruppera som superset",
+      "needsRun": "Markera minst två övningar som står i följd",
+      "notGrouped": "Ingen av de markerade är i ett superset",
+      "remove": "Ta bort",
+      "removed": "Borttagen",
+      "undo": "Ångra",
+      "ungroup": "Dela upp"
     }
   }
 }

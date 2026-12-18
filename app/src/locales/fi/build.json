@@ -55,6 +55,14 @@
     "pickTitle": "Valitse liikkeet"
   },
   "studio": {
+    "empty": {
+      "workout": "Treeni on tyhjä. Valitse liikkeet oikealla olevasta kirjastosta — klikkaa + tai kirjoita nimi ja paina Enter."
+    },
+    "outline": {
+      "about": "Tietoa treenistä",
+      "empty": "Ei vielä liikkeitä",
+      "rows": "Liikkeet"
+    },
     "panes": {
       "hideLibrary": "Piilota liikekirjasto",
       "hideOutline": "Piilota yleiskuva",
@@ -62,6 +70,55 @@
       "outline": "Yleiskuva",
       "showLibrary": "Näytä liikekirjasto",
       "showOutline": "Näytä yleiskuva"
+    },
+    "row": {
+      "api": "Kirjoitettu API:n kautta",
+      "bodyweight": "Kehonpaino",
+      "duplicate": "Monista rivi",
+      "guide": "Sinun arvoillasi",
+      "less": "Vähemmän",
+      "load": {
+        "bodyweight": "Kehonpaino",
+        "free": "Vapaa",
+        "kg": "kg",
+        "percent_ftp": "% FTP:stä",
+        "percent_max_hr": "% maksimisykkeestä",
+        "percent_rm": "%",
+        "percent_top_set": "% huippusarjasta",
+        "rir": "RIR",
+        "rpe": "RPE",
+        "watts": "W",
+        "zone": "Tehoalue"
+      },
+      "menu": "Lisävalintoja: {{name}}",
+      "more": "Lisää",
+      "percentOf": "%",
+      "remove": "Poista",
+      "rest": "lepo",
+      "rmSuffix": "RM:stä",
+      "setsTimes": "sarjaa ×",
+      "similar": "Etsi samankaltaisia",
+      "superset": "Supersarja {{group}} · {{count}} kierrosta",
+      "swap": "Vaihda liike",
+      "unit": {
+        "distance_m": "m",
+        "reps": "toistoa",
+        "reps_range": "toistoa",
+        "time_s": "s"
+      },
+      "varied": "Vaihtelee sarjoittain"
+    },
+    "selection": {
+      "clear": "Poista valinta",
+      "count_one": "{{count}} valittu",
+      "count_other": "{{count}} valittua",
+      "group": "Yhdistä supersarjaksi",
+      "needsRun": "Valitse vähintään kaksi peräkkäistä liikettä",
+      "notGrouped": "Mikään valituista ei ole supersarjassa",
+      "remove": "Poista",
+      "removed": "Poistettu",
+      "undo": "Kumoa",
+      "ungroup": "Pura"
     }
   }
 }

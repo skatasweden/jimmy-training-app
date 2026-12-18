@@ -55,6 +55,14 @@
     "pickTitle": "Choose exercises"
   },
   "studio": {
+    "empty": {
+      "workout": "The workout is empty. Choose exercises in the library on the right — click + or type a name and press Enter."
+    },
+    "outline": {
+      "about": "About the workout",
+      "empty": "No exercises yet",
+      "rows": "Exercises"
+    },
     "panes": {
       "hideLibrary": "Hide the exercise library",
       "hideOutline": "Hide the outline",
@@ -62,6 +70,55 @@
       "outline": "Outline",
       "showLibrary": "Show the exercise library",
       "showOutline": "Show the outline"
+    },
+    "row": {
+      "api": "Written via the API",
+      "bodyweight": "Bodyweight",
+      "duplicate": "Duplicate the row",
+      "guide": "With your numbers",
+      "less": "Less",
+      "load": {
+        "bodyweight": "Bodyweight",
+        "free": "Free",
+        "kg": "kg",
+        "percent_ftp": "% of FTP",
+        "percent_max_hr": "% of max HR",
+        "percent_rm": "% of",
+        "percent_top_set": "% of top set",
+        "rir": "RIR",
+        "rpe": "RPE",
+        "watts": "W",
+        "zone": "Zone"
+      },
+      "menu": "More options for {{name}}",
+      "more": "More",
+      "percentOf": "% of",
+      "remove": "Remove",
+      "rest": "rest",
+      "rmSuffix": "RM",
+      "setsTimes": "sets ×",
+      "similar": "Find similar",
+      "superset": "Superset {{group}} · {{count}} rounds",
+      "swap": "Swap exercise",
+      "unit": {
+        "distance_m": "m",
+        "reps": "reps",
+        "reps_range": "reps",
+        "time_s": "s"
+      },
+      "varied": "Varies per set"
+    },
+    "selection": {
+      "clear": "Deselect",
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "group": "Group as superset",
+      "needsRun": "Select at least two exercises that stand next to each other",
+      "notGrouped": "None of the selected is in a superset",
+      "remove": "Remove",
+      "removed": "Removed",
+      "undo": "Undo",
+      "ungroup": "Split up"
     }
   }
 }
