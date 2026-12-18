@@ -45,7 +45,18 @@
   },
   "new": "Ny",
   "programs": {
+    "append": "Lägg till",
+    "confirm": "Duplicera",
     "duplicateDay": "Duplicera dagen",
+    "duplicateWeek": "Duplicera veckan",
+    "duplicateWeekTitle": "Duplicera vecka {{n}}",
+    "emptyWeek": "Veckan är tom",
+    "mode": "Det som redan finns i veckan",
+    "newWeek": "Ny vecka ({{n}})",
+    "replace": "Ersätt",
+    "targetHasDays_one": "Vecka {{week}} har redan {{count}} pass.",
+    "targetHasDays_other": "Vecka {{week}} har redan {{count}} pass.",
+    "to": "Till vecka",
     "tooMany": "Ett program får ha högst {{max}} dagar."
   },
   "rows": {

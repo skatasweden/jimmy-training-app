@@ -45,7 +45,18 @@
   },
   "new": "New",
   "programs": {
+    "append": "Add",
+    "confirm": "Duplicate",
     "duplicateDay": "Duplicate the day",
+    "duplicateWeek": "Duplicate the week",
+    "duplicateWeekTitle": "Duplicate week {{n}}",
+    "emptyWeek": "The week is empty",
+    "mode": "What is already in the week",
+    "newWeek": "New week ({{n}})",
+    "replace": "Replace",
+    "targetHasDays_one": "Week {{week}} already has {{count}} workout.",
+    "targetHasDays_other": "Week {{week}} already has {{count}} workouts.",
+    "to": "To week",
     "tooMany": "A program can have at most {{max}} days."
   },
   "rows": {

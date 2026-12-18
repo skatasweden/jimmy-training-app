@@ -151,4 +151,73 @@ describe('WeeklyGridEditor', () => {
     expect((editor.getByRole('button', { name: 'Duplicera dagen' }) as HTMLButtonElement).disabled).toBe(true)
     expect(editor.getByText('Ett program får ha högst 400 dagar.')).toBeTruthy()
   })
+
+  describe('Duplicera veckan', () => {
+    const dupSheet = () => within(screen.getByTestId('duplicate-week-sheet'))
+    const openDup = (week: number) => fireEvent.click(within(screen.getByTestId(`week-${week}`)).getByRole('button', { name: `Duplicera vecka ${week}` }))
+    const plan = () => [day('a', 1, 1, { id: 'w1', name: 'Pass A' }), day('b', 1, 1, { id: 'w2', name: 'Pass B' }), day('c', 1, 4, null, 'Vila'), day('x', 2, 3, { id: 'w9', name: 'Pass X' })].map(draftFromDay)
+
+    it('week 1 → week 2 (the default) replaces week 2 with copies: same weekdays and slot order, no ids', () => {
+      render(<Harness weeks={3} initial={plan()} />)
+      openDup(1)
+      expect(screen.getByRole('dialog', { name: 'Duplicera vecka 1' })).toBeTruthy()
+      const to = within(dupSheet().getByRole('group', { name: 'Till vecka' }))
+      expect(to.getAllByRole('button').map((b) => b.textContent)).toEqual(['2', '3', 'Ny vecka (4)'])
+      expect(to.getByRole('button', { name: '2' }).getAttribute('aria-pressed')).toBe('true')
+      expect(dupSheet().getByText('Vecka 2 har redan 1 pass.')).toBeTruthy()
+      expect(within(dupSheet().getByRole('group', { name: 'Det som redan finns i veckan' })).getByRole('button', { name: 'Ersätt' }).getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+      expect(screen.queryByTestId('duplicate-week-sheet')).toBeNull()
+      expect(cellChips(2, 1)).toEqual(['Pass A', 'Pass B'])
+      expect(cellChips(2, 4)).toEqual(['Vila'])
+      expect(cellChips(2, 3)).toEqual([])
+      expect(latest.log).toEqual(['days:structural'])
+      expect(latest.weeks).toBe(3)
+      const week2 = latest.drafts.filter((d) => d.week_number === 2).map(dayFromDraft)
+      expect(week2).toEqual([
+        { workout_id: 'w1', week_number: 2, weekday: 1, label: null, notes: null, is_optional: false, translations: {} },
+        { workout_id: 'w2', week_number: 2, weekday: 1, label: null, notes: null, is_optional: false, translations: {} },
+        { workout_id: null, week_number: 2, weekday: 4, label: 'Vila', notes: null, is_optional: false, translations: {} },
+      ])
+      // week 1 is untouched, ids kept
+      expect(latest.drafts.filter((d) => d.week_number === 1).map((d) => d.id)).toEqual(['a', 'b', 'c'])
+    })
+
+    it('to a chosen week with Lägg till: the week keeps its own days and the copies follow them in each cell', () => {
+      render(<Harness weeks={3} initial={[...plan(), ...[day('y', 3, 1, { id: 'w8', name: 'Pass Y' })].map(draftFromDay)]} />)
+      openDup(1)
+      fireEvent.click(within(dupSheet().getByRole('group', { name: 'Till vecka' })).getByRole('button', { name: '3' }))
+      expect(dupSheet().getByText('Vecka 3 har redan 1 pass.')).toBeTruthy()
+      fireEvent.click(within(dupSheet().getByRole('group', { name: 'Det som redan finns i veckan' })).getByRole('button', { name: 'Lägg till' }))
+      fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+      expect(cellChips(3, 1)).toEqual(['Pass Y', 'Pass A', 'Pass B'])
+      expect(cellChips(3, 4)).toEqual(['Vila'])
+      // week 2 was not the target
+      expect(cellChips(2, 3)).toEqual(['Pass X'])
+    })
+
+    it('to the new week: the program grows FIRST, then the days are saved; an empty target asks nothing', () => {
+      render(<Harness weeks={2} initial={plan()} />)
+      openDup(2)
+      // week 2 is the last: the new week is the default; it is empty, so no Ersätt/Lägg till
+      expect(within(dupSheet().getByRole('group', { name: 'Till vecka' })).getByRole('button', { name: 'Ny vecka (3)' }).getAttribute('aria-pressed')).toBe('true')
+      expect(dupSheet().queryByRole('group', { name: 'Det som redan finns i veckan' })).toBeNull()
+      fireEvent.click(dupSheet().getByRole('button', { name: 'Duplicera' }))
+      expect(latest.log).toEqual(['weeks:3', 'days:structural'])
+      expect(screen.getByTestId('week-3')).toBeTruthy()
+      expect(cellChips(3, 3)).toEqual(['Pass X'])
+      expect(cellChips(2, 3)).toEqual(['Pass X'])
+    })
+
+    it('an empty week cannot be duplicated; Avbryt closes without a change', () => {
+      render(<Harness weeks={3} initial={plan()} />)
+      const empty = within(screen.getByTestId('week-3')).getByRole('button', { name: 'Duplicera vecka 3' }) as HTMLButtonElement
+      expect(empty.disabled).toBe(true)
+      expect(empty.getAttribute('title')).toBe('Veckan är tom')
+      openDup(1)
+      fireEvent.click(dupSheet().getByRole('button', { name: 'Avbryt' }))
+      expect(screen.queryByTestId('duplicate-week-sheet')).toBeNull()
+      expect(latest.log).toEqual([])
+    })
+  })
 })

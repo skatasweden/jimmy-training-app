@@ -45,7 +45,18 @@
   },
   "new": "Uusi",
   "programs": {
+    "append": "Lisää",
+    "confirm": "Monista",
     "duplicateDay": "Monista päivä",
+    "duplicateWeek": "Monista viikko",
+    "duplicateWeekTitle": "Monista viikko {{n}}",
+    "emptyWeek": "Viikko on tyhjä",
+    "mode": "Mitä viikolla jo on",
+    "newWeek": "Uusi viikko ({{n}})",
+    "replace": "Korvaa",
+    "targetHasDays_one": "Viikolla {{week}} on jo {{count}} treeni.",
+    "targetHasDays_other": "Viikolla {{week}} on jo {{count}} treeniä.",
+    "to": "Viikkoon",
     "tooMany": "Ohjelmassa voi olla enintään {{max}} päivää."
   },
   "rows": {
