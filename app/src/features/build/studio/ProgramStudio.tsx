@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
+import { useCreateWorkout, type WorkoutSummary } from '@/hooks/useWorkouts'
 import { combineStatus, type AutosaveStatus } from '@/hooks/useAutosave'
 import { BackLink } from '@/components/ui/BackLink'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
@@ -13,12 +14,16 @@ import { ProgramShare } from '../programs/ProgramShare'
 import { useDuplicateWeek } from '../programs/DuplicateWeekSheet'
 import type { ProgramEditor } from '../programs/useProgramEditor'
 import { useActiveOrg } from '@/lib/org-context'
+import { apiErrorText } from '@/lib/api-errors'
+import { canAddDays, newRestDraft, newWorkoutDraft } from '@/lib/program-days'
 import { DayPanel } from './DayPanel'
 import { LibraryPane, LIBRARY_SEARCH_ID } from './LibraryPane'
-import { initialDayKey, type DayTarget } from './program-target'
+import { addDay, defaultTarget, initialDayKey, replaceWorkout, type DayTarget } from './program-target'
 import { ProgramOutline, type ProgramView } from './ProgramOutline'
+import { RightTabs, type RightTab } from './RightTabs'
 import { StudioScope, useStudio } from './StudioContext'
 import { RAIL_BUTTON, StudioFrame } from './StudioFrame'
+import { WORKOUT_SEARCH_ID, WorkoutsPane } from './WorkoutsPane'
 
 /**
  * The program editor from lg (spec 2026-12-18 §8): the plan on the left (days, or weeks →
@@ -49,7 +54,10 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(() => initialDayKey(drafts, params.get('day')))
   const [openWeeks, setOpenWeeks] = useState<Set<number>>(() => new Set([drafts.find((d) => d.key === selectedKey)?.week_number ?? 1]))
   const [target, setTarget] = useState<DayTarget | null>(null)
+  const [tab, setTab] = useState<RightTab>(drafts.length ? 'exercises' : 'workouts')
   const [workoutStatus, setWorkoutStatus] = useState<AutosaveStatus>('saved')
+  const [createError, setCreateError] = useState<string | null>(null)
+  const create = useCreateWorkout(orgId)
   const workoutFlush = useRef<(() => void) | null>(null)
   const nameError = error?.field === 'name'
 
@@ -89,7 +97,10 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   function onTarget(next: DayTarget) {
     setTarget(next)
     setView('days')
+    setTab('workouts')
+    setCreateError(null)
     panes.open('right')
+    requestAnimationFrame(() => document.getElementById(WORKOUT_SEARCH_ID)?.focus({ preventScroll: true }))
     if (next.kind === 'cell') setOpenWeeks((s) => new Set(s).add(next.cell.week_number))
   }
   function flushEverything() {
@@ -105,6 +116,59 @@ function Studio({ editor }: { editor: ProgramEditor }) {
     onDone: (to) => setOpenWeeks((s) => new Set(s).add(to)),
   })
 
+  // ---- the Pass tab: where a day goes, and putting it there ----
+  const mode = values.schedule_mode
+  const effective: DayTarget = target ?? defaultTarget(mode, drafts, dayKey)
+  const room = canAddDays(drafts, 1)
+  const weekdayName = (wd: number) => t(`programs:weekday.${wd}`)
+  const dayName = (key: string | null) => {
+    const i = key ? drafts.findIndex((d) => d.key === key) : -1
+    return i < 0 ? '' : mode === 'weekly'
+      ? upperFirst(t('programs:week.cell', { week: drafts[i]!.week_number ?? 1, weekday: weekdayName(drafts[i]!.weekday ?? 1) }))
+      : t('programs:days.dayN', { n: i + 1 })
+  }
+  const hint = effective.kind === 'replace'
+    ? t('build:studio.program.target.replace', { name: dayName(effective.key) })
+    : effective.kind === 'cell'
+      ? t('build:studio.program.target.cell', { cell: t('programs:week.cell', { week: effective.cell.week_number, weekday: weekdayName(effective.cell.weekday) }) })
+      : effective.key ? t('build:studio.program.target.after', { name: dayName(effective.key) }) : t('build:studio.program.target.end')
+  const newName = effective.kind === 'replace'
+    ? dayName(effective.key)
+    : effective.kind === 'cell'
+      ? `${t('programs:week.title', { n: effective.cell.week_number })} · ${weekdayName(effective.cell.weekday)}`
+      : t('programs:days.dayN', { n: (effective.key ? drafts.findIndex((d) => d.key === effective.key) + 1 : drafts.length) + 1 })
+
+  /** + on a workout: a day referencing it at the target (or the replaced day), selected, with Övningar open on it. */
+  function pick(w: WorkoutSummary) {
+    const cur = editor.drafts
+    if (effective.kind === 'replace') {
+      editor.onDrafts(replaceWorkout(cur, effective.key, { id: w.id, name: w.name, est_duration_min: w.est_duration_min, exercise_count: w.exercise_count, deleted: false }), { structural: true })
+      select(effective.key)
+    } else {
+      if (!canAddDays(cur, 1)) return
+      const d = newWorkoutDraft(w)
+      editor.onDrafts(addDay(cur, effective, d), { structural: true })
+      select(d.key)
+    }
+    setTab('exercises')
+  }
+  function addRestDay() {
+    if (effective.kind === 'replace' || !canAddDays(editor.drafts, 1)) return
+    const d = newRestDraft(t('programs:days.rest'))
+    editor.onDrafts(addDay(editor.drafts, effective, d), { structural: true })
+    select(d.key)
+  }
+  /** Nytt pass: an empty workout (the existing create endpoint), then the same as + on it. */
+  async function createAndPick(name: string) {
+    setCreateError(null)
+    try {
+      const w = await create.mutateAsync({ name })
+      pick({ ...w, exercise_count: w.rows.length })
+    } catch (err) {
+      setCreateError(apiErrorText(err))
+    }
+  }
+
   // `/` anywhere outside a field: open the library and put the cursor in its search
   const openRight = panes.open
   useEffect(() => {
@@ -113,6 +177,7 @@ function Studio({ editor }: { editor: ProgramEditor }) {
       const el = e.target
       if (el instanceof Element && el.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return
       e.preventDefault()
+      setTab('exercises')
       openRight('right')
       requestAnimationFrame(() => document.getElementById(LIBRARY_SEARCH_ID)?.focus())
     }
@@ -120,11 +185,7 @@ function Studio({ editor }: { editor: ProgramEditor }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [openRight])
 
-  const place = day
-    ? values.schedule_mode === 'weekly'
-      ? upperFirst(t('programs:week.cell', { week: day.week_number ?? 1, weekday: t(`programs:weekday.${day.weekday ?? 1}`) }))
-      : t('programs:days.dayN', { n: drafts.indexOf(day) + 1 })
-    : ''
+  const place = day ? dayName(day.key) : ''
   const restReason = !day
     ? t('build:studio.program.noDayExercises')
     : !day.workout ? t('build:studio.program.restNoExercises') : day.workout.deleted ? t('build:studio.program.deleted') : null
@@ -206,7 +267,29 @@ function Studio({ editor }: { editor: ProgramEditor }) {
             {error && error.field === null ? <p role="alert" className="mt-4 text-[0.9rem] text-danger">{error.text}</p> : null}
           </>
         }
-        right={<LibraryPane disabledReason={restReason} />}
+        right={
+          <RightTabs
+            tab={tab}
+            onTab={setTab}
+            exercisesBlocked={restReason}
+            exercises={<LibraryPane disabledReason={restReason} />}
+            workouts={
+              <WorkoutsPane
+                hint={hint}
+                explicit={target !== null}
+                onClearTarget={() => setTarget(null)}
+                replacing={effective.kind === 'replace'}
+                blocked={effective.kind === 'replace' || room ? null : t('build:programs.tooMany', { max: PROGRAM_LIMITS.daysMax })}
+                onPick={pick}
+                onRest={addRestDay}
+                onCreate={(name) => void createAndPick(name)}
+                creating={create.isPending}
+                error={createError}
+                defaultName={newName}
+              />
+            }
+          />
+        }
       />
       {duplicateWeek.sheet}
       {menu ? <ProgramMenuSheet editor={editor} label={values.name.trim() || program.name} onClose={() => setMenu(false)} /> : null}

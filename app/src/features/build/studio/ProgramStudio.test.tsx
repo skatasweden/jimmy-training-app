@@ -32,11 +32,13 @@ const h = vi.hoisted(() => ({
   putRows: null as unknown as ReturnType<typeof vi.fn<(workoutId: string, rows: WorkoutRowInput[]) => Promise<unknown>>>,
   putDays: null as unknown as ReturnType<typeof vi.fn<(days: ProgramDayInput[]) => Promise<unknown>>>,
   duplicate: null as unknown as ReturnType<typeof vi.fn<(id: string) => Promise<unknown>>>,
+  create: null as unknown as ReturnType<typeof vi.fn<(input: { name: string }) => Promise<unknown>>>,
   idle: () => ({ mutateAsync: () => Promise.resolve(), isPending: false }),
 }))
 h.putRows = vi.fn()
 h.putDays = vi.fn()
 h.duplicate = vi.fn()
+h.create = vi.fn()
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -52,7 +54,7 @@ vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
     useReplaceWorkoutRows: (_o: string, id: string) => ({ mutateAsync: (rows: WorkoutRowInput[]) => h.putRows(id, rows), isPending: false }),
     useDeleteWorkout: h.idle,
     useDuplicateWorkout: () => ({ mutateAsync: h.duplicate, isPending: false }),
-    useCreateWorkout: h.idle,
+    useCreateWorkout: () => ({ mutateAsync: h.create, isPending: false }),
     useUploadWorkoutCover: h.idle,
     useRemoveWorkoutCover: h.idle,
   }
@@ -115,6 +117,7 @@ describe('the program studio (≥ lg)', () => {
     h.putDays.mockReset()
     h.putDays.mockImplementation(async (days) => programOf('weekly', days.map((d, i) => ({ ...dayOf(d.id ?? `s${i}`, d.workout_id ? h.workouts[d.workout_id] ?? null : null, d.week_number ? [d.week_number, d.weekday!] : null, d.label ?? null) }))))
     h.duplicate.mockReset()
+    h.create.mockReset()
     mockViewport(1300)
   })
   afterEach(() => { unmockViewport(); vi.useRealTimers() })
@@ -170,13 +173,15 @@ describe('the program studio (≥ lg)', () => {
     expect(rowNames()).toEqual(['Knäböj'])
   })
 
-  it('a rest day has no exercises: the library is blocked with the reason', () => {
+  it('a rest day has no exercises: the Övningar tab is disabled with the reason and Pass shows', () => {
     renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d3', null, null, 'Vila')]))
+    expect(screen.getByRole('tab', { name: 'Övningar' }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByTestId('outline-day-title-1'))
     expect(screen.getByTestId('day-rest').textContent).toBe('En vilodag har inga övningar.')
-    const add = screen.getAllByRole('button', { name: 'Lägg till Utfall' })[0] as HTMLButtonElement
-    expect(add.disabled).toBe(true)
-    expect(add.title).toBe('En vilodag har inga övningar.')
+    const tab = screen.getByRole('tab', { name: 'Övningar' }) as HTMLButtonElement
+    expect(tab.disabled).toBe(true)
+    expect(tab.title).toBe('En vilodag har inga övningar.')
+    expect(screen.getByRole('tab', { name: 'Pass' }).getAttribute('aria-selected')).toBe('true')
   })
 
   it('weekly: Duplicera veckan from the outline copies week 1 into week 2 in one days PUT', async () => {
@@ -201,5 +206,58 @@ describe('the program studio (≥ lg)', () => {
     expect(h.putDays.mock.calls.at(-1)![0].map((d) => d.workout_id)).toEqual(['w9', 'w1'])
     expect(screen.getByTestId('day-title').textContent).toBe('Benpass (kopia)')
     expect(screen.queryByTestId('day-shared')).toBeNull()
+  })
+
+  describe('the Pass tab', () => {
+    const pass = () => within(screen.getByTestId('workouts-pane'))
+    const outlineTitles = () => screen.getAllByTestId(/^outline-day-title-\d+$/).map((b) => b.getAttribute('title'))
+
+    it('+ Dag targets after the selected day; + on a workout adds it there, selects it and opens Övningar on it', async () => {
+      renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w2)]))
+      fireEvent.click(screen.getByTestId('outline-add-day'))
+      expect(screen.getByRole('tab', { name: 'Pass' }).getAttribute('aria-selected')).toBe('true')
+      expect(pass().getByTestId('workouts-hint').textContent).toBe('Läggs in efter Dag 1')
+      await act(async () => { fireEvent.click(pass().getByRole('button', { name: 'Lägg till Överkropp' })) })
+      expect(outlineTitles()).toEqual(['Benpass', 'Överkropp', 'Överkropp'])
+      expect(h.putDays.mock.calls.at(-1)![0].map((d) => [d.id, d.workout_id])).toEqual([['d1', 'w1'], [undefined, 'w2'], ['d2', 'w2']])
+      expect(screen.getByTestId('day-place').textContent).toBe('Dag 2')
+      expect(screen.getByRole('tab', { name: 'Övningar' }).getAttribute('aria-selected')).toBe('true')
+    })
+
+    it('Nytt pass creates an empty workout named after the search, then adds it as a day', async () => {
+      const fresh = workout('w5', 'Intervaller', [])
+      h.create.mockImplementation(async () => { h.workouts.w5 = fresh; return fresh })
+      renderStudio(programOf('sequence', [dayOf('d1', w1)]))
+      fireEvent.click(screen.getByRole('tab', { name: 'Pass' }))
+      fireEvent.change(pass().getByLabelText('Sök bland dina pass'), { target: { value: 'Intervaller' } })
+      expect(pass().getByText('Inget pass heter något med ”Intervaller”.')).toBeTruthy()
+      await act(async () => { fireEvent.click(pass().getByTestId('workouts-create')) })
+      expect(h.create).toHaveBeenCalledWith({ name: 'Intervaller' })
+      expect(outlineTitles()).toEqual(['Benpass', 'Intervaller'])
+      expect(screen.getByTestId('day-title').textContent).toBe('Intervaller')
+      expect(screen.getByTestId('rows-empty')).toBeTruthy()
+    })
+
+    it('an empty search names the new workout after its place ("Vecka 1 · Onsdag") and puts it in the chosen cell', async () => {
+      const fresh = workout('w6', 'Vecka 1 · Onsdag', [])
+      h.create.mockImplementation(async () => { h.workouts.w6 = fresh; return fresh })
+      renderStudio(programOf('weekly', [dayOf('d1', w1, [1, 1])], 2))
+      fireEvent.click(screen.getByRole('button', { name: 'Lägg till i vecka 1, Onsdag' }))
+      expect(pass().getByTestId('workouts-hint').textContent).toBe('Läggs in i vecka 1, Onsdag')
+      await act(async () => { fireEvent.click(pass().getByTestId('workouts-create')) })
+      expect(h.create).toHaveBeenCalledWith({ name: 'Vecka 1 · Onsdag' })
+      expect(h.putDays.mock.calls.at(-1)![0].map((d) => [d.workout_id, d.week_number, d.weekday])).toEqual([['w1', 1, 1], ['w6', 1, 3]])
+      expect(screen.getByTestId('day-place').textContent).toBe('Vecka 1, Onsdag')
+    })
+
+    it('Byt pass replaces the day\'s workout reference (same day, no new day)', async () => {
+      renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w2)]))
+      fireEvent.click(screen.getByRole('button', { name: 'Byt pass' }))
+      expect(pass().getByTestId('workouts-hint').textContent).toBe('Byter passet för Dag 1')
+      expect(pass().queryByTestId('workouts-rest')).toBeNull()
+      await act(async () => { fireEvent.click(pass().getByRole('button', { name: 'Lägg till Överkropp' })) })
+      expect(h.putDays.mock.calls.at(-1)![0].map((d) => [d.id, d.workout_id])).toEqual([['d1', 'w2'], ['d2', 'w2']])
+      expect(screen.getByTestId('day-title').textContent).toBe('Överkropp')
+    })
   })
 })
