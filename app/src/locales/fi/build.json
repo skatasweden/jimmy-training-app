@@ -117,7 +117,7 @@
       "showOutline": "Näytä yleiskuva"
     },
     "program": {
-      "about": "Tietoa ohjelmasta",
+      "about": "Tiedot",
       "add": "Lisää {{name}}",
       "addDay": "Päivä",
       "addDayHint": "Lisää päivä — valitse treeni oikealta",

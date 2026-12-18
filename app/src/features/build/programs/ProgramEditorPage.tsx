@@ -6,6 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { apiErrorText } from '@/lib/api-errors'
 import { useCreateProgram, useProgram, type Program } from '@/hooks/usePrograms'
+import { useIsDesktop } from '@/lib/use-media-query'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { SoftCard } from '@/components/soft/SoftCard'
 import { PRIMARY, QUIET, QUIET_ICON } from '@/components/soft/soft'
@@ -17,6 +18,7 @@ import { ProgramShare } from './ProgramShare'
 import { SequenceDaysBuilder } from './SequenceDaysBuilder'
 import { useProgramEditor, type ProgramEditor } from './useProgramEditor'
 import { WeeklyGridEditor } from './WeeklyGridEditor'
+import { ProgramStudio } from '../studio/ProgramStudio'
 
 /**
  * `/train/build/programs/new` (name + mode → POST → lands on the editor) and `/train/build/programs/:programId`
@@ -24,7 +26,8 @@ import { WeeklyGridEditor } from './WeeklyGridEditor'
  * (spec 2026-08-28 D1): meta PATCHes on a 1 s debounce; days PUT on a 2 s debounce (every days PUT
  * rebuilds follower plan queues, so day text stays off the keystroke path) with structural changes
  * saving immediately, and the days engine flushes the meta first so "add a week, plan into it"
- * still works. Duplicate + soft delete in the header, inline confirm — never a modal.
+ * still works. Duplicate + soft delete in the header, inline confirm — never a modal. From lg the
+ * same editor (`useProgramEditor`) opens as the program studio (spec 2026-12-18 §8).
  */
 export function ProgramEditorPage() {
   const { programId } = useParams<{ programId: string }>()
@@ -94,7 +97,7 @@ function EditProgram({ programId }: { programId: string }) {
 
 export function EditLoaded({ program }: { program: Program }) {
   const editor = useProgramEditor(program)
-  return <PhoneEditor editor={editor} />
+  return useIsDesktop() ? <ProgramStudio editor={editor} /> : <PhoneEditor editor={editor} />
 }
 
 /** Below lg: the phone page (Skapa, 2026-12-17) — the days, "Om programmet", "Dela offentligt", the ⋯ menu. */

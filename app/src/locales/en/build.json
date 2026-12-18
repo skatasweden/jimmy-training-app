@@ -117,7 +117,7 @@
       "showOutline": "Show the outline"
     },
     "program": {
-      "about": "About the program",
+      "about": "Details",
       "add": "Add {{name}}",
       "addDay": "Day",
       "addDayHint": "Add a day — pick the workout on the right",

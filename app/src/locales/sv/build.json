@@ -117,7 +117,7 @@
       "showOutline": "Visa översikten"
     },
     "program": {
-      "about": "Om programmet",
+      "about": "Detaljer",
       "add": "Lägg till {{name}}",
       "addDay": "Dag",
       "addDayHint": "Lägg till en dag — välj passet till höger",

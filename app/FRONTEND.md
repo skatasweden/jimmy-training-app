@@ -88,6 +88,16 @@ column's cap and padding. `features/build/studio/StudioContext.tsx` is the studi
 active editor the library adds into, the library mode (browse / similar / swap) and the pane state
 (`localStorage['studio.panes']`).
 
+**The program studio (2026-12-18, same spec §8):** `features/build/programs/useProgramEditor.ts`
+holds the program editor's state and its two autosaves (meta PATCH, days PUT; the meta is flushed
+before the days, and a new day keeps its local key when the save gives it an id) — the phone page
+and `studio/ProgramStudio.tsx` render the same hook; `ProgramEditorPage` picks the layout with
+`useIsDesktop()`. The studio edits the selected day's workout in place with `useWorkoutEditor`
+(through `RowsPane`), so both engines' status is ONE chip (`combineStatus`); switching days flushes
+the workout first, and a day whose workout is still saving (`useIsMutating` on
+`workoutRowsMutationKey`) waits before it loads. Where a new day goes is pure
+(`studio/program-target.ts`).
+
 ## Lib files
 
 | File | Exports | Purpose |

@@ -157,7 +157,8 @@ editor is a three-pane workspace — Lenus' structure, our look (paper, ink, one
 3px radius). Below `lg` nothing changes: the phone pages above are the contract, and absent
 `matchMedia` means phone. The workout editor is the first studio (`studio/WorkoutStudio.tsx`,
 switched in `WorkoutEditorPage` with `useIsDesktop()`); it shares ONE `useWorkoutEditor` with the
-phone page, so there is one write path.
+phone page, so there is one write path. The program editor is the second (`studio/ProgramStudio.tsx`,
+ONE `useProgramEditor`).
 
 | Pattern | Rule | Reference |
 |---|---|---|
@@ -169,6 +170,10 @@ phone page, so there is one write path.
 | Library list | search (`/` focuses it; Enter adds the first hit), movement pills as ONE sideways strip (`overflow-x-auto`, the wheel scrolls it), an inline Filter block; 72px rows in a `LIST_CARD`: 48×60 thumb, name, meta, "I passet", ▶ inline preview (`DemoVideo max-w-[220px]`), + (36px accent-tint) or **Byt** in swap mode; "Läggs in efter …" always visible; create inline (`QuickCreate compact`), never a sheet | `studio/LibraryPane.tsx` |
 | Coach facts | the outline shows the server's coach script of the last SAVED version: totals as `FACT` chips, the equipment, the warnings as plain Swedish lines that open their row on the field they are about; dimmed with "Uppdateras när passet sparats" while saving | `studio/WorkoutOutline.tsx`, `studio/coach-view.ts` |
 | Desktop sizes | pointer-first: 40px controls and 36px icon buttons are allowed inside the studio only; inputs keep 16px text | — |
+| Program studio | the second studio (`studio/ProgramStudio.tsx`, switched in `ProgramEditorPage`): outline = the program (facts · Dagar / Detaljer / Dela tabs · the days) · middle = the selected day and its workout's rows (the same `RowsPane`) · right = two tabs on an inset track, **Övningar** (THE library, adds into the selected day's workout; disabled with the reason on a rest day) and **Pass** (your workouts, adds days). Both layouts share ONE `useProgramEditor`; the selected day is `?day=<id>` | `studio/ProgramStudio.tsx`, `programs/useProgramEditor.ts` |
+| Program outline | sequence: soft `SortableRows` (Dag N eyebrow, title, meta; copy + ⋯ on hover/selection/focus; a 2px ink insertion line under the day a new day goes after; footer **+ Dag · + Vilodag**). weekly: an accordion card per week (N pass, copy = Duplicera veckan) with seven 40px weekday rows of chips — the selected chip `bg-ink` — and a dashed 32px + per weekday that targets that cell; footer = the week stepper. Tabs stay one line at 240px (`truncate`, short labels) | `studio/ProgramOutline.tsx`, `studio/program-target.ts` |
+| Day panel | a soft card: eyebrow = the day's place ("Vecka 1, Måndag" / "Dag 3"), the title, **Öppna passet · Byt pass**, Duplicera dagen · Ta bort dagen; "Passet används på N dagar" + **Gör en egen kopia** when the workout is shared; the day's own fields behind ONE disclosure ("Rubrik, anteckning, flytta"; open for a rest day). Below it the workout's rows and its coach facts; switching days flushes the workout's autosave first, and a workout still saving shows "Sparar …" until the save lands | `studio/DayPanel.tsx` |
+| Pass tab | search (Enter adds the first hit or creates), the target hint ("Läggs in efter Dag 2" / "Läggs in i vecka 1, Onsdag" / "Byter passet för …", ✕ when chosen by hand), a Vilodag row, 64px workout rows with +, and a dashed **Nytt pass "…"** that creates an empty workout (named after the search or the place) and adds it; adding selects the new day and turns to Övningar | `studio/WorkoutsPane.tsx`, `studio/RightTabs.tsx` |
 
 ## Core identity
 

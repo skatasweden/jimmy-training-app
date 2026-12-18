@@ -16,7 +16,7 @@ import { PANE_SCROLL, PaneToggle } from './StudioFrame'
 
 export type ProgramView = 'days' | 'about' | 'share'
 
-const TAB = (on: boolean) => `min-h-[40px] flex-1 whitespace-nowrap rounded-full px-2 text-[0.85rem] font-medium transition-colors duration-150 ${on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-2'}`
+const TAB = (on: boolean) => `min-h-[40px] min-w-0 flex-1 truncate rounded-full px-2 text-[0.85rem] font-medium transition-colors duration-150 ${on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-2'}`
 /** A 32px round quiet icon button inside an outline row (pointer-first, inside a 40px row). */
 const ICON = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-paper-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
 const FOOT = 'inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.88rem] font-semibold transition-colors duration-150 disabled:opacity-40'

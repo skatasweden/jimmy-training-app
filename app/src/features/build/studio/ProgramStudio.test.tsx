@@ -85,6 +85,7 @@ vi.mock('@/hooks/useExercises', async (importOriginal) => {
 
 import { useProgramEditor } from '../programs/useProgramEditor'
 import { ProgramStudio } from './ProgramStudio'
+import { EditLoaded } from '../programs/ProgramEditorPage'
 
 const dayOf = (id: string, w: Workout | null, cell: [number, number] | null = null, label: string | null = null): ProgramDay => ({
   id, workout_id: w?.id ?? null, sequence_index: cell ? null : 1, week_number: cell?.[0] ?? null, weekday: cell?.[1] ?? null, slot: 1, label, notes: null, is_optional: false,
@@ -259,5 +260,28 @@ describe('the program studio (≥ lg)', () => {
       expect(h.putDays.mock.calls.at(-1)![0].map((d) => [d.id, d.workout_id])).toEqual([['d1', 'w2'], ['d2', 'w2']])
       expect(screen.getByTestId('day-title').textContent).toBe('Överkropp')
     })
+  })
+})
+
+describe('below lg the phone program editor is unchanged', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv'); unmockViewport() })
+  const p = programOf('sequence', [dayOf('d1', workout('w1', 'Benpass', []))])
+
+  it('without matchMedia (phone) there is no studio', () => {
+    render(<MemoryRouter><EditLoaded program={p} /></MemoryRouter>)
+    expect(screen.queryByTestId('studio')).toBeNull()
+    expect(screen.getByTestId('program-days')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Om programmet' })).toBeTruthy()
+  })
+
+  it('at 1023 px it is the phone editor; at 1024 px the studio', () => {
+    mockViewport(1023)
+    const view = render(<MemoryRouter><EditLoaded program={p} /></MemoryRouter>)
+    expect(screen.queryByTestId('studio')).toBeNull()
+    view.unmount()
+    mockViewport(1024)
+    render(<MemoryRouter><EditLoaded program={p} /></MemoryRouter>)
+    expect(screen.getByTestId('studio')).toBeTruthy()
+    unmockViewport()
   })
 })
