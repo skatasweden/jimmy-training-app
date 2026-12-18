@@ -151,6 +151,8 @@ function Studio({ editor }: { editor: ProgramEditor }) {
       select(d.key)
     }
     setTab('exercises')
+    // the Pass search that held the cursor is gone with its tab: put it where the next step is typed
+    requestAnimationFrame(() => document.getElementById(LIBRARY_SEARCH_ID)?.focus({ preventScroll: true }))
   }
   function addRestDay() {
     if (effective.kind === 'replace' || !canAddDays(editor.drafts, 1)) return

@@ -239,6 +239,14 @@ describe('the program studio (≥ lg)', () => {
       expect(screen.getByTestId('rows-empty')).toBeTruthy()
     })
 
+    it('after + on a workout the cursor is in the library search, so the next exercise is typed straight away', async () => {
+      renderStudio(programOf('sequence', [dayOf('d1', w1)]))
+      fireEvent.click(screen.getByRole('tab', { name: 'Pass' }))
+      await act(async () => { fireEvent.click(pass().getByRole('button', { name: 'Lägg till Överkropp' })) })
+      await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))) })
+      expect(document.activeElement?.id).toBe('studio-search')
+    })
+
     it('an empty search names the new workout after its place ("Vecka 1 · Onsdag") and puts it in the chosen cell', async () => {
       const fresh = workout('w6', 'Vecka 1 · Onsdag', [])
       h.create.mockImplementation(async () => { h.workouts.w6 = fresh; return fresh })
