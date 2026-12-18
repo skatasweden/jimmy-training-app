@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Exercise } from '@/hooks/useExercises'
 import { useIsWide } from '@/lib/use-media-query'
 
@@ -82,7 +82,7 @@ function readStored(): { left: boolean; right: boolean } | null {
     return null
   }
 }
-function store(s: PaneState) {
+function store(s: { left: boolean; right: boolean }) {
   try { window.localStorage.setItem(PANES_KEY, JSON.stringify({ left: s.left, right: s.right })) } catch { /* private mode: the choice is not remembered */ }
 }
 
@@ -104,6 +104,8 @@ function usePanes(): Panes {
     if (stored) return { ...stored, last: stored.right || !stored.left ? 'right' : 'left' }
     return { left: wide, right: true, last: 'right' }
   })
+  // what the person opened and folded themselves — the one stored; the fold below 1280px that makes room is not theirs
+  const choice = useRef<{ left: boolean; right: boolean }>({ left: state.left, right: state.right })
   const change = useCallback((side: PaneSide, open: (isShown: boolean) => boolean, persist: boolean) => {
     setState((s) => {
       const now = shown(s, wide)
@@ -111,7 +113,10 @@ function usePanes(): Panes {
       if (want === now[side] && want === s[side]) return s
       const next: PaneState = { ...s, [side]: want, last: want ? side : s.last }
       if (want && !wide) next[side === 'left' ? 'right' : 'left'] = false
-      if (persist) store(next)
+      if (persist) {
+        choice.current = { ...choice.current, [side]: want }
+        store(choice.current)
+      }
       return next
     })
   }, [wide])

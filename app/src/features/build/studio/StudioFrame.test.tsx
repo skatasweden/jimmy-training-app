@@ -50,6 +50,19 @@ describe('StudioFrame', () => {
     expect(JSON.parse(window.localStorage.getItem(PANES_KEY)!)).toEqual({ left: true, right: true })
   })
 
+  it('below 1280 the fold that makes room is not stored: opening the outline on a laptop keeps the library open on a big screen', () => {
+    mockViewport(1100)
+    const first = renderFrame()
+    fireEvent.click(toggle('left'))
+    expect([open('left'), open('right')]).toEqual([true, false])
+    expect(JSON.parse(window.localStorage.getItem(PANES_KEY)!)).toEqual({ left: true, right: true })
+    first.unmount()
+    unmockViewport()
+    mockViewport(1440)
+    renderFrame()
+    expect([open('left'), open('right')]).toEqual([true, true])
+  })
+
   it('an empty workout opens a folded library without storing it as the choice', () => {
     mockViewport(1100)
     window.localStorage.setItem(PANES_KEY, JSON.stringify({ left: true, right: false }))
