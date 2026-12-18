@@ -36,7 +36,7 @@ const editor = { insert: vi.fn(), insertAfter: vi.fn(), swap: vi.fn() }
 let setMode: (m: LibraryMode) => void = () => {}
 let currentMode: LibraryMode = { kind: 'browse' }
 function FakeEditor({ anchor }: { anchor: string | null }) {
-  const active = useMemo(() => ({ ...editor, anchorName: anchor, exerciseIds: new Set(['e2']), rowName: () => 'Knäböj' }), [anchor])
+  const active = useMemo(() => ({ ...editor, anchorName: anchor, exerciseIds: new Set(['e2']), full: null, rowName: () => 'Knäböj' }), [anchor])
   useRegisterEditor(active)
   const s = useStudio()
   useEffect(() => { setMode = s.setLibraryMode; currentMode = s.libraryMode })

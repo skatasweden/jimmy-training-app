@@ -18,6 +18,8 @@ export interface ActiveEditor {
   anchorName: string | null
   /** "I passet": the exercises already in the workout. */
   exerciseIds: ReadonlySet<string>
+  /** Why no row can be added (the workout is at WORKOUT_LIMITS.rowsMax); null = there is room. */
+  full: string | null
   rowName(rowKey: string): string
 }
 

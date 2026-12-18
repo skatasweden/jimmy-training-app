@@ -147,3 +147,30 @@ describe('below lg the phone editor is unchanged', () => {
     unmockViewport()
   })
 })
+
+describe('the 60-row limit (studio)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv')
+    localStorage.clear()
+    library.splice(0, library.length, ex('x1', 'Utfall', ['dumbbell']))
+    putRows.mockReset()
+    mockViewport(1300)
+  })
+  afterEach(() => unmockViewport())
+
+  it('at 60 rows + and Enter in the library add nothing and say why; Duplicera on a row is off', async () => {
+    const full = { ...base, rows: Array.from({ length: 60 }, (_, i) => row(`r${i}`, `Övning ${i}`, i)) }
+    renderEditor(full)
+    const pane = within(screen.getByTestId('library-pane'))
+    expect(pane.getByText('Ett pass får ha högst 60 övningar.')).toBeTruthy()
+    const add = pane.getByRole('button', { name: 'Lägg till Utfall' }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    expect(add.title).toBe('Ett pass får ha högst 60 övningar.')
+    fireEvent.change(pane.getByLabelText('Sök i övningsbiblioteket'), { target: { value: 'Utf' } })
+    await act(async () => { fireEvent.keyDown(pane.getByLabelText('Sök i övningsbiblioteket'), { key: 'Enter' }) })
+    expect(names()).toHaveLength(60)
+    expect(putRows).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fler val för Övning 0' }))
+    expect((within(screen.getByTestId('row-menu-0')).getByRole('button', { name: 'Duplicera raden' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

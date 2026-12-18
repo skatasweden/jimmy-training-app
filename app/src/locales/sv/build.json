@@ -72,7 +72,8 @@
     "empty": "Inga övningar i passet än. Välj dem bland bilderna.",
     "openExercise": "Visa övningen",
     "pick": "Välj övningar",
-    "pickTitle": "Välj övningar"
+    "pickTitle": "Välj övningar",
+    "tooMany": "Ett pass får ha högst {{max}} övningar."
   },
   "studio": {
     "drag": {

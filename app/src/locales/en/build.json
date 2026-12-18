@@ -72,7 +72,8 @@
     "empty": "No exercises in the workout yet. Choose them from the pictures.",
     "openExercise": "Show the exercise",
     "pick": "Choose exercises",
-    "pickTitle": "Choose exercises"
+    "pickTitle": "Choose exercises",
+    "tooMany": "A workout can have at most {{max}} exercises."
   },
   "studio": {
     "drag": {

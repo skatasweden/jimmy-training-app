@@ -42,6 +42,8 @@ export interface StudioRowProps {
   selected: boolean
   expanded: boolean
   menuOpen: boolean
+  /** Why Duplicera is off (the workout is full); null = it is on. */
+  full: string | null
   error: string | null
   /** The coach script's step for this row's first set (last saved workout), for "Med dina värden". */
   step: CoachStep | null
@@ -159,7 +161,7 @@ export function StudioRow(p: StudioRowProps) {
             {p.menuOpen ? (
               <div className="mt-2 flex flex-wrap gap-2" data-testid={`row-menu-${p.index}`}>
                 {p.exerciseHref ? <Link to={p.exerciseHref} state={p.linkState} className={MENU_ITEM}>{t('build:rows.openExercise')}</Link> : null}
-                <button type="button" className={MENU_ITEM} onClick={p.onDuplicate}>{t('build:studio.row.duplicate')}</button>
+                <button type="button" className={MENU_ITEM} onClick={p.onDuplicate} disabled={!!p.full} title={p.full ?? undefined}>{t('build:studio.row.duplicate')}</button>
                 <button type="button" className={MENU_ITEM} onClick={() => p.onMove(-1)} disabled={p.index === 0}>↑ {t('workouts:rows.moveUp')}</button>
                 <button type="button" className={MENU_ITEM} onClick={() => p.onMove(1)} disabled={p.index === p.count - 1}>↓ {t('workouts:rows.moveDown')}</button>
               </div>

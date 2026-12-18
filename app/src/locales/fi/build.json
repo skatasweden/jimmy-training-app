@@ -72,7 +72,8 @@
     "empty": "Treenissä ei ole vielä liikkeitä. Valitse ne kuvista.",
     "openExercise": "Näytä liike",
     "pick": "Valitse liikkeet",
-    "pickTitle": "Valitse liikkeet"
+    "pickTitle": "Valitse liikkeet",
+    "tooMany": "Treenissä voi olla enintään {{max}} liikettä."
   },
   "studio": {
     "drag": {
