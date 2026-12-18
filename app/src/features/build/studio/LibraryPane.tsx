@@ -9,7 +9,7 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 import { DemoVideo } from '@/components/media/DemoVideo'
 import { LIST_CARD } from '@/components/soft/soft'
 import { CloseIcon, PlayIcon, PlusIcon } from '@/features/train/session/icons'
-import { filterExercises, hasExactName, hasVideo, NO_FILTER, sheetFilterCount, similarTo, type GalleryFilter } from '../exercises/gallery-filter'
+import { filterExercises, hasExactName, hasVideo, NO_FILTER, rankByName, sheetFilterCount, similarTo, type GalleryFilter } from '../exercises/gallery-filter'
 import { QuickCreate } from '../exercises/QuickCreate'
 import { useStudio } from './StudioContext'
 import { PANE_SCROLL, PaneToggle } from './StudioFrame'
@@ -54,7 +54,7 @@ export function LibraryPane({ disabledReason }: { disabledReason?: string | null
   const target = mode.kind === 'browse' ? null : all.find((e) => e.id === mode.exerciseId) ?? null
   const narrowed = target && !showAll
   const base = useMemo(() => (narrowed && target ? similarTo(target, all) : all), [narrowed, target, all])
-  const shown = useMemo(() => filterExercises(base, deferred), [base, deferred])
+  const shown = useMemo(() => rankByName(filterExercises(base, deferred), deferred.q), [base, deferred])
   const q = f.q.trim()
   const offerCreate = !!q && !hasExactName(all, q)
   const more = sheetFilterCount(f)
@@ -74,7 +74,8 @@ export function LibraryPane({ disabledReason }: { disabledReason?: string | null
     if (e.key === 'Enter') {
       e.preventDefault()
       if (blocked) return
-      const first = shown[0]
+      // from the search as typed, not the deferred list: a fast "name + Enter" never adds a stale hit
+      const first = rankByName(filterExercises(base, f), f.q)[0]
       if (first) {
         choose(first)
         e.currentTarget.select()

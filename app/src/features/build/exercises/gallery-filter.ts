@@ -42,6 +42,19 @@ export function filterExercises(all: readonly Exercise[], f: GalleryFilter): Exe
   })
 }
 
+/**
+ * The hits in the order Enter should take them: an exact name (any language) first, then names that
+ * start with the search, then the rest — each group in the list's own order. Typing "Knäböj" and
+ * pressing Enter adds Knäböj, never "Gobletknäböj" that sorts before it.
+ */
+export function rankByName(hits: readonly Exercise[], q: string): Exercise[] {
+  const n = fold(q.trim())
+  if (!n) return [...hits]
+  const names = (ex: Exercise) => [ex.name, ex.name_en ?? '', ...Object.values(ex.translations ?? {}).map((t) => t.name)].filter(Boolean).map(fold)
+  const rank = (ex: Exercise) => { const ns = names(ex); return ns.includes(n) ? 0 : ns.some((x) => x.startsWith(n)) ? 1 : 2 }
+  return hits.map((ex, i) => ({ ex, i, r: rank(ex) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.ex)
+}
+
 /** How many of the filters in the filter sheet are on (the movement row and the search show themselves). */
 export function sheetFilterCount(f: GalleryFilter): number {
   return [f.load, f.equipment, f.video].filter(Boolean).length

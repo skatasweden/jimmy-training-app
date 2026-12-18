@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Exercise } from '@/hooks/useExercises'
-import { filterExercises, hasExactName, NO_FILTER, sheetFilterCount, similarTo } from './gallery-filter'
+import { filterExercises, hasExactName, NO_FILTER, rankByName, sheetFilterCount, similarTo } from './gallery-filter'
 
 const ex = (over: Partial<Exercise>): Exercise => ({
   id: over.id ?? 'x', org_id: null, slug: over.slug ?? 'x', name: over.name ?? 'X', name_en: null, translations: over.translations ?? {},
@@ -64,5 +64,13 @@ describe('the gallery filter (all in the browser, over the one list)', () => {
     const target = ex({ id: 't', name: 'Knäböj', movement_pattern: 'squat' })
     const pool = [ex({ id: 'b', name: 'Ö-böj', movement_pattern: 'squat', primary_muscles: ['quads'] }), ex({ id: 'a', name: 'Allböj', movement_pattern: 'squat' }), ex({ id: 'c', name: 'Rodd', movement_pattern: 'pull_h' })]
     expect(similarTo(target, pool).map((e) => e.id)).toEqual(['a', 'b'])
+  })
+
+  it('rankByName: the exact name first (any language, no accents), then names that start with the search, else the list order', () => {
+    const pool = [ex({ id: 'g', name: 'Gobletknäböj' }), ex({ id: 'f', name: 'Frontböj' }), ex({ id: 'k', name: 'Knäböj' }), ex({ id: 'b', name: 'Knäböj (back)' })]
+    expect(rankByName(pool, 'knaboj').map((e) => e.id)).toEqual(['k', 'b', 'g', 'f'])
+    expect(rankByName(pool, 'böj').map((e) => e.id)).toEqual(['g', 'f', 'k', 'b'])
+    expect(rankByName(pool, '').map((e) => e.id)).toEqual(['g', 'f', 'k', 'b'])
+    expect(rankByName([ex({ id: 'p', name: 'Armhävningar' }), ex({ id: 'q', name: 'Push press', translations: {} }), ex({ id: 'a', name: 'Armhävning', translations: { en: { name: 'Push-ups' } } })], 'push-ups').map((e) => e.id)).toEqual(['a', 'p', 'q'])
   })
 })

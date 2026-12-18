@@ -85,6 +85,19 @@ describe('LibraryPane', () => {
     expect(screen.getByRole('button', { name: 'Skapa och lägg till' })).toBeTruthy()
   })
 
+  it('Enter adds the exact name, not the first in the list order ("Knäböj" never adds "Gobletknäböj")', () => {
+    library.unshift(ex({ id: 'e0', name: 'Gobletknäböj', primary_muscles: ['quads'] }))
+    try {
+      renderPane()
+      fireEvent.change(search(), { target: { value: 'Knäböj' } })
+      expect(items()).toEqual(['Knäböj', 'Gobletknäböj'])
+      fireEvent.keyDown(search(), { key: 'Enter' })
+      expect(editor.insert).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' }))
+    } finally {
+      library.shift()
+    }
+  })
+
   it('the Skapa row appears only when no exercise has that exact name', () => {
     renderPane()
     fireEvent.change(search(), { target: { value: 'knäböj' } })
