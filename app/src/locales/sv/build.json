@@ -58,6 +58,29 @@
     "empty": {
       "workout": "Passet är tomt. Välj övningar i biblioteket till höger — klicka + eller skriv ett namn och tryck Enter."
     },
+    "library": {
+      "add": "Lägg till {{name}}",
+      "after": "Läggs in efter {{name}}",
+      "createAndAdd": "Skapa och lägg till",
+      "createAndSwap": "Skapa och byt",
+      "end": "Läggs in sist",
+      "filter": "Filter",
+      "filterCount_one": "Filter ({{count}})",
+      "filterCount_other": "Filter ({{count}})",
+      "inWorkout": "I passet",
+      "leave": "Tillbaka till alla övningar",
+      "muscles": "Muskler: {{list}}",
+      "noEditor": "Välj ett pass att lägga till i.",
+      "noneFor": "Ingen övning heter något med ”{{q}}”.",
+      "noneSimilar": "Inget liknande hittades.",
+      "preview": "Visa {{name}}",
+      "search": "Sök övning — Enter lägger till",
+      "searchLabel": "Sök i övningsbiblioteket",
+      "showAll": "Visa alla",
+      "similarTitle": "Liknar {{name}}",
+      "swap": "Byt",
+      "swapTitle": "Byt {{name}} mot …"
+    },
     "outline": {
       "about": "Om passet",
       "empty": "Inga övningar än",

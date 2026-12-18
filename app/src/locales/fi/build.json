@@ -58,6 +58,29 @@
     "empty": {
       "workout": "Treeni on tyhjä. Valitse liikkeet oikealla olevasta kirjastosta — klikkaa + tai kirjoita nimi ja paina Enter."
     },
+    "library": {
+      "add": "Lisää {{name}}",
+      "after": "Lisätään liikkeen {{name}} jälkeen",
+      "createAndAdd": "Luo ja lisää",
+      "createAndSwap": "Luo ja vaihda",
+      "end": "Lisätään viimeiseksi",
+      "filter": "Suodatin",
+      "filterCount_one": "Suodatin ({{count}})",
+      "filterCount_other": "Suodatin ({{count}})",
+      "inWorkout": "Treenissä",
+      "leave": "Takaisin kaikkiin liikkeisiin",
+      "muscles": "Lihakset: {{list}}",
+      "noEditor": "Valitse treeni, johon lisätään.",
+      "noneFor": "Mikään liike ei sisällä nimessään ”{{q}}”.",
+      "noneSimilar": "Samankaltaisia ei löytynyt.",
+      "preview": "Näytä {{name}}",
+      "search": "Hae liikettä — Enter lisää",
+      "searchLabel": "Hae liikekirjastosta",
+      "showAll": "Näytä kaikki",
+      "similarTitle": "Samankaltaisia kuin {{name}}",
+      "swap": "Vaihda",
+      "swapTitle": "Vaihda {{name}} liikkeeseen …"
+    },
     "outline": {
       "about": "Tietoa treenistä",
       "empty": "Ei vielä liikkeitä",

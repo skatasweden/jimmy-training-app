@@ -58,6 +58,29 @@
     "empty": {
       "workout": "The workout is empty. Choose exercises in the library on the right — click + or type a name and press Enter."
     },
+    "library": {
+      "add": "Add {{name}}",
+      "after": "Goes in after {{name}}",
+      "createAndAdd": "Create and add",
+      "createAndSwap": "Create and swap",
+      "end": "Goes in last",
+      "filter": "Filter",
+      "filterCount_one": "Filter ({{count}})",
+      "filterCount_other": "Filter ({{count}})",
+      "inWorkout": "In the workout",
+      "leave": "Back to all exercises",
+      "muscles": "Muscles: {{list}}",
+      "noEditor": "Choose a workout to add to.",
+      "noneFor": "No exercise is called anything with “{{q}}”.",
+      "noneSimilar": "Nothing similar was found.",
+      "preview": "Show {{name}}",
+      "search": "Search exercises — Enter adds",
+      "searchLabel": "Search the exercise library",
+      "showAll": "Show all",
+      "similarTitle": "Like {{name}}",
+      "swap": "Swap",
+      "swapTitle": "Swap {{name}} for …"
+    },
     "outline": {
       "about": "About the workout",
       "empty": "No exercises yet",
