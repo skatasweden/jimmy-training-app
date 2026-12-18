@@ -84,6 +84,8 @@
     "outline": {
       "about": "Tietoa treenistä",
       "empty": "Ei vielä liikkeitä",
+      "hasError": "Rivillä on virhe",
+      "hasWarning": "Valmentajalla on huomautettavaa rivistä",
       "rows": "Liikkeet"
     },
     "panes": {
@@ -142,6 +144,30 @@
       "removed": "Poistettu",
       "undo": "Kumoa",
       "ungroup": "Pura"
+    },
+    "totals": {
+      "equipment": "Välineet",
+      "estimated": "n. {{n}} min",
+      "exercises_one": "{{count}} liike",
+      "exercises_other": "{{count}} liikettä",
+      "given": "Olet merkinnyt {{n}} min",
+      "noEquipment": "Välineitä ei tarvita.",
+      "sets_one": "{{count}} sarja",
+      "sets_other": "{{count}} sarjaa",
+      "stale": "Päivittyy, kun treeni on tallennettu",
+      "title": "Näin treeni etenee",
+      "work": "josta {{n}} min työtä"
+    },
+    "warnings": {
+      "count_one": "{{count}} tarkistettava asia",
+      "count_other": "{{count}} tarkistettavaa asiaa",
+      "intensity_missing": "mikään ei kerro, kuinka kovaa — valitse tehoalue tai RPE.",
+      "none": "Ei tarkistettavaa — valmentaja voi vetää koko treenin.",
+      "rest_missing": "liikkeen jälkeen ei ole lepoa, joten kello laskee ylöspäin.",
+      "timed_exercise_without_time": "liike mitataan ajassa, mutta sarjoilta puuttuu aika.",
+      "timing_in_notes": "muistiinpanossa mainitaan aika, jota kello ei voi ajaa — kirjoita se kenttiin.",
+      "title": "Tarkistettavaa",
+      "unknown": "jotain tarkistettavaa."
     }
   }
 }

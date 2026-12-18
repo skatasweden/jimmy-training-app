@@ -84,6 +84,8 @@
     "outline": {
       "about": "About the workout",
       "empty": "No exercises yet",
+      "hasError": "The row has an error",
+      "hasWarning": "The coach has something to say about the row",
       "rows": "Exercises"
     },
     "panes": {
@@ -142,6 +144,30 @@
       "removed": "Removed",
       "undo": "Undo",
       "ungroup": "Split up"
+    },
+    "totals": {
+      "equipment": "Equipment",
+      "estimated": "about {{n}} min",
+      "exercises_one": "{{count}} exercise",
+      "exercises_other": "{{count}} exercises",
+      "given": "You have entered {{n}} min",
+      "noEquipment": "No equipment needed.",
+      "sets_one": "{{count}} set",
+      "sets_other": "{{count}} sets",
+      "stale": "Updates when the workout is saved",
+      "title": "How the workout runs",
+      "work": "of which {{n}} min work"
+    },
+    "warnings": {
+      "count_one": "{{count}} thing to look over",
+      "count_other": "{{count}} things to look over",
+      "intensity_missing": "nothing says how hard — choose a zone or RPE.",
+      "none": "Nothing to look over — the coach can run the whole workout.",
+      "rest_missing": "no rest after the exercise, so the clock counts up.",
+      "timed_exercise_without_time": "the exercise is measured in time but the sets have no time.",
+      "timing_in_notes": "the note mentions a time the clock cannot run — put it in the fields.",
+      "title": "To look over",
+      "unknown": "something to look over."
     }
   }
 }

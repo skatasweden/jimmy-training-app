@@ -84,6 +84,8 @@
     "outline": {
       "about": "Om passet",
       "empty": "Inga övningar än",
+      "hasError": "Raden har ett fel",
+      "hasWarning": "Coachen har något att säga om raden",
       "rows": "Övningar"
     },
     "panes": {
@@ -142,6 +144,30 @@
       "removed": "Borttagen",
       "undo": "Ångra",
       "ungroup": "Dela upp"
+    },
+    "totals": {
+      "equipment": "Utrustning",
+      "estimated": "ca {{n}} min",
+      "exercises_one": "{{count}} övning",
+      "exercises_other": "{{count}} övningar",
+      "given": "Du har angett {{n}} min",
+      "noEquipment": "Ingen utrustning behövs.",
+      "sets_one": "{{count}} set",
+      "sets_other": "{{count}} set",
+      "stale": "Uppdateras när passet sparats",
+      "title": "Så går passet",
+      "work": "varav {{n}} min arbete"
+    },
+    "warnings": {
+      "count_one": "{{count}} sak att se över",
+      "count_other": "{{count}} saker att se över",
+      "intensity_missing": "inget säger hur hårt — välj en zon eller RPE.",
+      "none": "Inget att se över — coachen kan köra hela passet.",
+      "rest_missing": "ingen vila efter övningen, så klockan räknar uppåt.",
+      "timed_exercise_without_time": "övningen mäts i tid men seten saknar tid.",
+      "timing_in_notes": "anteckningen nämner en tid som klockan inte kan köra — skriv den i fälten.",
+      "title": "Att se över",
+      "unknown": "något att se över."
     }
   }
 }
