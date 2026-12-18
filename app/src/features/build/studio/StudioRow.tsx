@@ -222,7 +222,12 @@ function CompactLine({ draft: d, error, onChange, onUnit, id, of }: {
     while (sets.length < n) sets.push({ ...(sets[sets.length - 1] ?? emptySet()) })
     onChange({ ...d, set_count: n, sets: sets.slice(0, Math.max(n, 1)) })
   }
-  const restBad = error !== null && d.rest_s.trim() !== '' && !/^\d+$/.test(d.rest_s.trim())
+  // A uniform row's sets share one rest; when they carry it themselves (written through the API),
+  // that is the rest the coach counts (set.rest_s ?? prescription.rest_s) — shown and edited on all sets.
+  const perSetRest = s.rest !== ''
+  const rest = perSetRest ? s.rest : d.rest_s
+  const onRest = (v: string) => onChange(perSetRest ? { ...d, sets: d.sets.map((x) => ({ ...x, rest: v })) } : { ...d, rest_s: v })
+  const restBad = error !== null && rest.trim() !== '' && !/^\d+$/.test(rest.trim())
   const unitOfTarget = t(`build:studio.row.unit.${d.target_kind}`)
   const loadWord = t(`build:studio.row.load.${d.load_kind}`)
 
@@ -276,7 +281,7 @@ function CompactLine({ draft: d, error, onChange, onUnit, id, of }: {
       </span>
       <span className={GROUP}>
         <span className="text-muted">· {t('build:studio.row.rest')}</span>
-        <NumberInput id={id('rest')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={4} value={d.rest_s} onChange={(e) => onChange({ ...d, rest_s: e.target.value })} aria-label={of(t('workouts:rows.rest'))} placeholder="–" invalid={restBad} />
+        <NumberInput id={id('rest')} mode="numeric" widthClass="w-[64px]" className={COMPACT} maxLength={4} value={rest} onChange={(e) => onRest(e.target.value)} aria-label={of(t('workouts:rows.rest'))} placeholder="–" invalid={restBad} />
         <span className="text-muted">s</span>
       </span>
     </>

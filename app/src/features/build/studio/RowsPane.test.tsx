@@ -157,6 +157,18 @@ describe('RowsPane (the studio middle)', () => {
     expect(screen.getByTestId('row-expanded-0')).toBeTruthy()
   })
 
+  it('a row whose sets carry their own rest (API-written) shows and edits that rest; differing rests show the row as varied', () => {
+    const perSet = row('r1', 'Knäböj', null, { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }] })
+    const mixed = row('r2', 'Rodd', null, { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 60 }, { reps: 5, load: { kind: 'kg', value: 80 }, rest_s: 90 }] })
+    render(<Harness rows={[perSet, mixed]} />)
+    const line = within(screen.getByTestId('compact-0'))
+    expect((line.getByLabelText('Vila (s) · Knäböj') as HTMLInputElement).value).toBe('60')
+    fireEvent.change(line.getByLabelText('Vila (s) · Knäböj'), { target: { value: '120' } })
+    expect(rowFromDraft(latest().drafts[0]!).prescription.sets.map((x) => x.rest_s)).toEqual([120, 120])
+    expect(within(screen.getByTestId('compact-1')).getByTestId('row-summary')).toBeTruthy()
+    expect(within(screen.getByTestId('compact-1')).queryByLabelText('Vila (s) · Rodd')).toBeNull()
+  })
+
   it('an empty workout shows the one calm sentence', () => {
     render(<Harness rows={[]} />)
     expect(screen.getByTestId('rows-empty').textContent).toContain('Passet är tomt')
