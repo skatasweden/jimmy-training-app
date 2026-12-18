@@ -22,8 +22,8 @@ export interface WorkoutEditor {
   onValues: (v: WorkoutFormValues) => void
   /** Rows changed → PUT on a 2 s debounce; `structural` (add/remove/reorder/group/swap) saves at once. */
   onDrafts: (next: RowDraft[], opts?: { structural?: boolean }) => void
-  /** Save everything now (blur, retry). */
-  flushAll: () => void
+  /** Save everything now (blur, retry); resolves to how it ended (worst of meta and rows). */
+  flushAll: () => Promise<AutosaveStatus>
   /** Soft delete, then back to the list. false = it failed (`actionError` says why). */
   onDelete: () => Promise<boolean>
   /** Flush, copy on the server, open the copy. */
@@ -126,9 +126,8 @@ export function useWorkoutEditor(workout: Workout): WorkoutEditor {
     if (opts?.structural) void rowsSave.flush()
     else rowsSave.schedule()
   }
-  function flushAll() {
-    void metaSave.flush()
-    void rowsSave.flush()
+  function flushAll(): Promise<AutosaveStatus> {
+    return Promise.all([metaSave.flush(), rowsSave.flush()]).then(([a, b]) => combineStatus(a, b))
   }
 
   async function onDelete(): Promise<boolean> {

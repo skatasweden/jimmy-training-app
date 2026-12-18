@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PROGRAM_LIMITS } from '@/hooks/usePrograms'
@@ -16,7 +16,7 @@ import type { ProgramEditor } from '../programs/useProgramEditor'
 import { useActiveOrg } from '@/lib/org-context'
 import { apiErrorText } from '@/lib/api-errors'
 import { canAddDays, newRestDraft, newWorkoutDraft } from '@/lib/program-days'
-import { DayPanel } from './DayPanel'
+import { DayPanel, type DayWorkoutHandle } from './DayPanel'
 import { LibraryPane, LIBRARY_SEARCH_ID } from './LibraryPane'
 import { addDay, defaultTarget, initialDayKey, replaceWorkout, type DayTarget } from './program-target'
 import { ProgramOutline, type ProgramView } from './ProgramOutline'
@@ -42,13 +42,35 @@ export function ProgramStudio({ editor }: { editor: ProgramEditor }) {
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function Studio({ editor }: { editor: ProgramEditor }) {
+/**
+ * The day workouts that were closed (another day, another view) and whose last save has not
+ * ended well yet — the chip follows them until it has, and its retry re-runs them, so a day switch
+ * never reports "Sparad" for a save that failed.
+ */
+function useLeftSaves() {
+  const pending = useRef(new Map<() => Promise<AutosaveStatus>, AutosaveStatus>())
+  const [, bump] = useReducer((n: number) => n + 1, 0)
+  const track = useCallback((flush: () => Promise<AutosaveStatus>) => {
+    pending.current.set(flush, 'saving')
+    bump()
+    void flush().then((s) => {
+      if (s === 'saved') pending.current.delete(flush)
+      else pending.current.set(flush, s)
+      bump()
+    })
+  }, [])
+  const status = [...pending.current.values()].reduce<AutosaveStatus>(combineStatus, 'saved')
+  const retry = () => { for (const flush of [...pending.current.keys()]) track(flush) }
+  return { track, status, retry }
+}
+
+function Studio({ editor: base }: { editor: ProgramEditor }) {
   const { t } = useTranslation(['build', 'programs', 'common'])
   const { orgId } = useActiveOrg()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { panes } = useStudio()
-  const { program, values, drafts, error, status, actionError } = editor
+  const { program, values, drafts, error, status, actionError } = base
   const [view, setView] = useState<ProgramView>('days')
   const [menu, setMenu] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(() => initialDayKey(drafts, params.get('day')))
@@ -58,8 +80,11 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   const [workoutStatus, setWorkoutStatus] = useState<AutosaveStatus>('saved')
   const [createError, setCreateError] = useState<string | null>(null)
   const create = useCreateWorkout(orgId)
-  const workoutFlush = useRef<(() => void) | null>(null)
+  const workoutRef = useRef<DayWorkoutHandle | null>(null)
+  const left = useLeftSaves()
   const nameError = error?.field === 'name'
+  /** false = the open day's workout has an invalid row; it says so on the row (DayWorkoutHandle.leave). */
+  const canLeave = useCallback(() => workoutRef.current?.leave() ?? true, [])
 
   // the selected day, or — when it went away — the first one again
   let day = selectedKey ? drafts.find((d) => d.key === selectedKey) ?? null : null
@@ -70,6 +95,19 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   const dayKey = day?.key ?? null
   const dayId = day?.id ?? null
   const dayWeek = day?.week_number ?? null
+  const dayRef = useRef(day)
+  dayRef.current = day
+  // Every day change from this studio goes through here: one that closes the open day's workout
+  // (removes the day, or points it at another workout) waits until that workout's rows are valid.
+  const editor: ProgramEditor = {
+    ...base,
+    onDrafts: (next, opts) => {
+      const cur = dayRef.current
+      const after = cur ? next.find((d) => d.key === cur.key) : undefined
+      if (cur && (!after || after.workout?.id !== cur.workout?.id) && !canLeave()) return
+      base.onDrafts(next, opts)
+    },
+  }
 
   // ?day=<id>: a reload opens the same day (a new day gets it once its save adopted the id)
   useEffect(() => {
@@ -82,10 +120,15 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   }, [dayWeek])
 
   const select = useCallback((key: string | null) => {
+    if (key !== dayRef.current?.key && !canLeave()) return
     setSelectedKey(key)
     setTarget(null)
     setView('days')
-  }, [])
+  }, [canLeave])
+  function onView(v: ProgramView) {
+    if (v !== 'days' && !canLeave()) return
+    setView(v)
+  }
   function toggleWeek(week: number) {
     setOpenWeeks((s) => {
       const n = new Set(s)
@@ -105,13 +148,15 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   }
   function flushEverything() {
     editor.flushAll()
-    workoutFlush.current?.()
+    void workoutRef.current?.flush()
+    left.retry()
   }
   const duplicateWeek = useDuplicateWeek({
     orgId,
     drafts,
     lengthWeeks: editor.lengthWeeks,
-    onChange: editor.onDrafts,
+    // guarded where the sheet opens (onDuplicateWeek) — never half-way through its copies
+    onChange: base.onDrafts,
     onLengthWeeks: editor.onLengthWeeks,
     onDone: (to) => setOpenWeeks((s) => new Set(s).add(to)),
   })
@@ -160,6 +205,7 @@ function Studio({ editor }: { editor: ProgramEditor }) {
   }
   /** Nytt pass: an empty workout (the existing create endpoint), then the same as + on it. */
   async function createAndPick(name: string) {
+    if (effective.kind === 'replace' && !canLeave()) return
     setCreateError(null)
     try {
       const w = await create.mutateAsync({ name })
@@ -206,7 +252,7 @@ function Studio({ editor }: { editor: ProgramEditor }) {
         className={`min-w-0 flex-1 truncate rounded-control bg-transparent px-2 py-1 font-display text-[1.25rem] leading-[1.2] text-ink outline-none hover:bg-paper-2 focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ink/20 ${nameError ? 'ring-2 ring-danger' : ''}`}
       />
       {nameError ? <span id="studio-name-error" role="alert" className="shrink-0 text-[0.85rem] text-danger">{error.text}</span> : null}
-      <span className="shrink-0"><SaveStatusChip status={combineStatus(status, workoutStatus)} onRetry={flushEverything} /></span>
+      <span className="shrink-0"><SaveStatusChip status={combineStatus(combineStatus(status, workoutStatus), left.status)} onRetry={flushEverything} /></span>
       <button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label={t('build:menu.program')} title={t('build:menu.program')} className={RAIL_BUTTON} data-testid="editor-menu"><MoreIcon /></button>
     </>
   )
@@ -230,7 +276,8 @@ function Studio({ editor }: { editor: ProgramEditor }) {
         onSelect={select}
         onReplace={() => onTarget({ kind: 'replace', key: day.key })}
         onStatus={setWorkoutStatus}
-        flushRef={workoutFlush}
+        onLeft={left.track}
+        workoutRef={workoutRef}
       />
     )
   } else {
@@ -250,14 +297,14 @@ function Studio({ editor }: { editor: ProgramEditor }) {
           <ProgramOutline
             editor={editor}
             view={view}
-            onView={setView}
+            onView={onView}
             selectedKey={dayKey}
             onSelect={select}
             target={target}
             onTarget={onTarget}
             openWeeks={openWeeks}
             onToggleWeek={toggleWeek}
-            onDuplicateWeek={duplicateWeek.open}
+            onDuplicateWeek={(week) => { if (canLeave()) duplicateWeek.open(week) }}
           />
         }
         middle={

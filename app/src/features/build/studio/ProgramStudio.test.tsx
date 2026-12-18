@@ -160,6 +160,40 @@ describe('the program studio (≥ lg)', () => {
     expect(h.putRows.mock.calls[0]![1][0]!.prescription.rest_s).toBe(150)
   })
 
+  it('a day with an invalid row is not left: the switch is blocked with the reason on that row, nothing is dropped', async () => {
+    vi.useFakeTimers()
+    renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w2)]))
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Antal set · Knäböj'), { target: { value: '' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('outline-day-title-1')) })
+    expect(screen.getByTestId('day-place').textContent).toBe('Dag 1')
+    expect(screen.getByTestId('day-leave-blocked').textContent).toBe('Rätta den markerade övningen innan du byter dag — annars sparas den inte.')
+    expect(screen.getByTestId('studio-row-0').getAttribute('data-selected')).toBe('true')
+    expect(h.putRows).not.toHaveBeenCalled()
+    // fixed → the switch goes through and the edit is saved on the way out
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Antal set · Knäböj'), { target: { value: '4' } })
+    expect(screen.queryByTestId('day-leave-blocked')).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByTestId('outline-day-title-1')) })
+    expect(screen.getByTestId('day-place').textContent).toBe('Dag 2')
+    expect(h.putRows).toHaveBeenCalledTimes(1)
+    expect(h.putRows.mock.calls[0]![1][0]!.prescription.sets).toHaveLength(4)
+  })
+
+  it('the save on leaving a day failed: the chip says so (never "Sparad") and its retry saves that workout again', async () => {
+    renderStudio(programOf('sequence', [dayOf('d1', w1), dayOf('d2', w2)]))
+    h.putRows.mockRejectedValueOnce(new Error('boom'))
+    fireEvent.change(within(screen.getByTestId('compact-0')).getByLabelText('Vila (s) · Knäböj'), { target: { value: '150' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('outline-day-title-1')) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(screen.getByTestId('day-place').textContent).toBe('Dag 2')
+    expect(screen.getByText('Kunde inte spara.')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Försök igen' })) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(h.putRows).toHaveBeenCalledTimes(2)
+    expect(h.putRows.mock.calls[1]![0]).toBe('w1')
+    expect(h.putRows.mock.calls[1]![1][0]!.prescription.rest_s).toBe(150)
+    expect(screen.queryByText('Kunde inte spara.')).toBeNull()
+  })
+
   it('a workout whose rows save is in flight is not re-opened until it landed ("Sparar …")', () => {
     h.mutating = 1
     const view = renderStudio(programOf('sequence', [dayOf('d1', w1)]))

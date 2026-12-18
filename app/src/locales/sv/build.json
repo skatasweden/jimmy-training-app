@@ -133,6 +133,7 @@
       "days": "Dagar",
       "deleted": "Passet är borttaget. Byt till ett annat pass, eller ta bort dagen.",
       "emptyProgram": "Lägg till den första dagen — välj ett pass till höger, eller skapa ett nytt.",
+      "fixBeforeLeave": "Rätta den markerade övningen innan du byter dag — annars sparas den inte.",
       "loadFailed": "Passet kunde inte hämtas.",
       "loading": "Laddar passet…",
       "newWorkout": "Nytt pass ”{{name}}”",
