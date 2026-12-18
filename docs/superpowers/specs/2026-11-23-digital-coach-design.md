@@ -117,4 +117,6 @@ Bricolage numbers. The palette and the typefaces stay. Rules in `app/DESIGN_SYST
    Safari does not vibrate and needs the first tap before it beeps.
 2. The other phone pages are still in the hairline style.
 3. Set-by-set logging through `/api/v1`; EMOM as a structure; a spoken coach.
-4. The builder does not show `coach.warnings` yet.
+4. ~~The builder does not show `coach.warnings` yet.~~ Done 2026-12-18: the workout studio's
+   outline shows the warnings in plain Swedish (each opens its row on the field it is about) and
+   the totals (`studio/WorkoutOutline.tsx`, spec `2026-12-18-desktop-builder-studio-design.md`).
