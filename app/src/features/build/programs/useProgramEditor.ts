@@ -58,7 +58,7 @@ export interface ProgramEditor {
  * changes saving at once; the days engine flushes the meta FIRST so "add a week, plan into it"
  * keeps its meta-before-days order. Everything flushes on blur and on unmount.
  *
- * Days: `sentKeysRef` remembers which draft keys produced the in-flight payload, so a new day can
+ * Days: each payload remembers which draft keys produced it, so a new day can
  * adopt its server `id`. The local `key` is kept (§10.2): the studio's selected day and the
  * phone's open day sheet are keyed by it and must survive the save.
  */
@@ -103,19 +103,21 @@ export function useProgramEditor(program: Program): ProgramEditor {
     save: async (input) => { await update.mutateAsync(input) },
     initial: toProgramInput(valuesFromProgram(program)),
   })
-  const sentKeysRef = useRef<string[]>([])
+  // The draft keys behind each payload — serialize() stays side-effect free (see useWorkoutEditor).
+  const payloadKeysRef = useRef(new WeakMap<ProgramDayInput[], string[]>())
   const daysSave = useAutosave<ProgramDayInput[]>({
     serialize: () => {
       if (suspendedRef.current) return null
       const ds = draftsRef.current
       for (const d of ds) if (validateDayDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
-      return ds.map(dayFromDraft)
+      const days = ds.map(dayFromDraft)
+      payloadKeysRef.current.set(days, ds.map((d) => d.key))
+      return days
     },
     save: async (days) => {
       await metaSave.flush()
       const p = await replaceDays.mutateAsync(days)
-      const keys = sentKeysRef.current
+      const keys = payloadKeysRef.current.get(days) ?? []
       const adopt = (d: DayDraft): DayDraft => {
         const i = keys.indexOf(d.key)
         const sd = i >= 0 ? p.days[i] : undefined

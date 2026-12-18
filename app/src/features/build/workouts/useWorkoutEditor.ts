@@ -44,7 +44,7 @@ export interface WorkoutEditor {
  * §10.1). Meta PATCHes on a 1 s debounce, rows PUT the whole list on a 2 s debounce, structural
  * row changes save at once, and everything flushes on blur and on unmount.
  *
- * Rows: `sentKeysRef` remembers which draft keys produced the in-flight payload, so the server's
+ * Rows: each payload remembers which draft keys produced it, so the server's
  * canonical rows can be adopted — a new row gets its server `id` — without clobbering edits made
  * while the save ran. The local `key` is kept (§10.2): selection, the open row and the library's
  * anchor are keyed by it and must survive the save.
@@ -77,18 +77,22 @@ export function useWorkoutEditor(workout: Workout): WorkoutEditor {
   })
 
   const draftsRef = useRef<RowDraft[]>(drafts)
-  const sentKeysRef = useRef<string[]>([])
+  // The draft keys behind each payload. serialize() must stay side-effect free — the autosave
+  // engine also calls it as a validity check while a save is in flight — so the keys travel with
+  // the payload object itself and save() reads exactly the keys of the rows it sent.
+  const payloadKeysRef = useRef(new WeakMap<WorkoutRowInput[], string[]>())
   const rowsSave = useAutosave<WorkoutRowInput[]>({
     serialize: () => {
       if (suspendedRef.current) return null
       const ds = draftsRef.current
       for (const d of ds) if (validateDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
-      return ds.map(rowFromDraft)
+      const rows = ds.map(rowFromDraft)
+      payloadKeysRef.current.set(rows, ds.map((d) => d.key))
+      return rows
     },
     save: async (rows) => {
       const w = await replaceRows.mutateAsync(rows)
-      const keys = sentKeysRef.current
+      const keys = payloadKeysRef.current.get(rows) ?? []
       const adopt = (d: RowDraft): RowDraft => {
         const i = keys.indexOf(d.key)
         const sr = i >= 0 ? w.rows[i] : undefined
