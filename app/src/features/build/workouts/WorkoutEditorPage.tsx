@@ -1,13 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
-import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/prescription'
 import { apiErrorText } from '@/lib/api-errors'
-import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout, type WorkoutInput, type WorkoutRowInput } from '@/hooks/useWorkouts'
-import { combineStatus, useAutosave } from '@/hooks/useAutosave'
+import { useCreateWorkout, useWorkout, type Workout } from '@/hooks/useWorkouts'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { Sheet } from '@/components/ui/Sheet'
 import { SoftCard } from '@/components/soft/SoftCard'
@@ -15,6 +13,7 @@ import { DANGER_SMALL, PRIMARY, QUIET, QUIET_ICON, QUIET_SMALL } from '@/compone
 import { BuildTop, MoreIcon, SectionHead } from '../ui'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { toWorkoutInput, validateWorkoutValues, valuesFromWorkout, WorkoutMetaFields, type WorkoutFieldError, type WorkoutFormValues } from './WorkoutForm'
+import { useWorkoutEditor } from './useWorkoutEditor'
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
 
 /**
@@ -92,109 +91,15 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   const { t } = useTranslation(['workouts', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const navigate = useNavigate()
-  const update = useUpdateWorkout(orgId, workout.id)
-  const replaceRows = useReplaceWorkoutRows(orgId, workout.id)
-  const remove = useDeleteWorkout(orgId)
-  const duplicate = useDuplicateWorkout(orgId)
-  const uploadCover = useUploadWorkoutCover(orgId, workout.id)
-  const removeCover = useRemoveWorkoutCover(orgId, workout.id)
-
-  const [values, setValues] = useState<WorkoutFormValues>(() => valuesFromWorkout(workout))
-  const [drafts, setDrafts] = useState<RowDraft[]>(() => workout.rows.map(draftFromRow))
-  const [error, setError] = useState<WorkoutFieldError | null>(null)
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+  const editor = useWorkoutEditor(workout)
+  const { values, drafts, error, rowErrors, status, onValues, onDrafts, flushAll, actionError } = editor
   const [confirming, setConfirming] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
-
-  // Two autosave engines — meta (PATCH, 1 s) and rows (PUT full list, 2 s; structural changes
-  // flush immediately). `suspendedRef` silences the exit flush after delete. Rows: `sentKeysRef`
-  // remembers which draft keys produced the in-flight payload so the server's canonical rows can
-  // be adopted (new rows get their ids) without clobbering edits made while the save ran.
-  const suspendedRef = useRef(false)
-  const metaRef = useRef<WorkoutInput | null>(toWorkoutInput(valuesFromWorkout(workout)))
-  const metaSave = useAutosave<WorkoutInput>({
-    serialize: () => (suspendedRef.current ? null : metaRef.current),
-    save: async (input) => { await update.mutateAsync(input) },
-    initial: toWorkoutInput(valuesFromWorkout(workout)),
-  })
-
-  const draftsRef = useRef<RowDraft[]>(drafts)
-  const sentKeysRef = useRef<string[]>([])
-  const rowsSave = useAutosave<WorkoutRowInput[]>({
-    serialize: () => {
-      if (suspendedRef.current) return null
-      const ds = draftsRef.current
-      for (const d of ds) if (validateDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
-      return ds.map(rowFromDraft)
-    },
-    save: async (rows) => {
-      const w = await replaceRows.mutateAsync(rows)
-      const keys = sentKeysRef.current
-      const adopt = (d: RowDraft): RowDraft => {
-        const i = keys.indexOf(d.key)
-        const sr = i >= 0 ? w.rows[i] : undefined
-        return sr && !d.id ? { ...d, key: sr.id, id: sr.id } : d
-      }
-      draftsRef.current = draftsRef.current.map(adopt)
-      setDrafts((prev) => prev.map(adopt))
-      if (draftsRef.current.every((d) => !validateDraft(d))) rowsSave.reseed(draftsRef.current.map(rowFromDraft))
-    },
-    delayMs: 2000,
-    initial: workout.rows.map(draftFromRow).map(rowFromDraft),
-  })
-  const status = combineStatus(metaSave.status, rowsSave.status)
-
-  function onValues(v: WorkoutFormValues) {
-    setValues(v)
-    const err = validateWorkoutValues(v, t)
-    setError(err)
-    metaRef.current = err ? null : toWorkoutInput(v)
-    metaSave.schedule()
-  }
-  function onDrafts(next: RowDraft[], opts?: { structural?: boolean }) {
-    setDrafts(next)
-    draftsRef.current = next
-    const errs: Record<string, string> = {}
-    for (const d of next) {
-      const k = validateDraft(d)
-      if (k) errs[d.key] = t(`workouts:errors.${k}`)
-    }
-    setRowErrors(errs)
-    if (opts?.structural) void rowsSave.flush()
-    else rowsSave.schedule()
-  }
-  function flushAll() {
-    void metaSave.flush()
-    void rowsSave.flush()
-  }
 
   async function onDelete() {
-    setActionError(null)
-    try {
-      await remove.mutateAsync(workout.id)
-      suspendedRef.current = true
-      navigate(href('/train/build/workouts'), { replace: true })
-    } catch (err) {
-      setActionError(apiErrorText(err))
-      setConfirming(false)
-    }
+    if (!(await editor.onDelete())) setConfirming(false)
   }
-
-  async function onDuplicate() {
-    setActionError(null)
-    try {
-      // The copy is made from server state — flush local edits first so they are part of it.
-      await Promise.all([metaSave.flush(), rowsSave.flush()])
-      const copy = await duplicate.mutateAsync(workout.id)
-      navigate(href(`/train/build/workouts/${copy.id}`))
-      window.scrollTo({ top: 0 })
-    } catch (err) {
-      setActionError(apiErrorText(err))
-    }
-  }
+  const onDuplicate = editor.onDuplicate
 
   return (
     <div className="mx-auto max-w-[640px]">
@@ -225,12 +130,12 @@ export function EditLoaded({ workout }: { workout: Workout }) {
                 kind="image"
                 current={workout.cover}
                 url={workout.cover_url}
-                busy={uploadCover.isPending || removeCover.isPending}
+                busy={editor.cover.busy}
                 label={t('common:media.cover')}
                 hint={t('common:media.coverHint')}
                 inputId="workoutCover"
-                onUpload={async (file) => { await uploadCover.mutateAsync(file) }}
-                onRemove={async () => { await removeCover.mutateAsync() }}
+                onUpload={editor.cover.upload}
+                onRemove={editor.cover.remove}
               />
             </div>
           </SoftCard>
@@ -245,13 +150,13 @@ export function EditLoaded({ workout }: { workout: Workout }) {
               <div className="space-y-4 rounded-control bg-surface p-4">
                 <p className="text-[0.95rem] leading-[1.6] text-ink">{t('workouts:editor.deleteConfirm', { name: workout.name })}</p>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={remove.isPending}>{t('workouts:editor.delete')}</button>
+                  <button type="button" className={DANGER_SMALL} onClick={() => void onDelete()} disabled={editor.deleting}>{t('workouts:editor.delete')}</button>
                   <button type="button" className={QUIET_SMALL} onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</button>
                 </div>
               </div>
             ) : (
               <>
-                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={duplicate.isPending}>{t('workouts:editor.duplicate')}</button>
+                <button type="button" className={`${QUIET} w-full`} onClick={() => { setMenu(false); void onDuplicate() }} disabled={editor.duplicating}>{t('workouts:editor.duplicate')}</button>
                 <button type="button" className={`${QUIET} w-full text-danger`} onClick={() => setConfirming(true)}>{t('workouts:editor.delete')}</button>
               </>
             )}
