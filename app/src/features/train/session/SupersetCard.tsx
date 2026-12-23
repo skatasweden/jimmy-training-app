@@ -1,283 +1,167 @@
-import { Fragment, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SESSION_LIMITS, type ActualSetInput, type CoachStep, type PreviousSets, type SetLog, type SnapshotRow } from '@/hooks/useSessions'
-import { comingText, formatClock, guideChips, loggedText, nameReps, setFields, targetText } from '@/lib/coach'
+import type { CoachStep, SetLog, SnapshotRow } from '@/hooks/useSessions'
+import { useExerciseImages, useExerciseMediaUrls } from '@/hooks/useExercises'
+import { comingText, loggedText, nameReps } from '@/lib/coach'
+import { supersetWords } from '@/lib/superset'
 import { breakAfterSlash } from '@/lib/text'
-import { hasPair, setForVariant, useVariant } from '@/lib/variant'
-import { PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
+import { useVariant } from '@/lib/variant'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useOwnText } from '@/hooks/useOwnText'
-import { goInHand, restBeforeNext, roundsOf } from './coach/flow'
-import { CheckIcon, ChevronDownIcon, ClockIcon, PlayIcon, PlusIcon, VideoIcon } from './icons'
-import { editKey, LINK, PreviousLine, readValues, SetFields, startValues, type SetSlot, type SetValues } from './SetFields'
+import { NavIcon } from '@/components/shell/icons'
+import { roundAsk } from './ask'
+import { ASK, CardHead, NAME, SESSION_CARD } from './CardHead'
+import { ExerciseClip } from './Clip'
+import { goInHand, roundsOf } from './coach/flow'
+import type { SetSlot } from './SetFields'
+import { ROWS, SetRow } from './SetRow'
 
 /** A set of the superset: every one has its step in the script. */
 type Slot = SetSlot & { step: CoachStep }
-export interface LoggedSet { slot: SetSlot; values: ActualSetInput }
-
 const isDone = (s: SetSlot) => !!s.log && s.log.outcome !== 'skipped'
 
 /**
- * An ordinary superset (exercises that share a letter, without a clock around them) as ONE card. Its
- * rounds are listed like the sets of an exercise: the ones that are done, the one in hand, the ones
- * to come. In the round in hand, the exercises that are done in one go stand together over one
- * button: "Klar" ticks them all, and the rest starts once, after the last one. A rest between two
- * exercises, or a set with a clock of its own, ends the go; what comes after it waits under it.
+ * An ordinary superset or circuit (exercises that share a letter, without a clock around them) as ONE
+ * card, always open: the films, how many rounds and what comes between them, and one row per round.
+ * Tapping a row opens the round alone (SetModule): everything done in one go is saved with one tap. A
+ * rest between two exercises, or a set with a clock of its own, splits a round into several rows.
  *
- * An exercise is one line with its numbers. Tapping it unfolds its steppers and everything about that
- * one exercise: the note, the last time, technique, swap, skip. A line that lacks a number (kilos
- * nobody has given) is unfolded from the start. What is typed is kept until the set is ticked.
- *
- * Order, rounds and rests are the script's (coach/flow.ts reads them); nothing here decides one.
+ * Two exercises stand side by side; more of them are lines. Tapping one shows its film in the large,
+ * with everything about it. Order, rounds and rests are the script's (coach/flow.ts reads them).
  */
-export function SupersetCard({ cardRef, number, rows, slots, logs, typed, onType, previousOf, activeKey, open, moreAfter, clockStep, onShowClock, onPick, onLog, onSkip, onUnlog, onStartClock, onAddRound, onSkipExercise, onSwap, onTechnique }: {
+export function SupersetCard({ cardRef, orgId, rows, slots, logs, last, clockStep, onOpen, onFilm, onMenu }: {
   cardRef?: (el: HTMLLIElement | null) => void
-  number: number
+  orgId: string
   /** The exercises, in order. */
   rows: SnapshotRow[]
   /** Every set of the superset in performing order, added rounds included. */
   slots: Slot[]
   logs: SetLog[]
-  /** What is typed for a set and not logged yet, by SetFields.tsx editKey. The player keeps it: the clock logs it too. */
-  typed: Record<string, SetValues>
-  onType: (key: string, values: SetValues) => void
-  previousOf: (row: SnapshotRow) => PreviousSets | null
-  activeKey: string | null
-  open: boolean
-  /** Something is left to do outside this superset: its last go rests too. */
-  moreAfter: boolean
-  /** The set a work clock is running for, by its key (null = none). */
+  /** Nothing comes after it in the workout: its last round has no rest. */
+  last: boolean
   clockStep: string | null
-  onShowClock: () => void
-  onPick: (key: string) => void
-  /** The sets done in one go, in order (one when a ticked set is corrected). */
-  onLog: (sets: LoggedSet[]) => void
-  onSkip: (slots: SetSlot[]) => void
-  onUnlog: (slot: SetSlot) => void
-  onStartClock: (slot: SetSlot, seconds: number, values: ActualSetInput) => void
-  onAddRound: () => void
-  /** Skip what is left of one exercise; the others go on. */
-  onSkipExercise: (row: SnapshotRow) => void
-  onSwap: (row: SnapshotRow) => void
-  onTechnique: (row: SnapshotRow) => void
+  onOpen: (key: string) => void
+  onFilm: (row: SnapshotRow) => void
+  onMenu: () => void
 }) {
   const exName = useExerciseName()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
   const variant = useVariant()
-  /** Which lines the person has folded or unfolded (SetFields.tsx editKey). */
-  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({})
-
-  const rowOf = (slot: SetSlot) => rows.find((r) => r.position === slot.position)!
-  const nameOf = (slot: SetSlot) => exName(rowOf(slot).exercise)
-  const keyOf = (slot: SetSlot) => editKey(rowOf(slot), slot, variant)
-  const startOf = (slot: SetSlot) => startValues(rowOf(slot), slot, logs, variant, i18n.language)
-  const valuesOf = (slot: SetSlot) => typed[keyOf(slot)] ?? startOf(slot)
-
   const steps = slots.map((s) => s.step)
   const total = steps.length > 0 ? roundsOf(steps, steps[0]) : 0
   const rounds = Array.from({ length: total }, (_, i) => slots.filter((s) => s.step.round === i + 1))
-  const answered = rounds.map((r) => r.every((s) => s.log))
-  const complete = answered.every(Boolean) && slots.some(isDone)
-  const first = slots.find((s) => !s.log) ?? slots[0]
+  const answered = rounds.filter((r) => r.every((s) => s.log)).length
+  const skipped = slots.length > 0 && slots.every((s) => s.log?.outcome === 'skipped')
+  const complete = answered === total && slots.some(isDone)
 
-  const active = open ? slots.find((s) => s.key === activeKey) ?? null : null
-  const go = active ? goInHand(steps, active.step, (st) => !slots[steps.indexOf(st)].log).map((st) => slots[steps.indexOf(st)]) : []
-
-  /** What a set came to, or what it asks for. */
+  /** What is done in one go, the same rows whatever is logged: the page does not change shape. */
+  const goes = [...new Map(steps.map((st) => goInHand(steps, st, () => true)).map((go) => [go[0], go])).values()].map((go) => go.map((st) => slots[steps.indexOf(st)]))
+  const rowOf = (s: Slot) => rows.find((r) => r.position === s.position)!
   const words = (s: Slot) => (isDone(s) ? nameReps(loggedText(s.log!, t, i18n.language), s.log!.reps, t) : '') || comingText(rowOf(s), s.step, logs, variant, t)
 
-  /** One line that takes something in hand: a whole round, or one exercise of the round in hand. */
-  const line = (sets: Slot[], n: number, content: ReactNode, label?: string) => {
-    const all = sets.every((s) => s.log)
-    const done = all && sets.some(isDone)
-    return (
-      <button type="button" onClick={() => onPick((sets.find((s) => !s.log) ?? sets[0]).key)} aria-label={label} className="flex min-h-[52px] w-full items-center gap-3 rounded-control px-2 py-1.5 text-left active:bg-paper [touch-action:manipulation]" data-testid={label ? 'round-row' : 'set-row'} data-logged={all}>
-        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[0.85rem] font-semibold tabular-nums ${done ? 'bg-accent text-paper' : 'bg-paper-2 text-muted'}`}>{done ? <CheckIcon size={18} /> : n}</span>
-        <span className={`min-w-0 flex-1 text-[1.05rem] leading-[1.35] tabular-nums ${done ? 'text-ink' : all ? 'text-faint line-through' : 'text-muted'}`}>{content}</span>
-        {all && !done ? <span className="shrink-0 text-[0.8rem] text-faint">{t('sessions:coach.skipped')}</span> : null}
-        {sets.some((s) => s.log?.outcome === 'adjusted') ? <span className="shrink-0 text-[0.8rem] text-faint">{t('sessions:coach.changed')}</span> : null}
-      </button>
-    )
-  }
+  const plan = supersetWords(rows, t as never, { variant, last })
+  const between = plan.lines.slice(0, -1).map((l) => l.then)
+  const direct = between.every((b) => b === t('workouts:superset.direct'))
+  /** "Gör dem direkt efter varandra · vila 60 s efter varvet" — a rest that differs between the exercises stands between their lines instead. */
+  const how = [direct ? t('sessions:view.straight') : rows.length === 2 ? t('sessions:view.between', { rest: between[0] }) : null, plan.after].filter(Boolean).join(' · ')
 
-  /** A round in one line: "3 × 60 kg + 3 × 80 kg", with the names when not every exercise is in it. */
-  const roundLine = (sets: Slot[], n: number) => {
-    const shown = sets.some(isDone) && sets.every((s) => s.log) ? sets.filter(isDone) : sets
-    const parts = shown.map((s) => ({ key: s.key, name: shown.length < rows.length ? `${nameOf(s)} ` : '', ask: words(s) }))
-    // "12 × 122,5 kg" is never split over two lines; a load written as words may be long, and wraps
-    const content = parts.map((p, i) => <Fragment key={p.key}>{i > 0 ? ' + ' : ''}{breakAfterSlash(p.name)}<span className={p.ask.length <= 24 ? 'whitespace-nowrap' : ''}>{p.ask}</span></Fragment>)
-    return line(sets, n, content, `${t('sessions:coach.roundOf', { n, total })}: ${parts.map((p) => p.name + p.ask).join(' + ')}`)
-  }
-  const setLine = (s: Slot, n: number) => line([s], n, <><span className="block text-[0.88rem] text-muted">{breakAfterSlash(nameOf(s))}</span>{words(s)}</>)
-
-  /** The round in hand: what is done of it, the go with its button, what waits after it. */
-  const roundInHand = (sets: Slot[], n: number) => {
-    const from = sets.indexOf(go[0])
-    const rest = (list: Slot[]) => list.filter((s) => !go.includes(s)).map((s) => <li key={s.key}>{setLine(s, n)}</li>)
-    return (
-      <ul className="m-0 list-none p-0">
-        {rest(sets.slice(0, from))}
-        <li>{goEditor(sets, n)}</li>
-        {rest(sets.slice(from))}
-      </ul>
-    )
-  }
-
-  const goEditor = (sets: Slot[], n: number) => {
-    const one = go[0]
-    const correcting = isDone(one)
-    const seconds = one.step.work_s !== null && !correcting ? readValues(rowOf(one), one, valuesOf(one)).time_s ?? 0 : null
-    const running = go.some((s) => s.key === clockStep)
-    const waiting = (st: CoachStep) => { const s = slots[steps.indexOf(st)]; return !s.log && !go.includes(s) }
-    const rest = moreAfter || steps.some(waiting) ? restBeforeNext(steps, go[go.length - 1].step, waiting, rows) : null
-    const then = sets.find((s) => waiting(s.step))
-    const log = () => onLog(go.map((slot) => ({ slot, values: readValues(rowOf(slot), slot, valuesOf(slot)) })))
-    return (
-      <div className="my-1 scroll-mb-28 scroll-mt-24 animate-rise rounded-control bg-paper p-4" data-testid="set-editor" data-hand>
-        <p className="text-[0.9rem] font-semibold text-accent">{t('sessions:coach.roundOf', { n, total })}</p>
-        <ul className="m-0 list-none p-0">
-          {go.map((s, i) => (
-            <li key={s.key}>
-              {i > 0 ? <p className="text-[0.88rem] font-medium leading-[1.3] text-accent" data-testid="straight-on">{t('workouts:superset.direct')}</p> : null}
-              {exerciseLine(s, correcting, running)}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3">
-          {running ? (
-            <button type="button" onClick={onShowClock} className={PRIMARY}><ClockIcon size={20} />{t('sessions:coach.expand')}</button>
-          ) : seconds !== null ? (
-            <button type="button" disabled={seconds < 1} onClick={() => onStartClock(one, seconds, readValues(rowOf(one), one, valuesOf(one)))} className={PRIMARY}><PlayIcon size={20} />{t('sessions:coach.startClock', { time: formatClock(seconds) })}</button>
-          ) : (
-            <button type="button" onClick={log} className={PRIMARY}><CheckIcon size={22} />{correcting ? t('sessions:coach.save') : t('sessions:coach.done')}</button>
-          )}
-          {correcting || !(rest || then) ? null : (
-            <p className="mt-3 text-center text-[0.88rem] leading-[1.35] text-muted" data-testid="go-then">{rest ? t('sessions:coach.restAfter', { time: formatClock(rest) }) : t('sessions:coach.straightOn', { name: nameOf(then!) })}</p>
-          )}
-          {!running ? (
-            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2">
-              {seconds !== null ? <button type="button" onClick={log} className={LINK}>{t('sessions:coach.doneNoClock')}</button> : null}
-              {one.log
-                ? <button type="button" onClick={() => onUnlog(one)} className={LINK}>{t('sessions:coach.undo')}</button>
-                : <button type="button" onClick={() => onSkip(go)} className={LINK}>{t('sessions:coach.skipSet')}</button>}
-            </div>
-          ) : null}
-        </div>
-      </div>
-    )
-  }
-
-  const exerciseLine = (slot: Slot, correcting: boolean, running: boolean) => {
-    const row = rowOf(slot)
-    const key = keyOf(slot)
-    const isUnfolded = unfolded[key] ?? (correcting || lacksValue(row, slot, startOf(slot)))
-    return (
-      <ExerciseLine
-        row={row} slot={slot} values={valuesOf(slot)} unfolded={isUnfolded} previous={previousOf(row)}
-        onToggle={() => setUnfolded((u) => ({ ...u, [key]: !isUnfolded }))}
-        onChange={(values) => onType(key, values)}
-        onSkipInRound={go.length > 1 ? () => onSkip([slot]) : null}
-        onSkipExercise={correcting || running ? null : () => onSkipExercise(row)}
-        onSwap={() => onSwap(row)} onTechnique={() => onTechnique(row)}
-      />
-    )
-  }
-
-  const roundsText = t('workouts:wod.rounds', { count: total })
   return (
-    <li ref={cardRef} className={`scroll-mt-24 rounded-card bg-surface shadow-card transition-shadow duration-300 ${open ? 'ring-1 ring-accent/15' : ''}`} data-testid="superset-card" data-open={open} data-complete={complete}>
-      <button type="button" onClick={() => first && onPick(first.key)} aria-expanded={open} className="flex w-full items-center gap-4 p-4 text-left [touch-action:manipulation]">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[1rem] font-semibold tabular-nums ${complete ? 'bg-accent text-paper' : open ? 'bg-accent-tint text-accent' : 'bg-paper-2 text-muted'}`}>
-          {complete ? <CheckIcon size={22} className="animate-pop" /> : number}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-[1.2rem] font-semibold leading-[1.2] text-ink">{t('workouts:superset.title')}</span>
-          <span className="mt-1 block text-[0.9rem] leading-[1.35] text-muted [text-wrap:pretty]">{open ? roundsText : `${roundsText} · ${rows.map((r) => breakAfterSlash(exName(r.exercise))).join(' + ')}`}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1" aria-label={t('sessions:coach.roundsProgress', { done: answered.filter(Boolean).length, total })}>
-          {total <= 8
-            ? rounds.map((r, i) => <span key={i} className={`h-2 w-2 rounded-full ${answered[i] ? (r.some(isDone) ? 'bg-accent' : 'bg-faint') : 'bg-paper-3'}`} />)
-            : <span className="text-[0.85rem] tabular-nums text-muted">{answered.filter(Boolean).length}/{total}</span>}
-        </span>
-      </button>
-
-      {open ? (
-        <div className="animate-rise px-4 pb-4">
-          <ol className="m-0 list-none p-0">
-            {rounds.map((sets, i) => <li key={i}>{active && sets.includes(active) ? roundInHand(sets, i + 1) : roundLine(sets, i + 1)}</li>)}
-          </ol>
-          {total < SESSION_LIMITS.setsMax ? (
-            <div className="mt-3"><button type="button" onClick={onAddRound} className={QUIET_SMALL}><PlusIcon size={18} />{t('sessions:coach.addRound')}</button></div>
-          ) : null}
-        </div>
-      ) : null}
+    <li ref={cardRef} className={SESSION_CARD} data-testid="superset-card" data-complete={complete}>
+      <CardHead
+        title={t(rows.length > 2 ? 'sessions:view.circuit' : 'workouts:superset.title')} done={complete} onMenu={onMenu}
+        count={skipped ? null : t('sessions:coach.roundsProgress', { done: answered, total })}
+      />
+      {rows.length === 2 ? <Pair orgId={orgId} rows={rows as [SnapshotRow, SnapshotRow]} onFilm={onFilm} /> : <Lines orgId={orgId} rows={rows} then={direct ? undefined : between} onFilm={onFilm} />}
+      <div className="px-5 pt-4" data-testid="card-ask">
+        <p className={ASK}>{t('workouts:wod.rounds', { count: total })}</p>
+        {how ? <p className="mt-1 text-[0.95rem] leading-[1.4] tabular-nums text-muted first-letter:uppercase">{how}</p> : null}
+      </div>
+      <ol className={ROWS}>
+        {goes.map((go, i) => {
+          const all = go.every((s) => s.log)
+          const shown = all && go.some(isDone) ? go.filter(isDone) : go
+          return (
+            <li key={go[0].key}>
+              <SetRow
+                testId="round-row" label={t('sessions:view.roundN', { n: go[0].step.round })} repeats={go[0].step.round === goes[i - 1]?.[0].step.round} onOpen={() => onOpen((go.find((s) => !s.log) ?? go[0]).key)}
+                state={all ? (go.some(isDone) ? 'done' : 'skipped') : go.some((s) => s.key === clockStep) ? 'running' : 'open'}
+                // a name stands in the row where the numbers alone would not say which exercise they are
+                parts={shown.map((s) => ({ key: s.key, name: go.length === 1 || shown.length < go.length ? breakAfterSlash(exName(rowOf(s).exercise)) : undefined, text: words(s) }))}
+              />
+            </li>
+          )
+        })}
+      </ol>
     </li>
   )
 }
 
-/** A number nobody has given and only the person can: not the count of "as many as possible" on a clock, nor kilos on a bodyweight set. */
-function lacksValue(row: SnapshotRow, slot: Slot, values: SetValues): boolean {
-  const { max, load } = slot.step.set
-  return setFields(row, slot.planned).some((f) => values[f] === '' && !(slot.step.work_s !== null && f === max) && !(f === 'weight_kg' && load.kind === 'bodyweight'))
-}
-
-/** One exercise of the go in hand: its name and numbers on a line, everything else about it under it when it is tapped. */
-function ExerciseLine({ row, slot, values, unfolded, previous, onToggle, onChange, onSkipInRound, onSkipExercise, onSwap, onTechnique }: {
-  row: SnapshotRow
-  slot: Slot
-  values: SetValues
-  unfolded: boolean
-  previous: PreviousSets | null
-  onToggle: () => void
-  onChange: (values: SetValues) => void
-  /** null = the go is this one exercise: "Hoppa över" under the button says the same. */
-  onSkipInRound: (() => void) | null
-  onSkipExercise: (() => void) | null
-  onSwap: () => void
-  onTechnique: () => void
-}) {
+/** The name of an exercise, what it asks for, and what the maker wrote about it. */
+function About({ row, large = false }: { row: SnapshotRow; large?: boolean }) {
   const exName = useExerciseName()
   const own = useOwnText()
-  const { t, i18n } = useTranslation(['sessions', 'workouts'])
+  const { t } = useTranslation(['sessions', 'workouts'])
   const variant = useVariant()
-  const set = setForVariant(slot.step.set, variant)
-  const { reps = null, weight_kg = null, time_s = null, distance_m = null, calories = null } = readValues(row, slot, values)
-  const numbers = loggedText({ reps, weight_kg, time_s, distance_m, calories }, t, i18n.language)
-  // what the numbers do not say themselves: a range, "max", a share of the max, a zone, RPE, the tempo
-  const says = !!set.reps_range || !!set.max || set.rpe !== undefined || set.rir !== undefined || hasPair(set) || !(['kg', 'bodyweight'].includes(set.load.kind) || (set.load.kind === 'free' && !set.load.text))
-  const guide = slot.step.guide
-  const ask = [
-    says ? targetText(set, t) : null,
-    ...(guide ? guideChips({ set, guide: { ...guide, kg: null } }, t, i18n.language) : []),
-    row.prescription.tempo ? t('workouts:summary.tempo', { tempo: row.prescription.tempo }) : null,
-  ].filter(Boolean).join(' · ')
-  const notes = row.prescription.notes ? own.text(row.prescription.notes, row.prescription.notes_translations) : null
-
   return (
-    <div data-testid="superset-exercise" data-unfolded={unfolded}>
-      <button type="button" onClick={onToggle} aria-expanded={unfolded} className="flex min-h-[52px] w-full items-center gap-3 py-2 text-left active:opacity-60 [touch-action:manipulation]">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[1rem] font-semibold leading-[1.25] text-ink">{breakAfterSlash(exName(row.exercise))}</span>
-          {row.swapped_from ? <span className="mt-0.5 block text-[0.85rem] leading-[1.35] text-muted" data-testid="swapped-from">{t('sessions:player.swappedFrom', { name: exName(row.swapped_from) })}</span> : null}
-          {!unfolded ? <span className="mt-1 block font-display text-[1.6rem] font-medium leading-[1.1] tabular-nums text-ink" data-testid="exercise-numbers">{nameReps(numbers, reps, t) || targetText(set, t)}</span> : null}
-          {ask ? <span className="mt-1 block text-[0.88rem] leading-[1.35] tabular-nums text-muted">{ask}</span> : null}
-          {notes && !unfolded ? <span className="mt-1 line-clamp-2 text-[0.88rem] leading-[1.4] text-muted">{notes}</span> : null}
-        </span>
-        <ChevronDownIcon size={20} className={`shrink-0 text-muted transition-transform duration-150 ${unfolded ? 'rotate-180' : ''}`} />
-      </button>
-      {unfolded ? (
-        <div className="animate-rise pb-3">
-          {notes ? <p className="mb-3 text-[0.95rem] leading-[1.5] text-ink whitespace-pre-line">{notes}</p> : null}
-          <PreviousLine previous={previous} />
-          <SetFields row={row} slot={slot} values={values} onChange={(f, v) => onChange({ ...values, [f]: v })} />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={onTechnique} className={QUIET_SMALL}><VideoIcon size={18} />{t('sessions:coach.technique')}</button>
-            <button type="button" onClick={onSwap} className={QUIET_SMALL}>{t('sessions:player.swap')}</button>
-            {onSkipInRound ? <button type="button" onClick={onSkipInRound} className={LINK}>{t('sessions:coach.skipInRound')}</button> : null}
-            {onSkipExercise ? <button type="button" onClick={onSkipExercise} className={LINK}>{t('sessions:coach.skipExercise')}</button> : null}
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <>
+      <span className={`block ${NAME} font-display font-semibold leading-[1.2] text-ink ${large ? 'text-[1.2rem]' : 'text-[1.12rem]'}`}>{breakAfterSlash(exName(row.exercise))}</span>
+      <span className="mt-0.5 block text-[0.95rem] leading-[1.35] tabular-nums text-muted">{roundAsk(row, t, variant)}</span>
+      {row.swapped_from ? <span className="mt-0.5 block text-[0.88rem] leading-[1.35] text-muted" data-testid="swapped-from">{t('sessions:player.swappedFrom', { name: exName(row.swapped_from) })}</span> : null}
+      {row.prescription.notes ? <span className="mt-1 block whitespace-pre-line text-[0.88rem] leading-[1.45] text-muted">{own.text(row.prescription.notes, row.prescription.notes_translations)}</span> : null}
+    </>
+  )
+}
+
+/** Two exercises side by side, each with its film. Neither has one: two lines. */
+function Pair({ orgId, rows, onFilm }: { orgId: string; rows: [SnapshotRow, SnapshotRow]; onFilm: (row: SnapshotRow) => void }) {
+  const a = useExerciseMediaUrls(orgId, rows[0].exercise_id).data
+  const b = useExerciseMediaUrls(orgId, rows[1].exercise_id).data
+  if (![a, b].some((m) => m?.video || m?.image)) return <Lines orgId={orgId} rows={rows} onFilm={onFilm} />
+  return (
+    <ul className="m-0 grid list-none grid-cols-2 gap-2 px-3 py-0">
+      {rows.map((row) => (
+        <li key={row.position} className="min-w-0">
+          <button type="button" onClick={() => onFilm(row)} aria-haspopup="dialog" className="block w-full text-left transition-transform duration-150 active:scale-[0.985] [touch-action:manipulation]" data-testid="superset-exercise">
+            <span className="relative block overflow-hidden rounded-control">
+              <ExerciseClip orgId={orgId} exerciseId={row.exercise_id} tappable={false} none={<NoFilm className="aspect-[4/5] w-full" />} />
+              <GrowIcon />
+            </span>
+            <span className="block px-1 pt-2.5"><About row={row} /></span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Three or more: a line each, with a picture when the exercise has one. `then` = what stands between two of them ("vila 30 s"). */
+function Lines({ orgId, rows, then, onFilm }: { orgId: string; rows: SnapshotRow[]; then?: Array<string | null>; onFilm: (row: SnapshotRow) => void }) {
+  const images = useExerciseImages(orgId).data
+  const pictures = rows.some((r) => images?.[r.exercise_id])
+  return (
+    <ul className="m-0 list-none px-3 py-0">
+      {rows.map((row, i) => (
+        <li key={row.position}>
+          <button type="button" onClick={() => onFilm(row)} aria-haspopup="dialog" className="flex min-h-[56px] w-full items-center gap-3.5 rounded-control px-2 py-1.5 text-left active:bg-paper [touch-action:manipulation]" data-testid="superset-exercise">
+            {pictures ? (images?.[row.exercise_id] ? <img src={images[row.exercise_id]} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-[84px] shrink-0 rounded-chip bg-paper-2 object-cover" /> : <NoFilm className="aspect-[4/5] w-[84px] shrink-0 rounded-chip" />) : null}
+            <span className="min-w-0 flex-1"><About row={row} large /></span>
+          </button>
+          {then?.[i] ? <p className="px-2 py-1 text-[0.9rem] text-muted" data-testid="block-rest">{then[i]}</p> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The place of a film beside one that has it: a dumbbell on the tint, not a hole. */
+export function NoFilm({ className }: { className: string }) {
+  return <span className={`flex items-center justify-center bg-accent-tint text-accent ${className}`} aria-hidden="true"><NavIcon name="dumbbell" /></span>
+}
+
+/** "It gets larger": two arrows out, on the corner of a small film. */
+function GrowIcon() {
+  return (
+    <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-ink/55 text-paper" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6" /></svg>
+    </span>
   )
 }

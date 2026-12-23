@@ -134,9 +134,9 @@ export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
 }
 
 /**
- * What the editor of a set starts from: what was logged for it; else — when the set before it in
- * the same row asks for the same thing and is ticked — what was done there (a lighter bar stays
- * on for the next set, and kilos typed against a % load come along); else the plan — where a share
+ * What the module of a set starts from: what was logged for it; else — when the sets just before it in
+ * the same row ask for the same thing and one is ticked — what was done there (a lighter bar stays
+ * on for the sets after it, and kilos typed against a % load come along); else the plan — where a share
  * of a max starts on the kilos the server worked out for this person (`guideKg`), so nobody has to
  * do the sum at the bar. An extra set (beyond the plan) starts like the last set that was done.
  * A pair ("60/42,5 kg") starts on the person's number once they have said which (`variant`), else
@@ -165,15 +165,25 @@ export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog
   }
   const plan = asPlanned(planned)
   if (plan.weight_kg === undefined && guideKg !== null) plan.weight_kg = guideKg
-  const before = mine.find((l) => l.set_number === setNumber - 1)
-  const sameAsk = JSON.stringify(planned) === JSON.stringify(sets[setNumber - 2] ?? null)
-  if (!before || before.outcome === 'skipped' || !sameAsk) return plan
+  // the latest set done of the ones just before it that ask for the same: kilos changed in set 1 stand in every row after it at once
+  let before: SetLog | undefined
+  for (let n = setNumber - 1; n > 0 && !before && JSON.stringify(planned) === JSON.stringify(sets[n - 1]); n--) before = mine.find((l) => l.set_number === n && l.outcome !== 'skipped')
+  if (!before) return plan
   return uncounted({ reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m, calories: before.calories ?? plan.calories })
 }
 
 /** Reps with nothing after them say what they are: "5 reps", not "5". */
 export const nameReps = (text: string, reps: number | null | undefined, t: TFunction): string =>
   typeof reps === 'number' && text === String(reps) ? t('sessions:coach.repsCount', { count: reps }) : text
+
+/** What a set asks the person to do, in the words of a gym: the body's own weight goes without saying — "12 reps", "8–12 reps", "45 s", "8 × 60 kg". */
+export function askText(set: SetTarget | null, t: TFunction): string {
+  if (!set) return ''
+  const said: SetTarget = set.load.kind === 'bodyweight' ? { ...set, load: { kind: 'free' } } : set
+  const text = targetText(said, t)
+  if (set.max || text !== targetOnly(said, t)) return text
+  return set.reps_range ? t('sessions:view.reps', { what: text }) : nameReps(text, set.reps, t)
+}
 
 /**
  * A set still to do, short enough to stand beside others ("3 × 62,5 kg + 5 reps"): the kilos the person
@@ -183,7 +193,7 @@ export const nameReps = (text: string, reps: number | null | undefined, t: TFunc
 export function comingText(row: SnapshotRow, step: CoachStep, logs: SetLog[], variant: Variant | null, t: TFunction): string {
   const set: SetTarget = { ...setForVariant(step.set, variant), rpe: undefined, rir: undefined }
   const kg = startingValues(row, step.set_number, logs, step.guide?.kg ?? null, variant).weight_kg
-  return nameReps(targetText(typeof kg === 'number' ? { ...set, load: { kind: 'kg', value: kg } } : set, t), set.reps, t)
+  return askText(typeof kg === 'number' ? { ...set, load: { kind: 'kg', value: kg } } : set, t)
 }
 
 /**

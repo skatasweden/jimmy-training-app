@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { POST_LIMITS, SESSION_LIMITS, useSession, type Session } from '@/hooks/useSessions'
 import { formatClock, formatNumber } from '@/lib/coach'
+import { breakAfterSlash } from '@/lib/text'
 import { formatTitle, resultLine, rowBlocks } from '@/lib/wod'
 import { Sheet } from '@/components/ui/Sheet'
 import { Textarea } from '@/components/ui/Textarea'
@@ -14,18 +15,12 @@ import { isStale, lastActivity } from './stale'
  * lifted), how heavy it felt (1–10, one tap), the DESCRIPTION the people who follow you see in the
  * feed, the SECRET note only you see, the images and videos (add from the library or take them
  * with the camera — they upload at once) — then the ONE green button, which waits while a file is
- * still on its way. Opens by itself when the last set is ticked, and from the button at the bottom
- * of the session at any time. A correction ("Rätta") opens with the original's rating, note AND
- * description filled in, so the person sees what is already published and can change or clear
- * it; the field is sent as it stands. Until the original's description has loaded (or if it
- * cannot be read) an untouched field is left out, which keeps the original's.
- *
- * Ending a session has three ways out (2026-12-17, the owner's list §10): "Spara och avsluta"
- * (the green button), "Fortsätt senare" (the session stays open — back to Idag) and "Släng
- * passet" — the only one that asks first (abandoned and deleted; restorable from history).
- *
- * What is written lives in the player (`draft`), so closing the sheet, a save that fails or leaving
- * for later loses nothing.
+ * still on its way. Opens from the button at the bottom of the session, at any time — never by
+ * itself; what is not logged yet stands first, so nothing is missed by mistake. A correction
+ * ("Rätta") opens with the original's rating, note AND description filled in, so the person sees
+ * what is already published and can change or clear it; the field is sent as it stands. Until the
+ * original's description has loaded (or if it cannot be read) an untouched field is left out,
+ * which keeps the original's.
  */
 export interface FinishDraft { rpe?: number | null; notes?: string; description?: string }
 
@@ -39,10 +34,12 @@ export function finishInput(s: Session, draft: FinishDraft, published?: string |
   }
 }
 
-export function FinishSheet({ orgId, session: s, allDone, pending, error, draft, onDraft, uncounted, onCount, onClose, onComplete, onLater, onDiscard, onKeep, discarding = false }: {
+export function FinishSheet({ orgId, session: s, allDone, missing, pending, error, draft, onDraft, uncounted, onCount, onClose, onComplete, onLater, onDiscard, onKeep, discarding = false }: {
   orgId: string
   session: Session
   allDone: boolean
+  /** What is not logged, card by card: "Knäböj", "set 3 och 4 saknas". */
+  missing: Array<{ key: string; name: string; what: string }>
   pending: boolean
   /** Why the last save (or a tick) did not go through. */
   error: string | null
@@ -85,7 +82,20 @@ export function FinishSheet({ orgId, session: s, allDone, pending, error, draft,
         {/* The sheet's own title row already says "Slutför passet" — the big line is only the praise. */}
         {allDone
           ? <p className="font-display text-[1.7rem] font-semibold leading-[1.1] text-ink">{t('sessions:finish.titleDone')}</p>
-          : <p className="text-[0.95rem] text-muted">{t('sessions:complete.hint')}</p>}
+          : (
+            <div data-testid="finish-missing">
+              <p className="font-display text-[1.5rem] font-semibold leading-[1.15] text-ink">{t('sessions:view.missingTitle')}</p>
+              <p className="mt-1 text-[0.95rem] text-muted">{t('sessions:view.missingHint')}</p>
+              <ul className="m-0 mt-3 list-none divide-y divide-line-soft rounded-control bg-surface px-4 py-1 shadow-card">
+                {missing.map((m) => (
+                  <li key={m.key} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5 text-[0.95rem] leading-[1.35]">
+                    <span className="min-w-0 text-ink">{breakAfterSlash(m.name)}</span><span className="tabular-nums text-muted">{m.what}</span>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={onClose} className={`${QUIET} mt-3 w-full`}>{t('sessions:view.backToSession')}</button>
+            </div>
+          )}
         <dl className="m-0 grid gap-2" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-control bg-surface px-1 py-3.5 text-center shadow-card min-[360px]:px-2">

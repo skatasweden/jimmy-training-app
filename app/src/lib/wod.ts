@@ -103,7 +103,7 @@ export function rowAsk(p: Prescription, t: T, variant: Variant | null = null): {
   const targets = sets.map((s) => fmtTarget(s, t))
   const loads = sets.map((s) => (s.load.kind === 'bodyweight' ? null : fmtSetLoad(s, t)))
   const same = (list: Array<string | null>) => list.every((x) => x === list[0])
-  const plainReps = sets.every((s) => s.reps !== undefined && !s.women && !s.max)
+  const plainReps = sets.every((s) => s.reps !== undefined && !s.max && Object.keys(s.women ?? {}).every((k) => k === 'kg')) // "21/15" is a pair of reps, two bars are not
   const effort = effortParts(p, t, (values) => ladder(values, '/')).join(' · ')
   return {
     target: same(targets) ? targets[0] : ladder(targets, plainReps ? '-' : ' · '),

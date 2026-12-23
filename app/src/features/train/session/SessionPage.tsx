@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { onlineManager } from '@tanstack/react-query'
@@ -10,8 +10,9 @@ import { playedRests } from '@/lib/superset'
 import { blockLetter, formatTitle } from '@/lib/wod'
 import { useVariant } from '@/lib/variant'
 import { sessionTitle } from '@/lib/session'
+import { breakAfterSlash } from '@/lib/text'
 import {
-  useAdjustSession, useBlockResult, useCompleteSession, useDiscardSession, useLogSet, useRestartSession, useSession,
+  SESSION_LIMITS, useAdjustSession, useBlockResult, useCompleteSession, useDiscardSession, useLogSet, useRestartSession, useSession,
   type ActualSetInput, type BlockResult, type CoachBlock, type CoachStep, type PreviousSets, type Session, type SetLogInput, type SnapshotRow,
 } from '@/hooks/useSessions'
 import { buttonClass } from '@/components/ui/Button'
@@ -27,16 +28,21 @@ import { useWodClock } from './coach/useWodClock'
 import { resultOfRun } from './coach/wodTimeline'
 import { CoachDock, CoachScreen, type ClockActions, type ClockScene } from './CoachClockView'
 import { DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
+import { roundSize } from './ask'
+import { ClipsCovered, ExerciseClip } from './Clip'
 import { ExerciseCard } from './ExerciseCard'
-import { ExerciseDetail } from './ExerciseDetail'
+import { BlockSheet, ExerciseFilm, ExerciseSheet, MENU_ITEM, type MenuAction } from './ExerciseLayers'
 import { FinishSheet, finishInput, type FinishDraft } from './FinishSheet'
-import { editKey, readValues, type SetSlot, type SetValues } from './SetFields'
-import { SupersetCard, type LoggedSet } from './SupersetCard'
+import { IntervalCard, IntervalResult, intervalText, isIntervals } from './IntervalCard'
+import { LIST_MIN, ListCard } from './ListCard'
+import { editKey, readValues, startValues, type SetSlot, type SetValues } from './SetFields'
+import { SetModule, type LoggedSet, type ModuleSet } from './SetModule'
+import { SupersetCard } from './SupersetCard'
 import { WodCard } from './WodCard'
 import { WodDock, WodScreen, type WodActions } from './WodClockView'
 import { WodResultSheet } from './WodResultSheet'
-import { SessionMediaPicker, UNDO_MS } from './media/SessionMediaPicker'
-import { ChevronLeftIcon, CloseIcon, MoreIcon, NextIcon, SoundOffIcon, SoundOnIcon } from './icons'
+import { UNDO_MS } from './media/SessionMediaPicker'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, MoreIcon, NextIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { createTapGuard } from './coach/tapGuard'
 import { STALE_MS, isStale, lastActivity } from './stale'
 import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
@@ -75,11 +81,18 @@ export function SessionPage() {
   return <Player key={q.data.id} orgId={orgId} session={q.data} />
 }
 
-type Overlay = null | { kind: 'finish' } | { kind: 'menu' } | { kind: 'technique'; row: SnapshotRow } | { kind: 'swap'; row: SnapshotRow } | { kind: 'result'; group: string; /** On the way to the finish sheet. */ finishing?: boolean } | { kind: 'restart' } | { kind: 'stale' }
+type Overlay =
+  | null | { kind: 'finish' } | { kind: 'menu' } | { kind: 'jump' } | { kind: 'restart' } | { kind: 'stale' }
+  /** The film of an exercise that shares its card. */
+  | { kind: 'film'; row: SnapshotRow }
+  /** The menu of an exercise, of a card with several. */
+  | { kind: 'exercise'; row: SnapshotRow } | { kind: 'card'; index: number } | { kind: 'swap'; row: SnapshotRow }
+  | { kind: 'intervals'; row: SnapshotRow }
+  | { kind: 'result'; group: string; /** On the way to the finish sheet. */ finishing?: boolean }
 type Toast = { id: number; text: string; undo: (() => void) | null }
 
-/** A soft row of the session menu: 56px, the whole width. */
-const MENU_ITEM = 'flex min-h-[56px] w-full items-center justify-between gap-2 rounded-full bg-paper-2 px-5 text-left text-[0.95rem] font-medium text-ink active:bg-paper-3 disabled:opacity-40 [touch-action:manipulation]'
+/** One card of the page. `blocks` = the blocks it holds, by their place in the order. */
+type Card = { kind: 'exercise' | 'intervals' | 'superset' | 'wod' | 'list'; blocks: number[]; rows: SnapshotRow[]; wod: CoachBlock | null }
 
 /** The sets the person added to a row, by their number. */
 type Extras = Record<number, number[]>
@@ -91,27 +104,29 @@ const TICK_LATE_MS = 10 * 60_000
 const groupOf = (r: SnapshotRow) => blockLetter(r.superset_group)
 
 /**
- * The player: the session as the coach script the server computed (`session.coach`), one set at a
- * time. It takes over the whole screen — the app's menus are for between sessions.
+ * The player: the session as the coach script the server computed (`session.coach`). It takes over the
+ * whole screen — the app's menus are for between sessions.
  *
- * The set in hand is the one the clock names: what comes after the last one ticked (coach/flow.ts
- * nextOpen — first what is left of the same exercise or superset, so one begun out of order is
- * finished before the page goes on), unless the athlete tapped another one. Ticking a set writes it
- * at once and starts the rest the script gives it; a timed set runs on the clock, which ticks it off
- * when it runs out; timed sets hand over to each other without a tap, so an interval workout plays by
- * itself. When the last set is ticked the finish sheet opens.
+ * Everything is open (Erik, 2026-12-23; docs/superpowers/specs/2026-12-23-session-view-design.md): a
+ * card per exercise with its film, what to do and a row per set. Nothing opens, closes or moves by
+ * itself. A row is tapped to log that set alone, in a module over the whole page (`picked`, SetModule);
+ * saving it writes that set at once, closes the module and leaves the page where it was. The rest the
+ * script gives it starts in the dock. A timed set runs on the clock, which ticks it off when it runs
+ * out; timed sets hand over to each other without a tap, so an interval workout plays by itself. The
+ * session is ended from the button at the very bottom, never by itself.
  *
- * You never get stuck (2026-12-17, the owner's list §10 — every state and its ways out are in
- * docs/SESSION-PLAYER-STATES.md): "Nästa" is always on screen — on the bar at the bottom, on the
- * dock and on the full clock — and every other way out is in ONE menu (pause / resume, skip the
- * rest, end the set now, the previous exercise, do this one later, swap it, end the session).
- * Nästa in the middle of an exercise saves what was done (a running interval with the time
- * actually done, 40 of 60 s) and marks the rest skipped — never done — on the server
- * (`skip-rest`). Instead of asking first, these show "Ångra" for a few seconds. Every action that
- * moves the session on goes through one tap guard, so a double tap moves one step.
+ * Every set can be reached from every state by scrolling. What a clock adds has its ways out on the
+ * dock, on the full clock and in the session's menu (docs/SESSION-PLAYER-STATES.md): pause, end the set
+ * now, skip the rest, "Nästa övning" — which saves what was done (a running interval with the time
+ * actually done, 40 of 60 s) and marks the rest of the exercise skipped on the server (`skip-rest`).
+ * What can be done with an exercise (swap it, do it later, skip it, add a set) is in the menu of its
+ * card. Instead of asking first, these show "Ångra" for a few seconds. Every action that moves the
+ * session on goes through one tap guard, so a double tap moves one step.
  *
- * An ordinary superset is one card too (SupersetCard): its sets that are done in one go are ticked
- * with one tap, one write each in the order they were done, and rest once, after the last one.
+ * An ordinary superset is one card with a row per round (SupersetCard): its sets that are done in one
+ * go are saved with one tap, one write each in the order they were done, and rest once, after the last
+ * one. Many timed sets of one exercise are one card with one button (IntervalCard), many exercises of
+ * one set each are one list (ListCard).
  *
  * A block with a FORMAT (for time, AMRAP, EMOM — `coach.blocks[].format`) is one card with one
  * clock (WodCard, useWodClock) and one result instead of sets to tick; it counts as one thing done.
@@ -130,6 +145,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const complete = useCompleteSession(orgId, s.id)
   const discard = useDiscardSession(orgId)
   const restart = useRestartSession(orgId)
+  /** The set whose module is open, by its key. */
   const [picked, setPicked] = useState<string | null>(null)
   /** What is typed for a set and not logged yet, by editKey: the cards show it, and the clock logs it when it starts or ends the set by itself. */
   const [typed, setTyped] = useState<Record<string, SetValues>>({})
@@ -245,7 +261,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     onWorkEnd: (key, worked, values, endedAt) => {
       const step = stepAt(key)
       if (!step) return
-      if (Date.now() - endedAt > TICK_LATE_MS) { setExpanded(false); setPicked(key); return }
+      if (Date.now() - endedAt > TICK_LATE_MS) { setExpanded(false); return }
       const input = workInput(step, worked, values)
       write(step.position, step.set_number, input)
       if (proceed([step], endedAt)) return
@@ -266,12 +282,10 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const wodTicking = !!wod.block && !wod.paused
   useWakeLock()
 
-  /** The set in hand when the person has not tapped another: the one that runs, else what comes after the last one ticked. */
+  /** Where the session is by the script: the set that runs, else what comes after the last one ticked. */
   const following = cs.mode === 'work' ? stepAt(cs.step)
     : wodTicking ? steps.find((st) => wod.block!.positions.includes(st.position)) ?? null
     : nextOpen(plan, stepAt(cs.mode === 'rest' ? cs.step : last), isOpen)
-  const activeKey = picked ?? (following ? keyOf(following) : null)
-  const activePosition = activeKey ? Number(activeKey.split(':')[0]) : null
 
   // The player owns the screen: nothing behind it scrolls.
   useEffect(() => {
@@ -280,14 +294,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     return () => { document.body.style.overflow = prev }
   }, [])
 
-  // The card in hand comes into view by itself — in a superset, the round in hand.
-  const firstPaint = useRef(true)
-  useEffect(() => {
-    if (firstPaint.current) { firstPaint.current = false; return }
-    if (activePosition === null) return
-    const card = cards.current[activePosition]
-    ;(card?.querySelector('[data-hand]') ?? card)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
-  }, [activeKey, activePosition])
+  /** Only when the person asks to go somewhere ("Hoppa till", "Nästa övning"). */
+  const goTo = (position: number) => cards.current[position]?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 
   function write(position: number, setNumber: number, input: SetLogInput | null) {
     setError(null)
@@ -352,8 +360,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
   /**
    * Sets were just ticked, in one go: after the last of them it rests as the script says, or goes
-   * straight on, or — nothing left — to the finish. `endedAt`: when it was done, if that was not now.
-   * Answers whether the next set started by itself.
+   * straight on. `endedAt`: when it was done, if that was not now. Answers whether the next set
+   * started by itself.
    */
   function proceed(ticked: CoachStep[], endedAt = Date.now()): boolean {
     const done = ticked[ticked.length - 1]
@@ -362,11 +370,12 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     if (!next) {
       clock.stop()
       setExpanded(false)
-      setOverlay({ kind: 'finish' })
       return false
     }
     if (wodTicking) return false // a set ticked while a block's clock runs: that clock is the one on screen
-    const rest = restBeforeNext(plan, done, (st) => isOpen(st) && !ticked.includes(st), rows)
+    // a list of small things has no rest between them unless the plan says so: no clock over a warm-up
+    const written = restBeforeNext(plan, done, (st) => isOpen(st) && !ticked.includes(st), rows)
+    const rest = written === null && cardOf(done.position)?.kind === 'list' ? 0 : written
     if (rest !== 0) { clock.startRest(keyOf(done), rest, endedAt); return false }
     if (startsItself(done, next) && Date.now() - endedAt <= LATE_MS) { startNext(next); return true }
     clock.stop()
@@ -374,8 +383,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     return false
   }
 
-  /** Tick sets done in one go. Another set's clock that still runs is saved first, with the time done. */
-  function tick(sets: Array<{ step: CoachStep; values: ActualSetInput }>) {
+  /** Tick sets done in one go, the ones left out of it marked skipped. Another set's clock that still runs is saved first, with the time done. */
+  function tick(sets: Array<{ step: CoachStep; values: SetLogInput }>) {
     const running = cs.mode === 'work' && !sets.some((x) => keyOf(x.step) === cs.step) ? settleWork() : null
     for (const { step, values } of sets) write(step.position, step.set_number, values)
     setPicked(null)
@@ -391,24 +400,43 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     else { clock.stop(); setExpanded(false) }
   }
 
-  const onLog = guard((sets: LoggedSet[]) => {
+  /** A row is tapped. Behind the guard: the second tap of a double tap on "Spara" lands on the page, and must not open what is under it. */
+  const onOpen = guard((key: string) => setPicked(key))
+
+  /** The module is saved: `sets` with their numbers, `out` = exercises left out of the round. */
+  const onSave = guard((sets: LoggedSet[], out: SetSlot[]) => {
     primeCues()
-    // a skipped set done after all rests like a new one
-    const fresh = sets.flatMap(({ slot, values }) => (slot.step && (!slot.log || slot.log.outcome === 'skipped') ? [{ step: slot.step, values }] : []))
-    if (fresh.length > 0) { tick(fresh); return }
+    const done = sets.filter(({ slot }) => slot.log && slot.log.outcome !== 'skipped')
     // a set that was already done is only corrected: no clock is touched
-    const { slot, values } = sets[0]
-    write(slot.position, slot.setNumber, values)
-    setTyped(({ [editKey(rowAt(slot.position)!, slot, variant)]: _saved, ...others }) => others)
-    const at = uncounted.findIndex((st) => keyOf(st) === slot.key)
+    for (const { slot, values } of done) {
+      const key = editKey(rowAt(slot.position)!, slot, variant)
+      if ((sets.length === 1 && out.length === 0) || typed[key]) write(slot.position, slot.setNumber, values)
+      setTyped(({ [key]: _saved, ...others }) => others)
+    }
+    // a skipped set done after all rests like a new one
+    const fresh = [
+      ...sets.filter((x) => !done.includes(x)),
+      ...out.filter((slot) => !slot.log).map((slot): { slot: SetSlot; values: SetLogInput } => ({ slot, values: { skipped: true } })),
+    ].flatMap(({ slot, values }) => (slot.step ? [{ step: slot.step, values }] : [])).sort((a, b) => plan.indexOf(a.step) - plan.indexOf(b.step))
+    if (fresh.length > 0) { tick(fresh); return }
+    const at = uncounted.findIndex((st) => sets.some(({ slot }) => slot.key === keyOf(st)))
     const more = at === -1 ? undefined : uncounted[at + 1] // its number is written: the next one that lacks its own
     setPicked(more ? keyOf(more) : null)
   })
 
+  /** What was done of a list, or of intervals nobody ran the clock for: written as it was planned, with no rest after it. "Ångra" takes back exactly this. */
+  function logPlanned(sets: ModuleSet[], left: SetSlot[], text: string) {
+    const write1 = (slot: SetSlot, input: SetLogInput | null) => write(slot.position, slot.setNumber, input)
+    for (const { row, slot } of sets) write1(slot, readValues(row, slot, startValues(row, slot, s.logs, variant, i18n.language)))
+    for (const slot of left) write1(slot, { skipped: true })
+    const touched = [...sets.map((x) => x.slot), ...left]
+    show(text, () => { for (const slot of touched) write1(slot, null) })
+  }
+
   /**
-   * Sets were just skipped: the finish when nothing is left. When it was the set in hand of a superset
-   * and its round is over with it, the round rests as it would have after that set — from when the
-   * last set that was done ended, when that one's own rest is still running.
+   * Sets were just skipped. When it was the set the session stood at in a superset and its round is over
+   * with it, the round rests as it would have after that set — from when the last set that was done
+   * ended, when that one's own rest is still running.
    */
   function afterSkip(gone: CoachStep[]) {
     const left = (st: CoachStep) => isOpen(st) && !gone.includes(st)
@@ -416,7 +444,6 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     if (!plan.some(left)) {
       clock.stop()
       setExpanded(false)
-      setOverlay({ kind: 'finish' })
       return
     }
     if (cs.mode === 'work' || wodTicking || !following || !gone.includes(following)) return
@@ -435,33 +462,31 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     if (gone.length > 0) afterSkip(gone)
   })
 
-  /** One more set of an exercise — of every exercise of a superset: one more round. It waits for its turn: in hand at once only when nothing is left before it. */
+  /** One more set of an exercise — of every exercise of a superset: one more round. It is one more row of the card. */
   function onAddSet(...to: SnapshotRow[]) {
     const next = to.map((row) => ({ position: row.position, n: Math.max(0, ...slotsOf(row).map((x) => x.setNumber)) + 1 }))
     setExtras((e) => ({ ...e, ...Object.fromEntries(next.map(({ position, n }) => [position, [...(e[position] ?? []), n]])) }))
-    if (!plan.some((st) => isOpen(st) && to.some((r) => r.position === st.position))) setPicked(setKey(next[0].position, next[0].n))
+    setOverlay(null)
   }
 
   // ── where the person is, and the ways out ────────────────────────────────────────────────
   const resting = cs.mode === 'rest' ? stepAt(cs.step) : null
   /** Resting after a finished exercise: the set the clock names, not begun yet. undefined = no rest, or something is left of the exercise. */
   const coming = resting && !plan.some((st) => isOpen(st) && sameBlock(st, resting)) ? nextAfter(resting) : undefined
-  /** The exercise the person is on: the one being worked, the one resting between its sets, else the one in hand. */
+  /** The exercise the clock is on: the one being worked, or resting between its sets. null = no clock runs. */
   const currentPosition = ((): number | null => {
-    if (wod.block && (wodTicking || (activePosition !== null && wod.block.positions.includes(activePosition)))) return wod.block.positions[0]
-    if (cs.mode === 'work') return stepAt(cs.step)?.position ?? activePosition
+    if (wod.block && (wodTicking || cs.mode === 'idle')) return wod.block.positions[0]
+    if (cs.mode === 'work') return stepAt(cs.step)?.position ?? null
     if (cs.mode === 'rest' && resting) return coming === undefined ? resting.position : coming?.position ?? resting.position
-    return activePosition ?? orderedRows.at(-1)?.position ?? null
+    return null
   })()
   const currentBlock = currentPosition === null ? -1 : blockIndexOf(currentPosition)
-  const openOutside = plan.some((st) => isOpen(st) && blockIndexOf(st.position) !== currentBlock)
+  const openOutside = (bi: number) => plan.some((st) => isOpen(st) && blockIndexOf(st.position) !== bi)
   /** Several exercises that share a letter, without a clock around them. */
   const isSuperset = (bi: number) => (blocks[bi]?.length ?? 0) > 1 && !wodAt(bi)
   /** "Nästa" would skip sets of a superset: the button says so. */
   const skipsSuperset = !coming && isSuperset(currentBlock) && plan.some((st) => isOpen(st) && blockIndexOf(st.position) === currentBlock)
-  const nextLabel = skipsSuperset ? t('sessions:player.skipSuperset') : coming || openOutside ? t('sessions:player.next') : t('sessions:player.toFinish')
-  const canBack = currentBlock > 0
-  const canLater = currentBlock >= 0 && openOutside
+  const nextLabel = skipsSuperset ? t('sessions:player.skipSuperset') : coming || openOutside(currentBlock) ? t('sessions:player.next') : t('sessions:player.toFinish')
   const nameOfBlock = (bi: number) => (blocks[bi] ?? []).map((p) => exName(rowAt(p)?.exercise)).join(' + ')
 
   /** The first open set outside block `bi` — after it in the order, else before it. */
@@ -471,19 +496,18 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
 
   /**
-   * Skip what is left of block `bi` (what is logged stays; the server marks the rest skipped) and
-   * take the next exercise in hand — or the finish, after the last one. "Ångra" un-logs the
-   * skipped sets. `aside`: a block the person is not on — the clock is not touched and they go back
-   * to where they were.
+   * Skip what is left of block `bi` (what is logged stays; the server marks the rest skipped).
+   * "Ångra" un-logs the skipped sets. `aside`: a block the clock is not on — it is not touched.
+   * Answers where the session goes on (null: nothing is left).
    */
-  function skipBlock(bi: number, saved: { step: CoachStep; worked: number } | null, aside = false) {
+  function skipBlock(bi: number, saved: { step: CoachStep; worked: number } | null, aside = false): CoachStep | null {
     const block = blocks[bi] ?? []
     const exclude = new Set(saved ? [keyOf(saved.step)] : [])
     const open = steps.filter((st) => block.includes(st.position) && isOpen(st) && !exclude.has(keyOf(st)))
     for (const st of open) exclude.add(keyOf(st))
     const target = openOutsideBlock(bi, exclude)
-    const stay = aside && target !== null
-    if (!stay) { clock.stop(); setExpanded(false) }
+    if (!aside || !target) { clock.stop(); setExpanded(false) }
+    setPicked(null)
     setExtras((e) => Object.fromEntries(Object.entries(e).filter(([p]) => !block.includes(Number(p)))))
     const parts = [savedText(saved)]
     if (open.length > 0) {
@@ -491,58 +515,39 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       parts.push(t('sessions:player.toastSkipped', { name: nameOfBlock(bi) }))
     }
     const text = parts.filter(Boolean).join(' · ')
-    if (text) {
-      show(text, open.length > 0 ? () => {
-        for (const st of open) write(st.position, st.set_number, null)
-        if (!stay) setPicked(keyOf(open[0]))
-      } : null)
-    }
-    setPicked(target && !stay ? keyOf(target) : null)
-    if (!target) setOverlay({ kind: 'finish' })
+    if (text) show(text, open.length > 0 ? () => { for (const st of open) write(st.position, st.set_number, null) } : null)
+    return target
   }
 
+  /** "Nästa övning" while a clock runs: on to the next one that is left, or to the finish. */
   const goNext = guard(() => {
     setOverlay(null)
-    if (currentPosition === null) { setOverlay({ kind: 'finish' }); return }
-    // in the middle of a block with a clock: the clock ends and the result sheet comes up — it leads on
-    if (wod.block && wod.block.positions.includes(currentPosition)) { wod.finish(); return }
+    // in the middle of a block with a clock: the clock ends and the result sheet comes up
+    if (wod.block && currentPosition !== null && wod.block.positions.includes(currentPosition)) { wod.finish(); return }
     // resting after a finished exercise: on to the one that comes — it has not begun, so nothing is skipped
-    if (coming) { clock.stop(); setExpanded(false); setPicked(keyOf(coming)); return }
-    const saved = settleWork()
-    skipBlock(currentBlock, saved)
-  })
-
-  const goBack = guard(() => {
-    setOverlay(null)
-    if (!canBack) return
-    const saved = settleWork()
-    clock.stop()
-    wod.pause()
-    setExpanded(false)
-    setWodExpanded(false)
-    const prev = plan.filter((st) => blockIndexOf(st.position) === currentBlock - 1)
-    const target = prev.find(isOpen) ?? prev.at(-1)
-    setPicked(target ? keyOf(target) : null)
-    const text = savedText(saved)
-    if (text) show(text)
+    if (coming) { clock.stop(); setExpanded(false); goTo(coming.position); return }
+    if (currentPosition === null) return
+    const target = skipBlock(currentBlock, settleWork())
+    if (target) goTo(target.position)
+    else setOverlay({ kind: 'finish' })
   })
 
   /** "Gör övningen senare": the block moves last in the session's order (nothing is skipped). */
-  const doLater = guard(() => {
+  const doLater = guard((bi: number) => {
     setOverlay(null)
-    if (!canLater) return
-    const saved = settleWork()
-    clock.stop()
-    wod.pause()
-    setExpanded(false)
-    setWodExpanded(false)
+    if (!openOutside(bi)) return
+    let saved: ReturnType<typeof settleWork> = null
+    if (bi === currentBlock) {
+      saved = settleWork()
+      clock.stop()
+      wod.pause()
+      setExpanded(false)
+      setWodExpanded(false)
+      setLast(null)
+    }
     const before = blocks.flat()
-    const order = [...blocks.filter((_, i) => i !== currentBlock).flat(), ...blocks[currentBlock]]
-    sendAdjust({ kind: 'order', order })
-    const target = plan.find((st) => isOpen(st) && st !== saved?.step && blockIndexOf(st.position) !== currentBlock) ?? null
-    setPicked(target ? keyOf(target) : null)
-    setLast(null)
-    show([savedText(saved), t('sessions:player.toastLater', { name: nameOfBlock(currentBlock) })].filter(Boolean).join(' · '), () => sendAdjust({ kind: 'order', order: before }))
+    sendAdjust({ kind: 'order', order: [...blocks.filter((_, i) => i !== bi).flat(), ...blocks[bi]] })
+    show([savedText(saved), t('sessions:player.toastLater', { name: nameOfBlock(bi) })].filter(Boolean).join(' · '), () => sendAdjust({ kind: 'order', order: before }))
   })
 
   function onSwap(row: SnapshotRow, exerciseId: string, name: string) {
@@ -552,7 +557,9 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     show(t('sessions:player.toastSwapped', { name }), () => sendAdjust({ kind: 'swap', position: row.position, exerciseId: previous }))
   }
 
+  /** What is left of the exercise (its whole superset) is skipped, from the menu of its card. */
   const onSkipExercise = guard((row: SnapshotRow) => {
+    setOverlay(null)
     const bi = blockIndexOf(row.position)
     const on = cs.mode === 'idle' ? (wodTicking ? wod.block!.positions[0] : null) : stepAt(cs.step)?.position ?? null
     if (on !== null && blockIndexOf(on) !== bi) skipBlock(bi, null, true)
@@ -561,6 +568,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
   /** One exercise of a superset is skipped for the rest of the session; the others go on. A running set of it is saved with its time first. */
   const onSkipRow = guard((row: SnapshotRow) => {
+    setOverlay(null)
     const saved = cs.mode === 'work' && stepAt(cs.step)?.position === row.position ? settleWork() : null
     const gone = plan.filter((st) => st.position === row.position && isOpen(st) && st !== saved?.step)
     const planned = gone.filter((st) => st.set_number <= row.prescription.sets.length)
@@ -582,7 +590,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     settleWork()
     clock.stop()
     setExpanded(false)
-    setPicked(setKey(b.positions[0], 1))
+    setPicked(null)
     setWodExpanded(true)
     wod.start(b.group!)
   })
@@ -594,21 +602,16 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     setWodExpanded(true)
     wod.reopen(b.group!)
   }
-  /** The result is written: the sets it stands for come from the server, and the next exercise comes up. */
+  /** The result is written: the sets it stands for come from the server. */
   function onSaveResult(b: CoachBlock, input: BlockResult, finishing = false) {
     setError(null)
-    const first = !resultOf(b)
     blockResult.mutate({ group: b.group!, positions: b.positions, input }, {
       onSuccess: () => wod.clear(b.group!),
-      // back to the block, with its time still there to save again
-      onError: () => { setError(t('sessions:wod.saveFailed')); setOverlay(null); setPicked(setKey(b.positions[0], 1)) },
+      // back to the page: the card still has its time, to save again
+      onError: () => { setError(t('sessions:wod.saveFailed')); setOverlay(null) },
     })
     setOverlay(null)
-    if (finishing) { openFinish(b); return }
-    if (!first) return
-    const target = openOutsideBlock(blockIndexOf(b.positions[0]), new Set())
-    if (!target) { setPicked(null); setOverlay({ kind: 'finish' }); return }
-    setPicked(keyOf(target))
+    if (finishing) openFinish(b)
   }
   const onSkipWod = guard((b: CoachBlock, finishing = false) => {
     setOverlay(null)
@@ -640,7 +643,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
 
   /**
-   * "Avsluta passet": the clock waits while the sheet is open (closing it cuts nothing short). A block
+   * "Klar med passet": the clock waits while the sheet is open (closing it cuts nothing short). A block
    * whose clock was started but whose result is not written asks for it first. `written` = the block
    * that was just answered.
    */
@@ -725,7 +728,6 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     if (next) primeCues()
   }
 
-  const onPick = (key: string) => setPicked(key === activeKey && picked ? null : key)
   const onType = (key: string, values: SetValues) => setTyped((all) => ({ ...all, [key]: values }))
 
   // What the clock is about right now.
@@ -759,24 +761,126 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
   const clockOn = cs.mode !== 'idle' && !!anchor
   const wodOn = !clockOn && !!wod.block && wod.view?.stage !== 'done'
-  /** The session's cards: one per exercise, one for a whole block with a clock, one for a superset. */
-  const cardList = blocks.map((positions, bi) => ({ rows: positions.map((p) => rowAt(p)!), wod: wodAt(bi) }))
   const rests = new Map(playedRests(orderedRows, s.snapshot.blocks).map((r, i) => [orderedRows[i].position, r]))
   // the length the workout's maker gave it, else the script's estimate — the same number Idag shows
   const minutes = s.workout.est_duration_min ?? (s.coach.totals.estimated_s > 0 ? Math.max(1, Math.round(s.coach.totals.estimated_s / 60)) : null)
-  // an exercise of a block with a clock is swapped from its own sheet, one of a superset from its line — the menu only knows the block
-  const currentRow = currentPosition === null || (blocks[currentBlock]?.length ?? 0) > 1 || wodAt(currentBlock) ? null : rowAt(currentPosition)
   const countDownRest = cs.mode === 'rest' && cs.endsAt !== null
+
+  // ── the cards ────────────────────────────────────────────────────────────────────────────
+  const cardList = ((): Card[] => {
+    const all = blocks.map((positions, bi): Card => {
+      const cardRows = positions.map((p) => rowAt(p)!)
+      const b = wodAt(bi)
+      return { kind: b ? 'wod' : cardRows.length > 1 ? 'superset' : isIntervals(cardRows[0]) && slotsOf(cardRows[0]).length === cardRows[0].prescription.sets.length ? 'intervals' : 'exercise', blocks: [bi], rows: cardRows, wod: b }
+    })
+    const small = (c: Card | undefined) => c?.kind === 'exercise' && slotsOf(c.rows[0]).length === 1
+    const out: Card[] = []
+    for (let i = 0; i < all.length;) {
+      let end = i
+      while (small(all[end])) end++
+      if (end - i >= LIST_MIN) { const run = all.slice(i, end); out.push({ kind: 'list', blocks: run.flatMap((c) => c.blocks), rows: run.flatMap((c) => c.rows), wod: null }); i = end }
+      else { out.push(all[i]); i++ }
+    }
+    return out
+  })()
+  const cardOf = (position: number) => cardList.find((c) => c.rows.some((r) => r.position === position)) ?? null
+  const titleOf = (c: Card): string => c.wod ? formatTitle(c.wod.format!, c.rows, t as never)
+    : c.kind === 'superset' ? c.rows.map((r) => exName(r.exercise)).join(' + ')
+    : c.kind === 'list' ? t(c === cardList[0] && cardList.length > 1 ? 'sessions:view.warmup' : 'sessions:view.list')
+    : exName(c.rows[0].exercise)
+  const openIn = (c: Card) => plan.filter((st) => isOpen(st) && c.rows.some((r) => r.position === st.position))
+  const slotsIn = (c: Card) => plan.filter((st) => c.rows.some((r) => r.position === st.position)).map((step) => ({ ...slotOf(rowAt(step.position)!, step.set_number), step }))
+  /** What a card still lacks: "set 3 och 4 saknas", "inget loggat", "inget resultat". null = nothing. */
+  const lacks = (c: Card): string | null => {
+    const open = openIn(c)
+    if (open.length === 0) return null
+    if (c.wod) return t('sessions:view.noResult')
+    const all = slotsIn(c)
+    if (open.length === all.length) return t('sessions:view.nothingLogged')
+    if (c.kind === 'list' || c.kind === 'intervals') return t('sessions:view.count', { done: all.length - open.length, total: all.length })
+    const numbers = [...new Set(open.map((st) => (c.kind === 'superset' ? st.round! : st.set_number)))]
+    const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(numbers.map(String))
+    return t(c.kind === 'superset' ? 'sessions:view.roundsMissing' : 'sessions:view.setsMissing', { list })
+  }
+  const restOf = (c: Card) => plan.some((st) => isOpen(st) && !c.rows.some((r) => r.position === st.position))
+  /** A card's own green button ("Starta klockan") waits: the one at the bottom is quiet, so there is one green at a time. */
+  const clockWaits = cardList.some((c) => (c.kind === 'wod' || c.kind === 'intervals') && openIn(c).length > 0)
+
+  /** The menu of a card, or of one exercise in it. */
+  const actionsFor = (row: SnapshotRow): MenuAction[] => {
+    const c = cardOf(row.position)!
+    const bi = blockIndexOf(row.position)
+    const alone = c.kind === 'exercise' || c.kind === 'intervals' || c.kind === 'list'
+    const open = plan.filter((st) => st.position === row.position && isOpen(st))
+    const done = c.wod ? !!resultOf(c.wod) : false
+    return [
+      ...(c.kind === 'exercise' && slotsOf(row).length < SESSION_LIMITS.setsMax ? [{ key: 'add', label: t('sessions:coach.addSet'), run: () => onAddSet(row) }] : []),
+      ...(!done ? [{ key: 'swap', label: t('sessions:player.swap'), run: () => setOverlay({ kind: 'swap', row }) }] : []),
+      ...(alone && open.length > 0 && openOutside(bi) ? [{ key: 'later', label: t('sessions:player.laterExercise'), run: () => doLater(bi) }] : []),
+      ...(!c.wod && open.length > 0 ? [{ key: 'skip', label: t('sessions:coach.skipExercise'), run: () => (alone ? onSkipExercise(row) : onSkipRow(row)) }] : []),
+    ]
+  }
+  const actionsForCard = (c: Card): MenuAction[] => {
+    const bi = c.blocks[0]
+    const open = openIn(c).length > 0
+    const b = c.wod
+    if (c.kind === 'list') return []
+    return [
+      ...(c.kind === 'superset' && roundsOf(plan, slotsIn(c)[0].step) < SESSION_LIMITS.setsMax ? [{ key: 'add', label: t('sessions:coach.addRound'), run: () => onAddSet(...c.rows) }] : []),
+      ...(open && openOutside(bi) ? [{ key: 'later', label: t('sessions:view.later'), run: () => doLater(bi) }] : []),
+      ...(open ? [{ key: 'skip', label: t(b ? 'sessions:wod.skip' : 'sessions:player.skipSuperset'), run: () => (b ? onSkipWod(b) : onSkipExercise(c.rows[0])) }] : []),
+      ...(b && resultOf(b) ? [{ key: 'remove', label: t('sessions:view.removeResult'), run: () => {
+        setOverlay(null)
+        wod.clear(b.group!)
+        blockResult.mutate({ group: b.group!, positions: b.positions, input: null }, { onError: () => setError(t('sessions:errors.generic')) })
+      } }] : []),
+    ]
+  }
+
+  // ── the module of the tapped set ─────────────────────────────────────────────────────────
+  const module = ((): { who: string | null; title: string; saveLabel: string; film: boolean; sets: ModuleSet[] } | null => {
+    if (!picked) return null
+    const [position, n] = picked.split(':').map(Number)
+    const row = rowAt(position)
+    const c = row && cardOf(position)
+    if (!row || !c || c.wod) return null
+    const slot = slotOf(row, n)
+    if (c.kind === 'superset') {
+      const step = stepAt(picked)
+      if (!step) return null
+      const go = goInHand(plan, step, () => true)
+      return {
+        who: go.length === 1 ? exName(row.exercise) : t(c.rows.length > 2 ? 'sessions:view.circuit' : 'workouts:superset.title'), film: false,
+        title: t('sessions:coach.roundOf', { n: step.round, total: roundsOf(plan, step) }), saveLabel: t('sessions:view.saveRound', { n: step.round }),
+        sets: go.map((st) => ({ row: rowAt(st.position)!, slot: slotOf(rowAt(st.position)!, st.set_number) })),
+      }
+    }
+    const total = slotsOf(row).length
+    const name = exName(row.exercise)
+    const alone = { film: false, title: name, saveLabel: t('sessions:coach.save'), sets: [{ row, slot }] }
+    if (c.kind === 'list') return { ...alone, film: true, who: t('sessions:view.listOf', { name: titleOf(c), n: c.rows.indexOf(row) + 1, total: c.rows.length }) }
+    if (total === 1) return { ...alone, who: null }
+    return { ...alone, who: name, title: slot.planned ? t('sessions:coach.setOf', { n, total }) : t('sessions:coach.extraSetN', { n }), saveLabel: t('sessions:view.saveSet', { n }) }
+  })()
+  /** Closed without saving: what was typed is forgotten — not for a set the clock runs, which is saved with it. */
+  function closeModule() {
+    const keys = module?.sets.filter((x) => x.slot.key !== (cs.mode === 'work' ? cs.step : null)).map((x) => editKey(x.row, x.slot, variant)) ?? []
+    setTyped((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !keys.includes(k))))
+    setPicked(null)
+  }
+  const layerOpen = !!module || overlay?.kind === 'film' || overlay?.kind === 'intervals'
+  const covered = layerOpen || overlay !== null || (clockOn && expanded) || (wodOn && wodExpanded)
+  const docked = (clockOn && !expanded) || (wodOn && !wodExpanded)
 
   return (
     <div className="fixed inset-0 z-[45] overflow-y-auto overflow-x-hidden overscroll-contain bg-paper" data-testid="player">
+      <div inert={layerOpen}>
       <header className="sticky top-0 z-10 bg-paper/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[560px] items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
           <Link to={href('/train')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-paper-2 [touch-action:manipulation]" aria-label={t('sessions:coach.leave')}><CloseIcon /></Link>
-          <div className="min-w-0 flex-1 text-center">
-            <h1 className="truncate font-display text-[1.1rem] font-semibold leading-[1.2] tracking-[-0.01em]">{sessionTitle(s, t, names)}</h1>
-            <p className="text-[0.8rem] tabular-nums text-muted"><Elapsed since={s.started_at} /> · {t('sessions:coach.setsProgress', { done: doneSets, total: totalSets })}</p>
-          </div>
+          <JumpTitle title={sessionTitle(s, t, names)} label={t('sessions:view.jump')} onJump={cardList.length >= JUMP_MIN ? () => setOverlay({ kind: 'jump' }) : null}>
+            <Elapsed since={s.started_at} /> · {t('sessions:coach.setsProgress', { done: doneSets, total: totalSets })}
+          </JumpTitle>
           <button type="button" onClick={() => setOverlay({ kind: 'menu' })} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-paper-2 [touch-action:manipulation]" aria-label={t('sessions:coach.menu')}><MoreIcon /></button>
         </div>
         <div className="h-1 bg-paper-3" role="progressbar" aria-valuemin={0} aria-valuemax={totalSets} aria-valuenow={doneSets}>
@@ -784,7 +888,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[560px] px-4 pb-40 pt-4">
+      <main className="mx-auto max-w-[560px] px-4 pb-36 pt-4">
         <section className="mb-4 px-1">
           {s.workout_cover_url ? (
             <div className="mb-4 aspect-[16/9] w-full overflow-hidden rounded-card bg-paper-3 shadow-card" data-testid="cover-hero">
@@ -806,64 +910,77 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
         {/* follows along under the header: what failed may be a card far down the page */}
         {error && overlay?.kind !== 'finish' ? <div className="sticky top-[76px] z-20 mb-3 rounded-control bg-paper"><p role="alert" className="rounded-control bg-danger/10 px-4 py-3 text-[0.95rem] text-danger">{error}</p></div> : null}
 
-        <ul className="m-0 list-none space-y-3 p-0">
-          {cardList.map(({ rows: cardRows, wod: b }, i) => b ? (
-              <WodCard
-                key={`block-${b.group}`} cardRef={(el) => { for (const p of b.positions) cards.current[p] = el }}
-                block={b} rows={rows.filter((r) => b.positions.includes(r.position))} result={resultOf(b)} run={wod.runOf(b.group)} live={wod.block?.group === b.group}
-                skipped={b.steps.every((n) => logged.get(setKey(steps[n].position, steps[n].set_number))?.outcome === 'skipped')}
-                open={activePosition !== null && b.positions.includes(activePosition)}
-                onPick={() => { const key = setKey(b.positions[0], 1); setPicked(picked && b.positions.includes(Number(picked.split(':')[0])) ? null : key) }}
-                onStart={() => onStartWod(b)} onShowClock={() => setWodExpanded(true)} onWrite={() => setOverlay({ kind: 'result', group: b.group! })} onReopen={() => onReopenWod(b)}
-                onRemove={() => { wod.clear(b.group!); setPicked(setKey(b.positions[0], 1)); blockResult.mutate({ group: b.group!, positions: b.positions, input: null }, { onError: () => setError(t('sessions:errors.generic')) }) }}
-                onSkip={() => onSkipWod(b)} onTechnique={(r) => setOverlay({ kind: 'technique', row: r })}
-              />
-          ) : cardRows.length > 1 ? (
-              <SupersetCard
-                key={`superset-${cardRows[0].position}`} cardRef={(el) => { for (const r of cardRows) cards.current[r.position] = el }}
-                number={i + 1} rows={cardRows} logs={s.logs} typed={typed} onType={onType} previousOf={previousOf} activeKey={activeKey} open={activePosition !== null && blocks[i].includes(activePosition)}
-                moreAfter={plan.some((st) => isOpen(st) && !blocks[i].includes(st.position))}
-                slots={plan.filter((st) => blocks[i].includes(st.position)).map((step) => ({ ...slotOf(rowAt(step.position)!, step.set_number), step }))}
-                clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => setExpanded(true)}
-                onPick={onPick} onLog={onLog} onSkip={onSkip}
-                onUnlog={(slot) => write(slot.position, slot.setNumber, null)}
-                onStartClock={(slot, seconds, values) => { if (slot.step) startWork(slot.step, seconds, values) }}
-                onAddRound={() => onAddSet(...cardRows)} onSkipExercise={onSkipRow}
-                onSwap={(row) => setOverlay({ kind: 'swap', row })} onTechnique={(row) => setOverlay({ kind: 'technique', row })}
-              />
-          ) : cardRows.map((row) => (
-              <ExerciseCard
-                key={row.position} cardRef={(el) => { cards.current[row.position] = el }}
-                number={i + 1} row={row} slots={slotsOf(row)} moreAfter={plan.some((st) => isOpen(st) && st.position !== row.position)} rests={rests.get(row.position) ?? []} logs={s.logs} typed={typed} onType={onType} previous={previousOf(row)} activeKey={activeKey} open={activePosition === row.position}
-                clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => setExpanded(true)}
-                onPick={onPick} onLog={(slot, values) => onLog([{ slot, values }])} onSkip={(slot) => onSkip([slot])}
-                onUnlog={(slot) => write(slot.position, slot.setNumber, null)}
-                onStartClock={(slot, seconds, values) => { if (slot.step) startWork(slot.step, seconds, values) }}
-                onAddSet={() => onAddSet(row)}
-                onSkipExercise={() => onSkipExercise(row)}
-                onTechnique={() => setOverlay({ kind: 'technique', row })}
-              />
-          )))}
-        </ul>
+        <ClipsCovered.Provider value={covered}>
+          <ul className="m-0 list-none space-y-4 p-0">
+            {cardList.map((c, index) => {
+              const [row] = c.rows
+              const card = { cardRef: (el: HTMLLIElement | null) => { for (const r of c.rows) cards.current[r.position] = el }, orgId, clockStep: cs.mode === 'work' ? cs.step : null, onOpen }
+              const several = { onFilm: (r: SnapshotRow) => setOverlay({ kind: 'film', row: r }), onMenu: () => setOverlay({ kind: 'card', index }) }
+              if (c.wod) {
+                const b = c.wod
+                return (
+                  <WodCard
+                    key={`block-${b.group}`} cardRef={card.cardRef} orgId={orgId} {...several} block={b} rows={c.rows} result={resultOf(b)} run={wod.runOf(b.group)} live={wod.block?.group === b.group}
+                    skipped={b.steps.every((n) => logged.get(setKey(steps[n].position, steps[n].set_number))?.outcome === 'skipped')}
+                    onStart={() => onStartWod(b)} onShowClock={() => setWodExpanded(true)} onWrite={() => setOverlay({ kind: 'result', group: b.group! })} onReopen={() => onReopenWod(b)}
+                  />
+                )
+              }
+              if (c.kind === 'superset') return <SupersetCard key={`superset-${row.position}`} {...card} {...several} rows={c.rows} logs={s.logs} last={!restOf(c) && index === cardList.length - 1} slots={slotsIn(c)} />
+              if (c.kind === 'list') {
+                const items = c.rows.map((r) => ({ row: r, slot: slotsOf(r)[0] }))
+                const left = items.filter((x) => !x.slot.log)
+                return <ListCard key={`list-${row.position}`} {...card} title={titleOf(c)} items={items} onAll={guard(() => logPlanned(left, [], t('sessions:view.toastAll', { count: left.length })))} onMenu={several.onMenu} />
+              }
+              const single = { ...card, row, slots: slotsOf(row), rests: rests.get(row.position) ?? [], previous: previousOf(row), onMenu: () => setOverlay({ kind: 'exercise', row }) }
+              if (c.kind === 'exercise') return <ExerciseCard key={row.position} {...single} logs={s.logs} />
+              const next = openIn(c)[0]
+              const { clockStep: _clock, onOpen: _open, ...intervals } = single
+              return (
+                <IntervalCard
+                  key={row.position} {...intervals} running={cs.mode !== 'idle' && anchor?.position === row.position && !!next}
+                  onStart={guard(() => { if (next) startWork(next, next.work_s ?? 0) })} onShowClock={() => setExpanded(true)} onResult={() => setOverlay({ kind: 'intervals', row })}
+                />
+              )
+            })}
+          </ul>
+        </ClipsCovered.Provider>
 
-        <div className="mt-6">
-          <button type="button" onClick={() => openFinish()} className={allDone ? PRIMARY : 'flex min-h-[56px] w-full items-center justify-center rounded-full bg-paper-2 px-6 text-[1.05rem] font-medium text-ink active:bg-paper-3 [touch-action:manipulation]'}>{t('sessions:player.end')}</button>
+        <div className="mt-7">
+          <button type="button" onClick={guard(() => openFinish())} className={clockWaits ? 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-paper-3 px-6 text-[1.05rem] font-semibold text-ink active:bg-line-soft [touch-action:manipulation]' : PRIMARY}><CheckIcon size={22} />{t('sessions:player.end')}</button>
         </div>
       </main>
+      </div>
 
-      {/* "Nästa" is always on screen: on this bar while no clock runs, on the dock and the full clock while one does */}
-      {!clockOn && !wodOn ? (
-        <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[536px]" data-testid="player-bar">
-          <div className="flex items-center gap-2 rounded-card bg-ink p-2 text-paper shadow-dock">
-            <button type="button" onClick={goBack} disabled={!canBack} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 disabled:opacity-30 [touch-action:manipulation]" aria-label={t('sessions:player.back')}><ChevronLeftIcon size={22} /></button>
-            <button type="button" onClick={goNext} className={`flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-paper font-semibold text-ink active:scale-[0.98] [touch-action:manipulation] ${skipsSuperset ? 'px-3 text-[0.88rem] leading-[1.15]' : 'px-4 text-[1rem]'}`} data-testid="player-next">
-              {/* the long one ("Hoppa över resten av supersetet") takes two lines, and at 320px the arrow's place */}
-              <span className={skipsSuperset ? 'line-clamp-2' : 'truncate'}>{nextLabel}</span><NextIcon size={20} className={skipsSuperset ? 'hidden shrink-0 min-[360px]:block' : 'shrink-0'} />
-            </button>
-            <button type="button" onClick={() => setOverlay({ kind: 'menu' })} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={t('sessions:coach.menu')}><MoreIcon size={22} /></button>
-          </div>
-        </div>
+      {module ? (
+        <SetModule
+          key={module.sets.map((x) => x.slot.key).join()} {...module}
+          film={module.film ? <ExerciseClip orgId={orgId} exerciseId={module.sets[0].row.exercise_id} className="mx-auto mt-4 !w-auto max-w-full rounded-card [height:clamp(120px,calc(100dvh-500px),320px)]" /> : null}
+          logs={s.logs} typed={typed} onType={onType} clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => { setPicked(null); setExpanded(true) }}
+          onSave={onSave} onSkip={onSkip} onUnlog={(slots) => { for (const slot of slots) write(slot.position, slot.setNumber, null); setPicked(null) }}
+          onStartClock={(slot, seconds, values) => { if (slot.step) startWork(slot.step, seconds, values) }} onClose={closeModule}
+        />
       ) : null}
+      {overlay?.kind === 'film' ? (
+        <ExerciseFilm key={overlay.row.position} orgId={orgId} row={overlay.row} previous={previousOf(overlay.row)} onMenu={() => setOverlay({ kind: 'exercise', row: overlay.row })} onClose={() => setOverlay(null)} />
+      ) : null}
+      {overlay?.kind === 'intervals' ? (() => {
+        const { row } = overlay
+        const slots = slotsOf(row)
+        const isDoneSlot = (x: SetSlot) => !!x.log && x.log.outcome !== 'skipped'
+        return (
+          <IntervalResult
+            row={row} slots={slots} onClose={() => setOverlay(null)}
+            onSave={(n) => {
+              setOverlay(null)
+              const size = roundSize(row)
+              logPlanned(slots.slice(0, n).filter((x) => !isDoneSlot(x)).map((slot) => ({ row, slot })), slots.slice(n).filter((x) => x.log?.outcome !== 'skipped'), t('sessions:view.toastResult', { result: intervalText(n / size, slots.length / size, size, t as never) }))
+            }}
+            onSkip={() => onSkipExercise(row)}
+            onUnlog={() => { setOverlay(null); for (const x of slots) if (x.log) write(x.position, x.setNumber, null) }}
+          />
+        )
+      })() : null}
       {clockOn && !expanded ? <CoachDock clock={clock} scene={scene} onExpand={() => setExpanded(true)} actions={actions} /> : null}
       {clockOn && expanded ? <CoachScreen clock={clock} scene={scene} sound={sound} onToggleSound={toggleSound} onCollapse={() => setExpanded(false)} actions={actions} /> : null}
 
@@ -871,7 +988,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       {wodOn && wodExpanded ? <WodScreen clock={wod} steps={steps} rows={rows.filter((r) => wod.block!.positions.includes(r.position))} sound={sound} onToggleSound={toggleSound} onCollapse={() => setWodExpanded(false)} actions={wodActions} /> : null}
 
       {toast ? (
-        <div className={`fixed inset-x-3 z-[65] mx-auto max-w-[536px] animate-rise ${(clockOn && expanded) || (wodOn && wodExpanded) ? 'top-[calc(4.5rem+env(safe-area-inset-top))]' : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))]'}`} role="status" data-testid="player-toast">
+        <div className={`fixed inset-x-3 z-[65] mx-auto max-w-[536px] animate-rise ${(clockOn && expanded) || (wodOn && wodExpanded) ? 'top-[calc(4.5rem+env(safe-area-inset-top))]' : docked || module ? 'bottom-[calc(6.75rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]'}`} role="status" data-testid="player-toast">
           <div className="flex items-center gap-3 rounded-card bg-ink px-4 py-2 text-paper shadow-dock">
             <p className="min-w-0 flex-1 text-[0.92rem] leading-[1.35]">{toast.text}</p>
             {toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null) }} className="min-h-[44px] shrink-0 whitespace-nowrap px-2 text-[0.95rem] font-semibold underline underline-offset-4 [touch-action:manipulation]">{t('sessions:player.undo')}</button> : null}
@@ -881,7 +998,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
       {overlay?.kind === 'finish' ? (
         <FinishSheet
-          orgId={orgId} session={s} allDone={allDone} pending={complete.isPending} discarding={discard.isPending} error={error}
+          orgId={orgId} session={s} allDone={allDone} missing={cardList.flatMap((c) => { const what = lacks(c); return what ? [{ key: String(c.rows[0].position), name: titleOf(c), what }] : [] })} pending={complete.isPending} discarding={discard.isPending} error={error}
           draft={draft} onDraft={(change) => setDraft((d) => ({ ...d, ...change }))}
           uncounted={uncounted.length} onCount={() => { setOverlay(null); setPicked(keyOf(uncounted[0])) }}
           onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} onLater={onLater} onDiscard={() => void onDiscard()} onKeep={keep}
@@ -908,17 +1025,29 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           onResume={() => setOverlay(null)} onDiscard={() => void onDiscard()} onKeep={keep}
         />
       ) : null}
-      {overlay?.kind === 'technique' ? (
-        <Sheet label={exName(overlay.row.exercise)} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
-          <div className="pt-4"><ExerciseDetail orgId={orgId} exerciseId={overlay.row.exercise_id} /></div>
-          {formatted.some((b) => b.positions.includes(overlay.row.position) && !resultOf(b)) ? (
-            <button type="button" onClick={() => setOverlay({ kind: 'swap', row: overlay.row })} className={`${QUIET} mt-4 w-full`}>{t('sessions:player.swap')}</button>
-          ) : null}
-          <div className="mt-6 border-t border-line-soft pt-5" data-testid="exercise-media">
-            <p className="mb-1 text-[0.95rem] font-medium text-ink">{t('sessions:media.addToExercise')}</p>
-            <p className="mb-3 text-[0.85rem] text-muted">{t('sessions:media.addToExerciseHint')}</p>
-            <SessionMediaPicker orgId={orgId} session={s} exerciseId={overlay.row.exercise_id} />
-          </div>
+      {overlay?.kind === 'exercise' ? <ExerciseSheet orgId={orgId} session={s} row={overlay.row} actions={actionsFor(overlay.row)} onClose={() => setOverlay(null)} /> : null}
+      {overlay?.kind === 'card' && cardList[overlay.index] ? (
+        <BlockSheet
+          title={cardList[overlay.index].kind === 'superset' ? t(cardList[overlay.index].rows.length > 2 ? 'sessions:view.circuit' : 'workouts:superset.title') : titleOf(cardList[overlay.index])} rows={cardList[overlay.index].rows} actions={actionsForCard(cardList[overlay.index])}
+          onExercise={(row) => setOverlay({ kind: 'exercise', row })} onClose={() => setOverlay(null)}
+        />
+      ) : null}
+      {overlay?.kind === 'jump' ? (
+        <Sheet label={t('sessions:view.jump')} closeLabel={t('sessions:actions.close')} onClose={() => setOverlay(null)}>
+          <ul className="m-0 mt-4 list-none divide-y divide-line-soft overflow-hidden rounded-card bg-surface p-0 shadow-card" data-testid="jump-sheet">
+            {cardList.map((c) => {
+              const what = lacks(c)
+              return (
+                <li key={c.rows[0].position}>
+                  <button type="button" onClick={() => { setOverlay(null); goTo(c.rows[0].position) }} className="flex min-h-[60px] w-full items-center gap-3 px-5 py-2 text-left active:bg-paper-2 [touch-action:manipulation]">
+                    <span className="min-w-0 flex-1 text-[1rem] font-medium leading-[1.3] text-ink">{breakAfterSlash(titleOf(c))}</span>
+                    {what ? <span className="max-w-[45%] shrink-0 text-right text-[0.88rem] text-muted">{what === t('sessions:view.nothingLogged') || what === t('sessions:view.noResult') ? null : what}</span> : <CheckIcon size={20} className="shrink-0 text-accent" />}
+                    {what ? <ChevronRightIcon size={20} className="shrink-0 text-faint" /> : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         </Sheet>
       ) : null}
       {overlay?.kind === 'swap' ? (
@@ -960,12 +1089,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
             {cs.mode === 'rest' ? (
               <button type="button" onClick={() => { setOverlay(null); actions.skip() }} className={MENU_ITEM}>{t('sessions:coach.skipRest')}</button>
             ) : null}
-            <button type="button" onClick={goNext} className={MENU_ITEM}><span>{nextLabel}</span><NextIcon size={20} /></button>
-            <button type="button" onClick={goBack} disabled={!canBack} className={MENU_ITEM}><span>{t('sessions:player.back')}</span><ChevronLeftIcon size={20} /></button>
-            <button type="button" onClick={doLater} disabled={!canLater} className={MENU_ITEM}>{t('sessions:player.laterExercise')}</button>
-            {currentRow ? (
-              <button type="button" onClick={() => setOverlay({ kind: 'swap', row: currentRow })} className={MENU_ITEM}>{t('sessions:player.swap')}</button>
-            ) : null}
+            {currentPosition !== null ? <button type="button" onClick={goNext} className={MENU_ITEM}><span>{nextLabel}</span><NextIcon size={20} /></button> : null}
             <button type="button" onClick={toggleSound} aria-pressed={sound} className={MENU_ITEM}>
               <span>{t('sessions:coach.sound')}</span>
               <span className="flex items-center gap-2 text-muted">{sound ? t('sessions:coach.on') : t('sessions:coach.off')}{sound ? <SoundOnIcon size={20} /> : <SoundOffIcon size={20} />}</span>
@@ -1009,6 +1133,20 @@ function StaleSheet({ session: s, locale, pending, onSave, onResume, onDiscard, 
         )}
       </div>
     </Sheet>
+  )
+}
+
+/** From how many cards the session's name opens the list of them. */
+const JUMP_MIN = 4
+
+/** The session's name and how far it has come; on a long session it is a button to "Hoppa till". */
+function JumpTitle({ title, label, onJump, children }: { title: string; label: string; onJump: (() => void) | null; children: ReactNode }) {
+  return (
+    <div className="relative min-w-0 flex-1 py-1 text-center">
+      <h1 className="flex items-center justify-center gap-1 font-display text-[1.1rem] font-semibold leading-[1.2] tracking-[-0.01em]"><span className="truncate">{title}</span>{onJump ? <ChevronDownIcon size={18} className="shrink-0 text-muted" /> : null}</h1>
+      <p className="text-[0.8rem] tabular-nums text-muted">{children}</p>
+      {onJump ? <button type="button" onClick={onJump} aria-haspopup="dialog" aria-label={label} className="absolute inset-0 w-full rounded-control active:bg-ink/5 [touch-action:manipulation]" /> : null}
+    </div>
   )
 }
 

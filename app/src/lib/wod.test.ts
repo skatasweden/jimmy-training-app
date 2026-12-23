@@ -30,7 +30,8 @@ describe('a block with a clock, in words', () => {
   })
 
   it('what a row asks for, the way a whiteboard writes it', () => {
-    expect(rowAsk({ sets: [kg(21, 43, { kg: 30 }), kg(15, 43, { kg: 30 }), kg(9, 43, { kg: 30 })] }, t)).toEqual({ target: '21 · 15 · 9', load: '43/30 kg' })
+    expect(rowAsk({ sets: [kg(21, 43, { kg: 30 }), kg(15, 43, { kg: 30 }), kg(9, 43, { kg: 30 })] }, t)).toEqual({ target: '21-15-9', load: '43/30 kg' })
+    expect(rowAsk({ sets: [21, 15].map((n) => ({ reps: n, women: { reps: n - 6 }, load: { kind: 'bodyweight' as const } })) }, t).target).toBe('21/15 · 15/9')
     expect(rowAsk({ sets: [kg(21, 43, { kg: 30 }), kg(15, 43, { kg: 30 }), kg(9, 43, { kg: 30 })] }, t, 'women')).toEqual({ target: '21-15-9', load: '30 kg' })
     expect(rowAsk({ sets: [{ calories: 15, women: { calories: 12 }, load: { kind: 'free' } }] }, t)).toEqual({ target: '15/12 kcal', load: null })
     expect(rowAsk({ sets: Array.from({ length: 10 }, (_, i) => ({ reps: 10 - i, load: { kind: 'bodyweight' as const } })) }, t)).toEqual({ target: '10-9-8 … 1', load: null })

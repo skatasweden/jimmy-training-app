@@ -62,7 +62,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => ({
 vi.mock('@/hooks/useExercises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useExercises')>()),
   useExercise: () => ({ data: { id: 'ex1', description: 'Hoppa mjukt.', video_url: null, media: { image: null, video: null } }, isLoading: false }),
-  useExerciseMediaUrls: () => ({ data: undefined }),
+  useExerciseMediaUrls: () => ({ data: undefined }), useExerciseImages: () => ({ data: undefined }),
 }))
 
 import { SessionPage } from './SessionPage'
@@ -121,6 +121,8 @@ function renderPage() {
 const pass = (seconds: number) => act(() => { vi.advanceTimersByTime(seconds * 1000) })
 const tap = (name: string | RegExp, inside: HTMLElement = document.body) => fireEvent.click(within(inside).getByRole('button', { name }))
 const go = () => { tap('Starta klockan'); tap('Starta nu') }
+/** What the result row of the card says. */
+const score = () => screen.getByTestId('wod-score').children[1].textContent
 const box = (name: string | RegExp) => within(screen.getByTestId('wod-result')).getByRole('textbox', { name }) as HTMLInputElement
 
 describe('SessionPage — a block with one clock around it', () => {
@@ -151,7 +153,7 @@ describe('SessionPage — a block with one clock around it', () => {
     renderPage()
     const start = screen.getByTestId('wod-start')
     expect(start.compareDocumentPosition(screen.getByText('Mot en låda.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    tap('Skriv resultatet utan klocka')
+    tap('Skriv in utan klocka')
     expect(within(screen.getByTestId('wod-result')).queryByRole('textbox', { name: /kg/ })).toBeNull()
   })
 
@@ -176,7 +178,9 @@ describe('SessionPage — a block with one clock around it', () => {
     expect(box('Bänkpress, kg').value).toBe('42,5')
     tap('Spara resultatet')
     expect(results).toEqual([{ group: 'A', positions: [0, 1], input: { time_s: 195, splits_s: [95, 100], variant: 'women' } }])
-    // the only block of the session: the finish comes up with the score on it
+    // the only block of the session: nothing opens by itself, and the finish has the score on it
+    expect(screen.queryByTestId('complete-sheet')).toBeNull()
+    tap(i18n.t('sessions:player.end'))
     expect(within(screen.getByTestId('finish-results')).getByText('3:15')).toBeTruthy()
     expect(localStorage.getItem('fs.coach.wod.s1')).toBeNull()
   })
@@ -203,7 +207,7 @@ describe('SessionPage — a block with one clock around it', () => {
     fireEvent.change(box('Reps in i nästa varv'), { target: { value: '18' } })
     tap('Spara resultatet')
     expect(results[0].input).toEqual({ time_s: 1200, capped: true, rounds: 1, reps: 18 })
-    expect(screen.getByTestId('wod-score').textContent).toBe('Hann inte klart · 1 varv + 18 reps')
+    expect(score()).toBe('Hann inte klart · 1 varv + 18 reps')
   })
 
   it('AMRAP: counts down, a tap per round (one can be undone), ends by itself and asks only for the extra reps', () => {
@@ -220,7 +224,7 @@ describe('SessionPage — a block with one clock around it', () => {
     fireEvent.change(box('Reps in i nästa varv'), { target: { value: '7' } })
     tap('Spara resultatet')
     expect(results[0].input).toMatchObject({ rounds: 3, reps: 7 })
-    expect(screen.getByTestId('wod-score').textContent).toBe('3 varv + 7 reps')
+    expect(score()).toBe('3 varv + 7 reps')
   })
 
   it('EMOM: turns by itself every minute, needs no tap, and is done when the time is', () => {
@@ -235,7 +239,7 @@ describe('SessionPage — a block with one clock around it', () => {
     expect(box('Varv du klarade').value).toBe('3')
     tap('Spara resultatet')
     expect(results[0].input).toEqual({ rounds: 3 })
-    expect(screen.getByTestId('wod-score').textContent).toBe('Klarade alla 3 varv')
+    expect(score()).toBe('Klarade alla 3 varv')
   })
 
   it('never stuck: pause, go on, end early, close the sheet, continue the clock, start over — the time is never lost', () => {
@@ -277,7 +281,6 @@ describe('SessionPage — a block with one clock around it', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/gick inte att spara/)
     refuse = false
     expect(screen.queryByTestId('complete-sheet')).toBeNull()
-    expect(screen.getByTestId('wod-card').getAttribute('data-open')).toBe('true')
     tap(/Skriv in resultatet · 1:05/)
     tap('Hoppa över utan resultat')
     expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: true }])
@@ -287,7 +290,7 @@ describe('SessionPage — a block with one clock around it', () => {
   it('without the clock: the result is typed in, and can be changed and taken away afterwards', () => {
     session = race()
     renderPage()
-    tap('Skriv resultatet utan klocka')
+    tap('Skriv in utan klocka')
     tap('Spara resultatet')
     expect(screen.getByText('Skriv din tid.')).toBeTruthy()
     fireEvent.change(box('Minuter'), { target: { value: '8' } })
@@ -295,12 +298,12 @@ describe('SessionPage — a block with one clock around it', () => {
     fireEvent.change(box('Bänkpress, kg'), { target: { value: '50' } })
     tap('Spara resultatet')
     expect(results[0].input).toEqual({ time_s: 485, weights: { 1: 50 } })
-    tap('Stäng', screen.getByRole('dialog', { name: i18n.t('sessions:player.end') }))
-    fireEvent.click(within(screen.getByTestId('wod-card')).getAllByRole('button')[0])
-    tap('Ändra resultatet')
+    expect(score()).toBe('8:05')
+    fireEvent.click(screen.getByTestId('wod-score'))
     expect(box('Bänkpress, kg').value).toBe('50')
     tap('Stäng', screen.getByRole('dialog', { name: 'Ditt resultat' }))
-    tap('Ta bort')
+    tap('Mer om På tid')
+    tap('Ta bort resultatet', screen.getByTestId('block-sheet'))
     expect(results.at(-1)!.input).toBeNull()
     expect(screen.getByTestId('wod-start')).toBeTruthy()
   })
@@ -309,11 +312,12 @@ describe('SessionPage — a block with one clock around it', () => {
     session = scripted([row(0, 'Knäböj', { sets: [reps(5)], rest_s: 120 }, null), row(1, 'Armhävning', { sets: [reps(10)] })], { format: 'amrap', duration_s: 720 })
     renderPage()
     expect(screen.getByText(/0 av 2 set/)).toBeTruthy()
-    tap('Klar', screen.getByTestId('set-editor'))
+    fireEvent.click(screen.getByTestId('set-row'))
+    tap('Spara', screen.getByTestId('set-module'))
     expect(within(screen.getByTestId('coach-dock')).getByText('Sedan: AMRAP 12 min')).toBeTruthy()
     pass(121)
     expect(screen.queryByTestId('wod-screen')).toBeNull()
-    expect(screen.getByTestId('wod-card').getAttribute('data-open')).toBe('true')
+    expect(screen.getByTestId('wod-start')).toBeTruthy()
   })
 
   it('"max kcal": the score is the calories, asked for in one box', () => {
@@ -327,7 +331,7 @@ describe('SessionPage — a block with one clock around it', () => {
     fireEvent.change(box('Rodd, kcal'), { target: { value: '54' } })
     tap('Spara resultatet')
     expect(results[0].input).toEqual({ amounts: { 0: 54 } })
-    expect(screen.getByTestId('wod-score').textContent).toBe('54 kcal')
+    expect(score()).toBe('54 kcal')
   })
 
   it('windows with a finisher ("400 m run, then max kcal", three times): only the calories are asked for and sent, however many rounds were tapped', () => {
@@ -387,7 +391,6 @@ describe('SessionPage — a block with one clock around it', () => {
   it('… while its clock still runs too, and "utan resultat" goes on to the finish as well', () => {
     session = scripted([row(0, 'Armhävning', { sets: [reps(10)] }), row(1, 'Knäböj', { sets: [reps(5)] }, null)], { format: 'amrap', duration_s: 300 })
     renderPage()
-    fireEvent.click(within(screen.getByTestId('wod-card')).getAllByRole('button')[0])
     go()
     pass(90)
     tap('Mer', screen.getByTestId('wod-screen'))
