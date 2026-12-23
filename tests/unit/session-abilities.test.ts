@@ -46,7 +46,7 @@ describe('sessions and abilities', () => {
     expect(logForSet(r, 2, { skipped: false, patch: {} }, kgOf)).toMatchObject({ outcome: 'done', reps: 5, weight_kg: 102.5 })
     // other kilos against a % load are still not a deviation
     expect(logForSet(r, 1, { skipped: false, patch: { weight_kg: 100 } }, kgOf)).toMatchObject({ outcome: 'done', weight_kg: 100 })
-    expect(deviatesFromPlan({ reps: 5, weight_kg: 60, time_s: null, distance_m: null, rpe: null, rir: null }, pct(5, 80) as never)).toBe(false)
+    expect(deviatesFromPlan({ reps: 5, weight_kg: 60, time_s: null, distance_m: null, calories: null, rpe: null, rir: null }, pct(5, 80) as never)).toBe(false)
     // without a 1RM the set is logged without kilos, as before
     expect(logForSet(r, 1, { skipped: false, patch: {} })).toMatchObject({ outcome: 'done', weight_kg: null })
     expect(logsForVerdict(r, { outcome: 'done', sets: null, adjustment_note: null }, kgOf).map((l) => [l.set_number, l.outcome, l.weight_kg])).toEqual([[1, 'done', 95], [2, 'done', 102.5]])

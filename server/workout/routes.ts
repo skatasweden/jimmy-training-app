@@ -63,10 +63,10 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
   })
 
   app.put('/:orgId/:workoutId/rows', m, coach, bound, async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { rows?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { rows?: unknown; blocks?: unknown } | null
     if (!body || typeof body !== 'object') return c.json({ error: 'invalid_body' }, 400)
-    const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('workoutId'), body.rows)
-    if (!r.ok) return c.json({ error: r.error }, r.status)
+    const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('workoutId'), body.rows, body.blocks)
+    if (!r.ok) return c.json({ error: r.error, ...(r.message ? { message: r.message } : {}) }, r.status)
     return c.json(await mine(c, r.workout))
   })
 

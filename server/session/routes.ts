@@ -13,6 +13,8 @@
  *   POST /:orgId/:sessionId/rows/:position/skip-rest  "Nästa": the row's open sets skipped, SELF-ONLY  log.ts skipRest
  *   PUT  /:orgId/:sessionId/order         { order } the person's order of the rows, SELF-ONLY          adjust.ts reorderSession
  *   PUT  /:orgId/:sessionId/rows/:position/exercise  { exercise_id } swap the exercise, SELF-ONLY     adjust.ts swapExercise
+ *   PUT  /:orgId/:sessionId/blocks/:group/result     the score of a formatted block, SELF-ONLY         block-result.ts
+ *   DELETE /:orgId/:sessionId/blocks/:group/result   remove it (and the sets it stood for)            block-result.ts
  *   POST /:orgId/:sessionId/correct       G2 + G3+G6 + SELF-ONLY                                       correct.ts
  *   POST /:orgId/:sessionId/media         raw body (?kind=image|video&exercise_id=) SELF-ONLY          social/media.ts
  *   PUT  /:orgId/:sessionId/media/:mediaId/poster  raw image (a video's poster frame) SELF-ONLY         social/media.ts
@@ -31,6 +33,7 @@
  * longer used for plan maths — completing a session finishes the plan item it started from
  * (server/session/complete.ts), not a cursor.
  */
+import { writeBlockResult } from './block-result.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
@@ -205,6 +208,22 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     const position = parsePosition(c.req.param('position'))
     if (position === null) return c.json({ error: 'not_found' }, 404)
     const r = await swapExercise(supabase, c.get('orgId'), c.req.param('sessionId'), position, await c.req.json().catch(() => null))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    return c.json(r.session)
+  })
+
+  app.put('/:orgId/:sessionId/blocks/:group/result', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const body = await c.req.json().catch(() => null)
+    if (body === null) return c.json({ error: 'invalid_body' }, 400) // null means "remove": that is DELETE
+    const r = await writeBlockResult(supabase, c.get('orgId'), c.req.param('sessionId'), c.req.param('group'), body)
+    if (!r.ok) return c.json({ error: r.error, ...(r.message ? { message: r.message } : {}) }, r.status)
+    return c.json(r.session)
+  })
+
+  app.delete('/:orgId/:sessionId/blocks/:group/result', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await writeBlockResult(supabase, c.get('orgId'), c.req.param('sessionId'), c.req.param('group'), null)
     if (!r.ok) return c.json({ error: r.error }, r.status)
     return c.json(r.session)
   })

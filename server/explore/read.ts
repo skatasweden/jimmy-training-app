@@ -12,6 +12,7 @@ import { EXERCISE_MEDIA_BUCKET } from '../exercise/media.js'
 import { signObjectUrls, type MediaObject } from '../media/engine.js'
 import { coverUrlOf } from '../workout/shared.js'
 import type { ExerciseMedia } from '../exercise/shared.js'
+import { readBlocks } from '../workout/blocks.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { ScheduleMode } from '../program/validate.js'
 import { likeEscape } from '../program/read.js'
@@ -31,7 +32,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 interface OrgEmbed { id: string; name: string; is_personal: boolean; created_by: string | null; deleted_at: string | null }
 interface ExerciseEmbed { id: string; org_id: string | null; name: string; description: string | null; translations?: unknown; video_url: string | null; media: ExerciseMedia; deleted_at: string | null }
 interface RowEmbed { id: string; position: number; exercise_id: string; superset_group: string | null; prescription: Prescription; exercise: ExerciseEmbed | ExerciseEmbed[] | null }
-interface WorkoutEmbed { id: string; org_id: string; name: string; translations?: unknown; est_duration_min: number | null; cover: MediaObject | null; deleted_at: string | null; rows: RowEmbed[] }
+interface WorkoutEmbed { id: string; org_id: string; name: string; translations?: unknown; est_duration_min: number | null; cover: MediaObject | null; blocks?: unknown; deleted_at: string | null; rows: RowEmbed[] }
 interface DayEmbed {
   id: string; workout_id: string | null; sequence_index: number | null; week_number: number | null
   weekday: number | null; slot: number; label: string | null; notes: string | null; is_optional: boolean; translations?: unknown
@@ -223,7 +224,7 @@ export async function listExploreCategories(supabase: SupabaseClient): Promise<E
 const DETAIL_SELECT =
   'id, org_id, name, description, translations, category, schedule_mode, length_weeks, visibility, source_program_id, cover, ' +
   'days:program_days(id, workout_id, sequence_index, week_number, weekday, slot, label, notes, is_optional, translations, ' +
-  'workout:workouts(id, org_id, name, translations, est_duration_min, cover, deleted_at, ' +
+  'workout:workouts(id, org_id, name, translations, est_duration_min, blocks, cover, deleted_at, ' +
   'rows:workout_exercises(id, position, exercise_id, superset_group, prescription, ' +
   'exercise:exercises(id, org_id, name, description, translations, video_url, media, deleted_at)))), ' +
   'org:organizations!inner(id, name, is_personal, created_by, deleted_at)'
@@ -320,6 +321,7 @@ async function readClosure(supabase: SupabaseClient, programId: string, ownOrgId
           translations: cleanTranslations(d.workout.translations),
           est_duration_min: d.workout.est_duration_min ?? null,
           cover_url: coverUrlOf(d.workout.cover, coverUrls),
+          blocks: readBlocks(d.workout.blocks),
           rows: [...(d.workout.rows ?? [])]
             .sort((a, b) => a.position - b.position)
             .flatMap((r) => {

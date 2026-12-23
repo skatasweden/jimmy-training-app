@@ -5,10 +5,20 @@
  * shipped with the generic UI: per-set targets, eleven load kinds, RPE/RIR per set, rep ranges,
  * time and distance sets. Free text lives ONLY in `notes`.
  *
- *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes? }
- *   SetTarget    = { reps | reps_range{min,max} | time_s | distance_m   (exactly one)
+ *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes?, once? }
+ *   SetTarget    = { reps | reps_range{min,max} | time_s | distance_m | calories   (exactly one)
+ *                    max?: reps | calories | distance_m   (2026-12-23, see below)
  *                    load: { kind, value?, rm_reps? (percent_rm), text? (free) }
+ *                    women?: { reps?, time_s?, distance_m?, calories?, kg? }
  *                    rpe?, rir?, rest_s? }
+ *
+ * The CrossFit additions (spec 2026-12-23 §5.2):
+ *   max     "as many as you can" of something: alone (to the end of the block's clock), beside
+ *           `time_s` (2 min bike for calories), or max: reps beside `reps` ("5+").
+ *   women   the second number of a pair ("60/42.5 kg", "20/15 cal"): only for a value the set
+ *           itself has. Which one a person used is said when it is logged — never guessed.
+ *   once    in a formatted block: this row is done once, before the first round (`start`, a
+ *           buy-in) or after the last one (`end`, a finisher). See server/workout/blocks.ts.
  *
  * How hard, in the person's own numbers (spec 2026-11-23 §4.2): `zone` (1–5 — or, on input, the
  * plain word `level: very_easy | easy | moderate | hard | max`, stored as the number),
@@ -32,6 +42,7 @@ export const PRESCRIPTION_LIMITS = {
   repsMax: 999,
   timeSMax: 36_000,
   distanceMMax: 1_000_000,
+  caloriesMax: 9_999,
   restSMax: 1_800,
   kgMax: 1_000,
   percentMax: 200,
@@ -56,11 +67,30 @@ export interface Load {
   text?: string
 }
 
+export const MAX_KINDS = ['reps', 'calories', 'distance_m'] as const
+export type MaxKind = (typeof MAX_KINDS)[number]
+
+export const ONCE_KINDS = ['start', 'end'] as const
+export type OnceKind = (typeof ONCE_KINDS)[number]
+
+/** The second number of a pair; each key only beside the same value on the set (`kg` = a kg load's value). */
+export interface WomenTarget {
+  reps?: number
+  time_s?: number
+  distance_m?: number
+  calories?: number
+  kg?: number
+}
+
 export interface SetTarget {
   reps?: number
   reps_range?: { min: number; max: number }
   time_s?: number
   distance_m?: number
+  calories?: number
+  /** As many as possible of this — alone, beside time_s, or (reps) beside reps. */
+  max?: MaxKind
+  women?: WomenTarget
   load: Load
   rpe?: number
   rir?: number
@@ -72,6 +102,8 @@ export interface Prescription {
   rest_s?: number
   tempo?: string
   notes?: string
+  /** In a formatted block: done once, before the first round or after the last. */
+  once?: OnceKind
 }
 
 export type PrescriptionResult = { ok: true; value: Prescription } | { ok: false; error: string }
@@ -186,10 +218,31 @@ function rpe(v: unknown): number | null {
   return Number.isInteger(n * 2) ? n : null
 }
 
+const WOMEN_KEYS = ['reps', 'time_s', 'distance_m', 'calories', 'kg'] as const
+
+/** The second number of a pair — null when a key has no first number beside it, or is not a valid value. */
+function normalizeWomen(v: unknown, set: SetTarget): WomenTarget | null {
+  if (!isObj(v)) return null
+  const out: WomenTarget = {}
+  for (const k of WOMEN_KEYS) {
+    if (v[k] === undefined || v[k] === null) continue
+    const n = k === 'kg' ? dec(v.kg, 0, PRESCRIPTION_LIMITS.kgMax)
+      : intIn(v[k], 1, k === 'reps' ? PRESCRIPTION_LIMITS.repsMax : k === 'time_s' ? PRESCRIPTION_LIMITS.timeSMax : k === 'distance_m' ? PRESCRIPTION_LIMITS.distanceMMax : PRESCRIPTION_LIMITS.caloriesMax)
+    const first = k === 'kg' ? (set.load.kind === 'kg' ? set.load.value : undefined) : set[k]
+    if (n === null || first === undefined) return null
+    if (n !== first) out[k] = n
+  }
+  return out
+}
+
 function normalizeSet(v: unknown): { ok: true; value: SetTarget } | { ok: false; error: string } {
   if (!isObj(v)) return { ok: false, error: 'invalid_set_target' }
-  const present = (['reps', 'reps_range', 'time_s', 'distance_m'] as const).filter((k) => v[k] !== undefined && v[k] !== null)
-  if (present.length !== 1) return { ok: false, error: 'invalid_set_target' }
+  const present = (['reps', 'reps_range', 'time_s', 'distance_m', 'calories'] as const).filter((k) => v[k] !== undefined && v[k] !== null)
+  const max = v.max === undefined || v.max === null ? null : v.max
+  if (max !== null && !(MAX_KINDS as readonly unknown[]).includes(max)) return { ok: false, error: 'invalid_set_target' }
+  if (present.length > 1 || (present.length === 0 && max === null)) return { ok: false, error: 'invalid_set_target' }
+  // "as many as you can" goes alone, with a time, or — "5+" — reps with max: reps
+  if (max !== null && present.length === 1 && present[0] !== 'time_s' && !(present[0] === 'reps' && max === 'reps')) return { ok: false, error: 'invalid_set_target' }
   const load = normalizeLoad(v.load ?? { kind: 'free' })
   if (!load.ok) return load
   const out: SetTarget = { load: load.value }
@@ -221,6 +274,18 @@ function normalizeSet(v: unknown): { ok: true; value: SetTarget } | { ok: false;
       out.distance_m = n
       break
     }
+    case 'calories': {
+      const n = intIn(v.calories, 1, PRESCRIPTION_LIMITS.caloriesMax)
+      if (n === null) return { ok: false, error: 'invalid_set_target' }
+      out.calories = n
+      break
+    }
+  }
+  if (max !== null) out.max = max as MaxKind
+  if (v.women !== undefined && v.women !== null) {
+    const w = normalizeWomen(v.women, out)
+    if (!w) return { ok: false, error: 'invalid_women' }
+    if (Object.keys(w).length > 0) out.women = w
   }
   if (v.rpe !== undefined && v.rpe !== null) {
     const n = rpe(v.rpe)
@@ -269,6 +334,10 @@ export function normalizePrescription(v: unknown): PrescriptionResult {
     const t = v.notes.trim()
     if (t.length > PRESCRIPTION_LIMITS.notesMax) return { ok: false, error: 'invalid_notes' }
     if (t.length > 0) out.notes = t
+  }
+  if (v.once !== undefined && v.once !== null) {
+    if (!(ONCE_KINDS as readonly unknown[]).includes(v.once)) return { ok: false, error: 'invalid_once' }
+    out.once = v.once as OnceKind
   }
   return { ok: true, value: out }
 }

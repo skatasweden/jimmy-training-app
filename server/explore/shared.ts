@@ -5,6 +5,7 @@
  * filterable creator identity) and an exercise's id on the shared list (2026-12-16 — public anyway). Everything else is closed by construction.
  */
 import type { ScheduleMode } from '../program/validate.js'
+import type { WorkoutBlocks } from '../workout/blocks.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { RatingSummaryDto } from '../review/engine.js'
 import type { Translations } from '../lib/translations.js'
@@ -69,6 +70,8 @@ export interface ExploreWorkoutDto {
   translations: Translations
   est_duration_min: number | null
   cover_url: string | null
+  /** How a block runs, by superset letter (server/workout/blocks.ts). {} = ordinary sets. */
+  blocks: WorkoutBlocks
   rows: ExploreRowDto[]
 }
 

@@ -7,11 +7,12 @@ import { loggedSetsByRow } from '../coach/guide.js'
 import { buildCoachScript, rowsInOrder, type CoachScript } from '../coach/script.js'
 import type { SetTarget } from '../workout/prescription.js'
 import type { PostMediaDto, SessionPostDto } from '../social/media.js'
+import { readBlockResults, type BlockResult } from './block-result-shape.js'
 import { applySwaps, readRowOrder, readSnapshot, type Snapshot } from './snapshot.js'
 import type { Outcome, SessionStatus } from './validate.js'
 
-export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, is_test, row_order, row_swaps, deleted_at, created_at, updated_at'
-export const LOG_COLUMNS = 'id, session_id, exercise_id, workout_exercise_id, position, set_number, outcome, reps, weight_kg, time_s, distance_m, rpe, rir, adjustment_note, prescribed, logged_at'
+export const SESSION_COLUMNS = 'id, org_id, athlete_user_id, assignment_id, program_day_id, plan_item_id, workout_id, status, prescription_snapshot, started_at, completed_at, athlete_notes, rpe_session, corrects_session_id, is_test, row_order, row_swaps, block_results, deleted_at, created_at, updated_at'
+export const LOG_COLUMNS = 'id, session_id, exercise_id, workout_exercise_id, position, set_number, outcome, reps, weight_kg, time_s, distance_m, calories, rpe, rir, adjustment_note, prescribed, logged_at'
 
 export interface SessionRowRecord {
   id: string
@@ -33,6 +34,8 @@ export interface SessionRowRecord {
   row_order?: number[] | null
   /** Exercises swapped during the session (2026-12-17): position → the exercise done instead. */
   row_swaps?: unknown
+  /** The score of each formatted block (2026-12-23), by its letter. */
+  block_results?: unknown
   deleted_at: string | null
   created_at: string
   updated_at: string
@@ -58,6 +61,7 @@ export interface SetLogRecord {
   weight_kg: number | string | null
   time_s: number | null
   distance_m: number | null
+  calories?: number | null
   rpe: number | string | null
   rir: number | null
   adjustment_note: string | null
@@ -76,6 +80,7 @@ export interface SetLogDto {
   weight_kg: number | null
   time_s: number | null
   distance_m: number | null
+  calories: number | null
   rpe: number | null
   rir: number | null
   adjustment_note: string | null
@@ -132,7 +137,7 @@ export interface PreviousSets {
   session_id: string
   /** That session's completed_at (ISO 8601). */
   date: string
-  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null }>
+  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories: number | null }>
 }
 
 /** The full record: summary + the snapshot rows + every log. */
@@ -144,6 +149,8 @@ export interface SessionDto extends SessionSummaryDto {
    * the person chose during the session ("do it later"). The coach script's steps follow it.
    */
   row_order: number[]
+  /** The score of each formatted block that has one, by its letter: { "A": { time_s: 754 } } (block-result.ts). */
+  block_results: Record<string, BlockResult>
   logs: SetLogDto[]
   /** Per snapshot row: sets planned / logged and the row's outcome so far. */
   progress: RowProgress[]
@@ -188,6 +195,7 @@ export function toLogDto(r: SetLogRecord): SetLogDto {
     weight_kg: numOrNull(r.weight_kg),
     time_s: r.time_s ?? null,
     distance_m: r.distance_m ?? null,
+    calories: r.calories ?? null,
     rpe: numOrNull(r.rpe),
     rir: r.rir ?? null,
     adjustment_note: r.adjustment_note ?? null,
@@ -264,7 +272,7 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
  * a percent_top_set follows its row's top set as lifted (as planned until it is).
  */
 export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>, order: readonly number[] | null = null): CoachScript {
-  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs), order)
+  return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs), order, snapshot.blocks)
 }
 
 export function toSessionDto(row: SessionRowRecord, extras: { displayName: string; logs: SetLogRecord[]; workoutCoverUrl?: string | null; previous?: Record<string, PreviousSets>; post?: SessionPostDto | null; media?: PostMediaDto[] }): SessionDto {
@@ -275,6 +283,7 @@ export function toSessionDto(row: SessionRowRecord, extras: { displayName: strin
     ...toSessionSummaryDto(row, { displayName: extras.displayName, logs }),
     snapshot,
     row_order: rowsInOrder(snapshot.rows, order),
+    block_results: readBlockResults(row.block_results),
     logs,
     progress: progressOf(snapshot, logs),
     coach: sessionCoachScript(snapshot, logs, order),

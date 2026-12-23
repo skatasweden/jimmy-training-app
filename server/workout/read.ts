@@ -74,5 +74,5 @@ export async function personalizeWorkout(supabase: SupabaseClient, orgId: string
   if (!userId) return workout
   const abilities = await effectiveAbilities(supabase, orgId, userId, workout.rows)
   if (!abilities) return workout
-  return { ...workout, coach: buildCoachScript(workout.rows, abilities) }
+  return { ...workout, coach: buildCoachScript(workout.rows, abilities, undefined, null, workout.blocks) }
 }

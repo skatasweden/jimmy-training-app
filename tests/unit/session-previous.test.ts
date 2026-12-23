@@ -58,7 +58,7 @@ describe('previous sets', () => {
     for (const id of exercises) {
       expect(previous[id], id).toMatchObject({ session_id: 's29', date: '2026-10-30T10:00:00Z' })
       expect(previous[id]!.sets, id).toHaveLength(12)
-      expect(previous[id]!.sets[0], id).toEqual({ reps: 5, weight_kg: 79, time_s: null, distance_m: null })
+      expect(previous[id]!.sets[0], id).toEqual({ reps: 5, weight_kg: 79, time_s: null, distance_m: null, calories: null })
     }
     expect(ranges).toEqual([[0, 999], [1000, 1999]]) // read in pages, stopped at the short one
   })

@@ -45,8 +45,8 @@ describe('session validate', () => {
         outcome: 'adjusted',
         adjustment_note: null,
         sets: [
-          { reps: 8, weight_kg: 82.5, time_s: null, distance_m: null, rpe: null, rir: null },
-          { reps: 6, weight_kg: 82.56, time_s: null, distance_m: null, rpe: 8.5, rir: 1 },
+          { reps: 8, weight_kg: 82.5, time_s: null, distance_m: null, calories: null, rpe: null, rir: null },
+          { reps: 6, weight_kg: 82.56, time_s: null, distance_m: null, calories: null, rpe: 8.5, rir: 1 },
         ],
       },
     })

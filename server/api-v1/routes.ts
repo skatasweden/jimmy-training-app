@@ -34,6 +34,7 @@ import { softDeleteExercise, updateExercise } from '../exercise/update.js'
 import { declaredTooLarge, isMediaKind, setExerciseMedia } from '../exercise/media.js'
 import { createWorkout } from '../workout/create.js'
 import { duplicateWorkout } from '../workout/duplicate.js'
+import { writeBlockResult } from '../session/block-result.js'
 import { listWorkouts, personalizeWorkout, readWorkout } from '../workout/read.js'
 import type { WorkoutDto } from '../workout/shared.js'
 import { replaceWorkoutRows } from '../workout/rows.js'
@@ -422,9 +423,9 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     return c.json({ data: await mine(c, r.workout) })
   })
   app.put('/workouts/:id/rows', coach, boundWorkout, async (c) => {
-    const body = (await jsonBody(c)) as { rows?: unknown } | null
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { rows: [...] }', { reason: 'invalid_body' })
-    const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('id'), body.rows)
+    const body = (await jsonBody(c)) as { rows?: unknown; blocks?: unknown } | null
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(c, 'validation_error', 'Body must be { rows: [...], blocks?: {...} }', { reason: 'invalid_body' })
+    const r = await replaceWorkoutRows(supabase, c.get('orgId'), c.req.param('id'), body.rows, body.blocks)
     if (!r.ok) return engineError(c, r)
     return c.json({ data: await mine(c, r.workout) })
   })
@@ -970,6 +971,25 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const body = await readOptionalJsonBody(c)
     if (!body.ok) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
     const r = await skipRest(supabase, c.get('orgId'), c.req.param('id'), position, body.body)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  // 1.15.0 — the score of a formatted block (for time, amrap, emom): the app's engine, the same path.
+  app.put('/sessions/:id/blocks/:group/result', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const body = await jsonBody(c)
+    if (body === null) return apiError(c, 'validation_error', NOT_JSON, { reason: 'invalid_body' })
+    const r = await writeBlockResult(supabase, c.get('orgId'), c.req.param('id'), c.req.param('group'), body)
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
+  })
+  app.delete('/sessions/:id/blocks/:group/result', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const view = parseSessionView(c.req.query('view'))
+    if (!view) return apiError(c, 'validation_error', BAD_VIEW, { reason: 'invalid_view' })
+    const r = await writeBlockResult(supabase, c.get('orgId'), c.req.param('id'), c.req.param('group'), null)
     if (!r.ok) return engineError(c, r)
     return c.json({ data: view === 'compact' ? toCompactSession(r.session) : r.session })
   })

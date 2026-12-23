@@ -18,48 +18,48 @@ const row = (prescription: unknown) => ({
 /** server/session/derive.ts — the D6 copy rules; snapshot.ts; summarize(). */
 describe('session derive', () => {
   it('done copies the prescribed values: reps / range→min / kg only for kind kg / rpe+rir from set or load / time / distance', () => {
-    expect(actualsFromPrescribed({ reps: 5, load: { kind: 'kg', value: 80 } })).toEqual({ reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null })
-    expect(actualsFromPrescribed({ reps_range: { min: 6, max: 8 }, load: { kind: 'percent_rm', value: 75, rm_reps: 1 } })).toEqual({ reps: 6, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null })
-    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'rpe', value: 8 } })).toEqual({ reps: 3, weight_kg: null, time_s: null, distance_m: null, rpe: 8, rir: null })
-    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'rir', value: 2 }, rpe: 7 })).toEqual({ reps: 3, weight_kg: null, time_s: null, distance_m: null, rpe: 7, rir: 2 })
-    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'kg', value: 60 }, rpe: 9, rir: 1 })).toEqual({ reps: 3, weight_kg: 60, time_s: null, distance_m: null, rpe: 9, rir: 1 })
-    expect(actualsFromPrescribed({ time_s: 40, load: { kind: 'bodyweight' } })).toEqual({ reps: null, weight_kg: null, time_s: 40, distance_m: null, rpe: null, rir: null })
-    expect(actualsFromPrescribed({ distance_m: 500, load: { kind: 'free', text: 'lugnt' } })).toEqual({ reps: null, weight_kg: null, time_s: null, distance_m: 500, rpe: null, rir: null })
+    expect(actualsFromPrescribed({ reps: 5, load: { kind: 'kg', value: 80 } })).toEqual({ reps: 5, weight_kg: 80, time_s: null, distance_m: null, calories: null, rpe: null, rir: null })
+    expect(actualsFromPrescribed({ reps_range: { min: 6, max: 8 }, load: { kind: 'percent_rm', value: 75, rm_reps: 1 } })).toEqual({ reps: 6, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: null, rir: null })
+    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'rpe', value: 8 } })).toEqual({ reps: 3, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: 8, rir: null })
+    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'rir', value: 2 }, rpe: 7 })).toEqual({ reps: 3, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: 7, rir: 2 })
+    expect(actualsFromPrescribed({ reps: 3, load: { kind: 'kg', value: 60 }, rpe: 9, rir: 1 })).toEqual({ reps: 3, weight_kg: 60, time_s: null, distance_m: null, calories: null, rpe: 9, rir: 1 })
+    expect(actualsFromPrescribed({ time_s: 40, load: { kind: 'bodyweight' } })).toEqual({ reps: null, weight_kg: null, time_s: 40, distance_m: null, calories: null, rpe: null, rir: null })
+    expect(actualsFromPrescribed({ distance_m: 500, load: { kind: 'free', text: 'lugnt' } })).toEqual({ reps: null, weight_kg: null, time_s: null, distance_m: 500, calories: null, rpe: null, rir: null })
   })
 
   it('logsForVerdict: done → one row per prescribed set with actuals + prescribed; skipped → nulls; a set-less plan still logs one row', () => {
     const r = row({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 85 } }] })
     const done = logsForVerdict(r, { outcome: 'done', sets: null, adjustment_note: null })
     expect(done).toEqual([
-      { exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 1, outcome: 'done', reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null, prescribed: { reps: 5, load: { kind: 'kg', value: 80 } } },
-      { exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 2, outcome: 'done', reps: 5, weight_kg: 85, time_s: null, distance_m: null, rpe: null, rir: null, prescribed: { reps: 5, load: { kind: 'kg', value: 85 } } },
+      { exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 1, outcome: 'done', reps: 5, weight_kg: 80, time_s: null, distance_m: null, calories: null, rpe: null, rir: null, prescribed: { reps: 5, load: { kind: 'kg', value: 80 } } },
+      { exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 2, outcome: 'done', reps: 5, weight_kg: 85, time_s: null, distance_m: null, calories: null, rpe: null, rir: null, prescribed: { reps: 5, load: { kind: 'kg', value: 85 } } },
     ])
     const skipped = logsForVerdict(r, { outcome: 'skipped', sets: null, adjustment_note: 'ont' })
     expect(skipped.map((l) => [l.set_number, l.outcome, l.reps, l.weight_kg, l.adjustment_note, l.prescribed?.reps])).toEqual([[1, 'skipped', null, null, 'ont', 5], [2, 'skipped', null, null, 'ont', 5]])
     const empty = logsForVerdict(row({ sets: [] }), { outcome: 'done', sets: null, adjustment_note: null })
-    expect(empty).toEqual([{ exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 1, outcome: 'done', reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, prescribed: null }])
+    expect(empty).toEqual([{ exercise_id: EX, workout_exercise_id: WE, adjustment_note: null, set_number: 1, outcome: 'done', reps: null, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: null, rir: null, prescribed: null }])
   })
 
   it('logsForVerdict: adjusted → the athlete\'s sets; prescribed = plan[i], extra sets → null; fewer sets are fine', () => {
     const r = row({ sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] })
     const three = logsForVerdict(r, { outcome: 'adjusted', adjustment_note: 'körde 3 set', sets: [
-      { reps: 5, weight_kg: 80, time_s: null, distance_m: null, rpe: null, rir: null },
-      { reps: 4, weight_kg: 80, time_s: null, distance_m: null, rpe: 9, rir: null },
-      { reps: 3, weight_kg: 75, time_s: null, distance_m: null, rpe: null, rir: 0 },
+      { reps: 5, weight_kg: 80, time_s: null, distance_m: null, calories: null, rpe: null, rir: null },
+      { reps: 4, weight_kg: 80, time_s: null, distance_m: null, calories: null, rpe: 9, rir: null },
+      { reps: 3, weight_kg: 75, time_s: null, distance_m: null, calories: null, rpe: null, rir: 0 },
     ] })
     expect(three.map((l) => [l.set_number, l.outcome, l.reps, l.weight_kg, l.rpe, l.rir, l.prescribed, l.adjustment_note])).toEqual([
       [1, 'adjusted', 5, 80, null, null, { reps: 5, load: { kind: 'kg', value: 80 } }, 'körde 3 set'],
       [2, 'adjusted', 4, 80, 9, null, { reps: 5, load: { kind: 'kg', value: 80 } }, 'körde 3 set'],
       [3, 'adjusted', 3, 75, null, 0, null, 'körde 3 set'],
     ])
-    const one = logsForVerdict(r, { outcome: 'adjusted', adjustment_note: null, sets: [{ reps: 2, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null }] })
+    const one = logsForVerdict(r, { outcome: 'adjusted', adjustment_note: null, sets: [{ reps: 2, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: null, rir: null }] })
     expect(one).toHaveLength(1)
     expect(one[0].prescribed).toEqual({ reps: 5, load: { kind: 'kg', value: 80 } })
   })
 
   it('buildSnapshot freezes workout + rows (with template row ids) + day + program; readSnapshot sorts rows and survives junk', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', translations: {}, est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]),
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: 'Ben', translations: {}, est_duration_min: 45, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', blocks: {}, coach: buildCoachScript([]),
       rows: [
         { id: 'r2', position: 1, exercise_id: EX, superset_group: 'A', prescription: { sets: [{ reps: 8, load: { kind: 'bodyweight' } }] }, exercise: { id: EX, name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat', deleted: false } },
         { id: 'r1', position: 0, exercise_id: EX, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] }, exercise: null },
@@ -79,7 +79,7 @@ describe('session derive', () => {
 
   it('buildSnapshot: a plan item overrides the day\'s label/notes/is_optional and stamps plan_item_id/plan_position; no day (rest-marker-less item) still carries the item', () => {
     const workout: WorkoutDto = {
-      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, translations: {}, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', coach: buildCoachScript([]), rows: [],
+      id: 'w1', org_id: 'o', slug: 'pass-a', name: 'Pass A', description: null, translations: {}, est_duration_min: null, tags: [], cover: null, cover_url: null, created_by: null, created_at: 'c', updated_at: 'u', blocks: {}, coach: buildCoachScript([]), rows: [],
     }
     const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, translations: {}, workout: null }
     const item = { id: 'item-1', position: 3, label: 'Extra pass', notes: 'Lagt till', is_optional: true }

@@ -66,7 +66,7 @@ describe('coach script', () => {
   })
 
   it('an empty or malformed workout gives an empty script', () => {
-    expect(buildCoachScript([])).toEqual({ steps: [], totals: { steps: 0, timed_steps: 0, work_s: 0, rest_s: 0, estimated_s: 0 }, warnings: [] })
+    expect(buildCoachScript([])).toEqual({ blocks: [], steps: [], totals: { steps: 0, timed_steps: 0, work_s: 0, rest_s: 0, estimated_s: 0 }, warnings: [] })
     expect(buildCoachScript([row(0, 'X', {})]).steps).toEqual([])
   })
 })

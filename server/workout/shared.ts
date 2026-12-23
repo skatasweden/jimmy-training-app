@@ -4,11 +4,12 @@
  * definition (in-app routes now, /api/v1 later).
  */
 import { buildCoachScript, type CoachScript } from '../coach/script.js'
+import { readBlocks, type WorkoutBlocks } from './blocks.js'
 import type { Prescription } from './prescription.js'
 import { toMediaSummary, type MediaObject, type MediaSummary } from '../media/engine.js'
 import { cleanTranslations, type Translations } from '../lib/translations.js'
 
-export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, translations, est_duration_min, tags, cover, created_by, created_at, updated_at, deleted_at'
+export const WORKOUT_COLUMNS = 'id, org_id, slug, name, description, translations, est_duration_min, tags, blocks, cover, created_by, created_at, updated_at, deleted_at'
 
 /** Rows with an embedded exercise summary (PostgREST resource embedding over the FK). */
 export const ROW_SELECT = 'id, position, exercise_id, superset_group, prescription, exercise:exercises(id, name, load_type, movement_pattern, deleted_at)'
@@ -28,6 +29,8 @@ export interface WorkoutRowRecord {
   translations?: unknown
   est_duration_min: number | null
   tags: string[]
+  /** How each superset block runs (blocks.ts) — written with the rows. */
+  blocks?: unknown
   /** Server-owned (server/media/cover.ts) — never writable through PATCH. */
   cover: MediaObject | null
   created_by: string | null
@@ -77,6 +80,8 @@ export interface WorkoutDto {
   /** Signed URL (1 h) minted at read time — null without a cover (or if signing failed). */
   cover_url: string | null
   rows: WorkoutRowDto[]
+  /** How a block runs, by superset letter: for time, amrap, emom (server/workout/blocks.ts). {} = ordinary sets. */
+  blocks: WorkoutBlocks
   /** How the training page will run these rows: the ordered steps with their clocks, totals and warnings (server/coach/script.ts). */
   coach: CoachScript
   created_by: string | null
@@ -128,6 +133,7 @@ export function toRowDto(r: WorkoutExerciseRecord): WorkoutRowDto {
 
 export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRecord[] | null }, urls: ReadonlyMap<string, string> = NO_URLS): WorkoutDto {
   const rows = [...(row.rows ?? [])].sort((a, b) => a.position - b.position).map(toRowDto)
+  const blocks = readBlocks(row.blocks)
   return {
     id: row.id,
     org_id: row.org_id,
@@ -140,7 +146,8 @@ export function toWorkoutDto(row: WorkoutRowRecord & { rows?: WorkoutExerciseRec
     cover: toMediaSummary(row.cover),
     cover_url: coverUrlOf(row.cover, urls),
     rows,
-    coach: buildCoachScript(rows),
+    blocks,
+    coach: buildCoachScript(rows, null, undefined, null, blocks),
     created_by: row.created_by,
     created_at: row.created_at,
     updated_at: row.updated_at,

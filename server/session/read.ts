@@ -137,6 +137,7 @@ interface PreviousLogRow {
   weight_kg: number | string | null
   time_s: number | null
   distance_m: number | null
+  calories: number | null
 }
 
 /**
@@ -170,7 +171,7 @@ export async function readPrevious(supabase: SupabaseClient, orgId: string, row:
     // (session_id, position, set_number) is UNIQUE on set_logs → a stable order to page on, and a session's sets stay in order
     const { data, error } = await supabase
       .from('set_logs')
-      .select('session_id, exercise_id, position, set_number, reps, weight_kg, time_s, distance_m')
+      .select('session_id, exercise_id, position, set_number, reps, weight_kg, time_s, distance_m, calories')
       .in('session_id', [...completedAt.keys()])
       .in('exercise_id', exerciseIds)
       .neq('outcome', 'skipped')
@@ -192,7 +193,7 @@ export async function readPrevious(supabase: SupabaseClient, orgId: string, row:
     const cur = out[l.exercise_id]
     if (cur && cur.session_id !== l.session_id && cur.date >= date) continue // an older session than the one already kept
     const entry = cur && cur.session_id === l.session_id ? cur : (out[l.exercise_id] = { session_id: l.session_id, date, sets: [] })
-    entry.sets.push({ reps: l.reps ?? null, weight_kg: l.weight_kg === null ? null : Number(l.weight_kg), time_s: l.time_s ?? null, distance_m: l.distance_m ?? null })
+    entry.sets.push({ reps: l.reps ?? null, weight_kg: l.weight_kg === null ? null : Number(l.weight_kg), time_s: l.time_s ?? null, distance_m: l.distance_m ?? null, calories: l.calories ?? null })
   }
   return out
 }
