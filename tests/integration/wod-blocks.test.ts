@@ -64,7 +64,7 @@ describe('workout formats: for time, amrap, emom', () => {
     expect(await json(bad)).toMatchObject({ error: 'invalid_blocks', message: expect.stringContaining('superset_group "C"') })
     const v = await v1('PUT', `/workouts/${copy.id}/rows`, { rows: kept, blocks: { A: { format: 'emom' } } })
     expect(v.status).toBe(400)
-    expect(await json(v)).toMatchObject({ error: { code: 'validation_error', details: { reason: 'invalid_blocks' } } })
+    expect(await json(v)).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_blocks' } })
   })
 
   it('a public program shows the format, and following it copies the blocks', async () => {
