@@ -12,6 +12,8 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 export interface ClockScene {
   /** The step being worked, or — during a rest — the step that comes next (null when the workout is over). */
   focus: CoachStep | null
+  /** During a rest: what that step asks for, as its row says it ("5 × 90 kg"). */
+  focusAsk: string
   /** Its name when it is a whole block with a clock ("AMRAP 12 min"); null = the exercise's own name. */
   focusLabel: string | null
   /** The rounds of the superset it is in, added ones included; 0 for a straight exercise. */
@@ -79,7 +81,7 @@ export function CoachDock({ clock, scene, onExpand, actions }: { clock: CoachClo
             <span className="mt-1 line-clamp-2 text-[0.85rem] leading-[1.3] text-paper/70">
               {work
                 ? exName(scene.focus?.exercise)
-                : scene.focus ? scene.focusLabel ? `${t('sessions:coach.then')}: ${scene.focusLabel}` : scene.nextRound ? `${t('sessions:coach.then')}: ${t('sessions:coach.roundOf', { n: scene.focus.round, total: scene.rounds })} · ${scene.nextRound.names}` : `${t('sessions:coach.then')}: ${scene.sameExercise && scene.focus.round === null ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
+                : scene.focus ? scene.focusLabel ? `${t('sessions:coach.then')}: ${scene.focusLabel}` : scene.nextRound ? `${t('sessions:coach.then')}: ${t('sessions:coach.roundOf', { n: scene.focus.round, total: scene.rounds })} · ${scene.nextRound.names}` : `${t('sessions:coach.then')}: ${scene.sameExercise && scene.focus.round === null ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${scene.focusAsk}` : t('sessions:coach.last')}
             </span>
           </span>
         </button>

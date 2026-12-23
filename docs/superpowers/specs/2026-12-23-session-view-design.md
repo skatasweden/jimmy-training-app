@@ -59,3 +59,14 @@ Points marked **(call)** are the builder's decision, not something Erik said. He
 - Every case is walked through in the running app at 320 and 375 px.
 - `app/DESIGN_SYSTEM.md` and `docs/SESSION-PLAYER-STATES.md` describe the new view.
 - Erik has seen it locally. Nothing is merged or deployed before that.
+
+## After the first look at it on the phone (Erik, 2026-12-23)
+
+"It says rest between the sets and after the sets, but there is no clock to start. It should be super easy. Between
+supersets and all that. And when you go in to log a set and swipe back, you end up on Idag — you should come back to
+the exercises of the workout."
+
+- **The rest is a row of its own under the set** (`RestRow`), in every kind of card with sets, and one tap starts it. The
+  text about the rest is gone from the ask: what says a rest is what starts it. One button per card was the other way;
+  it cannot say which set it comes after, which is what the clock, the round and a different rest per set need.
+- **Back closes the open layer** (`useBackLayers`). Each layer has its own step in the browser's history.

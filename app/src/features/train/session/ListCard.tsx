@@ -8,17 +8,20 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 import { QUIET } from '@/components/soft/soft'
 import { ASK, CardHead, NAME, SESSION_CARD } from './CardHead'
 import { CheckIcon, ChevronRightIcon, ClockIcon } from './icons'
+import { RestRow, type Rests } from './RestRow'
 import type { SetSlot } from './SetFields'
 
 /** From how many exercises of one set each in a row they are one list instead of a card each. */
 export const LIST_MIN = 4
 
 /** Many small things after each other, one set of each — a warm-up: one card, a line per exercise, and one button for all of them. */
-export function ListCard({ cardRef, orgId, title, items, clockStep, onOpen, onAll, onMenu }: {
+export function ListCard({ cardRef, orgId, title, items, breaks, clockStep, onOpen, onAll, onMenu }: {
   cardRef?: (el: HTMLLIElement | null) => void
   orgId: string
   title: string
   items: Array<{ row: SnapshotRow; slot: SetSlot }>
+  /** The rests after them, when the plan gives any. */
+  breaks: Rests
   clockStep: string | null
   onOpen: (key: string) => void
   /** Everything that is left was done as it is written. */
@@ -54,6 +57,7 @@ export function ListCard({ cardRef, orgId, title, items, clockStep, onOpen, onAl
                   {done ? <><CheckIcon size={17} className="animate-pop" /><span className="sr-only">{t('sessions:view.logged')}</span></> : slot.key === clockStep ? <ClockIcon size={18} /> : <ChevronRightIcon size={18} />}
                 </span>
               </button>
+              {slot.step && breaks.after(slot.step) ? <div className="-mx-3 pb-2"><RestRow step={slot.step} rests={breaks} /></div> : null}
             </li>
           )
         })}

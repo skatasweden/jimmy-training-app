@@ -14,6 +14,14 @@ player → change this table in the same PR.
   page itself is the way to every exercise: scroll, or "Hoppa till" behind the title of a long workout.
 - **A set is changed alone on the screen** (`SetModule`). A row opens it, "Spara set 3" writes that set and closes
   it, the X closes it and forgets what was typed (not for a set the clock is running: that one is saved with it).
+- **"Back" on the phone closes what is open** (2026-12-23, `useBackLayers.ts`): the swipe from the edge from a set,
+  a film, the large clock or a sheet goes back to the exercises (from a menu over the large clock: to the clock).
+  Only from the exercises themselves it goes to Idag. It does what the X of that layer does.
+- **Every rest can be started by hand** (2026-12-23, `RestRow.tsx`): it stands under the set or the round it comes after,
+  between two exercises of a superset too. One tap starts it whether the set is saved or not; saving a set starts the
+  same rest by itself. A rest the person started counts as taken: a set saved during it or after it, up to that
+  one, starts no new one. The sets before it may be done and not written down, so the clock names the set after
+  it, "Nästa" goes on without skipping anything, and nothing starts by itself when it runs out.
 - **While a clock runs "Nästa övning" is one tap**: on the dock (the small clock) and on the full-screen clock. On
   the last exercise it reads "Till avslutet" and opens the finish sheet.
 - **Two menus, nothing else.** The dots of a card hold what is about that exercise: add a set or a round, swap, do

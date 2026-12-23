@@ -13,6 +13,7 @@ import { ASK, CardHead, NAME, SESSION_CARD } from './CardHead'
 import { ExerciseClip } from './Clip'
 import { goInHand, roundsOf } from './coach/flow'
 import type { SetSlot } from './SetFields'
+import { RestRow, type Rests } from './RestRow'
 import { ROWS, SetRow } from './SetRow'
 
 /** A set of the superset: every one has its step in the script. */
@@ -21,20 +22,22 @@ const isDone = (s: SetSlot) => !!s.log && s.log.outcome !== 'skipped'
 
 /**
  * An ordinary superset or circuit (exercises that share a letter, without a clock around them) as ONE
- * card, always open: the films, how many rounds and what comes between them, and one row per round.
+ * card, always open: the films, how many rounds, and one row per round with the rest after it (RestRow).
  * Tapping a row opens the round alone (SetModule): everything done in one go is saved with one tap. A
  * rest between two exercises, or a set with a clock of its own, splits a round into several rows.
  *
  * Two exercises stand side by side; more of them are lines. Tapping one shows its film in the large,
  * with everything about it. Order, rounds and rests are the script's (coach/flow.ts reads them).
  */
-export function SupersetCard({ cardRef, orgId, rows, slots, logs, last, clockStep, onOpen, onFilm, onMenu }: {
+export function SupersetCard({ cardRef, orgId, rows, slots, breaks, logs, last, clockStep, onOpen, onFilm, onMenu }: {
   cardRef?: (el: HTMLLIElement | null) => void
   orgId: string
   /** The exercises, in order. */
   rows: SnapshotRow[]
   /** Every set of the superset in performing order, added rounds included. */
   slots: Slot[]
+  /** The rests under the rows. */
+  breaks: Rests
   logs: SetLog[]
   /** Nothing comes after it in the workout: its last round has no rest. */
   last: boolean
@@ -61,8 +64,8 @@ export function SupersetCard({ cardRef, orgId, rows, slots, logs, last, clockSte
   const plan = supersetWords(rows, t as never, { variant, last })
   const between = plan.lines.slice(0, -1).map((l) => l.then)
   const direct = between.every((b) => b === t('workouts:superset.direct'))
-  /** "Gör dem direkt efter varandra · vila 60 s efter varvet" — a rest that differs between the exercises stands between their lines instead. */
-  const how = [direct ? t('sessions:view.straight') : rows.length === 2 ? t('sessions:view.between', { rest: between[0] }) : null, plan.after].filter(Boolean).join(' · ')
+  /** "Gör dem direkt efter varandra · utan vila mellan varven": a rest is not said here but stands under the row it comes after, where it is started. */
+  const how = [direct ? t('sessions:view.straight') : null, goes.some((go) => breaks.after(go.at(-1)!.step)) ? null : plan.after].filter(Boolean).join(' · ')
 
   return (
     <li ref={cardRef} className={SESSION_CARD} data-testid="superset-card" data-complete={complete}>
@@ -87,6 +90,7 @@ export function SupersetCard({ cardRef, orgId, rows, slots, logs, last, clockSte
                 // a name stands in the row where the numbers alone would not say which exercise they are
                 parts={shown.map((s) => ({ key: s.key, name: go.length === 1 || shown.length < go.length ? breakAfterSlash(exName(rowOf(s).exercise)) : undefined, text: words(s) }))}
               />
+              <RestRow step={go.at(-1)!.step} rests={breaks} />
             </li>
           )
         })}
