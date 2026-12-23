@@ -8,6 +8,7 @@
     "exercises_other": "{{count}} liikettä",
     "minutes": "{{count}} min"
   },
+  "programsEmpty": "Ei vielä suosikkiohjelmia. Napauta ohjelman tähteä, niin se tulee tänne.",
   "resume": "Sinulla on treeni käynnissä.",
   "resumeLink": "Jatka treeniä",
   "search": "Hae treenejä",
@@ -18,10 +19,11 @@
     "remove": "Poista suosikki"
   },
   "start": "Aloita treeni",
-  "title": "Suosikkitreenit",
+  "title": "Suosikit",
   "views": {
     "all": "Kaikki treenit",
-    "favorites": "Suosikit",
-    "label": "Näytä"
+    "favorites": "Treenit",
+    "label": "Näytä",
+    "programs": "Ohjelmat"
   }
 }

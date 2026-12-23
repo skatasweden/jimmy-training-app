@@ -122,6 +122,18 @@
     "completed": "Klart",
     "paused": "Pausat"
   },
+  "stop": {
+    "discard": "Släng passet och sluta",
+    "media": "Slänger du det tas bilderna och filmerna bort.",
+    "save": "Spara passet och sluta",
+    "session": "Du har ett pass igång i programmet. Ska det sparas eller slängas?",
+    "unfollow": "Din plats i programmet försvinner. Följer du det igen börjar du från början. Vill du komma tillbaka: pausa i stället."
+  },
+  "switch": {
+    "question": "Du följer redan {{name}}. Den pausas, och du kan återuppta den när du vill.",
+    "title": "Byt program?",
+    "yes": "Byt program"
+  },
   "today": {
     "aboutMinutes": "ca {{n}} min",
     "browse": "Hitta program",
@@ -131,7 +143,6 @@
     "more_one": "+ {{count}} övning till",
     "more_other": "+ {{count}} övningar till",
     "noPlan": "Programmet har inga pass ännu.",
-    "paused": "Pausat — återuppta när du är redo.",
     "restDay": "Vilodag",
     "sets_one": "{{count}} set",
     "sets_other": "{{count}} set",

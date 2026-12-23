@@ -71,8 +71,8 @@ export function WodResultSheet({ block, steps, rows, initial, editing, pending, 
   const race = format.format === 'for_time'
   const amrap = format.format === 'amrap'
   const byAmount = scoredByAmount(format, rows)
-  /** An AMRAP that is nothing but "as many as possible": there are no rounds to count. */
-  const amountOnly = byAmount && planned === null
+  /** An AMRAP that is nothing but "as many as possible", or goes through its parts once before it: there are no rounds to count. */
+  const amountOnly = byAmount && (planned === null || planned <= 1)
   const windows = amrap && !amountOnly ? format.windows ?? 1 : 1
 
   const num = (n: number | null | undefined) => (n === null || n === undefined ? '' : formatNumber(n, i18n.language))

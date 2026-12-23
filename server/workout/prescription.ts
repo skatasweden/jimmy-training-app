@@ -111,7 +111,14 @@ export interface Prescription {
   once?: OnceKind
 }
 
-export type PrescriptionResult = { ok: true; value: Prescription } | { ok: false; error: string }
+/** A refusal: the fixed code, and in words where it is and what belongs there ("sets[1].reps: a whole number, 1–999."). */
+export interface Refusal { ok: false; error: string; message: string }
+
+export function refuse(error: string, at: string, rule: string): Refusal {
+  return { ok: false, error, message: `${at}: ${rule}` }
+}
+
+export type PrescriptionResult = { ok: true; value: Prescription } | Refusal
 
 const TEMPO_RE = /^[0-9xX-]{1,12}$/
 
@@ -137,17 +144,18 @@ function dec(v: unknown, min: number, max: number): number | null {
   return Math.round(n * 100) / 100
 }
 
-function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; error: string } {
-  if (!isObj(v)) return { ok: false, error: 'invalid_load' }
+function normalizeLoad(v: unknown, at: string): { ok: true; value: Load } | Refusal {
+  const bad = (field: string, rule: string) => refuse('invalid_load', `${at}${field}`, rule)
+  if (!isObj(v)) return bad('', 'an object { kind, value }.')
   const kind = v.kind
-  if (typeof kind !== 'string' || !(LOAD_KINDS as readonly string[]).includes(kind)) return { ok: false, error: 'invalid_load' }
+  if (typeof kind !== 'string' || !(LOAD_KINDS as readonly string[]).includes(kind)) return bad('.kind', `one of ${LOAD_KINDS.join(', ')}.`)
   const k = kind as LoadKind
   const out: Load = { kind: k }
   switch (k) {
     case 'kg': {
       if (v.value !== undefined && v.value !== null) {
         const n = dec(v.value, 0, PRESCRIPTION_LIMITS.kgMax)
-        if (n === null) return { ok: false, error: 'invalid_load' }
+        if (n === null) return bad('.value', `0–${PRESCRIPTION_LIMITS.kgMax} for kg.`)
         out.value = n
       }
       break
@@ -157,12 +165,12 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
     case 'percent_max_hr': {
       if (v.value !== undefined && v.value !== null) {
         const n = dec(v.value, 0, PRESCRIPTION_LIMITS.percentMax)
-        if (n === null) return { ok: false, error: 'invalid_load' }
+        if (n === null) return bad('.value', `0–${PRESCRIPTION_LIMITS.percentMax} for ${k}.`)
         out.value = n
       }
       if (k === 'percent_rm') {
         const rm = v.rm_reps === undefined || v.rm_reps === null ? 1 : intIn(v.rm_reps, 1, PRESCRIPTION_LIMITS.rmRepsMax)
-        if (rm === null) return { ok: false, error: 'invalid_load' }
+        if (rm === null) return bad('.rm_reps', `a whole number, 1–${PRESCRIPTION_LIMITS.rmRepsMax}.`)
         out.rm_reps = rm
       }
       break
@@ -170,7 +178,7 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
     case 'rpe': {
       if (v.value !== undefined && v.value !== null) {
         const n = rpe(v.value)
-        if (n === null) return { ok: false, error: 'invalid_load' }
+        if (n === null) return bad('.value', `${RPE_RULE.slice(0, -1)} for rpe.`)
         out.value = n
       }
       break
@@ -178,7 +186,7 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
     case 'rir': {
       if (v.value !== undefined && v.value !== null) {
         const n = intIn(v.value, 0, PRESCRIPTION_LIMITS.rirMax)
-        if (n === null) return { ok: false, error: 'invalid_load' }
+        if (n === null) return bad('.value', `a whole number, 0–${PRESCRIPTION_LIMITS.rirMax} for rir.`)
         out.value = n
       }
       break
@@ -188,15 +196,16 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
       const hasValue = v.value !== undefined && v.value !== null
       const hasLevel = v.level !== undefined && v.level !== null
       const zone = hasValue ? (isZone(v.value) ? v.value : null) : zoneOfLevel(v.level)
-      if (zone === null || (hasValue && hasLevel && zoneOfLevel(v.level) !== zone)) return { ok: false, error: 'invalid_load' }
+      if (zone === null || (hasValue && hasLevel && zoneOfLevel(v.level) !== zone)) return bad('', 'a zone has value 1–5, or level very_easy, easy, moderate, hard or max.')
       out.value = zone
       break
     }
     case 'watts':
     case 'percent_ftp': {
       if (v.value !== undefined && v.value !== null) {
-        const n = dec(v.value, 1, k === 'watts' ? PRESCRIPTION_LIMITS.wattsMax : PRESCRIPTION_LIMITS.percentFtpMax)
-        if (n === null) return { ok: false, error: 'invalid_load' }
+        const max = k === 'watts' ? PRESCRIPTION_LIMITS.wattsMax : PRESCRIPTION_LIMITS.percentFtpMax
+        const n = dec(v.value, 1, max)
+        if (n === null) return bad('.value', `1–${max} for ${k}.`)
         out.value = n
       }
       break
@@ -204,14 +213,15 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
     case 'bodyweight':
       break
     case 'free': {
+      const rule = `text of at most ${PRESCRIPTION_LIMITS.freeTextMax} characters.`
       if (v.text !== undefined && v.text !== null) {
-        if (typeof v.text !== 'string') return { ok: false, error: 'invalid_load' }
+        if (typeof v.text !== 'string') return bad('.text', rule)
         const t = v.text.trim()
-        if (t.length > PRESCRIPTION_LIMITS.freeTextMax) return { ok: false, error: 'invalid_load' }
+        if (t.length > PRESCRIPTION_LIMITS.freeTextMax) return bad('.text', rule)
         if (t.length > 0) out.text = t
       }
       const tr = normalizeTextTranslations(v.text_translations, PRESCRIPTION_LIMITS.freeTextMax)
-      if (!tr.ok || (tr.value && !out.text)) return { ok: false, error: 'invalid_text_translations' }
+      if (!tr.ok || (tr.value && !out.text)) return refuse('invalid_text_translations', `${at}.text_translations`, translationRule('text', PRESCRIPTION_LIMITS.freeTextMax))
       if (tr.value) out.text_translations = tr.value
       break
     }
@@ -243,71 +253,58 @@ function normalizeWomen(v: unknown, set: SetTarget): WomenTarget | null {
   return out
 }
 
-function normalizeSet(v: unknown): { ok: true; value: SetTarget } | { ok: false; error: string } {
-  if (!isObj(v)) return { ok: false, error: 'invalid_set_target' }
-  const present = (['reps', 'reps_range', 'time_s', 'distance_m', 'calories'] as const).filter((k) => v[k] !== undefined && v[k] !== null)
+const TARGETS = ['reps', 'reps_range', 'time_s', 'distance_m', 'calories'] as const
+const TARGET_MAX = { reps: PRESCRIPTION_LIMITS.repsMax, time_s: PRESCRIPTION_LIMITS.timeSMax, distance_m: PRESCRIPTION_LIMITS.distanceMMax, calories: PRESCRIPTION_LIMITS.caloriesMax } as const
+const RPE_RULE = `${PRESCRIPTION_LIMITS.rpeMin}–${PRESCRIPTION_LIMITS.rpeMax} in halves.`
+const REST_RULE = `whole seconds, 0–${PRESCRIPTION_LIMITS.restSMax}.`
+const translationRule = (original: string, max: number) => `{ "en": "…", "fi": "…" }, languages other than Swedish, beside ${original}, each at most ${max} characters.`
+
+/** `at` = where the set is ("sets[1]"), for the refusal's message. */
+function normalizeSet(v: unknown, at: string): { ok: true; value: SetTarget } | Refusal {
+  const bad = (field: string, rule: string) => refuse('invalid_set_target', `${at}${field}`, rule)
+  if (!isObj(v)) return bad('', 'an object with a target and a load.')
+  const present = TARGETS.filter((k) => v[k] !== undefined && v[k] !== null)
   const max = v.max === undefined || v.max === null ? null : v.max
-  if (max !== null && !(MAX_KINDS as readonly unknown[]).includes(max)) return { ok: false, error: 'invalid_set_target' }
-  if (present.length > 1 || (present.length === 0 && max === null)) return { ok: false, error: 'invalid_set_target' }
+  if (max !== null && !(MAX_KINDS as readonly unknown[]).includes(max)) return bad('.max', `one of ${MAX_KINDS.join(', ')}.`)
+  if (present.length > 1 || (present.length === 0 && max === null)) {
+    return bad('', `exactly one of reps, reps_range, time_s, distance_m or calories (this set has ${present.join(' and ') || 'none'}).`)
+  }
   // "as many as you can" goes alone, with a time, or — "5+" — reps with max: reps
-  if (max !== null && present.length === 1 && present[0] !== 'time_s' && !(present[0] === 'reps' && max === 'reps')) return { ok: false, error: 'invalid_set_target' }
-  const load = normalizeLoad(v.load ?? { kind: 'free' })
+  if (max !== null && present.length === 1 && present[0] !== 'time_s' && !(present[0] === 'reps' && max === 'reps')) return bad('.max', 'alone, beside time_s, or max: reps beside reps.')
+  const load = normalizeLoad(v.load ?? { kind: 'free' }, `${at}.load`)
   if (!load.ok) return load
   const out: SetTarget = { load: load.value }
-  switch (present[0]) {
-    case 'reps': {
-      const n = intIn(v.reps, 1, PRESCRIPTION_LIMITS.repsMax)
-      if (n === null) return { ok: false, error: 'invalid_set_target' }
-      out.reps = n
-      break
-    }
-    case 'reps_range': {
-      const r = v.reps_range
-      if (!isObj(r)) return { ok: false, error: 'invalid_set_target' }
-      const min = intIn(r.min, 1, PRESCRIPTION_LIMITS.repsMax)
-      const max = intIn(r.max, 1, PRESCRIPTION_LIMITS.repsMax)
-      if (min === null || max === null || min > max) return { ok: false, error: 'invalid_set_target' }
-      out.reps_range = { min, max }
-      break
-    }
-    case 'time_s': {
-      const n = intIn(v.time_s, 1, PRESCRIPTION_LIMITS.timeSMax)
-      if (n === null) return { ok: false, error: 'invalid_set_target' }
-      out.time_s = n
-      break
-    }
-    case 'distance_m': {
-      const n = intIn(v.distance_m, 1, PRESCRIPTION_LIMITS.distanceMMax)
-      if (n === null) return { ok: false, error: 'invalid_set_target' }
-      out.distance_m = n
-      break
-    }
-    case 'calories': {
-      const n = intIn(v.calories, 1, PRESCRIPTION_LIMITS.caloriesMax)
-      if (n === null) return { ok: false, error: 'invalid_set_target' }
-      out.calories = n
-      break
-    }
+  const target = present[0]
+  if (target === 'reps_range') {
+    const r = v.reps_range
+    const min = isObj(r) ? intIn(r.min, 1, PRESCRIPTION_LIMITS.repsMax) : null
+    const max = isObj(r) ? intIn(r.max, 1, PRESCRIPTION_LIMITS.repsMax) : null
+    if (min === null || max === null || min > max) return bad('.reps_range', `{ min, max }, whole numbers 1–${PRESCRIPTION_LIMITS.repsMax}, min at most max.`)
+    out.reps_range = { min, max }
+  } else if (target) {
+    const n = intIn(v[target], 1, TARGET_MAX[target])
+    if (n === null) return bad(`.${target}`, `a whole number, 1–${TARGET_MAX[target]}.`)
+    out[target] = n
   }
   if (max !== null) out.max = max as MaxKind
   if (v.women !== undefined && v.women !== null) {
     const w = normalizeWomen(v.women, out)
-    if (!w) return { ok: false, error: 'invalid_women' }
+    if (!w) return refuse('invalid_women', `${at}.women`, 'the second number of a value the set itself has, e.g. women.kg beside a load in kg.')
     if (Object.keys(w).length > 0) out.women = w
   }
   if (v.rpe !== undefined && v.rpe !== null) {
     const n = rpe(v.rpe)
-    if (n === null) return { ok: false, error: 'invalid_rpe' }
+    if (n === null) return refuse('invalid_rpe', `${at}.rpe`, RPE_RULE)
     out.rpe = n
   }
   if (v.rir !== undefined && v.rir !== null) {
     const n = intIn(v.rir, 0, PRESCRIPTION_LIMITS.rirMax)
-    if (n === null) return { ok: false, error: 'invalid_rir' }
+    if (n === null) return refuse('invalid_rir', `${at}.rir`, `a whole number, 0–${PRESCRIPTION_LIMITS.rirMax}.`)
     out.rir = n
   }
   if (v.rest_s !== undefined && v.rest_s !== null) {
     const n = intIn(v.rest_s, 0, PRESCRIPTION_LIMITS.restSMax)
-    if (n === null) return { ok: false, error: 'invalid_rest' }
+    if (n === null) return refuse('invalid_rest', `${at}.rest_s`, REST_RULE)
     out.rest_s = n
   }
   return { ok: true, value: out }
@@ -315,39 +312,34 @@ function normalizeSet(v: unknown): { ok: true; value: SetTarget } | { ok: false;
 
 /** The ONE prescription validator. A prescription without at least one set is refused. */
 export function normalizePrescription(v: unknown): PrescriptionResult {
-  if (!isObj(v)) return { ok: false, error: 'invalid_sets' }
-  if (!Array.isArray(v.sets) || v.sets.length === 0 || v.sets.length > PRESCRIPTION_LIMITS.setsMax) return { ok: false, error: 'invalid_sets' }
+  if (!isObj(v) || !Array.isArray(v.sets) || v.sets.length === 0 || v.sets.length > PRESCRIPTION_LIMITS.setsMax) return refuse('invalid_sets', 'sets', `a list of 1–${PRESCRIPTION_LIMITS.setsMax} sets.`)
   const sets: SetTarget[] = []
-  for (const s of v.sets) {
-    const r = normalizeSet(s)
+  for (const [i, s] of v.sets.entries()) {
+    const r = normalizeSet(s, `sets[${i}]`)
     if (!r.ok) return r
     sets.push(r.value)
   }
   const out: Prescription = { sets }
   if (v.rest_s !== undefined && v.rest_s !== null) {
     const n = intIn(v.rest_s, 0, PRESCRIPTION_LIMITS.restSMax)
-    if (n === null) return { ok: false, error: 'invalid_rest' }
+    if (n === null) return refuse('invalid_rest', 'rest_s', REST_RULE)
     out.rest_s = n
   }
   if (v.tempo !== undefined && v.tempo !== null) {
-    if (typeof v.tempo !== 'string') return { ok: false, error: 'invalid_tempo' }
-    const t = v.tempo.trim()
-    if (t.length > 0) {
-      if (!TEMPO_RE.test(t)) return { ok: false, error: 'invalid_tempo' }
-      out.tempo = t
-    }
+    const t = typeof v.tempo === 'string' ? v.tempo.trim() : null
+    if (t === null || (t.length > 0 && !TEMPO_RE.test(t))) return refuse('invalid_tempo', 'tempo', `up to ${PRESCRIPTION_LIMITS.tempoMax} digits, X or -, e.g. "3-1-1".`)
+    if (t.length > 0) out.tempo = t
   }
   if (v.notes !== undefined && v.notes !== null) {
-    if (typeof v.notes !== 'string') return { ok: false, error: 'invalid_notes' }
-    const t = v.notes.trim()
-    if (t.length > PRESCRIPTION_LIMITS.notesMax) return { ok: false, error: 'invalid_notes' }
+    const t = typeof v.notes === 'string' ? v.notes.trim() : null
+    if (t === null || t.length > PRESCRIPTION_LIMITS.notesMax) return refuse('invalid_notes', 'notes', `text of at most ${PRESCRIPTION_LIMITS.notesMax} characters.`)
     if (t.length > 0) out.notes = t
   }
   const tr = normalizeTextTranslations(v.notes_translations, PRESCRIPTION_LIMITS.notesMax)
-  if (!tr.ok || (tr.value && !out.notes)) return { ok: false, error: 'invalid_text_translations' }
+  if (!tr.ok || (tr.value && !out.notes)) return refuse('invalid_text_translations', 'notes_translations', translationRule('notes', PRESCRIPTION_LIMITS.notesMax))
   if (tr.value) out.notes_translations = tr.value
   if (v.once !== undefined && v.once !== null) {
-    if (!(ONCE_KINDS as readonly unknown[]).includes(v.once)) return { ok: false, error: 'invalid_once' }
+    if (!(ONCE_KINDS as readonly unknown[]).includes(v.once)) return refuse('invalid_once', 'once', 'start or end.')
     out.once = v.once as OnceKind
   }
   return { ok: true, value: out }

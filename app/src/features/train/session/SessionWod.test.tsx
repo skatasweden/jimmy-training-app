@@ -29,7 +29,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => ({
   },
   useLogSet: () => ({
     isPending: false,
-    mutate: (p: { position: number; setNumber: number; input: unknown }) => {
+    mutateAsync: async (p: { position: number; setNumber: number; input: unknown }) => {
       const others = session.logs.filter((l) => !(l.position === p.position && l.set_number === p.setNumber))
       setSession({ ...session, logs: p.input === null ? others : [...others, { id: `l${p.position}${p.setNumber}`, exercise_id: 'x', workout_exercise_id: null, position: p.position, set_number: p.setNumber, outcome: 'done', reps: 5, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '' }] })
     },
@@ -46,7 +46,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => ({
   }),
   useAdjustSession: () => ({
     isPending: false,
-    mutate: (p: { kind: string; position: number }) => {
+    mutateAsync: async (p: { kind: string; position: number }) => {
       adjustments.push(p)
       if (p.kind !== 'skip-rest') return
       const block = session.coach.blocks!.find((b) => b.positions.includes(p.position))!
@@ -55,6 +55,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => ({
   }),
   useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { completed.push(p); return session } }),
   useDiscardSession: () => ({ isPending: false, mutateAsync: async () => ({ id: 's1', deleted: true }) }),
+  useRestartSession: () => ({ isPending: false, mutateAsync: async () => { throw new Error('not in this file') } }),
   useAddSessionMedia: () => ({ isPending: false, mutateAsync: async () => ({ id: 'm1' }) }),
   useRemoveSessionMedia: () => ({ isPending: false, mutateAsync: async () => undefined }),
 }))
@@ -178,6 +179,15 @@ describe('SessionPage — a block with one clock around it', () => {
     // the only block of the session: the finish comes up with the score on it
     expect(within(screen.getByTestId('finish-results')).getByText('3:15')).toBeTruthy()
     expect(localStorage.getItem('fs.coach.wod.s1')).toBeNull()
+  })
+
+  it('the clock says everything the set asks for: the kilos, how hard, the tempo', () => {
+    session = scripted([row(0, 'Marklyft', { sets: [reps(5, { load: { kind: 'kg', value: 100 }, rpe: 8 })], tempo: '3-1-1' }, 'A', 'weight'), row(1, 'Boxhopp', { sets: [reps(15)] })], { format: 'amrap', duration_s: 300 })
+    renderPage()
+    go()
+    const moves = screen.getByTestId('wod-moves').textContent
+    expect(moves).toContain('5 Marklyft · 100 kg · RPE 8 · tempo 3-1-1')
+    expect(moves).toContain('15 Boxhopp')
   })
 
   it('the time cap stops it: "hann inte klart" with the rounds done, and the reps into the next are asked for', () => {
@@ -318,5 +328,56 @@ describe('SessionPage — a block with one clock around it', () => {
     tap('Spara resultatet')
     expect(results[0].input).toEqual({ amounts: { 0: 54 } })
     expect(screen.getByTestId('wod-score').textContent).toBe('54 kcal')
+  })
+
+  it('windows with a finisher ("400 m run, then max kcal", three times): only the calories are asked for and sent, however many rounds were tapped', () => {
+    session = scripted([row(0, 'Löpning', { sets: [{ distance_m: 400, load: { kind: 'free' } }] }), row(1, 'Rodd', { once: 'end', sets: [{ max: 'calories', load: { kind: 'free' } }] })], { format: 'amrap', duration_s: 180, windows: 3, rest_s: 60 })
+    const block = session.coach.blocks!.at(-1)!
+    // the finisher makes the server count the rounds of one window: one
+    block.rounds = 1
+    block.phases = [1, 2, 3].flatMap((round): CoachPhase[] => [{ kind: 'work', seconds: 180, round, steps: block.steps }, ...(round < 3 ? [{ kind: 'rest' as const, seconds: 60, round, steps: [] }] : [])])
+    renderPage()
+    go()
+    pass(100)
+    tap('Varv klart')
+    pass(700)
+    const boxes = within(screen.getByTestId('wod-result')).getAllByRole('textbox') as HTMLInputElement[]
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Rodd, kcal, 1', 'Rodd, kcal, 2', 'Rodd, kcal, 3'])
+    boxes.forEach((b, i) => fireEvent.change(b, { target: { value: String(20 + i) } }))
+    tap('Spara resultatet')
+    expect(results[0].input).toEqual({ amounts: { 1: [20, 21, 22] } })
+  })
+
+  it('"Avsluta passet" with a time that is not saved asks for the result first, then finishes', async () => {
+    session = race()
+    renderPage()
+    go()
+    pass(60)
+    tap('Varv klart')
+    pass(60)
+    tap('Klar', screen.getByTestId('wod-screen'))
+    tap('Stäng', screen.getByRole('dialog', { name: 'Ditt resultat' }))
+    tap(i18n.t('sessions:player.end'))
+    expect(screen.queryByTestId('complete-sheet')).toBeNull()
+    expect([box('Minuter').value, box('Sekunder').value]).toEqual(['2', '00'])
+    tap('Spara resultatet')
+    expect(results[0].input).toMatchObject({ time_s: 120 })
+    expect(screen.getByTestId('complete-sheet')).toBeTruthy()
+  })
+
+  it('… while its clock still runs too, and "utan resultat" goes on to the finish as well', () => {
+    session = scripted([row(0, 'Armhävning', { sets: [reps(10)] }), row(1, 'Knäböj', { sets: [reps(5)] }, null)], { format: 'amrap', duration_s: 300 })
+    renderPage()
+    fireEvent.click(within(screen.getByTestId('wod-card')).getAllByRole('button')[0])
+    go()
+    pass(90)
+    tap('Mer', screen.getByTestId('wod-screen'))
+    tap(i18n.t('sessions:player.end'), screen.getByTestId('session-menu'))
+    expect(screen.getByTestId('wod-result')).toBeTruthy()
+    pass(400)
+    tap('Hoppa över utan resultat')
+    expect(adjustments).toEqual([{ kind: 'skip-rest', position: 0, block: false }])
+    expect(screen.getByTestId('complete-sheet')).toBeTruthy()
+    expect(localStorage.getItem('fs.coach.wod.s1')).toBeNull()
   })
 })

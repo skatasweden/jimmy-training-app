@@ -6,6 +6,8 @@ import { LOAD_KINDS } from '../../server/workout/prescription'
 import { ZONES } from '../../server/ability/zones'
 import { METRIC_SPECS, PERSON_METRICS } from '../../server/ability/metrics'
 import { ONE_RM_FORMULAS } from '../../server/ability/formulas'
+import { normalizeRows } from '../../server/workout/validate'
+import { buildCoachScript, type CoachRow } from '../../server/coach/script'
 
 /**
  * The integration prompt is generated from the engines' constants (spec 2026-11-23 §4.6): the
@@ -32,6 +34,30 @@ describe('the integration prompt', () => {
     expect(text).toContain('"rest_s": 0')
     expect(text).toContain('{ "time_s": 300, "load": { "kind": "zone", "level": "easy" } }')
     expect(text).toContain('{ "time_s": 30, "load": { "kind": "zone", "level": "hard" } }')
+  })
+
+  it('supersets: the two examples in the guide are accepted as written and played as the guide says', () => {
+    const examples = [...text.matchAll(/^ +(\{ "rows": \[.*"superset_group".*\] \})\n +→ `(.+)`$/gm)]
+    expect(examples).toHaveLength(2)
+    for (const [, body, plays] of examples) {
+      const names: string[] = []
+      const rows = (JSON.parse(body!) as { rows: Array<{ exercise_id: string }> }).rows.map((r) => {
+        names.push(r.exercise_id.replace(/[<>]/g, ''))
+        return { ...r, exercise_id: `00000000-0000-4000-8000-00000000000${names.length}` }
+      })
+      const v = normalizeRows(rows)
+      expect(v).toMatchObject({ ok: true })
+      if (!v.ok) continue
+      const script = buildCoachScript(v.value.map((r, i): CoachRow => ({ ...r, position: i, exercise: { name: names[i]!, load_type: 'weight' } })))
+      expect(script.warnings).toEqual([])
+      expect(script.plays.map((p) => p.text)).toEqual([plays])
+    }
+    expect(text).toContain('coach.plays')
+  })
+
+  it('1.17.0: one program at a time, starting over, favourite programs, a rest day', () => {
+    for (const needle of ['paused_assignments', 'open_session_id', 'POST /sessions/{id}/restart', 'PUT /favorites/programs/{id}', 'length_weeks']) expect(text).toContain(needle)
+    expect(text).not.toContain('You cannot edit or delete a logged session')
   })
 
   it('abilities: every metric with unit and range, the formulas, onboarding first, suggestions', () => {
@@ -83,6 +109,8 @@ describe('the integration prompt', () => {
     expect(short).toContain('("Erik")')
     expect(short).toContain('Call `get_guide` once')
     expect(short).toContain('"very_easy" | "easy" | "moderate" | "hard" | "max"')
+    // a superset can be written from the instructions alone
+    for (const needle of ['superset', 'rest_s 0', '`coach.plays`']) expect(short).toContain(needle)
     const tools = new Set(mcpTools().map((t) => t.name))
     const named = [...short.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!).filter((n) => !n.includes('.'))
     expect(named.length).toBeGreaterThan(10)

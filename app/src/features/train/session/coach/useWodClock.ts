@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CoachBlock } from '@/hooks/useSessions'
 import { cueGo, cueRest, cueTick } from './cues'
+import { readStored, writeStored } from './stored'
 import { COUNT_IN_S, elapsedOf, wodView, type WodRun, type WodView } from './wodTimeline'
 
 /**
@@ -31,24 +32,14 @@ export interface WodClock {
   reopen: (group: string) => void
   /** The result is saved, or the run is thrown away. */
   clear: (group: string) => void
-  clearAll: () => void
 }
 
 type Runs = Record<string, WodRun>
-const storageKey = (sessionId: string) => `fs.coach.wod.${sessionId}`
-
-function load(sessionId: string): Runs {
-  try {
-    const raw = localStorage.getItem(storageKey(sessionId))
-    const v = raw ? (JSON.parse(raw) as unknown) : null
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Runs) : {}
-  } catch { return {} }
-}
 
 const without = (runs: Runs, group: string): Runs => Object.fromEntries(Object.entries(runs).filter(([g]) => g !== group))
 
 export function useWodClock(sessionId: string, blocks: readonly CoachBlock[], onEnd: (group: string) => void): WodClock {
-  const [runs, setRuns] = useState<Runs>(() => load(sessionId))
+  const [runs, setRuns] = useState<Runs>(() => (readStored('wod', sessionId) as Runs | null) ?? {})
   const [now, setNow] = useState(() => Date.now())
   const runsRef = useRef(runs)
   const onEndRef = useRef(onEnd)
@@ -59,10 +50,7 @@ export function useWodClock(sessionId: string, blocks: readonly CoachBlock[], on
     runsRef.current = next
     setRuns(next)
     setNow(Date.now())
-    try {
-      if (Object.keys(next).length > 0) localStorage.setItem(storageKey(sessionId), JSON.stringify(next))
-      else localStorage.removeItem(storageKey(sessionId))
-    } catch { /* private mode */ }
+    writeStored('wod', sessionId, next)
   }, [sessionId])
 
   const blockOf = useCallback((group: string | null) => blocks.find((b) => b.format && b.group === group) ?? null, [blocks])
@@ -165,8 +153,7 @@ export function useWodClock(sessionId: string, blocks: readonly CoachBlock[], on
   }, [blockOf, save])
 
   const clear = useCallback((group: string) => save(without(runsRef.current, group)), [save])
-  const clearAll = useCallback(() => save({}), [save])
   const runOf = useCallback((group: string | null) => (group ? runs[group] ?? null : null), [runs])
 
-  return { block, view, paused, runOf, start, startNow, markRound, undoRound, pause, resume, finish, reopen, clear, clearAll }
+  return { block, view, paused, runOf, start, startNow, markRound, undoRound, pause, resume, finish, reopen, clear }
 }

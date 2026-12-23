@@ -52,9 +52,10 @@
     "following": "Följer",
     "followingSheet": "Du följer",
     "open": "Öppna {{name}}",
+    "resumeAria": "Återuppta {{name}}",
     "showContent": "Visa innehåll",
     "showContentAria": "Visa innehållet i {{name}}",
-    "unfollowLead": "Programmet ligger kvar i ditt utrymme under Mina, och du kan följa det igen."
+    "unfollowLead": "Pausar du ligger din plats kvar. Programmet finns alltid under Mina."
   },
   "rating": {
     "aria_one": "Betyg {{average}} av 5, {{count}} betyg",

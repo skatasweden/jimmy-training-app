@@ -70,6 +70,52 @@ describe('favorites', () => {
     expect((await api('DELETE', `/api/favorites/${orgId}/${passA}`, svc)).status).toBe(403)
   })
 
+  it('programs: a star on your own or a public one (idempotent), listed by name with what the program is; one that is no longer public or was deleted drops out', async () => {
+    const outside = (await createOrgAs(owner, 'Fav Utsida')).id
+    try {
+      const mk = async (org: string, name: string, visibility = 'private') => {
+        const id = (await json<{ id: string }>(await api('POST', `/api/programs/${org}`, owner.token, { name, days: [{ workout_id: null }] }))).id
+        if (visibility === 'public') expect((await api('PATCH', `/api/programs/${org}/${id}`, owner.token, { visibility })).status).toBe(200)
+        return id
+      }
+      const mine = await mk(orgId, 'Ö mitt eget')
+      const pub = await mk(outside, 'Allas', 'public')
+      const secret = await mk(outside, 'Hemligt')
+      const list = async (token = alva.token) => json<Array<{ program_id: string; created_at: string; own: boolean; program: { id: string; name: string; day_count: number; creator: { org_id: string }; rating: { count: number } } }>>(await api('GET', `/api/favorites/${orgId}/programs`, token))
+      const star = (id: string, method: 'PUT' | 'DELETE' = 'PUT') => api(method, `/api/favorites/${orgId}/programs/${id}`, alva.token)
+      expect(await list()).toEqual([])
+      const p = await star(mine)
+      expect(p.status).toBe(200)
+      expect(await json(p)).toEqual({ program_id: mine, favorite: true })
+      expect((await star(mine)).status).toBe(200) // idempotent
+      expect((await star(pub)).status).toBe(200)
+      const both = await list()
+      expect(both.map((f) => [f.program_id, f.own, f.program.name])).toEqual([[pub, false, 'Allas'], [mine, true, 'Ö mitt eget']])
+      expect(both[0].program).toMatchObject({ id: pub, day_count: 1, creator: { org_id: outside }, rating: { count: 0 } })
+      expect(both[0].created_at).toBeTruthy()
+      expect(await list(owner.token)).toEqual([]) // each person their own
+      // not somebody's private program, not one that is missing
+      for (const id of [secret, NIL, 'not-a-uuid']) expect((await star(id)).status, id).toBe(404)
+      // no longer public → out of the list, and the star can still be removed; public again → back
+      expect((await api('PATCH', `/api/programs/${outside}/${pub}`, owner.token, { visibility: 'private' })).status).toBe(200)
+      expect((await list()).map((f) => f.program_id)).toEqual([mine])
+      expect((await star(pub)).status).toBe(404)
+      expect((await api('PATCH', `/api/programs/${outside}/${pub}`, owner.token, { visibility: 'public' })).status).toBe(200)
+      expect((await list()).map((f) => f.program_id)).toEqual([pub, mine])
+      const d = await star(pub, 'DELETE')
+      expect(d.status).toBe(200)
+      expect(await json(d)).toEqual({ program_id: pub, favorite: false })
+      expect((await star(pub, 'DELETE')).status).toBe(200) // idempotent
+      expect((await star('not-a-uuid', 'DELETE')).status).toBe(404)
+      expect((await api('DELETE', `/api/programs/${orgId}/${mine}`, owner.token)).status).toBe(204)
+      expect(await list()).toEqual([])
+      const svc = env.SUPABASE_SERVICE_KEY
+      for (const [method, path] of [['GET', ''], ['PUT', `/${pub}`], ['DELETE', `/${pub}`]] as const) expect((await api(method, `/api/favorites/${orgId}/programs${path}`, svc)).status).toBe(403)
+    } finally {
+      await deleteOrg(outside)
+    }
+  })
+
   it('a favourite starts as an ad hoc session (no assignment, no program); the DB guard refuses a cross-org row; the org cascade removes favourites', async () => {
     const s = await api('POST', `/api/sessions/${orgId}`, alva.token, { workout_id: passA })
     expect(s.status).toBe(201)

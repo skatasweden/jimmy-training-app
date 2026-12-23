@@ -67,7 +67,14 @@ export interface Assignment {
   athlete: { user_id: string; display_name: string }
   plan_version: number
   plan: Plan | null
+  /** When the current pause began; null unless it is paused. */
+  paused_at?: string | null
+  /** On the answer of follow / resume: the programs that were paused to make room (one program at a time). */
+  paused_assignments?: PausedAssignment[]
+  /** On the answer of cancel / complete: a session of the program that is still in progress. */
+  open_session_id?: string | null
 }
+export interface PausedAssignment { id: string; program_id: string; program_name: string }
 
 export interface AssignmentFilters {
   athlete_user_id?: string
@@ -146,11 +153,11 @@ export function useCreateAssignment(orgId: string) {
   })
 }
 
-/** Any member follows a program themselves ("Följ program"). */
+/** Follow a program of your own space. The server picks the start day and pauses the program that was active. */
 export function useSelfAssign(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: { program_id: string; start_date?: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/self?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
+    mutationFn: (input: { program_id: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/self?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
       invalidateAll(qc, orgId)

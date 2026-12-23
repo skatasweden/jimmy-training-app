@@ -38,21 +38,26 @@ async function displayNames(supabase: SupabaseClient, userIds: string[]): Promis
   return out
 }
 
-/** The (position, outcome) pairs of many sessions in ONE query — the summary needs distinct positions. */
+/** PostgREST answers at most 1000 rows (supabase/config.toml max_rows), so logs of many sessions are read in pages. */
+const LOG_PAGE = 1000
+
+/** The (position, outcome) pairs of many sessions — the summary needs distinct positions. */
 async function outcomesBySession(supabase: SupabaseClient, sessionIds: string[]): Promise<Map<string, Array<{ position: number; outcome: SetLogRecord['outcome'] }>> | null> {
   const out = new Map<string, Array<{ position: number; outcome: SetLogRecord['outcome'] }>>()
   if (sessionIds.length === 0) return out
-  const { data, error } = await supabase.from('set_logs').select('session_id, position, outcome').in('session_id', sessionIds)
-  if (error) {
-    console.error('[session] logs summary failed', error.message)
-    return null
+  for (let from = 0; ; from += LOG_PAGE) {
+    const { data, error } = await supabase.from('set_logs').select('session_id, position, outcome').in('session_id', sessionIds).order('id').range(from, from + LOG_PAGE - 1)
+    if (error) {
+      console.error('[session] logs summary failed', error.message)
+      return null
+    }
+    for (const l of (data ?? []) as Array<{ session_id: string; position: number; outcome: SetLogRecord['outcome'] }>) {
+      const list = out.get(l.session_id) ?? []
+      list.push({ position: l.position, outcome: l.outcome })
+      out.set(l.session_id, list)
+    }
+    if ((data ?? []).length < LOG_PAGE) return out
   }
-  for (const l of (data ?? []) as Array<{ session_id: string; position: number; outcome: SetLogRecord['outcome'] }>) {
-    const list = out.get(l.session_id) ?? []
-    list.push({ position: l.position, outcome: l.outcome })
-    out.set(l.session_id, list)
-  }
-  return out
 }
 
 /**
@@ -70,7 +75,8 @@ export async function listSessions(supabase: SupabaseClient, orgId: string, filt
   if (filters.from) query = query.gte('started_at', filters.from)
   if (filters.to) query = query.lte('started_at', filters.to)
   const offset = filters.offset ?? 0
-  const { data, error } = await query.order('started_at', { ascending: false }).range(offset, offset + filters.limit - 1)
+  // the id settles sessions that start at the same moment (two imported on one day), so pages never overlap
+  const { data, error } = await query.order('started_at', { ascending: false }).order('id').range(offset, offset + filters.limit - 1)
   if (error) {
     console.error('[session] list failed', error.message)
     return null
@@ -125,14 +131,13 @@ export async function readSession(supabase: SupabaseClient, orgId: string, sessi
 
 /** How far back "last time" looks: the athlete's latest completed sessions before this one. */
 const PREVIOUS_SESSIONS = 30
-/** PostgREST answers at most 1000 rows (supabase/config.toml max_rows), so the logs are read in pages. */
-const PREVIOUS_PAGE = 1000
 /** A ceiling on the paged read: 30 sessions × 300 sets is far beyond any real history. */
 const PREVIOUS_MAX_PAGES = 10
 
 interface PreviousLogRow {
   session_id: string
   exercise_id: string
+  position: number
   reps: number | null
   weight_kg: number | string | null
   time_s: number | null
@@ -146,10 +151,12 @@ interface PreviousLogRow {
  * PREVIOUS_SESSIONS completed sessions, then their logs of these exercises — in pages, on a stable
  * order (one unpaged read was cut at 1000 rows, which dropped the exercises late in the workout
  * and could leave half a session's sets). The session a correction replaces is not "last time".
- * A DB error answers nothing (a quiet line, not a gate).
+ * An exercise in several rows today that was in as many rows then also gets `by_row`: the first
+ * row the sets of the first one, and so on. A DB error answers nothing (a quiet line, not a gate).
  */
 export async function readPrevious(supabase: SupabaseClient, orgId: string, row: Pick<SessionRowRecord, 'prescription_snapshot' | 'row_swaps' | 'athlete_user_id' | 'started_at' | 'corrects_session_id'>): Promise<Record<string, PreviousSets>> {
-  const exerciseIds = [...new Set(sessionSnapshot(row).rows.map((r) => r.exercise_id))]
+  const today = sessionSnapshot(row).rows
+  const exerciseIds = [...new Set(today.map((r) => r.exercise_id))]
   if (exerciseIds.length === 0) return {}
   let sessionsQuery = supabase
     .from('workout_sessions')
@@ -178,22 +185,31 @@ export async function readPrevious(supabase: SupabaseClient, orgId: string, row:
       .order('session_id')
       .order('position')
       .order('set_number')
-      .range(page * PREVIOUS_PAGE, (page + 1) * PREVIOUS_PAGE - 1)
+      .range(page * LOG_PAGE, (page + 1) * LOG_PAGE - 1)
     if (error || !data) {
       if (error) console.error('[session] previous logs read failed', error.message)
       return {}
     }
     logs.push(...(data as unknown as PreviousLogRow[]))
-    if (data.length < PREVIOUS_PAGE) break
+    if (data.length < LOG_PAGE) break
   }
   const out: Record<string, PreviousSets> = {}
+  const positions = new Map<string, number[]>() // per exercise, the row each of its sets was in
   for (const l of logs) {
     const date = completedAt.get(l.session_id)
     if (!date) continue
     const cur = out[l.exercise_id]
     if (cur && cur.session_id !== l.session_id && cur.date >= date) continue // an older session than the one already kept
-    const entry = cur && cur.session_id === l.session_id ? cur : (out[l.exercise_id] = { session_id: l.session_id, date, sets: [] })
+    const same = cur && cur.session_id === l.session_id
+    const entry = same ? cur : (out[l.exercise_id] = { session_id: l.session_id, date, sets: [] })
+    positions.set(l.exercise_id, [...(same ? positions.get(l.exercise_id)! : []), l.position])
     entry.sets.push({ reps: l.reps ?? null, weight_kg: l.weight_kg === null ? null : Number(l.weight_kg), time_s: l.time_s ?? null, distance_m: l.distance_m ?? null, calories: l.calories ?? null })
+  }
+  for (const [exerciseId, entry] of Object.entries(out)) {
+    const at = positions.get(exerciseId)!
+    const then = [...new Set(at)] // in row order: the logs were read by position
+    const now = today.filter((r) => r.exercise_id === exerciseId)
+    if (now.length > 1 && now.length === then.length) entry.by_row = Object.fromEntries(now.map((r, i) => [String(r.position), entry.sets.filter((_, n) => at[n] === then[i])]))
   }
   return out
 }

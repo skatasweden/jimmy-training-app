@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import i18n from '../../locales'
-import type { Session } from '@/hooks/useSessions'
+import type { Session, SetLog } from '@/hooks/useSessions'
+import type { Prescription } from '@/hooks/useWorkouts'
 import { SessionRecord } from './SessionRecord'
 
 const session = (over: Partial<Session> = {}): Session => ({
@@ -26,6 +27,73 @@ const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 } as Session)
 
+const log = (set_number: number, over: Partial<SetLog> = {}): SetLog => ({
+  id: `l${over.position ?? 0}-${set_number}`, exercise_id: 'ex1', workout_exercise_id: 'we1', position: 0, set_number, outcome: 'done',
+  reps: null, weight_kg: null, time_s: null, distance_m: null, calories: null, rpe: null, rir: null, adjustment_note: null, prescribed: null, logged_at: '', ...over,
+})
+
+/** What the person really did, set by set — also when it all went as planned (bug 49). */
+describe('SessionRecord — the sets that were done', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  const base = session()
+  const done = (prescription: Prescription, logs: SetLog[], outcome: 'done' | 'adjusted' = 'done') => session({
+    snapshot: { ...base.snapshot, rows: [{ ...base.snapshot.rows[0]!, prescription }] }, logs,
+    progress: [{ position: 0, sets_planned: prescription.sets.length, sets_logged: logs.length, outcome }],
+  })
+  const three = (set: Prescription['sets'][number]): Prescription => ({ sets: [set, set, set] })
+  const lines = () => within(screen.getByTestId('record-sets')).getAllByRole('listitem').map((li) => li.textContent)
+
+  it('kilos left empty in the plan: a row that is "Klar" still says what was lifted, equal sets on one line', () => {
+    render(<SessionRecord session={done(three({ reps: 8, load: { kind: 'free' } }), [1, 2, 3].map((n) => log(n, { reps: 8, weight_kg: 60 })))} />)
+    expect(screen.getByText('Klar')).toBeTruthy()
+    expect(lines()).toEqual(['Set 1–3 8 × 60 kg'])
+  })
+
+  it('sets that differ get a line each, the numbers written the Swedish way, with RPE and RIR', () => {
+    render(<SessionRecord session={done(three({ reps_range: { min: 8, max: 12 }, load: { kind: 'free' } }), [
+      log(1, { reps: 12, weight_kg: 60 }), log(2, { reps: 11, weight_kg: 62.5, rpe: 8.5 }), log(3, { reps: 11, weight_kg: 62.5, rpe: 8.5, rir: 1 }),
+    ])} />)
+    expect(lines()).toEqual(['Set 1 12 × 60 kg', 'Set 2 11 × 62,5 kg · RPE 8,5', 'Set 3 11 × 62,5 kg · RPE 8,5 · RIR 1'])
+  })
+
+  it('a changed row: the skipped set says so, minutes read as minutes', () => {
+    render(<SessionRecord session={done(three({ time_s: 1200, load: { kind: 'zone', value: 2 } }), [
+      log(1, { time_s: 1500, outcome: 'adjusted' }), log(2, { time_s: 1200 }), log(3, { outcome: 'skipped' }),
+    ], 'adjusted')} />)
+    expect(lines()).toEqual(['Set 1 25 min', 'Set 2 20 min', 'Set 3 Hoppade över'])
+  })
+
+  it('only reps: they are called reps', () => {
+    render(<SessionRecord session={done({ sets: [{ reps: 5, max: 'reps', load: { kind: 'bodyweight' } }] }, [log(1, { reps: 12 })])} />)
+    expect(lines()).toEqual(['Set 1 12 reps'])
+  })
+
+  it('intervals done exactly as planned are not listed one by one: the plan line already says them', () => {
+    const bout = [{ time_s: 300, load: { kind: 'zone' as const, value: 2 } }, { time_s: 30, load: { kind: 'zone' as const, value: 4 } }]
+    render(<SessionRecord session={done({ sets: [...bout, ...bout] }, [300, 30, 300, 30].map((time_s, i) => log(i + 1, { time_s })))} />)
+    expect(screen.getByText('Klar')).toBeTruthy()
+    expect(screen.queryByTestId('record-sets')).toBeNull()
+  })
+
+  it('a superset is one group: its rounds and rests, what was done under each exercise', () => {
+    const row = (position: number, name: string, rest_s: number) => ({ ...base.snapshot.rows[0]!, position, exercise_id: `ex${position}`, exercise: { ...base.snapshot.rows[0]!.exercise, id: `ex${position}`, name }, superset_group: 'A', prescription: { ...three({ reps: 3, load: { kind: 'free' } }), rest_s } })
+    render(<SessionRecord session={session({
+      snapshot: { ...base.snapshot, rows: [row(0, 'Frontböj', 0), row(1, 'Knäböj', 60)] },
+      logs: [...[1, 2, 3].map((n) => log(n, { reps: 3, weight_kg: 80 })), ...[1, 2, 3].map((n) => log(n, { position: 1, reps: 3, weight_kg: n < 3 ? 100 : 105 }))],
+      progress: [0, 1].map((position) => ({ position, sets_planned: 3, sets_logged: 3, outcome: 'done' as const })),
+    })} />)
+    const group = within(screen.getByTestId('record-superset'))
+    expect(group.getByText('Superset · 3 varv')).toBeTruthy()
+    expect(group.getAllByTestId('block-rest').map((li) => li.textContent)).toEqual(['direkt till', 'vila 60 s efter varvet'])
+    expect(group.getAllByTestId('record-sets').map((ul) => within(ul).getAllByRole('listitem').map((li) => li.textContent))).toEqual([['Set 1–3 3 × 80 kg'], ['Set 1–2 3 × 100 kg', 'Set 3 3 × 105 kg']])
+  })
+
+  it("shows the coach's note on the exercise (bug 54)", () => {
+    render(<SessionRecord session={done({ ...three({ reps: 5, load: { kind: 'free' } }), notes: 'Pausa 2 s i botten' }, [])} />)
+    expect(screen.getByText('Pausa 2 s i botten')).toBeTruthy()
+  })
+})
+
 describe('SessionRecord — a block with a clock', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv') })
   const base = session()
@@ -49,6 +117,41 @@ describe('SessionRecord — a block with a clock', () => {
   it('without a result it says so — never a time of zero', () => {
     render(<SessionRecord session={wod({ progress: [0, 1, 2].map((position) => ({ position, sets_planned: 1, sets_logged: 0, outcome: 'skipped' as const })) })} />)
     expect(screen.getByTestId('record-score').textContent).toBe(i18n.t('sessions:verdict.skipped'))
+  })
+
+  describe('the kilos that were used (bug 52)', () => {
+    const withLoad = (load: Prescription['sets'][number]['load'], women: { kg: number } | undefined, logs: SetLog[], variant?: 'men' | 'women') => {
+      const row = { ...ex(1, 'Marklyft', 'A'), prescription: { sets: [{ reps: 10, load, ...(women ? { women } : {}) }] } }
+      return wod({
+        snapshot: { ...base.snapshot, rows: [row], blocks: { A: { format: 'for_time', time_cap_s: 600 } } }, logs,
+        progress: [{ position: 1, sets_planned: 1, sets_logged: logs.length, outcome: 'done' }],
+        block_results: { A: { time_s: 452, ...(variant ? { variant } : {}) } },
+      })
+    }
+    const used = () => screen.queryByTestId('record-weight')?.textContent ?? null
+    const at = (n: number, weight_kg: number | null, load: Prescription['sets'][number]['load'], over: Partial<SetLog> = {}) => log(n, { position: 1, reps: 10, weight_kg, prescribed: { reps: 10, load }, ...over })
+
+    it('any weight in the plan: the one that was used is said', () => {
+      const free = { kind: 'free' as const, text: 'valfri vikt' }
+      render(<SessionRecord session={withLoad(free, undefined, [at(1, 24, free), at(2, 24, free)])} />)
+      expect(used()).toBe('Vikten blev 24 kg')
+    })
+
+    it('another weight than the planned one, changed on the way: each one once; a skipped set says nothing', () => {
+      const kg = { kind: 'kg' as const, value: 43 }
+      render(<SessionRecord session={withLoad(kg, undefined, [at(1, 35, kg), at(2, 35, kg), at(3, 37.5, kg), at(4, null, kg, { outcome: 'skipped' })])} />)
+      expect(used()).toBe('Vikten blev 35/37,5 kg')
+    })
+
+    it('exactly the planned kilos are not said twice — but a pair is, when nobody said which', () => {
+      const kg = { kind: 'kg' as const, value: 43 }
+      const { unmount } = render(<SessionRecord session={withLoad(kg, undefined, [at(1, 43, kg)])} />)
+      expect(used()).toBeNull()
+      unmount()
+      const pair = { prescribed: { reps: 10, load: kg, women: { kg: 30 } } }
+      render(<SessionRecord session={withLoad(kg, { kg: 30 }, [at(1, 43, kg, pair)])} />)
+      expect(used()).toBe('Vikten blev 43 kg')
+    })
   })
 })
 

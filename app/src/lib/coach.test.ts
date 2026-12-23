@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TFunction } from 'i18next'
 import i18n from '../locales'
-import { chained, formatClock, formatDuration, formatNumber, guideChips, kgBasis, levelWord, loggedText, previousText, setFields, setKey, startingValues, targetOnly, targetText } from './coach'
+import { chained, comingText, formatClock, formatDuration, formatNumber, guideChips, kgBasis, levelWord, loggedText, previousText, setFields, setKey, startingValues, targetOnly, targetText } from './coach'
 import type { CoachStep, SetLog, SnapshotRow, StepGuide } from '@/hooks/useSessions'
 
 const t = i18n.getFixedT('sv') as TFunction
@@ -38,6 +38,23 @@ describe('coach presentation helpers', () => {
     expect(loggedText(log({ reps: null, weight_kg: null, time_s: 200 }), t, 'sv')).toBe('3:20 min')
   })
 
+  it('targetText says how hard the set should feel, when that is not the load itself', () => {
+    expect(targetText({ reps: 5, load: { kind: 'kg', value: 80 }, rpe: 8 }, t)).toBe('5 × 80 kg · RPE 8')
+    expect(targetText({ reps: 5, load: { kind: 'free' }, rir: 2 }, t)).toBe('5 · RIR 2')
+    expect(targetText({ reps: 5, load: { kind: 'rpe', value: 8 } }, t).match(/RPE/g)).toHaveLength(1)
+  })
+
+  it('comingText: short enough to stand beside others, with the kilos the person will lift', async () => {
+    await i18n.changeLanguage('sv')
+    const pct = row({ prescription: { sets: [{ reps: 5, load: { kind: 'percent_rm', value: 80 }, rpe: 8 }, { reps: 5, load: { kind: 'percent_rm', value: 80 }, rpe: 8 }] } })
+    const at = (r: SnapshotRow, set_number: number, kg: number | null = null) => step({ set_number, set: r.prescription.sets[set_number - 1], work_s: null, guide: kg === null ? null : { zone: null, level: null, kg, watts: null, bpm: null, pace_s_per_km: null, rpe: null, from: {} } })
+    expect(comingText(pct, at(pct, 1), [], null, t)).toBe('5 × 80 % av 1RM')
+    expect(comingText(pct, at(pct, 1, 92.5), [], null, t)).toBe('5 × 92,5 kg')
+    expect(comingText(pct, at(pct, 2, 92.5), [log({ weight_kg: 90 })], null, t)).toBe('5 × 90 kg') // what was on the bar the round before
+    const free = row({ prescription: { sets: [{ reps: 5, load: { kind: 'free' } }] } })
+    expect(comingText(free, at(free, 1), [], null, t)).toBe('5 reps')
+  })
+
   it('setFields follows the set (or the first set) and the exercise load type', () => {
     expect(setFields(row(), row().prescription.sets[0])).toEqual(['reps', 'weight_kg'])
     expect(setFields(row({ exercise: { id: 'ex', name: 'Utfall', load_type: 'bodyweight', movement_pattern: 'squat' } }), { reps: 10, load: { kind: 'bodyweight' } })).toEqual(['reps'])
@@ -62,6 +79,21 @@ describe('coach presentation helpers', () => {
     expect(startingValues(hold, 2, [log({ set_number: 1, reps: null, weight_kg: null, time_s: 12, outcome: 'adjusted' })]).time_s).toBe(45)
     // an extra set (beyond the plan) starts from the last one
     expect(startingValues(row(), 4, [log({ set_number: 3, reps: 3, weight_kg: 90 })])).toMatchObject({ reps: 3, weight_kg: 90 })
+  })
+
+  it('startingValues after a swap: the old exercise\'s kilos and reps do not come along, nor the plan\'s kilos written for it', () => {
+    const planned = row().exercise
+    const goblet = { id: 'gob', name: 'Goblet squat', load_type: 'weight', movement_pattern: 'squat' }
+    const pct = { reps: 5, load: { kind: 'percent_rm' as const, value: 80 } }
+    const swapped = (sets: SnapshotRow['prescription']['sets']) => row({ exercise_id: 'gob', exercise: goblet, swapped_from: planned, prescription: { sets } })
+    const before = [log({ set_number: 1, reps: 4, weight_kg: 100 }), log({ set_number: 2, reps: 4, weight_kg: 100 })]
+    expect(startingValues(swapped([pct, pct, pct]), 3, before)).toEqual({ reps: 5 })
+    expect(startingValues(swapped([pct, pct, pct]), 3, before, 30)).toEqual({ reps: 5, weight_kg: 30 })
+    expect(startingValues(swapped(row().prescription.sets), 2, before.slice(0, 1))).toEqual({ reps: 5 })
+    expect(startingValues(swapped([pct, pct]), 3, before).weight_kg).toBeUndefined() // an extra set
+    // what was done with the new one does come along, and a logged set shows what was logged
+    expect(startingValues(swapped([pct, pct, pct]), 3, [log({ set_number: 2, exercise_id: 'gob', weight_kg: 24 })])).toMatchObject({ weight_kg: 24 })
+    expect(startingValues(swapped([pct, pct, pct]), 2, before)).toMatchObject({ reps: 4, weight_kg: 100 })
   })
 
   it('a share of a max starts the kilos on the number the server worked out; a typed weight still wins; a % load always has a kilo field', () => {
@@ -98,6 +130,8 @@ describe('coach presentation helpers', () => {
     expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: entered }), t, 'sv')).toEqual(['95 kg'])
     expect(guideChips(step({ set: { reps: 5, load: { kind: 'percent_rm', value: 80 } }, guide: guide({ kg: 92.5 }) }), t, 'en')).toEqual(['92.5 kg'])
     expect(kgBasis(entered, t, 'sv')).toBe('Ditt max 120 kg')
+    // a lighter start: the number is a lowered max, so it is never called "Ditt max"
+    expect(kgBasis(guide({ kg: 80, from: { one_rm_kg: { value: 100, source: 'entered', lighter_start: true } } }), t, 'sv')).toBe('Lättare start, räknat på 100 kg')
     expect(kgBasis(guide({ kg: 92.5, from: { one_rm_kg: { value: 116.5, source: 'estimated' } } }), t, 'sv')).toBe('Beräknat max 116,5 kg')
     expect(kgBasis(guide({ kg: 77.5, from: { top_set_kg: { value: 90, source: 'logged' }, one_rm_kg: { value: 120, source: 'entered' } } }), t, 'sv')).toBe('Toppset 90 kg')
     // no guide → nothing at all

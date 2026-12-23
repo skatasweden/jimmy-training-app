@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -75,7 +75,7 @@ function EditProgram({ programId }: { programId: string }) {
   const { t } = useTranslation(['programs', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const program = useProgram(orgId, programId)
+  const program = useProgram(orgId, programId, { fresh: true })
 
   if (program.isLoading) return <p className="text-[0.85rem] text-muted">{t('common:loading')}</p>
   if (!program.data) {
@@ -89,10 +89,14 @@ function EditProgram({ programId }: { programId: string }) {
       </>
     )
   }
-  return <EditLoaded key={program.data.id} program={program.data} />
+  return <EditLoaded key={program.data.id} program={program.data} reload={async () => (await program.refetch({ throwOnError: true })).data!} />
 }
 
-export function EditLoaded({ program }: { program: Program }) {
+/** What the server has, to tell a change made somewhere else (an AI, another device) from the answer to our own save. */
+const metaOf = (p: Program) => JSON.stringify(toProgramInput(valuesFromProgram(p)))
+const daysOf = (p: Program) => JSON.stringify(p.days.map(draftFromDay))
+
+function EditLoaded({ program, reload }: { program: Program; reload: () => Promise<Program> }) {
   const { t } = useTranslation(['programs', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
@@ -111,8 +115,12 @@ export function EditLoaded({ program }: { program: Program }) {
 
   const [values, setValues] = useState<ProgramFormValues>(() => valuesFromProgram(program))
   const [drafts, setDrafts] = useState<DayDraft[]>(() => program.days.map(draftFromDay))
-  const [error, setError] = useState<ProgramFieldError | null>(null)
-  const [dayErrors, setDayErrors] = useState<Record<string, string>>({})
+  const error = validateProgramValues(values, t, maxPlannedWeek(drafts))
+  const dayErrors: Record<string, string> = {}
+  for (const d of drafts) {
+    const k = validateDayDraft(d)
+    if (k) dayErrors[d.key] = t(`programs:errors.${k}`)
+  }
   const [confirming, setConfirming] = useState(false)
   const [menu, setMenu] = useState(false)
   const [shareConfirm, setShareConfirm] = useState(false)
@@ -128,6 +136,8 @@ export function EditLoaded({ program }: { program: Program }) {
   // serializes from live refs. The days engine flushes the meta FIRST so "add a week, plan into
   // it" keeps its meta-before-days ordering. `suspendedRef` silences the exit flush after delete.
   const suspendedRef = useRef(false)
+  const seenMeta = useRef(metaOf(program))
+  const seenDays = useRef(daysOf(program))
   const valuesRef = useRef(values)
   const draftsRef = useRef(drafts)
   const metaSave = useAutosave<ProgramInput>({
@@ -136,53 +146,77 @@ export function EditLoaded({ program }: { program: Program }) {
       if (validateProgramValues(valuesRef.current, t, maxPlannedWeek(draftsRef.current))) return null
       return toProgramInput(valuesRef.current)
     },
-    save: async (input) => { await update.mutateAsync(input) },
+    save: async (input) => { seenMeta.current = metaOf(await update.mutateAsync(input)) },
     initial: toProgramInput(valuesFromProgram(program)),
   })
-  const sentKeysRef = useRef<string[]>([])
   const daysSave = useAutosave<ProgramDayInput[]>({
     serialize: () => {
       if (suspendedRef.current) return null
       const ds = draftsRef.current
       for (const d of ds) if (validateDayDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
       return ds.map(dayFromDraft)
     },
     save: async (days) => {
+      // What `days` was made of: edits made from here on are not in the answer. New days get their
+      // ids from the answer; a draft's `key` never changes, so an open sheet stays open.
+      const sent = draftsRef.current
       await metaSave.flush()
-      const p = await replaceDays.mutateAsync(days)
-      const keys = sentKeysRef.current
-      const adopt = (d: DayDraft): DayDraft => {
-        const i = keys.indexOf(d.key)
-        const sd = i >= 0 ? p.days[i] : undefined
-        return sd && !d.id ? { ...d, key: sd.id, id: sd.id } : d
+      try {
+        const p = await replaceDays.mutateAsync(days)
+        seenDays.current = daysOf(p)
+        // the answer comes by week and weekday, in our order inside a day (the sort is stable)
+        const answered = [...sent].sort((a, b) => (a.week_number ?? 0) - (b.week_number ?? 0) || (a.weekday ?? 0) - (b.weekday ?? 0))
+        const ids = new Map(answered.map((d, i) => [d.key, p.days[i]?.id]))
+        const adopt = (d: DayDraft): DayDraft => (d.id || !ids.get(d.key) ? d : { ...d, id: ids.get(d.key) })
+        daysSave.reseed(sent.map(adopt).map(dayFromDraft))
+        draftsRef.current = draftsRef.current.map(adopt)
+        setDrafts((prev) => prev.map(adopt))
+      } catch (err) {
+        // The days were replaced somewhere else: ours can never be saved again, so show the new ones and say so.
+        if (!(err instanceof ApiError && err.code === 'invalid_day_id')) throw err
+        takeDays(await reload())
+        setActionError(t('programs:editor.changedElsewhere'))
       }
-      draftsRef.current = draftsRef.current.map(adopt)
-      setDrafts((prev) => prev.map(adopt))
-      if (draftsRef.current.every((d) => !validateDayDraft(d))) daysSave.reseed(draftsRef.current.map(dayFromDraft))
     },
     delayMs: 2000,
     initial: program.days.map(draftFromDay).map(dayFromDraft),
   })
   const status = combineStatus(metaSave.status, daysSave.status)
+  // What stops the save, said at the top too: the day or the field may be far down the page.
+  const refused = daysSave.status === 'error' && replaceDays.error instanceof ApiError && replaceDays.error.code === 'invalid_workout'
+  const stopped = Object.values(dayErrors)[0] ?? error?.text ?? (refused ? t('programs:errors.invalidWorkout') : undefined)
+
+  function takeDays(p: Program) {
+    seenDays.current = daysOf(p)
+    const keys = new Map(draftsRef.current.map((d) => [d.id, d.key]))
+    draftsRef.current = p.days.map((d) => ({ ...draftFromDay(d), key: keys.get(d.id) ?? d.id }))
+    setDrafts(draftsRef.current)
+    daysSave.reseed(draftsRef.current.map(dayFromDraft))
+  }
+  // Changed somewhere else and read again (the page opened, the app shown): take it, unless there
+  // is something unsaved here.
+  useEffect(() => {
+    if (metaOf(program) !== seenMeta.current && metaSave.isClean()) {
+      seenMeta.current = metaOf(program)
+      valuesRef.current = valuesFromProgram(program)
+      setValues(valuesRef.current)
+      metaSave.reseed(toProgramInput(valuesRef.current))
+    }
+    if (daysOf(program) !== seenDays.current && daysSave.isClean()) takeDays(program)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new answer from the server counts
+  }, [program])
 
   function onValues(v: ProgramFormValues) {
     // A mode switch (only possible with zero days) resets the length to the default / nothing.
     if (v.schedule_mode !== values.schedule_mode) v = { ...v, length_weeks: v.schedule_mode === 'weekly' ? String(PROGRAM_LIMITS.lengthWeeksDefault) : '' }
     setValues(v)
     valuesRef.current = v
-    setError(validateProgramValues(v, t, maxPlannedWeek(draftsRef.current)))
     metaSave.schedule()
   }
   function onDrafts(next: DayDraft[], opts?: { structural?: boolean }) {
+    setActionError(null)
     setDrafts(next)
     draftsRef.current = next
-    const errs: Record<string, string> = {}
-    for (const d of next) {
-      const k = validateDayDraft(d)
-      if (k) errs[d.key] = t(`programs:errors.${k}`)
-    }
-    setDayErrors(errs)
     if (opts?.structural) void daysSave.flush()
     else daysSave.schedule()
   }
@@ -262,7 +296,7 @@ export function EditLoaded({ program }: { program: Program }) {
         status={<SaveStatusChip status={status} onRetry={flushAll} />}
         action={<button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label={t('build:menu.program')} className={QUIET_ICON} data-testid="editor-menu"><MoreIcon /></button>}
       />
-      {actionError ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError}</p> : null}
+      {actionError ?? stopped ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError ?? stopped}</p> : null}
 
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-8" noValidate>
         {daysEditor}
@@ -286,7 +320,6 @@ export function EditLoaded({ program }: { program: Program }) {
             </div>
           </SoftCard>
         </section>
-        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
 
       <section className="mt-8 space-y-3" aria-labelledby="pgShare">

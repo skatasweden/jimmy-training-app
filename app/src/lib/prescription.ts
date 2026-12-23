@@ -13,7 +13,7 @@ import i18n from '@/locales'
 import type { LoadType } from '@/hooks/useExercises'
 import { pickText, type TextTranslations } from '@/lib/content-name'
 import { formatNumber } from '@/lib/number'
-import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
+import { WORKOUT_LIMITS, levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
 export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m' | 'calories'
 export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m', 'calories']
@@ -55,9 +55,14 @@ export interface RowDraft {
   load_text_translations?: TextTranslations
   set_count: number
   uniform: boolean
-  /** Always `set_count` long; when `uniform`, index 0 is the template. */
+  /** At least `set_count` long (a lowered count keeps what the later sets held); when `uniform`, index 0 is the template. */
   sets: SetDraft[]
+  /** The row's rest: after every set without one of its own. */
   rest_s: string
+  /** Each set's own rest, '' = the row's; undefined = no set has one. Not part of `sets`: 3 equal sets may well rest differently. */
+  set_rests?: string[]
+  /** The rests are edited one per set ("Olika vila per set"), not as one value for all. */
+  rests_varied?: boolean
   tempo: string
   notes: string
   /** `notes` in other languages (written through the API) — kept as long as the note is. */
@@ -143,6 +148,26 @@ export function isExpressible(p: Prescription): boolean {
   })
 }
 
+/** What the row's ONE rest field shows: the value all its sets rest, wherever it is written. */
+export const sameRest = (d: Pick<RowDraft, 'rest_s' | 'set_rests'>): string => d.set_rests?.[0] || d.rest_s
+
+/** The sets' own rests as the draft keeps them — nothing when no set has one. */
+function restsOf(p: Prescription): Pick<RowDraft, 'set_rests' | 'rests_varied'> {
+  if (p.sets.every((s) => s.rest_s === undefined)) return {}
+  const varied = p.sets.some((s) => (s.rest_s ?? p.rest_s) !== (p.sets[0].rest_s ?? p.rest_s))
+  return { set_rests: p.sets.map((s) => str(s.rest_s)), ...(varied ? { rests_varied: true } : {}) }
+}
+
+/** Another number of sets: a new one is like the last, and a lowered count forgets nothing (the field is empty for a moment while a number is typed over). */
+export function withSetCount(d: RowDraft, n: number): RowDraft {
+  const grown = <T>(list: T[], copy: (x: T) => T) => (list.length >= n ? list : [...list, ...Array.from({ length: n - list.length }, () => copy(list[list.length - 1]))])
+  return {
+    ...d, set_count: n,
+    sets: grown(d.sets.length > 0 ? d.sets : [emptySet()], (s) => ({ ...s })),
+    ...(d.set_rests?.length ? { set_rests: grown(d.set_rests, (r) => r) } : {}),
+  }
+}
+
 export function draftFromRow(row: WorkoutRow): RowDraft {
   const p = row.prescription
   const first = p.sets[0]
@@ -164,6 +189,7 @@ export function draftFromRow(row: WorkoutRow): RowDraft {
     uniform,
     sets,
     rest_s: str(p.rest_s),
+    ...restsOf(p),
     tempo: p.tempo ?? '',
     notes: p.notes ?? '',
     ...(p.notes_translations ? { notes_translations: p.notes_translations } : {}),
@@ -201,20 +227,62 @@ export function effectiveSets(d: RowDraft): SetDraft[] {
   return d.sets.slice(0, d.set_count)
 }
 
-/** First error key (workouts:errors.*) or null. Every used set needs a target value; a range needs max ≥ min. */
-export function validateDraft(d: RowDraft): string | null {
-  if (d.raw) return null // stored as it is — the server already accepted it
-  if (d.set_count < 1) return 'setsRequired'
-  for (const s of effectiveSets(d)) {
+/** The server's own limits (server/workout/prescription.ts PRESCRIPTION_LIMITS), so a value it would refuse is said at its field — a refused save would only say that nothing was saved. */
+const TARGET_MAX: Record<TargetKind, number> = { reps: WORKOUT_LIMITS.repsMax, reps_range: WORKOUT_LIMITS.repsMax, time_s: WORKOUT_LIMITS.timeSMax, distance_m: WORKOUT_LIMITS.distanceMMax, calories: 9_999 }
+const TEMPO_RE = /^[0-9xX-]{1,12}$/
+
+/** Something is written and it is not a number that passes. An empty field is never wrong here. */
+const wrong = (s: string, ok: (n: number) => boolean): boolean => {
+  if (!s.trim()) return false
+  const n = num(s)
+  return n === undefined || !ok(n)
+}
+const within = (min: number, max: number) => (n: number) => n >= min && n <= max
+const isRpe = (n: number) => within(1, 10)(n) && Number.isInteger(n * 2)
+const isRir = (n: number) => within(0, WORKOUT_LIMITS.rirMax)(n) && Number.isInteger(n)
+const isRest = (n: number) => within(0, WORKOUT_LIMITS.restSMax)(Math.round(n))
+
+function loadPasses(kind: LoadKind): (n: number) => boolean {
+  switch (kind) {
+    case 'kg': return within(0, WORKOUT_LIMITS.kgMax)
+    case 'rpe': return isRpe
+    case 'rir': return isRir
+    case 'watts': return within(1, WORKOUT_LIMITS.wattsMax)
+    case 'percent_ftp': return within(1, WORKOUT_LIMITS.percentFtpMax)
+    default: return within(0, WORKOUT_LIMITS.percentMax)
+  }
+}
+
+/** What is wrong with a row: the word for it (workouts:errors.*) and, for a value of one set, which one (0-based; the template when uniform). */
+export interface DraftProblem { key: string; set?: number }
+
+/** The first thing the server would refuse in a row, or null. Every used set needs a target value; a range needs max ≥ min. */
+export function draftProblem(d: RowDraft): DraftProblem | null {
+  const restless = (d.set_rests ?? []).slice(0, d.set_count).findIndex((r) => wrong(r, isRest))
+  const rest = restless >= 0 ? { key: 'restInvalid', set: restless } : wrong(d.rest_s, isRest) ? { key: 'restInvalid' } : null
+  if (d.raw) return rest // the rest is stored as it is — the server already accepted it
+  if (d.set_count < 1) return { key: 'setsRequired' }
+  if (d.load_kind === 'percent_rm' && wrong(d.rm_reps, (n) => within(1, WORKOUT_LIMITS.rmRepsMax)(Math.round(n)))) return { key: 'rmInvalid' }
+  const sets = d.uniform ? d.sets.slice(0, 1) : effectiveSets(d)
+  for (const [set, s] of sets.entries()) {
     const v = int(s.value)
-    if (v === undefined || v < 1) return 'targetRequired'
+    if (v === undefined || v < 1) return { key: 'targetRequired', set }
+    if (v > TARGET_MAX[d.target_kind]) return { key: 'targetTooHigh', set }
     if (d.target_kind === 'reps_range') {
       const m = int(s.max)
-      if (m === undefined || m < v) return 'rangeInvalid'
+      if (m === undefined || m < v) return { key: 'rangeInvalid', set }
+      if (m > TARGET_MAX.reps_range) return { key: 'targetTooHigh', set }
     }
+    if (VALUE_LOAD_KINDS.includes(d.load_kind) && wrong(s.load, loadPasses(d.load_kind))) return { key: 'loadInvalid', set }
+    if (wrong(s.rpe, isRpe)) return { key: 'rpeInvalid', set }
+    if (wrong(s.rir, isRir)) return { key: 'rirInvalid', set }
   }
-  return null
+  if (rest) return rest
+  return d.tempo.trim() && !TEMPO_RE.test(d.tempo.trim()) ? { key: 'tempoInvalid' } : null
 }
+
+/** The word for the first problem of a row (workouts:errors.*), or null. */
+export const validateDraft = (d: RowDraft): string | null => draftProblem(d)?.key ?? null
 
 function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
   const load: SetTarget['load'] = { kind: d.load_kind }
@@ -231,9 +299,22 @@ function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
   return load
 }
 
+/** A row the editor cannot express with the draft's rests; the very same object while they are untouched. */
+function rawWithRests(p: Prescription, d: RowDraft): Prescription {
+  const row = int(d.rest_s)
+  const own = p.sets.map((_, i) => int(d.set_rests?.[i] ?? ''))
+  if (row === p.rest_s && p.sets.every((s, i) => s.rest_s === own[i])) return p
+  const { rest_s: _row, ...rest } = p
+  return {
+    ...rest,
+    sets: p.sets.map(({ rest_s: _own, ...s }, i) => (own[i] === undefined ? s : { ...s, rest_s: own[i] })),
+    ...(row === undefined ? {} : { rest_s: row }),
+  }
+}
+
 export function prescriptionFromDraft(d: RowDraft): Prescription {
-  if (d.raw) return d.raw
-  const sets: SetTarget[] = effectiveSets(d).map((s) => {
+  if (d.raw) return rawWithRests(d.raw, d)
+  const sets: SetTarget[] = effectiveSets(d).map((s, i) => {
     const set: SetTarget = { load: loadOf(d, s) }
     const v = int(s.value) ?? 1
     switch (d.target_kind) {
@@ -247,6 +328,8 @@ export function prescriptionFromDraft(d: RowDraft): Prescription {
     if (rpe !== undefined) set.rpe = rpe
     const rir = int(s.rir)
     if (rir !== undefined) set.rir = rir
+    const own = int(d.set_rests?.[i] ?? '')
+    if (own !== undefined) set.rest_s = own
     return set
   })
   const p: Prescription = { sets }
@@ -267,16 +350,13 @@ export function rowFromDraft(d: RowDraft): WorkoutRowInput {
   return row
 }
 
-/** Superset labels per row: rows sharing a group get "A1", "A2", …; others get null. Same order as the list. */
+/** The block letter as the server keys it: trimmed, upper case; null for a straight row. */
+export const blockLetter = (group: string | null | undefined): string | null => (group ?? '').trim().toUpperCase() || null
+
+/** Superset labels per row: rows sharing a letter get "A1", "A2", … in list order. A letter only one row has is no superset → null. */
 export function supersetLabels(groups: Array<string | null | undefined>): Array<string | null> {
-  const seen = new Map<string, number>()
-  return groups.map((g) => {
-    const key = (g ?? '').trim().toUpperCase()
-    if (!key) return null
-    const n = (seen.get(key) ?? 0) + 1
-    seen.set(key, n)
-    return `${key}${n}`
-  })
+  const letters = groups.map(blockLetter)
+  return letters.map((letter, i) => (letter && letters.filter((l) => l === letter).length > 1 ? `${letter}${letters.slice(0, i + 1).filter((l) => l === letter).length}` : null))
 }
 
 type T = (key: string, opts?: Record<string, unknown>) => string
@@ -357,8 +437,37 @@ export function summarizeTargets(p: Prescription, t: T): string {
   return repeat ? `${repeat.times} × (${repeat.block.join(' + ')})` : targets.join('/')
 }
 
-/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt) · utan vila". */
-export function summarizePrescription(p: Prescription, t: T): string {
+/** One value per set, or — when they repeat with the sets' own block — one round of them. */
+const onePeriod = <X,>(list: readonly X[], size: number | undefined): readonly X[] => (size && list.every((x, i) => x === list[i % size]) ? list.slice(0, size) : list)
+
+/**
+ * The rests of a row's sets in words: "vila 90 s", "vila 60/300 s" where they differ, "utan vila"
+ * when all go straight on; null when none is prescribed. A last set without a rest is left out.
+ */
+export function restText(rests: ReadonlyArray<number | null | undefined>, t: T, period?: number): string | null {
+  const list = typeof rests[rests.length - 1] === 'number' ? rests : rests.slice(0, -1)
+  if (!list.some((r) => typeof r === 'number')) return null
+  // rest 0 is "go straight on" (one bout runs into the next) — say that, not "vila 0 s"
+  if (list.every((r) => r === 0)) return t('workouts:summary.noRest')
+  return t('workouts:summary.rest', { n: list.every((r) => r === list[0]) ? list[0] : onePeriod(list, period).map((r) => r ?? '–').join('/') })
+}
+
+/** RPE, RIR and tempo: "RPE 8", "RPE –/–/10" (only the last set), "tempo 3-1-1-0". An effort that is the load itself is said there. */
+export function effortParts(p: Prescription, t: T, join: (values: string[]) => string = (v) => v.join('/')): string[] {
+  const said = (name: string, kind: LoadKind, values: Array<number | undefined>) => {
+    if (values.every((v) => v === undefined) || p.sets[0].load.kind === kind) return []
+    const words = values.map((v) => (v === undefined ? '–' : fmtValue(v)))
+    return [`${name} ${words.every((w) => w === words[0]) ? words[0] : join(words)}`]
+  }
+  return [
+    ...said('RPE', 'rpe', p.sets.map((s) => s.rpe)),
+    ...said('RIR', 'rir', p.sets.map((s) => s.rir)),
+    ...(p.tempo ? [t('workouts:summary.tempo', { tempo: p.tempo })] : []),
+  ]
+}
+
+/** One-line summary: "3 × 8 @ 80 kg · RIR 2 · vila 90 s"; varied sets → "8/8/6 @ 80/80/85 kg"; a repeating block → "6 × (5 min @ Lätt + 30 s @ Hårt) · utan vila". `rests` = the rest that is really played after each set, when the caller knows it (lib/superset.ts playedRests); else the prescribed ones. */
+export function summarizePrescription(p: Prescription, t: T, rests: ReadonlyArray<number | null | undefined> = p.sets?.map((s) => s.rest_s ?? p.rest_s) ?? []): string {
   if (!p.sets || p.sets.length === 0) return ''
   const targets = p.sets.map((s) => fmtTarget(s, t))
   const loads = p.sets.map((s) => fmtSetLoad(s, t))
@@ -383,12 +492,9 @@ export function summarizePrescription(p: Prescription, t: T): string {
       parts[0] += ` @ ${asOne.includes('0') ? asOne.replace('0', joined) : `${joined} ${asOne}`}`
     } else parts[0] += ` @ ${loads.map((l) => l ?? '–').join('/')}`
   }
-  const rpes = p.sets.map((s) => s.rpe).filter((x): x is number => x !== undefined)
-  const rirs = p.sets.map((s) => s.rir).filter((x): x is number => x !== undefined)
-  if (rpes.length > 0 && p.sets[0].load.kind !== 'rpe') parts.push(rpes.every((x) => x === rpes[0]) ? `RPE ${fmtValue(rpes[0])}` : `RPE ${rpes.map(fmtValue).join('/')}`)
-  if (rirs.length > 0 && p.sets[0].load.kind !== 'rir') parts.push(rirs.every((x) => x === rirs[0]) ? `RIR ${rirs[0]}` : `RIR ${rirs.join('/')}`)
-  if (p.tempo) parts.push(t('workouts:summary.tempo', { tempo: p.tempo }))
-  // rest 0 is "go straight on" (one bout runs into the next) — say that, not "vila 0 s"
-  if (p.rest_s !== undefined) parts.push(p.rest_s === 0 ? t('workouts:summary.noRest') : t('workouts:summary.rest', { n: p.rest_s }))
+  const period = repeat?.block.length
+  parts.push(...effortParts(p, t, (values) => onePeriod(values, period).join('/')))
+  const rest = restText(rests, t, period)
+  if (rest) parts.push(rest)
   return parts.join(' · ')
 }

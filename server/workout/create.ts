@@ -10,7 +10,7 @@ import { slugify, slugSuffix, SLUG_MAX } from '../lib/slug.js'
 import { WORKOUT_COLUMNS, toWorkoutDto, type WorkoutDto, type WorkoutRowRecord } from './shared.js'
 import { normalizeBlocks } from './blocks.js'
 import { normalizeRows, normalizeWorkoutInput, WRITABLE_FIELDS } from './validate.js'
-import { assertLiveExercises, replaceWorkoutRows } from './rows.js'
+import { checkLiveExercises, replaceWorkoutRows } from './rows.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -33,11 +33,12 @@ export async function createWorkout(
   // payload never leaves an empty workout behind. Client ids are refused (nothing exists yet).
   const rowsBody = b.rows === undefined || b.rows === null ? [] : b.rows
   const rows = normalizeRows(rowsBody)
-  if (!rows.ok) return { ok: false, status: 400, error: rows.error }
+  if (!rows.ok) return { ...rows, status: 400 }
   const blocks = normalizeBlocks(b.blocks, rows.value)
   if (!blocks.ok) return { ok: false, status: 400, error: blocks.error, message: blocks.message }
   if (rows.value.some((r) => r.id)) return { ok: false, status: 400, error: 'invalid_row_id' }
-  if (!(await assertLiveExercises(supabase, rows.value.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
+  const dead = await checkLiveExercises(supabase, rows.value)
+  if (dead) return dead
 
   const base = slugify(v.value.name, 'workout')
   let created: WorkoutRowRecord | null = null

@@ -4,6 +4,8 @@ import { effectiveOneRm, estimatesFromSets, suggestionFor, type LoggedSet } from
 import {
   ABILITY_METRICS, METRIC_SPECS, PERSON_METRICS, normalizeExerciseMaxInput, normalizeMetricInput, normalizeMetricValue,
 } from '../../server/ability/metrics'
+import { buildOnboarding } from '../../server/ability/onboarding'
+import type { AbilitiesDto } from '../../server/ability/read'
 import { levelOfZone, resolveZone, ZONE_LEVELS, ZONES, zoneOfLevel, zoneTable } from '../../server/ability/zones'
 
 /** server/ability/formulas.ts — Erik's four 1RM formulas. */
@@ -165,5 +167,26 @@ describe('ability metrics', () => {
     for (const from_set of [{ weight_kg: 100, reps: 13 }, { weight_kg: 100, reps: 0 }, { weight_kg: 0, reps: 5 }, { weight_kg: 100, reps: 5, formula: 'wathan' }, { weight_kg: 900, reps: 12 }, 'heavy']) {
       expect(normalizeExerciseMaxInput({ from_set }), JSON.stringify(from_set)).toEqual({ ok: false, error: 'invalid_from_set' })
     }
+  })
+})
+
+/** server/ability/onboarding.ts — what an AI is told about the numbers that are already there. */
+describe('onboarding', () => {
+  it('a max the logs only estimate is never called the max in use: the AI is told to have it approved and to save it', () => {
+    const estimated = { one_rm_kg: 116.5, formula: 'epley' as const, from: { weight_kg: 100, reps: 5, session_id: 's1', date: '2026-11-12T10:00:00Z' }, alternatives: { brzycki: 112.5, lombardi: 117.5, oconner: 112.5 } }
+    const abilities: AbilitiesDto = {
+      metrics: Object.fromEntries(PERSON_METRICS.map((m) => [m, null])) as AbilitiesDto['metrics'],
+      exercises: [{ exercise: { id: 'e1', name: 'Knäböj' }, entered: null, estimated, effective_one_rm_kg: 116.5, in_use_one_rm_kg: null, suggestion: { one_rm_kg: 116.5, reason: 'no_max_yet' } }],
+      zones: [],
+    }
+    const o = buildOnboarding(abilities)
+    const strength = o.questions.find((q) => q.id === 'strength')!
+    expect(strength).toMatchObject({ answered: false, current: [{ exercise: { id: 'e1' }, one_rm_kg: 116.5, source: 'estimated' }] })
+    const tips = strength.tips.join(' ')
+    expect(tips).not.toContain('used as it is')
+    expect(tips).toContain('It is NOT in use')
+    expect(tips).toContain('{ "one_rm_kg": <the number> }')
+    expect(o.then.join(' ')).toContain('in_use_one_rm_kg')
+    expect(o.then.join(' ')).not.toContain('effective_one_rm_kg')
   })
 })

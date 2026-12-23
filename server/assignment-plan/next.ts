@@ -6,7 +6,9 @@
  *   sequence — next = first planned non-optional item by position.
  *   weekly   — next = first planned non-optional item with scheduled_date ≤ date, else the
  *              earliest future one; phase 'upcoming' before the first date. A past, unplayed
- *              item is simply still next (no auto-skip — the product is non-nagging).
+ *              workout is simply still next (no auto-skip — the product is non-nagging); a rest day
+ *              from an earlier date is passed over, and is next only when nothing else is left. It
+ *              stays in `upcoming`: a reorder needs every planned id.
  *   optional_now — the optional (bonus) items to offer right now: weekly → the planned optional
  *              items dated inside the ISO week (Monday–Sunday) of `date`, plus any undated ones;
  *              sequence → every planned optional item. `optional` keeps the whole list.
@@ -72,7 +74,7 @@ export function computePlan(mode: ScheduleMode, planVersion: number, items: Plan
     .filter((i) => !i.is_optional)
     .sort((a, b) => (a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? '') || a.position - b.position)
   const due = required.filter((i) => (i.scheduled_date ?? '') <= date)
-  const next = due[0] ?? required[0] ?? null
+  const next = due.find((i) => i.workout !== null || i.scheduled_date === date) ?? required.find((i) => (i.scheduled_date ?? '') > date) ?? required[0] ?? null
   const phase: PlanPhase = !next ? 'ended' : due.length === 0 ? 'upcoming' : 'active'
   const weekStart = mondayOf(date)
   const weekEnd = addDays(weekStart, 6)

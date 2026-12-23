@@ -135,9 +135,30 @@ describe('assignment plan queue — routes + engines', () => {
     const otherProgram = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: `Other ${stamp}`, days: [{ workout_id: passA }] })).json()) as { id: string }).id
     const otherAssignment = (await (await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: otherProgram })).json()) as Dto
     const foreignItemId = (otherAssignment.plan?.next as ItemDto).id
+    // following the other program paused this one: stop it and go back
+    expect((await post(`/api/assignments/${orgId}/${otherAssignment.id}/cancel`, alva.token)).status).toBe(200)
+    expect((await post(`/api/assignments/${orgId}/${a.id}/resume`, alva.token)).status).toBe(200)
     const badItem = await post(`/api/assignments/${orgId}/${a.id}/plan/items`, alva.token, { workout_id: passB, after_item_id: foreignItemId })
     expect(badItem.status).toBe(400)
     expect(((await badItem.json()) as { error: string }).error).toBe('invalid_item')
+  })
+
+  it('a finished item never links a deleted session; restoring brings the link back; the workout can be put back right after it', async () => {
+    const prog = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: `Raderat ${stamp}`, days: [{ workout_id: passA }, { workout_id: passB }] })).json()) as { id: string }).id
+    const asg = (await (await post(`/api/assignments/${orgId}/self`, coach.token, { program_id: prog })).json()) as Dto
+    const item = asg.plan?.next as ItemDto
+    const session = ((await (await post(`/api/sessions/${orgId}`, coach.token, { assignment_id: asg.id, plan_item_id: item.id })).json()) as { id: string }).id
+    expect((await post(`/api/sessions/${orgId}/${session}/complete`, coach.token, {})).status).toBe(200)
+    const finished = async () => (await plan(asg.id, coach.token)).finished.find((i) => i.id === item.id)
+    expect(await finished()).toMatchObject({ status: 'done', session_id: session })
+    expect((await api('DELETE', `/api/sessions/${orgId}/${session}`, coach.token)).status).toBeLessThan(300)
+    expect(await finished()).toMatchObject({ status: 'done', session_id: null })
+    expect((await post(`/api/sessions/${orgId}/${session}/restore`, coach.token)).status).toBe(200)
+    expect(await finished()).toMatchObject({ status: 'done', session_id: session })
+    // "Lägg tillbaka i planen" = the same workout after the finished item: it is next again
+    const back = (await (await post(`/api/assignments/${orgId}/${asg.id}/plan/items`, coach.token, { workout_id: passA, after_item_id: item.id })).json()) as Dto
+    expect(back.plan?.next).toMatchObject({ workout: { id: passA }, source: 'coach' })
+    expect(back.plan?.upcoming.map((i) => i.workout?.id)).toEqual([passB])
   })
 
   it('remove: athlete-added planned only; template items answer 409 item_not_removable', async () => {

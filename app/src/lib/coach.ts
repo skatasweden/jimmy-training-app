@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import type { ActualSetInput, CoachStep, PreviousSets, Range, SetLog, SnapshotRow, StepGuide } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
 import { formatNumber } from '@/lib/number'
-import { fmtSetLoad, fmtTarget } from '@/lib/prescription'
+import { effortParts, fmtSetLoad, fmtTarget } from '@/lib/prescription'
 import { prefillFromPrescribed } from '@/lib/session'
 import { setForVariant, type Variant } from '@/lib/variant'
 
@@ -40,14 +40,12 @@ export function targetOnly(set: SetTarget | null, t: TFunction): string {
   return plain ? formatDuration(set.time_s!, t) : fmtTarget(set, t as never)
 }
 
-/** What one set asks for, in one line: "8 × 60 kg", "6–8 × 75 % av 1RM", "4 min", "5 min · Lätt", "400 m". */
+/** What one set asks for, in one line: "8 × 60 kg", "6–8 × 75 % av 1RM", "4 min", "5 min · Lätt", "400 m", "5 × 80 kg · RPE 8". */
 export function targetText(set: SetTarget | null, t: TFunction): string {
   if (!set) return ''
-  const target = targetOnly(set, t)
   const load = fmtSetLoad(set, t as never)
-  if (!load) return target
   const counted = set.reps !== undefined || !!set.reps_range
-  return !counted ? `${target} · ${load}` : `${target} × ${load}`
+  return [`${targetOnly(set, t)}${load ? `${counted ? ' × ' : ' · '}${load}` : ''}`, ...effortParts({ sets: [set] }, t as never)].join(' · ')
 }
 
 /** What was actually done in one logged set: "8 × 62,5 kg", "3:20", "400 m". */
@@ -91,14 +89,14 @@ export function guideChips(step: Pick<CoachStep, 'set' | 'guide'> | null, t: TFu
   return chips
 }
 
-/** Where the kilos of a guide come from: "Ditt max 120 kg", "Beräknat max 116,5 kg", "Toppset 100 kg". null without kilos. */
+/** Where the kilos of a guide come from: "Ditt max 120 kg", "Lättare start, räknat på 100 kg", "Beräknat max 116,5 kg" (old sessions), "Toppset 100 kg". null without kilos. */
 export function kgBasis(guide: StepGuide | null | undefined, t: TFunction, locale: string): string | null {
   if (!guide || guide.kg === null) return null
   const top = guide.from.top_set_kg
   if (top) return t('sessions:coach.guide.topSet', { kg: formatNumber(top.value, locale) })
   const max = guide.from.one_rm_kg
   if (!max) return null
-  return t(max.source === 'entered' ? 'sessions:coach.guide.yourMax' : 'sessions:coach.guide.estimatedMax', { kg: formatNumber(max.value, locale) })
+  return t(max.lighter_start ? 'sessions:coach.guide.lighterStart' : max.source === 'entered' ? 'sessions:coach.guide.yourMax' : 'sessions:coach.guide.estimatedMax', { kg: formatNumber(max.value, locale) })
 }
 
 /**
@@ -143,25 +141,46 @@ export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
  * do the sum at the bar. An extra set (beyond the plan) starts like the last set that was done.
  * A pair ("60/42,5 kg") starts on the person's number once they have said which (`variant`), else
  * empty: the app never guesses.
+ * After a swap nothing of the old exercise comes along: not its logged sets, not the kilos the plan
+ * wrote for it.
  */
 export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[], guideKg: number | null = null, variant: Variant | null = null): ActualSetInput {
-  const mine = logs.filter((l) => l.position === row.position)
-  const own = mine.find((l) => l.set_number === setNumber)
+  const own = logs.find((l) => l.position === row.position && l.set_number === setNumber)
   if (own && own.outcome !== 'skipped') return { reps: own.reps, weight_kg: own.weight_kg, time_s: own.time_s, distance_m: own.distance_m, calories: own.calories }
+  const mine = logs.filter((l) => l.position === row.position && l.exercise_id === row.exercise_id)
   const sets = (row.prescription.sets ?? []).map((s) => setForVariant(s, variant))
+  const asPlanned = (s: SetTarget | null | undefined): ActualSetInput => {
+    const { weight_kg, ...rest } = prefillFromPrescribed(s)
+    return weight_kg === undefined || row.swapped_from ? rest : { ...rest, weight_kg }
+  }
   const planned = sets[setNumber - 1] ?? null
   if (!planned) {
     // an extra set: like the last set that was done, else like the last planned one
     const last = [...mine].filter((l) => l.outcome !== 'skipped').sort((a, b) => b.set_number - a.set_number)[0]
-    const like = prefillFromPrescribed(sets[sets.length - 1])
+    const like = asPlanned(sets[sets.length - 1])
     return last ? { reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m, calories: last.calories ?? like.calories } : like
   }
-  const plan = prefillFromPrescribed(planned)
+  const plan = asPlanned(planned)
   if (plan.weight_kg === undefined && guideKg !== null) plan.weight_kg = guideKg
   const before = mine.find((l) => l.set_number === setNumber - 1)
   const sameAsk = JSON.stringify(planned) === JSON.stringify(sets[setNumber - 2] ?? null)
   if (!before || before.outcome === 'skipped' || !sameAsk) return plan
   return { reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m, calories: before.calories ?? plan.calories }
+}
+
+/** Reps with nothing after them say what they are: "5 reps", not "5". */
+export const nameReps = (text: string, reps: number | null | undefined, t: TFunction): string =>
+  typeof reps === 'number' && text === String(reps) ? t('sessions:coach.repsCount', { count: reps }) : text
+
+/**
+ * A set still to do, short enough to stand beside others ("3 × 62,5 kg + 5 reps"): the kilos the person
+ * will lift when they are known, else as it is asked ("3 × 80 % av 1RM"). How hard it should feel (RPE,
+ * RIR) is said when it is in hand.
+ */
+export function comingText(row: SnapshotRow, step: CoachStep, logs: SetLog[], variant: Variant | null, t: TFunction): string {
+  const set: SetTarget = { ...setForVariant(step.set, variant), rpe: undefined, rir: undefined }
+  const kg = startingValues(row, step.set_number, logs, step.guide?.kg ?? null, variant).weight_kg
+  return nameReps(targetText(typeof kg === 'number' ? { ...set, load: { kind: 'kg', value: kg } } : set, t), set.reps, t)
 }
 
 /**

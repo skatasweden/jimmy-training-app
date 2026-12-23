@@ -165,8 +165,9 @@ const ACTION_CELL = 'md:w-[124px]'
 
 /**
  * A max per exercise: what was entered, what the logs of the last 90 days point at (and from which
- * set), and the one the workouts use. When the logs say more than the entered max, one line offers
- * the new number — "Använd" writes it; the system never changes an entered max by itself.
+ * set), and the one the workouts use — a dash until a max is saved: an estimate is only offered.
+ * When the logs say more than the entered max, or there is none, one line offers the number —
+ * "Använd" writes it; the system never changes a max by itself.
  */
 function Strength({ orgId, exercises }: { orgId: string; exercises: ExerciseAbility[] }) {
   const exName = useExerciseName()
@@ -270,7 +271,7 @@ function StrengthRow({ orgId, item, editing, onEdit }: { orgId: string; item: Ex
         </div>
         <div>
           <span className={label}>{t('abilities:strength.used')}</span>
-          <span className="block font-display text-[1.35rem] font-medium leading-[1.1] tabular-nums text-ink" data-testid="used-max">{kg(item.effective_one_rm_kg)}</span>
+          <span className={`block font-display text-[1.35rem] font-medium leading-[1.1] tabular-nums ${item.in_use_one_rm_kg === null ? 'text-faint' : 'text-ink'}`} data-testid="used-max">{item.in_use_one_rm_kg === null ? '—' : kg(item.in_use_one_rm_kg)}</span>
         </div>
         <div className={`${ACTION_CELL} md:text-right`}>
           <Button type="button" variant="ghost" className="whitespace-nowrap" onClick={() => onEdit(!editing)} aria-expanded={editing}>{editing ? t('common:actions.close') : entered ? t('abilities:strength.edit') : t('abilities:strength.set')}</Button>

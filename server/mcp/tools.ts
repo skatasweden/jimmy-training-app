@@ -12,6 +12,7 @@
  * do is out of reach of a connected AI.
  */
 import { buildComponentSchemas, V1_ROUTES, type V1Method, type V1RouteEntry } from '../api-v1/openapi.js'
+import { SUPERSET_EXAMPLE } from '../api-v1/prompt.js'
 import { POST_LIMITS } from '../social/post.js'
 import type { McpToolDescriptor } from './protocol.js'
 
@@ -86,6 +87,18 @@ export function portableSchema(schema: unknown): unknown {
   return { anyOf: (type as string[]).map((t) => (t === 'null' ? { type: 'null' } : { ...branch, type: t })), ...(description === undefined ? {} : { description }) }
 }
 
+/** `$ref` written out: a tool's schema travels alone, so a pointer into the OpenAPI document points at nothing. */
+function withoutRefs(schema: unknown, schemas: Record<string, Schema>): unknown {
+  if (Array.isArray(schema)) return schema.map((s) => withoutRefs(s, schemas))
+  if (!schema || typeof schema !== 'object') return schema
+  const { $ref, ...rest } = schema as Schema
+  const own = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, withoutRefs(v, schemas)]))
+  return typeof $ref === 'string' ? { ...(withoutRefs(schemas[$ref.split('/').pop()!], schemas) as Schema), ...own } : own
+}
+
+/** How to write a superset, in the two tools that write rows. */
+const SUPERSET = `A superset = rows one after another with exactly the same superset_group ("A" and "A", never "A1" and "A2"), as many sets on each as there are rounds. rest_s 0 on a row = straight on to the next exercise; rest_s on the LAST row = the rest after each round; rest_s on one set = after that set only. Example, 3 rounds with 60 s after round 1 and 5 min after round 2: rows ${SUPERSET_EXAMPLE}. Then read \`coach.plays\` in the answer: it says in words how the app runs it, here "3 rounds: 3 reps Front squat → straight on → 3 reps Back squat → rest 60 s (round 2: 300 s)". \`coach.warnings\` must be [].`
+
 const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'whoami', title: 'Who am I', route: 'get /me', description: 'Check the connection: whose account and space this is (user_id, space name) and what the key may do. Call it first.' },
   { name: 'get_guide', title: 'The full guide', route: 'get /prompt', fixedQuery: { via: 'mcp' }, description: 'The complete rulebook of the app, as text: how workouts, programs, abilities, zones and sessions work, how to write a workout so the app\'s clocks run it, worked examples, the error codes, and a list of every endpoint (for api_request). Read it once before you build or change a workout or a program.' },
@@ -113,7 +126,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'reset_own_zone', title: 'Reset a zone', route: 'delete /abilities/zones/:zone', path: { zone: { arg: 'zone', description: 'The zone, 1–5.' } }, description: 'Put one zone back to the ranges worked out from the person\'s abilities (all measures).' },
   { name: 'set_exercise_max', title: 'Set the max in a lift', route: 'put /abilities/exercises/:id', path: id('exercise_id', 'The exercise (from search_exercises).'), description: 'Set the person\'s max (1RM) in one exercise. Give EITHER `one_rm_kg` (the max itself) OR `from_set` { weight_kg, reps } — a recent heavy set of 1–12 reps; the server works the max out. Percent-of-1RM loads then show as the person\'s own kilos.' },
   { name: 'remove_ability', title: 'Remove an ability', route: 'delete /abilities/metrics/:metric', path: { metric: { arg: 'metric', description: 'Which ability to remove.' } }, description: 'Remove one entered ability (max_hr_bpm, ftp_w, threshold_pace_s_per_km, vo2max, body_weight_kg).' },
-  { name: 'remove_exercise_max', title: 'Remove the max in a lift', route: 'delete /abilities/exercises/:id', path: id('exercise_id', 'The exercise whose entered max to remove.'), description: 'Remove the entered max of one exercise. The estimate from the logs, if there is one, is used instead.' },
+  { name: 'remove_exercise_max', title: 'Remove the max in a lift', route: 'delete /abilities/exercises/:id', path: id('exercise_id', 'The exercise whose entered max to remove.'), description: 'Remove the saved max of one exercise. Percent-based sets in that lift then have no kilos until a new max is saved; an estimate from the logs is only a suggestion.' },
 
   // ── exercises ──
   { name: 'search_exercises', title: 'Search exercises', route: 'get /exercises', description: 'Search the ONE exercise list every account shares. Always search before adding: a workout row needs an exercise id, and reusing the same exercise is what makes training comparable. Use view "compact" (with lang, e.g. "en") for long lists — id, name, movement_pattern, load_type and equipment only, so 200 fit in one answer. has_video false = the exercises that still lack a video, in the order to film them.' },
@@ -123,15 +136,15 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
 
   // ── workouts ──
   { name: 'list_workouts', title: 'List workouts', route: 'get /workouts', description: 'The workouts in the person\'s space (summaries). Read one with get_workout.' },
-  { name: 'get_workout', title: 'Read a workout', route: 'get /workouts/:id', path: id('workout_id', 'The workout.'), description: 'One workout with its rows and `coach`: every set in the order the app plays it, with the clocks and — in `guide` — the person\'s own kilos, watts, heart rate and pace.' },
-  { name: 'create_workout', title: 'Create a workout', route: 'post /workouts', description: 'Create a workout, with its rows inline. Each row is an exercise_id and a structured prescription: one set per bout, exactly one of reps | reps_range | time_s | distance_m | calories per set, a load (prefer the relative kinds: percent_rm, zone with level easy|moderate|hard, percent_ftp), and rest_s. A CrossFit block (for time, AMRAP, EMOM) is rows sharing a superset_group plus `blocks`: { "A": { "format": "amrap", "duration_s": 720 } } — get_guide has the rules. After the call read `coach.warnings` in the answer: [] means the app has every clock it needs; otherwise fix the rows with replace_workout_rows. The name and description are the original (Swedish); other languages go in `translations`: { "fi": { "name": "…", "description": "…" } }.' },
-  { name: 'replace_workout_rows', title: 'Replace the rows of a workout', route: 'put /workouts/:id/rows', path: id('workout_id', 'The workout to rewrite.'), description: 'Replace the whole ordered row list of a workout (keep a row\'s id to keep its history). `blocks` (for time, AMRAP, EMOM) left out keeps the ones whose letter is still there. Read `coach.warnings` in the answer and write again until it is [].' },
+  { name: 'get_workout', title: 'Read a workout', route: 'get /workouts/:id', path: id('workout_id', 'The workout.'), description: 'One workout with its rows and `coach`: `plays` (how each block runs, in words) and every set in the order the app plays it, with the clocks and — in `guide` — the person\'s own kilos, watts, heart rate and pace.' },
+  { name: 'create_workout', title: 'Create a workout', route: 'post /workouts', description: `Create a workout, with its rows inline. Each row is an exercise_id and a structured prescription: one set per bout, exactly one of reps | reps_range | time_s | distance_m | calories per set, a load (prefer percent_rm, zone with level easy|moderate|hard, percent_ftp), and rest_s. ${SUPERSET} For time / AMRAP / EMOM: the same letter plus blocks { "A": { "format": "amrap", "duration_s": 720 } } — see get_guide. Texts are in Swedish; other languages go in translations.` },
+  { name: 'replace_workout_rows', title: 'Replace the rows of a workout', route: 'put /workouts/:id/rows', path: id('workout_id', 'The workout to rewrite.'), description: `Replace the whole ordered row list of a workout (keep a row's id to keep its history). ${SUPERSET} blocks (for time, AMRAP, EMOM) left out keeps the ones whose letter is still there; { "A": null } makes A an ordinary superset again.` },
 
   // ── programs ──
   { name: 'list_programs', title: 'List programs', route: 'get /programs', description: 'The programs in the person\'s space: the ones they built and their own copies of programs they follow.' },
   { name: 'get_program', title: 'Read a program', route: 'get /programs/:id', path: id('program_id', 'The program.'), description: 'One program of the person\'s space with its days (each day a workout, or a rest day).' },
-  { name: 'create_program', title: 'Create a program', route: 'post /programs', description: 'Create a program from workouts. schedule_mode "sequence" = an ordered list of days walked at the person\'s own pace; "weekly" = every day has week_number and weekday (1 = Monday). A rest day is workout_id null. To train it: api_request POST /assignments { program_id, athlete_user_id: <user_id from whoami> }. Other languages: `translations` on the program ({ "fi": { "name", "description" } }) and on a day (its label, as `name`).' },
-  { name: 'replace_program_days', title: 'Replace the days of a program', route: 'put /programs/:id/days', path: id('program_id', 'The program to rewrite.'), description: 'Replace the whole day list of a program (keep a day\'s id to keep its history). Everybody following it gets the change in their plan.' },
+  { name: 'create_program', title: 'Create a program', route: 'post /programs', description: 'Create a program from workouts. schedule_mode "sequence" = an ordered list of days walked at the person\'s own pace; "weekly" = every day has week_number and weekday (1 = Monday), with length_weeks when it is longer than 4 weeks. A rest day is { "workout_id": null }. To train it: api_request POST /assignments { program_id, athlete_user_id: <user_id from whoami> } — it becomes the active program and the one before it is paused. Other languages: `translations` on the program ({ "fi": { "name", "description" } }) and on a day (its label, as `name`).' },
+  { name: 'replace_program_days', title: 'Replace the days of a program', route: 'put /programs/:id/days', path: id('program_id', 'The program to rewrite.'), description: 'Replace the whole day list of a program (keep a day\'s id to keep its history). The person\'s own plan of this program follows the change. People who followed it when it was public have their own copy and do not get it.' },
   {
     name: 'set_program_visibility', title: 'Publish or unpublish a program', route: 'patch /programs/:id', path: id('program_id', 'The program.'),
     body: { type: 'object', properties: { visibility: { type: 'string', enum: ['public', 'private'], description: 'public = listed for every account to follow.' } }, required: ['visibility'] },
@@ -146,17 +159,21 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   { name: 'review_program', title: 'Rate and review a program', route: 'put /explore/programs/:id/reviews/mine', path: id('program_id', 'The public program (for a copy the person follows: its source_program_id).'), description: 'Write or change the person\'s review: rating 1–5 and an optional text. Only for a program they follow or have followed, never their own. Reviews are public — write only what the person said, and ask before posting.' },
   { name: 'remove_program_review', title: 'Remove a review', route: 'delete /explore/programs/:id/reviews/mine', path: id('program_id', 'The program.'), description: 'Remove the person\'s review of a public program (the rating then no longer counts it).' },
   { name: 'get_program_content', title: 'Read everything in one of your programs', route: 'get /programs/:id/content', path: id('program_id', 'A program of the person\'s space.'), description: 'Days → workouts → prescriptions → exercises of one of the person\'s own programs in one call.' },
-  { name: 'follow_program', title: 'Follow a public program', route: 'post /explore/programs/:id/follow', path: id('program_id', 'The public program to follow.'), description: 'Follow a public program: it is copied into the person\'s own space (theirs to change) and started for them. Answers the copy\'s program_id and the assignment_id whose plan drives their training.' },
+  { name: 'follow_program', title: 'Follow a public program', route: 'post /explore/programs/:id/follow', path: id('program_id', 'The public program to follow.'), description: 'Follow a public program: it is copied into the person\'s own space (theirs to change) and started for them. One program at a time: the one they were following is paused, and paused_assignments says which — ask first when list_assignments shows an active one. Answers the copy\'s program_id and the assignment_id whose plan drives their training. To only save it for later: favorite_program.' },
+
+  { name: 'list_favorite_programs', title: 'Favourite programs', route: 'get /favorites/programs', description: 'The programs the person has starred: their own (own true) and public ones they want to find again.' },
+  { name: 'favorite_program', title: 'Star a program', route: 'put /favorites/programs/:id', path: id('program_id', 'A public program (from explore_programs) or one of the person\'s own.'), description: 'Save a program among the person\'s favourites without following it.' },
+  { name: 'unfavorite_program', title: 'Remove a star', route: 'delete /favorites/programs/:id', path: id('program_id', 'The starred program.'), description: 'Remove a program from the person\'s favourites. Following it is not affected.' },
 
   // ── assignments + the plan ──
-  { name: 'list_assignments', title: 'What the person is following', route: 'get /assignments', omitQuery: ['athlete_user_id'], description: 'The programs the person is training, each with its `plan`: `next` (the workout to do now), `today`, `upcoming`, `finished`. Use status "active" for what is going on now, and pass `date` as the person\'s local day.' },
+  { name: 'list_assignments', title: 'What the person is following', route: 'get /assignments', omitQuery: ['athlete_user_id'], description: 'The programs the person follows, each with its `plan`: `next` (the workout to do now), `today`, `upcoming`, `finished`. At most one is active; the others are paused and go on with api_request POST /assignments/{id}/resume (which pauses the active one). Use status "active" for what is going on now, and pass `date` as the person\'s local day.' },
   { name: 'get_plan', title: 'Read the plan of an assignment', route: 'get /assignments/:id/plan', path: id('assignment_id', 'The assignment (from list_assignments or follow_program).'), description: 'The plan queue of one assignment: next, today, upcoming, optional (every bonus item), optional_now (the bonus items to offer now — in a weekly program the ones dated this week), finished. `next.id` is the plan_item_id to start a session from.' },
 
   // ── sessions ──
   { name: 'list_sessions', title: 'Training history', route: 'get /sessions', omitQuery: ['athlete_user_id'], description: 'What the person has trained, newest first (summaries). Read one with get_session.' },
   { name: 'get_session', title: 'Read a session', route: 'get /sessions/:id', path: id('session_id', 'The session.'), description: 'One session: what was prescribed when it started and every logged set.' },
   { name: 'get_current_session', title: 'The session in progress', route: 'get /sessions/current', description: 'The session the person has in progress right now, or null. Use it to pick up logging where they are.' },
-  { name: 'start_session', title: 'Start a session', route: 'post /sessions/start', description: 'Start training: { workout_id } for a workout on its own, or { assignment_id, plan_item_id } for the next item of a plan. The answer\'s `coach.steps` is the workout set by set (position, set_number, and `guide` — the person\'s own numbers) and `previous` what they did last time. One session at a time: a conflict names the open session in details.session_id.' },
+  { name: 'start_session', title: 'Start a session', route: 'post /sessions/start', description: 'Start training: { assignment_id, plan_item_id } when the workout is in the person\'s plan (list_assignments → plan.next.id) — only then does the plan move on when it is finished; { workout_id } for a workout on its own. The answer\'s `coach.steps` is the workout set by set (position, set_number, and `guide` — the person\'s own numbers) and `previous` what they did last time. One session at a time: a conflict names the open session in details.session_id.' },
   {
     name: 'log_set', title: 'Log a set', route: 'put /sessions/:id/rows/:position/sets/:setNumber',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row: `set_number` of the coach step.' } },
@@ -195,10 +212,11 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row to swap.' } },
     description: 'Do another exercise instead of the planned one in one row (search_exercises for its id). The prescription stays; sets logged from now on count for the new exercise. exercise_id null puts the planned one back.',
   },
-  { name: 'discard_session', title: 'Throw the session away', route: 'post /sessions/:id/discard', path: id('session_id', 'The session in progress.'), description: 'Throw away the session in progress: it is abandoned and removed from the history at once (soft — restore_session brings it back). To keep what was logged instead, use complete_session or abandon_session. Ask the person first.' },
+  { name: 'discard_session', title: 'Throw the session away', route: 'post /sessions/:id/discard', path: id('session_id', 'The session in progress.'), description: 'Throw away the session in progress: it leaves the history at once (soft — restore_session brings it back in progress). To begin the same workout again use restart_session; to keep what was logged use complete_session or abandon_session. Ask the person first.' },
+  { name: 'restart_session', title: 'Start the session over', route: 'post /sessions/:id/restart', path: id('session_id', 'The session in progress.'), description: 'Begin the session in progress again from the first set: nothing logged, no swaps, the workout as it is now. The answer is a NEW session with its own id — use that one from here; what was logged goes away with the old one. Ask the person first.' },
   { name: 'update_session_notes', title: 'Change a session\'s note or effort', route: 'patch /sessions/:id', path: id('session_id', 'The session.'), description: 'Change the person\'s own note (athlete_notes) and how hard the session felt (rpe_session, 1–10) directly — no correction needed; the sets and the date stay. is_test: true marks it as a test run (kept, but never counted in statistics, abilities or the feed); false counts it again. Leave a field out to keep it, null to clear it.' },
   { name: 'delete_session', title: 'Delete a session', route: 'delete /sessions/:id', path: id('session_id', 'The session to delete.'), description: 'Delete a finished or abandoned session from the history (soft — restore_session undoes it). It stops counting in statistics, the feed and the estimated max at once. Confirm with the person first.' },
-  { name: 'restore_session', title: 'Restore a deleted session', route: 'post /sessions/:id/restore', path: id('session_id', 'The deleted session (from list_deleted_sessions).'), description: 'Undo a delete: the session counts again everywhere.' },
+  { name: 'restore_session', title: 'Restore a deleted session', route: 'post /sessions/:id/restore', path: id('session_id', 'The session (from list_deleted_sessions).'), description: 'Undo a delete. A finished session counts again everywhere; one that was thrown away or stopped comes back in progress, to go on with — not while another session is open (details.session_id names it).' },
   { name: 'list_deleted_sessions', title: 'List deleted sessions', route: 'get /sessions/deleted', description: 'The person\'s deleted sessions, newest first — the ones restore_session can bring back.' },
   { name: 'correct_session', title: 'Correct a finished session', route: 'post /sessions/:id/correct', path: id('session_id', 'The completed session to correct.'), description: 'Change a session that is already finished — a wrong set, a forgotten set, the note or how hard it felt. Opens a correction: a new session in progress with everything from the original copied (logs, athlete_notes, rpe_session). Then log_set / remove_set_log what was wrong and complete_session (give only what changes: athlete_notes, rpe_session; what you leave out stays). Completing replaces the original; abandon_session drops the correction and keeps the original. Only when nothing else is in progress.' },
   { name: 'set_session_description', title: 'Change the post of a finished session', route: 'put /sessions/:id/post', path: id('session_id', 'The completed session.'), description: 'Change the description of a finished session\'s post — the text the people who follow the person see in their feed. Never put the secret note (athlete_notes) here. Images and videos are added in the app.' },
@@ -279,7 +297,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
   for (const key of (body?.required as string[] | undefined) ?? []) required.push(key)
   if (write) properties.idempotency_key = IDEMPOTENCY
 
-  const inputSchema = portableSchema({ type: 'object', properties, ...(required.length > 0 ? { required } : {}) }) as Schema
+  const inputSchema = portableSchema(withoutRefs({ type: 'object', properties, ...(required.length > 0 ? { required } : {}) }, schemas)) as Schema
   if (Object.keys(properties).length === 0) inputSchema.additionalProperties = false
 
   return {
@@ -290,7 +308,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
     annotations: {
       title: spec.title,
       readOnlyHint: !write,
-      destructiveHint: method === 'DELETE' || spec.name === 'abandon_session' || spec.name === 'discard_session',
+      destructiveHint: method === 'DELETE' || ['abandon_session', 'discard_session', 'restart_session'].includes(spec.name),
       idempotentHint: method === 'GET' || method === 'PUT' || method === 'DELETE',
       openWorldHint: false,
     },
@@ -321,7 +339,7 @@ function buildRouteTool(spec: RouteTool, schemas: Record<string, Schema>): McpTo
 const API_REQUEST: McpTool = {
   name: 'api_request',
   title: 'Any API request',
-  description: 'Make any request of the HTTP API (everything under /api/v1) for which there is no tool of its own: edit or delete a workout, a program or an exercise, duplicate, start or stop following a program you built, change a plan (skip, move, reorder, add), favourites. Every endpoint, with the fields of its body, is listed at the end of get_guide. `path` is relative to /api/v1 and written as in that list, e.g. "/assignments/{id}/cancel" with the id filled in.',
+  description: 'Make any request of the HTTP API (everything under /api/v1) for which there is no tool of its own: edit or delete a workout, a program or an exercise, duplicate, follow a program you built, pause, resume or stop one (POST /assignments/{id}/pause | resume | cancel — a session still open is named in open_session_id), change a plan (skip, move, reorder, add), favourite workouts. Every endpoint, with the fields of its body, is listed at the end of get_guide. `path` is relative to /api/v1 and written as in that list, e.g. "/assignments/{id}/cancel" with the id filled in.',
   inputSchema: {
     type: 'object',
     properties: {

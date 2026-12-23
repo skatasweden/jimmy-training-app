@@ -47,6 +47,12 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => ({
   useSelfAssign: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useAssignmentTransition: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
+const starred = vi.fn(async () => undefined)
+vi.mock('@/hooks/useFavorites', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useFavoritePrograms: () => ({ data: [] }),
+  useToggleFavoriteProgram: () => ({ mutateAsync: starred, isPending: false }),
+}))
 vi.mock('@/hooks/useOrganizations', () => ({
   useMySpace: () => ({ id: 'po1', name: 'Fia', slug: 'u-x', role: 'owner', is_personal: true, created_at: '' }),
 }))
@@ -87,6 +93,32 @@ describe('ExploreProgramPage', () => {
     fireEvent.click(main.getByTestId('follow-button'))
     expect(followMutate).toHaveBeenCalledWith('p1')
     expect(screen.getByTestId('loc').textContent).toBe('/utforska/p1')
+  })
+
+  it("the coach's note shows, and a superset is one group with its rounds and rests (bug 54)", () => {
+    const rows = program.days[0]!.workout!.rows as Array<Record<string, unknown>>
+    const [plain] = rows
+    const noted = { ...plain, superset_group: 'a', prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 100 } }], notes: 'Pausa 2 s i botten', notes_translations: { en: 'Pause 2 s at the bottom' } } }
+    rows.splice(0, 1, noted, { ...plain, position: 1, superset_group: 'A', exercise: { ...(plain!.exercise as object), name: 'Knäböj' } })
+    try {
+      renderPage()
+      const main = within(screen.getByRole('main'))
+      fireEvent.click(main.getByRole('button', { name: /Underkropp/ }))
+      expect(main.getByText('Pausa 2 s i botten')).toBeTruthy()
+      expect(main.getAllByTestId('block-view')).toHaveLength(1)
+      expect(main.getByText('Superset · 1 varv')).toBeTruthy()
+      expect(main.getAllByTestId('block-line')).toHaveLength(2)
+      expect(main.getByTestId('block-rest').textContent).toBe('direkt till')
+    } finally {
+      rows.splice(0, rows.length, plain!)
+    }
+  })
+
+  it('the star beside Följ saves the public program for later', () => {
+    renderPage()
+    fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Spara som favorit' }))
+    expect(starred).toHaveBeenCalledWith({ programId: 'p1', on: true })
+    expect(followMutate).not.toHaveBeenCalled()
   })
 
   it('a 409 already_assigned says so and stays', async () => {

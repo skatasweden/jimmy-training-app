@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { buttonClass } from '@/components/ui/Button'
 import { useMySpace } from '@/hooks/useOrganizations'
 import { useExploreProgram } from '@/hooks/useExplore'
+import { ProgramStar } from '@/features/train/favorites/FavoriteStar'
 import { FollowControl } from '@/features/train/programs/FollowControl'
 import { ProgramContent } from './ProgramContent'
 import { useContentName } from '@/hooks/useContentName'
@@ -12,7 +13,8 @@ import { useContentName } from '@/hooks/useContentName'
 /**
  * `/utforska/:programId` — ONE public program, read-only (`ProgramContent`): its days → workouts →
  * prescriptions → exercises, then its rating and reviews. "Följ" copies it into your own space
- * (or starts it, when it is your own); "Följer" opens the plan. The back link returns to Program.
+ * (or starts it, when it is your own); "Följer" opens the plan; the star beside it saves the program
+ * for later. The back link returns to Program.
  */
 export function ExploreProgramPage() {
   const names = useContentName()
@@ -47,7 +49,10 @@ export function ExploreProgramPage() {
         reviewsProgramId={p.id}
         actions={(
           <>
-            <FollowControl spaceId={space?.id} target={{ kind: 'public', programId: p.id, creatorOrgId: p.creator.org_id }} name={names.program(p)} wide />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1"><FollowControl spaceId={space?.id} target={{ kind: 'public', programId: p.id, creatorOrgId: p.creator.org_id }} name={names.program(p)} wide /></div>
+              {space ? <span className="-mr-2.5 pt-1"><ProgramStar orgId={space.id} programId={p.id} /></span> : null}
+            </div>
             <p className="mt-2 text-[0.85rem] leading-[1.6] text-muted">{t('explore:detail.followLead')}</p>
           </>
         )}

@@ -1,16 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import i18n from '../../../locales'
+import { ApiError, NetworkError } from '@/lib/api-client'
 import type { SessionListItem } from '@/hooks/useSessions'
 import type { SkippedItem } from '@/hooks/useAssignments'
 
 const rows: SessionListItem[] = []
 const skippedRows: SkippedItem[] = []
+const deletedRows: SessionListItem[] = []
+const paging = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, error: null as unknown, fetchNextPage: vi.fn() }
+const restore = vi.fn()
+const endSession = vi.fn()
 vi.mock('@/lib/org-context', () => ({ useActiveOrg: () => ({ orgId: 'o1', org: { id: 'o1', name: 'Skidklubben' }, role: 'athlete' }) }))
 vi.mock('@/hooks/useSessions', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useSessions')>()
-  return { ...mod, useMySessions: () => ({ data: rows, isLoading: false, isError: false }), useDeletedSessions: () => ({ data: undefined }), useRestoreSession: () => ({ isPending: false, mutateAsync: async () => undefined }) }
+  return {
+    ...mod,
+    useMySessionHistory: () => ({ data: { pages: [rows] }, isLoading: false, ...paging }),
+    useDeletedSessions: () => ({ data: deletedRows }),
+    useRestoreSession: () => ({ isPending: false, mutateAsync: restore }),
+    // the switch sheet (useStartFlow)
+    useSession: () => ({ data: undefined }),
+    useEndSession: () => ({ mutateAsync: endSession, isPending: false }),
+  }
 })
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/usePlan')>()
@@ -35,7 +48,10 @@ const skippedItem = (over: Partial<SkippedItem> = {}): SkippedItem => ({
 })
 
 describe('HistoryPage (slice 7)', () => {
-  beforeEach(async () => { await i18n.changeLanguage('sv'); rows.length = 0; skippedRows.length = 0 })
+  beforeEach(async () => { await i18n.changeLanguage('sv'); rows.length = 0; skippedRows.length = 0; deletedRows.length = 0
+    Object.assign(paging, { hasNextPage: false, isFetchNextPageError: false, error: null })
+    paging.fetchNextPage.mockReset(); restore.mockReset(); endSession.mockReset()
+  })
 
   it('empty → the calm sentence', () => {
     render(<MemoryRouter><HistoryPage /></MemoryRouter>)
@@ -71,5 +87,101 @@ describe('HistoryPage (slice 7)', () => {
     expect(within(skippedRow).queryByRole('link')).toBeNull() // never a session, never a link
     const items = screen.getAllByRole('listitem')
     expect(items.indexOf(skippedRow)).toBeLessThan(items.indexOf(sessionRow)) // chronological: newer skip above the older session
+  })
+  it('older sessions: "Visa fler" under a full page; skipped items only down to the oldest session shown', () => {
+    rows.push(item({}))
+    skippedRows.push(skippedItem({}), skippedItem({ id: 'k2', skip_note: 'Resa', status_changed_at: '2026-08-01T09:00:00Z' }))
+    paging.hasNextPage = true
+    const { unmount } = render(<MemoryRouter><HistoryPage /></MemoryRouter>)
+    expect(screen.getAllByTestId('skipped-row')).toHaveLength(1) // the one from 1 aug waits for the sessions around it
+    fireEvent.click(screen.getByRole('button', { name: 'Visa fler' }))
+    expect(paging.fetchNextPage).toHaveBeenCalledTimes(1)
+    unmount()
+    paging.hasNextPage = false
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>)
+    expect(screen.queryByRole('button', { name: 'Visa fler' })).toBeNull()
+    expect(screen.getAllByTestId('skipped-row')).toHaveLength(2)
+  })
+
+  it('the next page failed: the list stays, the reason stands by the button', () => {
+    rows.push(item({}))
+    Object.assign(paging, { hasNextPage: true, isFetchNextPageError: true, error: new NetworkError(new TypeError('x')) })
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>)
+    expect(screen.getAllByTestId('history-row')).toHaveLength(1)
+    expect(screen.getByRole('alert').textContent).toBe('Ingen anslutning — försök igen.')
+    expect(screen.getByRole('button', { name: 'Visa fler' })).toBeTruthy()
+  })
+})
+
+/** "Ångra" and "Återställ" never fail in silence, and an unfinished session comes back to be continued (bugs 26, 27). */
+describe('HistoryPage: bringing a deleted session back', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv'); rows.length = 0; skippedRows.length = 0; deletedRows.length = 0
+    restore.mockReset(); endSession.mockReset()
+  })
+  function Probe() { const l = useLocation(); return <div data-testid="loc" data-state={JSON.stringify(l.state)}>{l.pathname}</div> }
+  const open = (state: unknown = null) => render(<MemoryRouter initialEntries={[{ pathname: '/o/o1/train/history', state }]}><Probe /><HistoryPage /></MemoryRouter>)
+  const at = () => screen.getByTestId('loc').textContent
+  const showDeleted = () => fireEvent.click(screen.getByRole('button', { name: 'Raderade pass' }))
+  const busy = new ApiError(409, 'session_in_progress', { error: 'session_in_progress', session_id: 's9' })
+
+  it('a finished session comes back in the list', async () => {
+    restore.mockResolvedValue({ id: 's1', status: 'completed' })
+    open({ deletedSessionId: 's1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Ångra' }))
+    await waitFor(() => expect(screen.queryByTestId('undo-delete')).toBeNull())
+    expect(restore).toHaveBeenCalledWith('s1')
+    expect(at()).toBe('/o/o1/train/history')
+  })
+
+  it('a session that was thrown away opens again, to be continued', async () => {
+    deletedRows.push(item({ id: 's4', status: 'abandoned' }))
+    restore.mockResolvedValue({ id: 's4', status: 'in_progress' })
+    open()
+    showDeleted()
+    fireEvent.click(screen.getByRole('button', { name: 'Återställ' }))
+    await waitFor(() => expect(at()).toBe('/o/o1/train/session/s4'))
+  })
+
+  it('undoing the delete of an unfinished one opens it too, and "Ångra" is gone when you come back', async () => {
+    restore.mockResolvedValue({ id: 's4', status: 'in_progress' })
+    open({ deletedSessionId: 's4', unfinished: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Ångra' }))
+    await waitFor(() => expect(at()).toBe('/o/o1/train/session/s4'))
+    expect(screen.queryByTestId('undo-delete')).toBeNull()
+  })
+
+  it('another session is going: asks what to do with it, then brings this one back', async () => {
+    deletedRows.push(item({ id: 's4', status: 'abandoned' }))
+    restore.mockRejectedValueOnce(busy).mockResolvedValueOnce({ id: 's4', status: 'in_progress' })
+    open()
+    showDeleted()
+    fireEvent.click(screen.getByRole('button', { name: 'Återställ' }))
+    expect(await screen.findByText('Du har ett pass igång')).toBeTruthy()
+    expect(at()).toBe('/o/o1/train/history')
+    fireEvent.click(screen.getByTestId('switch-finish'))
+    await waitFor(() => expect(at()).toBe('/o/o1/train/session/s4'))
+    expect(endSession).toHaveBeenCalledWith({ sessionId: 's9', how: 'finish' })
+  })
+
+  it('a refusal is said in words, by the session it belongs to', async () => {
+    deletedRows.push(item({ id: 's4', status: 'abandoned' }), item({ id: 's5' }))
+    restore.mockRejectedValueOnce(new ApiError(409, 'session_in_progress'))
+    open()
+    showDeleted()
+    const [first, second] = screen.getAllByTestId('deleted-row')
+    fireEvent.click(within(first!).getByRole('button', { name: 'Återställ' }))
+    await waitFor(() => expect(within(first!).getByRole('alert').textContent).toBe('Du har redan ett pågående pass.'))
+    restore.mockRejectedValueOnce(new ApiError(409, 'session_replaced'))
+    fireEvent.click(within(second!).getByRole('button', { name: 'Återställ' }))
+    await waitFor(() => expect(within(second!).getByRole('alert').textContent).toBe('Det går inte längre.'))
+    expect(within(first!).queryByRole('alert')).toBeNull()
+  })
+
+  it('"Ångra" that fails says so and stays', async () => {
+    restore.mockRejectedValue(new NetworkError(new TypeError('x')))
+    open({ deletedSessionId: 's1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Ångra' }))
+    await waitFor(() => expect(within(screen.getByTestId('undo-delete')).getByRole('alert').textContent).toBe('Ingen anslutning — försök igen.'))
   })
 })

@@ -36,6 +36,7 @@ const squat: ExerciseAbility = {
   entered: { one_rm_kg: 120, source: 'entered', basis: null, measured_on: null, note: null, updated_at: '2026-11-20T08:00:00Z' },
   estimated: { one_rm_kg: 116.5, formula: 'epley', from: { weight_kg: 100, reps: 5, session_id: 's1', date: '2026-11-12T10:00:00Z' }, alternatives: { brzycki: 112.5, lombardi: 117.5, oconner: 112.5 } },
   effective_one_rm_kg: 120,
+  in_use_one_rm_kg: 120,
   suggestion: null,
 }
 const rdl: ExerciseAbility = {
@@ -43,7 +44,17 @@ const rdl: ExerciseAbility = {
   entered: { one_rm_kg: 88, source: 'from_set', basis: { weight_kg: 80, reps: 3, formula: 'epley' }, measured_on: null, note: null, updated_at: '2026-11-20T08:00:00Z' },
   estimated: { one_rm_kg: 95, formula: 'epley', from: { weight_kg: 75, reps: 8, session_id: 's1', date: '2026-11-12T10:00:00Z' }, alternatives: { brzycki: 93, lombardi: 92.5, oconner: 90 } },
   effective_one_rm_kg: 88,
+  in_use_one_rm_kg: 88,
   suggestion: { one_rm_kg: 95, reason: 'logged_more' },
+}
+/** Only the logs know this lift: nothing is approved, so nothing is in use. */
+const bench: ExerciseAbility = {
+  exercise: { id: 'e4', name: 'Militärpress' },
+  entered: null,
+  estimated: { one_rm_kg: 58.5, formula: 'epley', from: { weight_kg: 50, reps: 5, session_id: 's1', date: '2026-11-12T10:00:00Z' }, alternatives: { brzycki: 56.5, lombardi: 58.5, oconner: 56.5 } },
+  effective_one_rm_kg: 58.5,
+  in_use_one_rm_kg: null,
+  suggestion: { one_rm_kg: 58.5, reason: 'no_max_yet' },
 }
 /** Max HR 190, FTP 250, threshold pace 4:10, 78 kg — and the zone table the server makes of them. */
 const full = (): Abilities => ({
@@ -167,6 +178,16 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(within(screen.getByTestId('strength-e2')).getByText('ur 80 kg × 3 · Epley')).toBeTruthy()
   })
 
+  it('an estimate from the logs is not in use until it is saved: a dash under "Används", and "Använd" to save it', async () => {
+    state.data = { ...full(), exercises: [bench] }
+    renderPage()
+    const row = within(screen.getByTestId('strength-e4'))
+    expect(row.getByTestId('used-max').textContent).toBe('—')
+    expect(row.getByText('58,5 kg')).toBeTruthy() // under "Loggat"
+    fireEvent.click(within(row.getByTestId('suggestion')).getByRole('button', { name: 'Använd' }))
+    await waitFor(() => expect(setMax).toHaveBeenCalledWith({ exerciseId: 'e4', input: { one_rm_kg: 58.5 }, measuredOn: localDay(new Date('2026-11-12T10:00:00Z')) }))
+  })
+
   it('"Använd" on a suggestion writes the number the logs point at, dated the day of that set — the page never changes a max by itself', async () => {
     renderPage()
     const suggestion = within(screen.getByTestId('strength-e2')).getByTestId('suggestion')
@@ -205,7 +226,7 @@ describe('AbilitiesPage — "Förmåga"', () => {
     expect(form().queryByRole('alert')).toBeNull()
     fireEvent.click(form().getByRole('button', { name: 'Spara' }))
     await waitFor(() => expect(setMax).toHaveBeenLastCalledWith({ exerciseId: 'e1', input: { one_rm_kg: 125 }, measuredOn: localDay() }))
-    // remove the entered max (the estimate from the logs takes over on the server)
+    // remove the entered max
     await waitFor(() => expect(screen.queryByTestId('max-form')).toBeNull())
     fireEvent.click(within(screen.getByTestId('strength-e1')).getByRole('button', { name: 'Ändra' }))
     fireEvent.click(form().getByRole('button', { name: 'Ta bort' }))

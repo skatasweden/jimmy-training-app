@@ -90,6 +90,46 @@ describe('sessions: delete, restore, note, correction date', () => {
     expect((await api('POST', `${base()}/${s.id}/restore`, me.token)).status).toBe(409)
   })
 
+  it('a correction that was thrown away does not hide the original: deleted, it is listed and comes back', async () => {
+    const s = await trainOnce(95)
+    const corr = await json<S>(await api('POST', `${base()}/${s.id}/correct`, me.token))
+    expect((await api('POST', `${base()}/${corr.id}/discard`, me.token)).status).toBe(200)
+    const deleted = async () => (await json<S[]>(await api('GET', `${base()}/deleted`, me.token))).map((d) => d.id)
+    expect((await api('DELETE', `${base()}/${s.id}`, me.token)).status).toBe(200)
+    expect(await deleted()).toContain(s.id)
+    expect((await api('POST', `${base()}/${s.id}/restore`, me.token)).status).toBe(200)
+
+    // once a later correction has replaced the original, the thrown-away one cannot come back as a second copy
+    const second = await json<S>(await api('POST', `${base()}/${s.id}/correct`, me.token))
+    expect((await api('POST', `${base()}/${second.id}/complete`, me.token, {})).status).toBe(200)
+    const late = await api('POST', `${base()}/${corr.id}/restore`, me.token)
+    expect(late.status).toBe(409)
+    expect((await json<{ error: string }>(late)).error).toBe('session_replaced')
+    const ids = await deleted()
+    expect(ids).not.toContain(s.id)
+    expect(ids).not.toContain(corr.id)
+  })
+
+  it('correcting a session marked as a test keeps the mark', async () => {
+    const s = await trainOnce(98)
+    expect((await api('PATCH', `${base()}/${s.id}`, me.token, { is_test: true })).status).toBe(200)
+    const before = await sessionsDone()
+    const corr = await json<S & { is_test: boolean }>(await api('POST', `${base()}/${s.id}/correct`, me.token))
+    expect(corr.is_test).toBe(true)
+    const done = await json<S & { is_test: boolean }>(await api('POST', `${base()}/${corr.id}/complete`, me.token, {}))
+    expect(done.is_test).toBe(true)
+    expect(await sessionsDone()).toBe(before)
+  })
+
+  it('the history pages: offset skips, a bad one is refused', async () => {
+    const list = async (q: string) => (await json<S[]>(await api('GET', `${base()}/mine?${q}`, me.token))).map((x) => x.id)
+    const all = await list('limit=100')
+    expect(all.length).toBeGreaterThan(3)
+    expect([...(await list('limit=2')), ...(await list('limit=2&offset=2'))]).toEqual(all.slice(0, 4))
+    expect(await list(`offset=${all.length}`)).toEqual([])
+    expect((await api('GET', `${base()}/mine?offset=-1`, me.token)).status).toBe(400)
+  })
+
   it('the open API: an imported session lands on the day it was trained; delete and restore by key', async () => {
     const key = (await json<{ key: string }>(await api('POST', `/api/api-keys/${orgId}`, me.token, { label: 'Claude', scopes: ['read', 'write'] }))).key
     const imp = await api('POST', '/api/v1/sessions?date=2026-12-01', key, { workout_id: workoutId, rows: [{ position: 0, outcome: 'done' }] })

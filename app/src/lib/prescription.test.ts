@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import i18n from '../locales'
-import type { WorkoutRow } from '@/hooks/useWorkouts'
-import { DEFAULT_ZONE, draftFromRow, isExpressible, newDraft, prescriptionFromDraft, rewriteDraft, rowFromDraft, summarizePrescription, summarizeTargets, supersetLabels, validateDraft, zoneOfDraft } from './prescription'
+import type { Prescription, SetTarget, WorkoutRow } from '@/hooks/useWorkouts'
+import { DEFAULT_ZONE, draftFromRow, draftProblem, isExpressible, newDraft, prescriptionFromDraft, rewriteDraft, rowFromDraft, sameRest, summarizePrescription, summarizeTargets, supersetLabels, validateDraft, withSetCount, zoneOfDraft, type RowDraft, type SetDraft } from './prescription'
 
 const t = (k: string, o?: Record<string, unknown>) => String(i18n.t(k, o as never))
 
@@ -184,7 +184,112 @@ describe('prescription helpers (slice 4)', () => {
     expect(rowFromDraft(again).prescription).toEqual({ sets: [1, 2, 3].map(() => ({ time_s: 1200, load: { kind: 'percent_max_hr', value: 75 } })), rest_s: 60 })
   })
 
-  it('supersetLabels numbers rows within a group in list order', () => {
+  it('supersetLabels numbers rows within a group in list order; a letter on one row alone is no superset', () => {
     expect(supersetLabels([null, 'a', 'B', 'A', '', 'b'])).toEqual([null, 'A1', 'B1', 'A2', null, 'B2'])
+    expect(supersetLabels(['A1', 'A2', 'C'])).toEqual([null, null, null])
+  })
+})
+
+describe('a rest of its own on a set (written through the API or in the editor)', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  const heavy = (rests: Array<number | undefined>, rest_s?: number): Prescription => ({
+    sets: rests.map((r) => ({ reps: 3, load: { kind: 'percent_rm', value: 80, rm_reps: 1 }, ...(r === undefined ? {} : { rest_s: r }) })), ...(rest_s === undefined ? {} : { rest_s }),
+  })
+  const saved = (p: Prescription) => rowFromDraft(draftFromRow(row({ prescription: p }))).prescription
+
+  it('survives the editor untouched, in every shape it can be written', () => {
+    for (const p of [heavy([180, 300, 180]), heavy([180, 180, 180]), heavy([180, 300, undefined]), heavy([undefined, 300, undefined], 60), heavy([0, 0, 0, 0], 90), heavy([60, 60], 60)]) expect(saved(p)).toEqual(p)
+    // also on a row the editor cannot express: the same object, not a copy
+    const mixed: Prescription = { sets: [{ time_s: 60, load: { kind: 'zone', value: 2 }, rest_s: 30 }, { distance_m: 400, load: { kind: 'zone', value: 4 }, rest_s: 90 }] }
+    expect(saved(mixed)).toBe(mixed)
+    // it says nothing about the sets: 3 × 3 @ 80 % is still one line for all of them
+    expect(draftFromRow(row({ prescription: heavy([180, 300, 180]) })).uniform).toBe(true)
+  })
+
+  it('one value for all replaces the sets\' own; the row keeps its targets, also when they are mixed', () => {
+    const d = draftFromRow(row({ prescription: heavy([180, 300, 180]) }))
+    expect([d.rests_varied, sameRest(d)]).toEqual([true, '180'])
+    expect(prescriptionFromDraft({ ...d, rest_s: '90', set_rests: undefined, rests_varied: undefined })).toEqual(heavy([undefined, undefined, undefined], 90))
+    expect([sameRest(draftFromRow(row({ prescription: heavy([45, 45]) }))), draftFromRow(row({ prescription: heavy([45, 45]) })).rests_varied]).toEqual(['45', undefined])
+    const mixed: Prescription = { sets: [{ time_s: 60, load: { kind: 'zone', value: 2 }, rest_s: 30 }, { distance_m: 400, load: { kind: 'zone', value: 4 } }], notes: 'Lugnt.' }
+    expect(prescriptionFromDraft({ ...draftFromRow(row({ prescription: mixed })), rest_s: '45', set_rests: undefined })).toEqual({ sets: [{ time_s: 60, load: { kind: 'zone', value: 2 } }, { distance_m: 400, load: { kind: 'zone', value: 4 } }], notes: 'Lugnt.', rest_s: 45 })
+  })
+
+  it('is what the summary says — not the row\'s value, and never silence', () => {
+    const summary = (p: Prescription) => summarizePrescription(p, t).split(' · ').slice(1).join(' · ')
+    expect(summary(heavy([180, 180, 180], 60))).toBe('vila 180 s')
+    expect(summary(heavy([60, 120, 180]))).toBe('vila 60/120/180 s')
+    expect(summary(heavy([180, 300, undefined]))).toBe('vila 180/300 s')
+    expect(summary(heavy([undefined, 300, undefined], 60))).toBe('vila 60/300/60 s')
+    expect(summary(heavy([0, 0, undefined]))).toBe('utan vila')
+    expect(summary(heavy([undefined, undefined]))).toBe('')
+    expect(summary(heavy([60, undefined, 60, 60]))).toBe('vila 60/–/60/60 s')
+    // the rests that are really played, when the caller knows them (the last set of the workout has none)
+    expect(summarizePrescription(heavy([undefined, 300, undefined], 60), t, [60, 300, null])).toBe('3 × 3 @ 80 % av 1RM · vila 60/300 s')
+    expect(summarizePrescription(heavy([undefined], 60), t, [null])).toBe('1 × 3 @ 80 % av 1RM')
+    // a block that repeats says its rests once
+    const zone = (time_s: number, value: number, rest_s: number) => ({ time_s, load: { kind: 'zone' as const, value }, rest_s })
+    expect(summarizePrescription({ sets: [zone(300, 2, 0), zone(30, 4, 60), zone(300, 2, 0), zone(30, 4, 60)] }, t)).toBe('2 × (5 min @ Lätt + 30 s @ Hårt) · vila 0/60 s')
+  })
+})
+
+describe('RPE and RIR on some of the sets', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  const five = (over: Array<Partial<SetTarget>>): Prescription => ({ sets: over.map((o) => ({ reps: 5, load: { kind: 'kg', value: 80 }, ...o })) })
+
+  it('says which set it belongs to', () => {
+    expect(summarizePrescription(five([{}, {}, { rpe: 10 }]), t)).toBe('3 × 5 @ 80 kg · RPE –/–/10')
+    expect(summarizePrescription(five([{}, { rir: 2 }, { rir: 0 }]), t)).toBe('3 × 5 @ 80 kg · RIR –/2/0')
+    expect(summarizePrescription(five([{ rpe: 8.5 }, { rpe: 8.5 }]), t)).toBe('2 × 5 @ 80 kg · RPE 8,5')
+  })
+})
+
+describe('what the server refuses is said before it is sent', () => {
+  const base = () => {
+    const d = draftFromRow(row({ prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 85 } }], rest_s: 60 } }))
+    return { ...d, sets: d.sets.map((s) => ({ ...s })) }
+  }
+  const withSet = (over: Partial<SetDraft>, row: Partial<RowDraft> = {}) => { const d = { ...base(), ...row }; d.sets[1] = { ...d.sets[1], ...over }; return draftProblem(d) }
+
+  it('each value has its own word, and the set it is in', () => {
+    expect(draftProblem(base())).toBeNull()
+    expect(draftProblem({ ...base(), tempo: '3 1 1 0' })).toEqual({ key: 'tempoInvalid' })
+    expect(draftProblem({ ...base(), tempo: 'långsamt' })).toEqual({ key: 'tempoInvalid' })
+    expect(draftProblem({ ...base(), tempo: '3-1-X-0' })).toBeNull()
+    expect(draftProblem({ ...base(), rest_s: '2400' })).toEqual({ key: 'restInvalid' })
+    expect(draftProblem({ ...base(), rest_s: '1 min' })).toEqual({ key: 'restInvalid' })
+    expect(draftProblem({ ...base(), rests_varied: true, set_rests: ['', '1801'] })).toEqual({ key: 'restInvalid', set: 1 })
+    expect(withSet({ rpe: '7,3' })).toEqual({ key: 'rpeInvalid', set: 1 })
+    expect(withSet({ rpe: '7,5' })).toBeNull()
+    expect(withSet({ rir: '11' })).toEqual({ key: 'rirInvalid', set: 1 })
+    expect(withSet({ value: '1200' })).toEqual({ key: 'targetTooHigh', set: 1 })
+    expect(withSet({ value: '1200' }, { target_kind: 'time_s' })).toBeNull()
+    expect(withSet({ load: '80' }, { load_kind: 'rpe' })?.key).toBe('loadInvalid')
+    expect(withSet({ load: '1001' })).toEqual({ key: 'loadInvalid', set: 1 })
+    expect(withSet({ load: '80kg' })).toEqual({ key: 'loadInvalid', set: 1 })
+    expect(withSet({ load: '0' }, { load_kind: 'watts' })).toEqual({ key: 'loadInvalid', set: 1 })
+    expect(draftProblem({ ...base(), load_kind: 'percent_rm', rm_reps: '21' })).toEqual({ key: 'rmInvalid' })
+    expect(validateDraft({ ...base(), tempo: '3 1 1 0' })).toBe('tempoInvalid')
+  })
+
+  it('a row the editor cannot express is only asked about its rest', () => {
+    const mixed = draftFromRow(row({ prescription: { sets: [{ time_s: 60, load: { kind: 'zone', value: 2 } }, { distance_m: 400, load: { kind: 'zone', value: 4 } }] } }))
+    expect(draftProblem(mixed)).toBeNull()
+    expect(draftProblem({ ...mixed, rest_s: '9999' })).toEqual({ key: 'restInvalid' })
+  })
+
+  it('every word is written', () => {
+    for (const k of ['targetTooHigh', 'loadInvalid', 'rmInvalid', 'rpeInvalid', 'rirInvalid', 'restInvalid', 'tempoInvalid']) expect(t(`workouts:errors.${k}`)).not.toContain('errors.')
+  })
+})
+
+describe('the number of sets', () => {
+  it('going down and up again keeps what the sets held; a new set is like the last one', () => {
+    const d = draftFromRow(row({ prescription: { sets: [[8, 60], [6, 70], [4, 80], [2, 90]].map(([reps, value]) => ({ reps, load: { kind: 'kg' as const, value } })), rest_s: 60 } }))
+    const typed = withSetCount(withSetCount(d, 0), 5)
+    expect(rowFromDraft(typed).prescription.sets.map((s) => [s.reps, s.load.value])).toEqual([[8, 60], [6, 70], [4, 80], [2, 90], [2, 90]])
+    expect(rowFromDraft(withSetCount(d, 2)).prescription.sets).toHaveLength(2)
+    const rests = draftFromRow(row({ prescription: { sets: [60, 300].map((rest_s) => ({ reps: 3, load: { kind: 'free' as const }, rest_s })) } }))
+    expect(rowFromDraft(withSetCount(rests, 3)).prescription.sets.map((s) => s.rest_s)).toEqual([60, 300, 300])
   })
 })

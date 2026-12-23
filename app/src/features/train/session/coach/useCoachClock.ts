@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ActualSetInput } from '@/hooks/useSessions'
 import { cueGo, cueRest, cueTick } from './cues'
+import { readStored, writeStored } from './stored'
 
 /**
  * The ONE clock of a session. It is either idle, counting timed work down, or resting (counting
@@ -7,13 +9,15 @@ import { cueGo, cueRest, cueTick } from './cues'
  * a ticking counter, so a locked phone or a reload shows the right time when it comes back; the
  * state is kept in localStorage per session for the same reason.
  *
- * `step` is the index of the coach step the clock belongs to: the set being worked, or the set
- * the rest comes after.
+ * `step` is the address of the set the clock belongs to ("position:set", flow.ts keyOf): the set
+ * being worked, or the set the rest comes after. Never its place in the list: that changes when the
+ * person (or an AI) reorders the session while the clock runs.
  */
 export type ClockState =
   | { mode: 'idle' }
-  | { mode: 'work'; step: number; total: number; startedAt: number; endsAt: number; pausedLeft: number | null }
-  | { mode: 'rest'; step: number; total: number | null; startedAt: number; endsAt: number | null; pausedLeft: number | null }
+  /** `values`: what was set on the steppers before the start (kilos on a timed carry); null = the clock started it by itself. */
+  | { mode: 'work'; step: string; total: number; startedAt: number; endsAt: number; pausedLeft: number | null; values: ActualSetInput | null }
+  | { mode: 'rest'; step: string; total: number | null; startedAt: number; endsAt: number | null; pausedLeft: number | null }
 
 export interface CoachClock {
   state: ClockState
@@ -22,8 +26,9 @@ export interface CoachClock {
   /** 0 → 1 through a count-down; 0 for a count-up. */
   progress: number
   paused: boolean
-  startWork: (step: number, seconds: number) => void
-  startRest: (step: number, seconds: number | null) => void
+  startWork: (step: string, seconds: number, values?: ActualSetInput) => void
+  /** `from`: when the set before it ended, if that was not now (a phone that was locked). */
+  startRest: (step: string, seconds: number | null, from?: number) => void
   pause: () => void
   resume: () => void
   /** Add (or take away) seconds of a running count-down. */
@@ -35,23 +40,29 @@ export interface CoachClock {
    * the step and the whole seconds worked so far, for the player to save — 40 of 60 s. null when
    * no work is running.
    */
-  interrupt: () => { step: number; worked: number } | null
+  interrupt: () => { step: string; worked: number; values: ActualSetInput | null } | null
   stop: () => void
 }
 
 const IDLE: ClockState = { mode: 'idle' }
-const storageKey = (sessionId: string) => `fs.coach.clock.${sessionId}`
+
+/** A clock that ran out while the phone was locked ends when somebody looks again: this long after, it is no longer "now" and nothing may start by itself. */
+export const LATE_MS = 5_000
 
 function load(sessionId: string): ClockState {
-  try {
-    const raw = localStorage.getItem(storageKey(sessionId))
-    const s = raw ? (JSON.parse(raw) as ClockState) : IDLE
-    return s && (s.mode === 'work' || s.mode === 'rest') ? s : IDLE
-  } catch { return IDLE }
+  const s = readStored('clock', sessionId) as ClockState | null
+  return s && (s.mode === 'work' || s.mode === 'rest') && typeof s.step === 'string' ? s : IDLE
 }
 
-export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: number, workedSeconds: number) => void; onRestEnd: (step: number) => void }): CoachClock {
-  const [state, setState] = useState<ClockState>(() => load(sessionId))
+/** `endedAt` = when the clock ran out — maybe long ago; the player decides what still counts. */
+export interface ClockHandlers {
+  onWorkEnd: (step: string, workedSeconds: number, values: ActualSetInput | null, endedAt: number) => void
+  onRestEnd: (step: string, endedAt: number) => void
+}
+
+/** `forget`: the session has stood open for hours — what its clock was doing then is over. */
+export function useCoachClock(sessionId: string, handlers: ClockHandlers, forget = false): CoachClock {
+  const [state, setState] = useState<ClockState>(() => (forget ? IDLE : load(sessionId)))
   const [now, setNow] = useState(() => Date.now())
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
@@ -60,12 +71,7 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
   /** The last whole second a cue was played for, so each second beeps once. */
   const cuedRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    try {
-      if (state.mode === 'idle') localStorage.removeItem(storageKey(sessionId))
-      else localStorage.setItem(storageKey(sessionId), JSON.stringify(state))
-    } catch { /* private mode */ }
-  }, [state, sessionId])
+  useEffect(() => writeStored('clock', sessionId, state.mode === 'idle' ? null : state), [state, sessionId])
 
   const paused = state.mode !== 'idle' && state.pausedLeft !== null
   const ticking = state.mode !== 'idle' && !paused
@@ -100,32 +106,33 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     }
     cuedRef.current = null
     const ended = state
+    const endedAt = state.endsAt
+    const late = Date.now() - endedAt > LATE_MS
     stateRef.current = IDLE // the handlers may start the next clock — never settle this one twice
     setState(IDLE)
     if (ended.mode === 'work') {
-      cueRest()
-      handlersRef.current.onWorkEnd(ended.step, ended.total)
+      if (!late) cueRest()
+      handlersRef.current.onWorkEnd(ended.step, ended.total, ended.values ?? null, endedAt)
     } else {
-      cueGo()
-      handlersRef.current.onRestEnd(ended.step)
+      if (!late) cueGo()
+      handlersRef.current.onRestEnd(ended.step, endedAt)
     }
   }, [seconds, state])
 
-  const startWork = useCallback((step: number, total: number) => {
+  const startWork = useCallback((step: string, total: number, values?: ActualSetInput) => {
     const t = Date.now()
     cuedRef.current = null
     cueGo()
     setNow(t)
-    const next: ClockState = { mode: 'work', step, total, startedAt: t, endsAt: t + total * 1000, pausedLeft: null }
+    const next: ClockState = { mode: 'work', step, total, startedAt: t, endsAt: t + total * 1000, pausedLeft: null, values: values ?? null }
     stateRef.current = next
     setState(next)
   }, [])
 
-  const startRest = useCallback((step: number, total: number | null) => {
-    const t = Date.now()
+  const startRest = useCallback((step: string, total: number | null, from = Date.now()) => {
     cuedRef.current = null
-    setNow(t)
-    const next: ClockState = { mode: 'rest', step, total, startedAt: t, endsAt: total === null ? null : t + total * 1000, pausedLeft: null }
+    setNow(Date.now())
+    const next: ClockState = { mode: 'rest', step, total, startedAt: from, endsAt: total === null ? null : from + total * 1000, pausedLeft: null }
     stateRef.current = next
     setState(next)
   }, [])
@@ -158,7 +165,7 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     stateRef.current = IDLE
     setState(IDLE)
     cueRest()
-    handlersRef.current.onWorkEnd(s.step, worked)
+    handlersRef.current.onWorkEnd(s.step, worked, s.values ?? null, Date.now())
   }, [])
 
   const interrupt = useCallback(() => {
@@ -168,7 +175,7 @@ export function useCoachClock(sessionId: string, handlers: { onWorkEnd: (step: n
     const worked = Math.max(0, Math.min(s.total, Math.floor(s.total - leftMs / 1000)))
     stateRef.current = IDLE
     setState(IDLE)
-    return { step: s.step, worked }
+    return { step: s.step, worked, values: s.values ?? null }
   }, [])
 
   const stop = useCallback(() => { stateRef.current = IDLE; setState(IDLE) }, [])

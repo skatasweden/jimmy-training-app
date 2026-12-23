@@ -313,3 +313,46 @@ describe('mcp tools — 1.12.0', () => {
     expect(() => tool('get_workout').toCall({})).toThrow(/^Missing argument: workout_id\. Give it: The workout\./)
   })
 })
+
+/** 1.17.0 — an AI builds a superset from the tool's own text, and the new tools. */
+describe('mcp tools — 1.17.0', () => {
+  const tool = (name: string) => mcpTools().find((t) => t.name === name)!
+
+  it('no tool schema points at something the client does not have: every $ref is written out', () => {
+    for (const t of mcpTools()) expect(JSON.stringify(t.inputSchema), t.name).not.toContain('$ref')
+    for (const name of ['create_workout', 'replace_workout_rows']) {
+      const blocks = (tool(name).inputSchema.properties as Record<string, { additionalProperties: { anyOf: Array<{ type: string; properties?: object }> } }>).blocks!
+      const [block, none] = blocks.additionalProperties.anyOf
+      expect(Object.keys(block!.properties!)).toEqual(expect.arrayContaining(['format', 'time_cap_s', 'duration_s', 'every_s', 'windows', 'rest_s']))
+      expect(none).toEqual({ type: 'null' }) // { "A": null } = an ordinary superset again
+    }
+  })
+
+  it('create_workout and replace_workout_rows show a superset, free rests and how to check the result — in a short text', () => {
+    for (const name of ['create_workout', 'replace_workout_rows']) {
+      const text = tool(name).description
+      for (const needle of ['superset_group', '"rest_s": 0', '"rest_s": 60', '"rest_s": 300', 'coach.plays', 'coach.warnings']) expect(text, `${name}: ${needle}`).toContain(needle)
+      expect(text.length, name).toBeLessThan(2000)
+    }
+    type Props = Record<string, { items: { properties: Record<string, { description?: string; anyOf?: unknown; properties?: Record<string, { description?: string }> }> } }>
+    const row = (tool('create_workout').inputSchema.properties as Props).rows!.items.properties
+    expect(row.superset_group!.description).toContain('exactly the same')
+    expect(row.prescription!.properties!.rest_s!.description).toContain('straight on')
+  })
+
+  it('restart_session and the favourite programs are the v1 routes', () => {
+    expect(tool('restart_session').toCall({ session_id: 'S', idempotency_key: 'k' })).toEqual({ method: 'POST', path: '/sessions/S/restart', query: {}, idempotencyKey: 'k' })
+    expect(tool('restart_session').annotations.destructiveHint).toBe(true)
+    expect(tool('list_favorite_programs').toCall({ limit: 10 })).toEqual({ method: 'GET', path: '/favorites/programs', query: { limit: '10' } })
+    expect(tool('favorite_program').toCall({ program_id: 'P' })).toEqual({ method: 'PUT', path: '/favorites/programs/P', query: {} })
+    expect(tool('unfavorite_program').toCall({ program_id: 'P' })).toEqual({ method: 'DELETE', path: '/favorites/programs/P', query: {} })
+  })
+
+  it('the texts say what really happens', () => {
+    expect(tool('replace_program_days').description).toContain('their own copy') // a follower of a public program never gets the change
+    expect(tool('remove_exercise_max').description).not.toContain('is used instead')
+    expect(tool('restore_session').description).toContain('in progress')
+    expect(tool('follow_program').description).toContain('paused_assignments')
+    expect(tool('start_session').description).toContain('plan_item_id')
+  })
+})

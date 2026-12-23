@@ -38,6 +38,14 @@ describe('a block with a clock, in words', () => {
     expect(rowAsk({ sets: [{ reps: 5, max: 'reps', load: { kind: 'percent_rm', value: 85, rm_reps: 1 } }] }, t)).toEqual({ target: '5+', load: '85 % av 1RM' })
   })
 
+  it('how hard and how slow is said too: RPE and RIR per set, and the tempo', () => {
+    const threes = (over: Array<Partial<SetTarget>>, tempo?: string) => ({ sets: over.map((o) => ({ ...kg(3, 100), ...o })), ...(tempo ? { tempo } : {}) })
+    expect(rowAsk(threes([{ rpe: 8 }, { rpe: 8 }, { rpe: 8 }], '3-1-1-0'), t)).toEqual({ target: '3', load: '100 kg', effort: 'RPE 8 · tempo 3-1-1-0' })
+    expect(rowAsk(threes([{}, {}, { rir: 0 }]), t).effort).toBe('RIR –/–/0')
+    // an effort that is the load is said once
+    expect(rowAsk({ sets: [{ reps: 3, load: { kind: 'rpe', value: 8 }, rpe: 8 }] }, t)).toEqual({ target: '3', load: 'RPE 8' })
+  })
+
   it('what it came to', () => {
     const rows = [row(0, rounds(3, run)), row(1, rounds(3, kg(10, 43)))]
     expect(resultLine({ format: 'for_time' }, rows, { time_s: 754, level: 'rx' }, t)).toBe('12:34 · Rx')
@@ -54,6 +62,8 @@ describe('a block with a clock, in words', () => {
     const rows = [row(0, rounds(1, run), null), row(1, rounds(1, run)), row(2, rounds(1, run)), row(3, rounds(1, run), 'B'), row(4, rounds(1, run), 'B')]
     expect(rowBlocks(rows, { A: { format: 'for_time' } }).map((b) => [b.group, !!b.format, b.rows.map((r) => r.position)])).toEqual([[null, false, [0]], ['A', true, [1, 2]], ['B', false, [3]], ['B', false, [4]]])
     expect(rowBlocks(rows, undefined)).toHaveLength(5)
+    // a page that asks for them gets the supersets too, each as one
+    expect(rowBlocks(rows, { A: { format: 'for_time' } }, { supersets: true }).map((b) => [b.group, !!b.format, b.rows.map((r) => r.position)])).toEqual([[null, false, [0]], ['A', true, [1, 2]], ['B', false, [3, 4]]])
   })
 
   it('a pair is never guessed: both numbers are shown and nothing is filled in until one is chosen', () => {

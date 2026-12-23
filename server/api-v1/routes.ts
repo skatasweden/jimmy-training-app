@@ -63,12 +63,14 @@ import { listReviews, removeReview, upsertReview } from '../review/engine.js'
 import { followProgram } from '../explore/follow.js'
 import { listMyFavorites } from '../favorites/read.js'
 import { addFavorite, removeFavorite } from '../favorites/toggle.js'
+import { addProgramFavorite, listMyProgramFavorites, removeProgramFavorite } from '../favorites/programs.js'
 import { logSet, recordRowVerdict, skipRest } from '../session/log.js'
 import { completeSession } from '../session/complete.js'
 import { parseSessionView, toCompactSession } from '../session/compact.js'
 import { abandonSession, discardSession } from '../session/status.js'
 import { reorderSession, swapExercise } from '../session/adjust.js'
 import { correctSession } from '../session/correct.js'
+import { restartSession } from '../session/restart.js'
 import { deleteSession, listDeletedSessions, restoreSession } from '../session/remove.js'
 import { updateSessionNotes } from '../session/notes.js'
 import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
@@ -658,7 +660,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!date.ok) return apiError(c, 'validation_error', 'date must be YYYY-MM-DD', { reason: date.error })
     const r = await followProgram(supabase, c, c.get('userId'), c.req.param('id'), date.value ?? null)
     if (!r.ok) return engineError(c, r)
-    return c.json({ data: { program_id: r.program_id, assignment_id: r.assignment_id } }, 201)
+    return c.json({ data: { program_id: r.program_id, assignment_id: r.assignment_id, paused_assignments: r.paused_assignments } }, 201)
   })
 
   // ── favourite workouts (1.2.0) ──
@@ -682,6 +684,29 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const r = await removeFavorite(supabase, c.get('orgId'), userId, c.req.param('id'))
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { workout_id: c.req.param('id'), favorite: false } })
+  })
+
+  // ── favourite programs (1.17.0) — no bound middleware: a public program of another space may be starred, the engine decides ──
+  app.get('/favorites/programs', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const list = await listMyProgramFavorites(supabase, c.get('orgId'), userId)
+    if (!list) return apiError(c, 'internal_error', '')
+    return page(c, list, parsePagination(c))
+  })
+  app.put('/favorites/programs/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const r = await addProgramFavorite(supabase, c.get('orgId'), userId, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { program_id: c.req.param('id'), favorite: true } })
+  })
+  app.delete('/favorites/programs/:id', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return apiError(c, 'forbidden', 'Favourites belong to a person (no service caller)')
+    const r = await removeProgramFavorite(supabase, userId, c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: { program_id: c.req.param('id'), favorite: false } })
   })
 
   // ── abilities: what the key owner can do (1.4.0) — self-only, the same engine as the abilities page ──
@@ -1013,6 +1038,13 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     if (!r.ok) return engineError(c, r)
     return c.json({ data: { id: r.id, deleted: true } })
   })
+  // Start over (1.17.0) — the app's "Starta om passet".
+  app.post('/sessions/:id/restart', boundSession, async (c) => {
+    if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
+    const r = await restartSession(supabase, c.get('orgId'), c.req.param('id'))
+    if (!r.ok) return engineError(c, r)
+    return c.json({ data: r.session }, 201)
+  })
   // Correct a completed session (1.5.0) — the app's "Rätta", through the same engine.
   app.post('/sessions/:id/correct', boundSession, async (c) => {
     if (!ownSession(c)) return apiError(c, 'forbidden', NOT_YOUR_SESSION)
@@ -1031,7 +1063,7 @@ export function createApiV1Routes(deps: AppDeps): Hono<V1Env> {
     const userId = c.get('userId')
     if (!userId || !isUuid(c.req.param('id'))) return objectDeniedV1(c)
     const r = await restoreSession(supabase, c.get('orgId'), c.req.param('id'), userId)
-    if (!r.ok) return engineError(c, r)
+    if (!r.ok) return r.session_id ? apiError(c, 'resource_conflict', r.message ?? `Conflict: ${r.error}`, { reason: r.error, session_id: r.session_id }) : engineError(c, r)
     return c.json({ data: r.session })
   })
   app.patch('/sessions/:id', boundSession, async (c) => {

@@ -23,14 +23,36 @@ import { isStale, lastActivity } from './stale'
  * Ending a session has three ways out (2026-12-17, the owner's list §10): "Spara och avsluta"
  * (the green button), "Fortsätt senare" (the session stays open — back to Idag) and "Släng
  * passet" — the only one that asks first (abandoned and deleted; restorable from history).
+ *
+ * What is written lives in the player (`draft`), so closing the sheet, a save that fails or leaving
+ * for later loses nothing.
  */
-export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onComplete, onLater, onDiscard, discarding = false }: {
+export interface FinishDraft { rpe?: number | null; notes?: string; description?: string }
+
+/** What a session is finished with: what was written, else what it already had. No description at all = leave the post's as it is. */
+export function finishInput(s: Session, draft: FinishDraft, published?: string | null): { rpe_session: number | null; athlete_notes: string | null; description?: string | null } {
+  const description = draft.description ?? published
+  return {
+    rpe_session: draft.rpe === undefined ? s.rpe_session ?? null : draft.rpe,
+    athlete_notes: (draft.notes ?? s.athlete_notes ?? '').trim() || null,
+    ...(description === undefined ? {} : { description: description?.trim() || null }),
+  }
+}
+
+export function FinishSheet({ orgId, session: s, allDone, pending, error, draft, onDraft, uncounted, onCount, onClose, onComplete, onLater, onDiscard, discarding = false }: {
   orgId: string
   session: Session
   allDone: boolean
   pending: boolean
+  /** Why the last save (or a tick) did not go through. */
+  error: string | null
+  draft: FinishDraft
+  onDraft: (change: FinishDraft) => void
+  /** "As many as possible" sets that are done without a number, and the way to the first of them. */
+  uncounted: number
+  onCount: () => void
   onClose: () => void
-  onComplete: (input: { rpe_session: number | null; athlete_notes: string | null; description?: string | null }) => void
+  onComplete: (input: ReturnType<typeof finishInput>) => void
   onLater: () => void
   onDiscard: () => void
   discarding?: boolean
@@ -40,14 +62,10 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
     const r = format ? s.block_results?.[group!] : undefined
     return format && r ? [{ group, title: formatTitle(format, rows, t as never), score: resultLine(format, rows, r, t as never) }] : []
   })
-  const [rpe, setRpe] = useState<number | null>(s.rpe_session ?? null)
-  const [notes, setNotes] = useState(s.athlete_notes ?? '')
+  const rpe = draft.rpe === undefined ? s.rpe_session ?? null : draft.rpe
   // A correction's post is still the original's: read it to show what is already published.
   const original = useSession(orgId, s.corrects_session_id ?? undefined)
-  const originalDescription = s.corrects_session_id ? original.data?.post?.description ?? null : null
-  const [edited, setEdited] = useState<string | null>(null)
-  const description = edited ?? originalDescription ?? ''
-  const descriptionKnown = !s.corrects_session_id || edited !== null || original.isSuccess
+  const published = !s.corrects_session_id ? null : original.isSuccess ? original.data?.post?.description ?? null : undefined
   const [uploading, setUploading] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const onBusy = useCallback((busy: boolean) => setUploading(busy), [])
@@ -85,12 +103,18 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
             ))}
           </ul>
         ) : null}
+        {uncounted > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-surface p-4 shadow-card" data-testid="finish-uncounted">
+            <p className="min-w-0 flex-1 basis-[60%] text-[0.95rem] text-ink">{t('sessions:finish.uncounted', { count: uncounted })}</p>
+            <button type="button" onClick={onCount} className={QUIET_SMALL}>{t('sessions:finish.count')}</button>
+          </div>
+        ) : null}
         <div>
           <p className="mb-2 text-[0.95rem] font-medium text-ink">{t('sessions:complete.rpe')}</p>
           <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label={t('sessions:complete.rpe')}>
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
               <button
-                key={n} type="button" role="radio" aria-checked={rpe === n} onClick={() => setRpe(rpe === n ? null : n)}
+                key={n} type="button" role="radio" aria-checked={rpe === n} onClick={() => onDraft({ rpe: rpe === n ? null : n })}
                 className={`h-12 rounded-full text-[1rem] font-semibold tabular-nums transition-colors duration-150 [touch-action:manipulation] ${rpe === n ? 'bg-ink text-paper' : 'bg-paper-2 text-ink active:bg-paper-3'}`}
               >
                 {n}
@@ -101,20 +125,21 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
         <label className="block">
           <span className="block text-[0.95rem] font-medium text-ink">{t('sessions:complete.description')}</span>
           <span className="mb-2 block text-[0.85rem] text-muted">{t('sessions:complete.descriptionHint')}</span>
-          <Textarea rows={3} className="!resize-none !rounded-control !border-transparent !bg-surface shadow-card" value={description} maxLength={POST_LIMITS.descriptionMax} onChange={(e) => setEdited(e.target.value)} placeholder={t('sessions:complete.descriptionPlaceholder')} data-testid="finish-description" />
+          <Textarea rows={3} className="!resize-none !rounded-control !border-transparent !bg-surface shadow-card" value={draft.description ?? published ?? ''} maxLength={POST_LIMITS.descriptionMax} onChange={(e) => onDraft({ description: e.target.value })} placeholder={t('sessions:complete.descriptionPlaceholder')} data-testid="finish-description" />
         </label>
         <label className="block">
           <span className="flex items-center gap-1.5 text-[0.95rem] font-medium text-ink"><LockIcon />{t('sessions:complete.notes')}</span>
           <span className="mb-2 block text-[0.85rem] text-muted">{t('sessions:complete.notesHint')}</span>
-          <Textarea rows={2} className="!resize-none !rounded-control !border-transparent !bg-surface shadow-card" value={notes} maxLength={SESSION_LIMITS.athleteNotesMax} onChange={(e) => setNotes(e.target.value)} placeholder={t('sessions:complete.notesPlaceholder')} data-testid="finish-notes" />
+          <Textarea rows={2} className="!resize-none !rounded-control !border-transparent !bg-surface shadow-card" value={draft.notes ?? s.athlete_notes ?? ''} maxLength={SESSION_LIMITS.athleteNotesMax} onChange={(e) => onDraft({ notes: e.target.value })} placeholder={t('sessions:complete.notesPlaceholder')} data-testid="finish-notes" />
         </label>
         <div>
           <p className="mb-2 text-[0.95rem] font-medium text-ink">{t('sessions:media.title')}</p>
           <SessionMediaPicker orgId={orgId} session={s} onBusyChange={onBusy} />
         </div>
+        {error ? <p role="alert" className="rounded-control bg-danger/10 px-4 py-3 text-[0.95rem] text-danger">{error}</p> : null}
         <button
           type="button" disabled={pending || uploading}
-          onClick={() => onComplete({ rpe_session: rpe, athlete_notes: notes.trim() || null, ...(descriptionKnown ? { description: description.trim() || null } : {}) })}
+          onClick={() => onComplete(finishInput(s, draft, published))}
           className={PRIMARY}
         >
           {pending ? t('common:loading') : uploading ? t('sessions:complete.waitingForUpload') : t('sessions:player.save')}

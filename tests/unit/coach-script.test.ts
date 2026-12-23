@@ -4,6 +4,7 @@ import { isEmptyExtraSet, logForSet } from '../../server/session/derive'
 import { progressOf, rowOutcome, summarize } from '../../server/session/shared'
 import { normalizeSetInput, parseSetNumber } from '../../server/session/validate'
 import { readSnapshot } from '../../server/session/snapshot'
+import type { WorkoutBlocks } from '../../server/workout/blocks'
 
 const row = (position: number, name: string, prescription: unknown, extra: Partial<CoachRow> = {}): CoachRow => ({
   position, exercise_id: `ex-${position}`, exercise: { name, load_type: 'weight' }, superset_group: null, prescription: prescription as never, ...extra,
@@ -45,10 +46,56 @@ describe('coach script', () => {
     expect(s.steps.map((x) => [x.exercise.name, x.set_number, x.group, x.round, x.rest_after_s])).toEqual([
       ['Bänkpress', 1, 'A', 1, 0], ['Rodd', 1, 'A', 1, 90],
       ['Bänkpress', 2, 'A', 2, 0], ['Rodd', 2, 'A', 2, 90],
-      ['Bänkpress', 3, 'A', 3, null], // alone in round 3 → its own (missing) rest
+      ['Bänkpress', 3, 'A', 3, 90], // alone in round 3 → still the rest after a round: the last row's
       ['Planka', 1, null, null, null],
     ])
-    expect(s.warnings.map((w) => [w.code, w.position])).toEqual([['rest_missing', 0]])
+    expect(s.warnings).toEqual([])
+  })
+
+  it('uneven supersets: every round rests as the last row says; a rest written on the set itself wins, also 0', () => {
+    const uneven = (front: unknown, back: unknown) => buildCoachScript([
+      row(0, 'Front', front, { superset_group: 'A' }), row(1, 'Back', back, { superset_group: 'A' }), row(2, 'Bänk', { sets: [kg(5, 60)] }),
+    ])
+    const rests = (s: ReturnType<typeof buildCoachScript>) => s.steps.filter((x) => x.position === 0).map((x) => x.rest_after_s)
+    const five = Array.from({ length: 5 }, () => kg(5, 80))
+    const three = five.slice(0, 3)
+    expect(rests(uneven({ sets: five, rest_s: 0 }, { sets: three, rest_s: 120 }))).toEqual([0, 0, 0, 120, 120])
+    expect(rests(uneven({ sets: five }, { sets: three, rest_s: 120 }))).toEqual([0, 0, 0, 120, 120])
+    // the last row says its rest per set only: the one of its last set goes on
+    expect(rests(uneven({ sets: five, rest_s: 0 }, { sets: [60, 90, 300].map((rest_s) => ({ ...kg(5, 80), rest_s })) }))).toEqual([0, 0, 0, 300, 300])
+    expect(rests(uneven({ sets: five.map((x, i) => (i === 3 ? { ...x, rest_s: 0 } : i === 4 ? { ...x, rest_s: 45 } : x)) }, { sets: three, rest_s: 120 }))).toEqual([0, 0, 0, 0, 45])
+    // nobody says a rest after the round: only the last row is asked for it (on Front it would split the superset)
+    expect(uneven({ sets: five }, { sets: three }).warnings.map((w) => [w.code, w.position])).toEqual([['rest_missing', 1]])
+  })
+
+  it('any rest anywhere: between the exercises of a round and different after each round — played as written, no warning', () => {
+    const sets = (rests: number[]) => rests.map((rest_s) => ({ ...kg(3, 80), rest_s }))
+    const s = buildCoachScript([
+      row(0, 'Front', { sets: sets([0, 15, 0]) }, { superset_group: 'A' }), row(1, 'Back', { sets: sets([60, 300, 60]) }, { superset_group: 'A' }), row(2, 'Planka', { sets: [timed(45)] }),
+    ])
+    expect(s.steps.map((x) => x.rest_after_s)).toEqual([0, 60, 15, 300, 0, 60, null])
+    expect(s.warnings).toEqual([])
+  })
+
+  it('warnings: a superset letter only one row has, and a letter whose rows do not stand together', () => {
+    const three = { sets: [kg(3, 80), kg(3, 80)], rest_s: 60 }
+    const codes = (s: ReturnType<typeof buildCoachScript>) => s.warnings.map((w) => [w.code, w.position])
+    const alone = buildCoachScript([row(0, 'Front', three, { superset_group: 'A1' }), row(1, 'Back', three, { superset_group: 'A2' })])
+    expect(codes(alone)).toEqual([['superset_alone', 0], ['superset_alone', 1]])
+    expect(alone.warnings[0].message).toContain('letter A1')
+    // the same odd letter on both is a superset like any other
+    expect(codes(buildCoachScript([row(0, 'Front', three, { superset_group: 'A1' }), row(1, 'Back', three, { superset_group: 'a1' })]))).toEqual([])
+    // one row alone is right in a block with a format
+    expect(codes(buildCoachScript([row(0, 'Burpee', { sets: [kg(5, 0)] }, { superset_group: 'A' })], null, undefined, null, { A: { format: 'amrap', duration_s: 60 } }))).toEqual([])
+
+    const twice = [
+      row(0, 'Front', three, { superset_group: 'A' }), row(1, 'Back', three, { superset_group: 'A' }), row(2, 'Planka', three),
+      row(3, 'Chins', three, { superset_group: 'A' }), row(4, 'Dips', three, { superset_group: 'A' }),
+    ]
+    const split = buildCoachScript(twice)
+    expect(codes(split)).toEqual([['superset_split', 3]])
+    expect(split.warnings[0].message).toContain('Rows 0, 1, 3 and 4 share the letter A')
+    expect(codes(buildCoachScript(twice, null, undefined, null, { A: { format: 'amrap', duration_s: 60, rest_s: 5 } }))).toEqual([['superset_split', 3]])
   })
 
   it('warnings: missing rest, a duration written in notes, a timed exercise prescribed in reps — and none when the fields are used', () => {
@@ -71,8 +118,50 @@ describe('coach script', () => {
   })
 
   it('an empty or malformed workout gives an empty script', () => {
-    expect(buildCoachScript([])).toEqual({ blocks: [], steps: [], totals: { steps: 0, timed_steps: 0, work_s: 0, rest_s: 0, estimated_s: 0 }, warnings: [] })
+    expect(buildCoachScript([])).toEqual({ blocks: [], steps: [], totals: { steps: 0, timed_steps: 0, work_s: 0, rest_s: 0, estimated_s: 0 }, plays: [], warnings: [] })
     expect(buildCoachScript([row(0, 'X', {})]).steps).toEqual([])
+  })
+})
+
+/** `plays` — in words, how each block will be played: what a writer reads back to see that it became right. */
+describe('coach script: plays', () => {
+  const say = (rows: CoachRow[], formats: WorkoutBlocks = {}) => buildCoachScript(rows, null, undefined, null, formats).plays
+  const x = (n: number, reps: number, rests: Array<number | undefined> = []) => Array.from({ length: n }, (_, i) => ({ ...kg(reps, 80), ...(rests[i] === undefined ? {} : { rest_s: rests[i] }) }))
+  const A = { superset_group: 'A' }
+  const last = row(9, 'Planka', { sets: [timed(45)] })
+
+  it('a superset: the rounds, straight on or a rest between the exercises, and a rest that differs from round to round', () => {
+    expect(say([row(0, 'Front squat', { sets: x(3, 3), rest_s: 0 }, A), row(1, 'Back squat', { sets: x(3, 3, [undefined, 300]), rest_s: 60 }, A), last])).toEqual([
+      { positions: [0, 1], text: '3 rounds: 3 reps Front squat → straight on → 3 reps Back squat → rest 60 s (round 2: 300 s)' },
+      { positions: [9], text: '1 set: 45 s Planka' },
+    ])
+    // the last set of the workout has no rest after it, so nothing is said about it
+    expect(say([row(0, 'Front squat', { sets: x(3, 3, [0, 15, 0]) }, A), row(1, 'Back squat', { sets: x(3, 3, [60, 300, 60]) }, A)])[0].text)
+      .toBe('3 rounds: 3 reps Front squat → straight on (round 2: rest 15 s) → 3 reps Back squat → rest 60 s (round 2: 300 s)')
+    expect(say([row(0, 'Front squat', { sets: x(1, 3) }, A), row(1, 'Back squat', { sets: x(1, 3), rest_s: 60 }, A)])[0].text).toBe('1 round: 3 reps Front squat → straight on → 3 reps Back squat')
+  })
+  it('uneven sets: the exercise says which rounds it is in', () => {
+    expect(say([row(0, 'Front squat', { sets: x(5, 3), rest_s: 0 }, A), row(1, 'Back squat', { sets: x(3, 3), rest_s: 120 }, A), last])[0].text)
+      .toBe('5 rounds: 3 reps Front squat → straight on → 3 reps Back squat (rounds 1–3) → rest 120 s')
+  })
+  it('a straight row: its sets, amounts that change, and a rest that is not written', () => {
+    expect(say([row(0, 'Knäböj', { sets: [kg(5, 80), kg(3, 90), kg(1, 100)], rest_s: 120 }), last])[0]).toEqual({ positions: [0], text: '3 sets: 5/3/1 reps Knäböj → rest 120 s' })
+    expect(say([row(0, 'Löpning', { sets: [timed(300, 0), timed(30, 0), { distance_m: 400, load: { kind: 'free' }, rest_s: 90 }] }), last])[0].text).toBe('3 sets: 300 s / 30 s / 400 m Löpning → straight on (set 3: rest 90 s)')
+    expect(say([row(0, 'Chins', { sets: [{ reps_range: { min: 6, max: 8 }, load: { kind: 'free' } }, { max: 'reps', load: { kind: 'free' } }] }), last])[0].text).toBe('2 sets: 6–8/max reps Chins → no rest set')
+  })
+  it('blocks with a clock: the format, what is done once, and the rest of the block', () => {
+    const m = (distance_m: number) => ({ sets: [{ distance_m, load: { kind: 'free' } }] })
+    expect(say([row(0, 'Rodd', { ...m(1000), once: 'start' }, A), row(1, 'Thruster', { sets: [kg(21, 40), kg(15, 40), kg(9, 40)] }, A), row(2, 'Löpning', { ...m(400), once: 'end' }, A)], { A: { format: 'for_time', time_cap_s: 600, rest_s: 60 } }))
+      .toEqual([{ positions: [0, 1, 2], text: 'For time, 3 rounds, cap 600 s, rest 60 s between rounds: 1000 m Rodd (once, first) → 21/15/9 reps Thruster → 400 m Löpning (once, last)' }])
+    const pair = [row(0, 'Burpee', { sets: x(1, 5) }, A), row(1, 'Rodd', { sets: [{ calories: 12, load: { kind: 'free' } }] }, A)]
+    expect(say(pair, { A: { format: 'amrap', duration_s: 720 } })[0].text).toBe('AMRAP 720 s: 5 reps Burpee → 12 cal Rodd')
+    expect(say(pair, { A: { format: 'amrap', duration_s: 240, windows: 3, rest_s: 120 } })[0].text).toBe('AMRAP 3 × 240 s, rest 120 s between: 5 reps Burpee → 12 cal Rodd')
+    expect(say(pair, { A: { format: 'emom', every_s: 60 } })[0].text).toBe('Every 60 s, 1 round: 5 reps Burpee → 12 cal Rodd')
+    expect(say(pair, { A: { format: 'emom', every_s: 60, alternate: true, rest_s: 30 } })[0].text).toBe('Every 60 s one exercise, 1 round, rest 30 s between rounds: 5 reps Burpee → 12 cal Rodd')
+  })
+  it('the person\'s own order moves the blocks', () => {
+    const s = buildCoachScript([row(0, 'Knäböj', { sets: x(1, 5), rest_s: 60 }), row(1, 'Bänk', { sets: x(1, 5), rest_s: 90 })], null, undefined, [1, 0])
+    expect(s.plays).toEqual([{ positions: [1], text: '1 set: 5 reps Bänk → rest 90 s' }, { positions: [0], text: '1 set: 5 reps Knäböj' }])
   })
 })
 

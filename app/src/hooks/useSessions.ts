@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiJson, uploadWithProgress } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import i18n from '@/locales'
@@ -20,7 +20,7 @@ export interface EffectiveAbilities {
   ftp_w?: number
   threshold_pace_s_per_km?: number
   /** exercise id → the 1RM in use and where it came from. */
-  one_rm_kg?: Record<string, { value: number; source: 'entered' | 'estimated' }>
+  one_rm_kg?: Record<string, { value: number; source: 'entered' | 'estimated'; lighter_start?: true }>
 }
 
 /** Mirrors server/session/snapshot.ts. */
@@ -80,7 +80,8 @@ export interface StepGuide {
   pace_s_per_km: Range | null
   rpe: Range | null
   from: {
-    one_rm_kg?: { value: number; source: 'entered' | 'estimated' }
+    /** `lighter_start`: the value is the person's max lowered for a while, because they chose a lighter start. */
+    one_rm_kg?: { value: number; source: 'entered' | 'estimated'; lighter_start?: true }
     ftp_w?: number
     max_hr_bpm?: number
     threshold_pace_s_per_km?: number
@@ -93,8 +94,11 @@ export interface PreviousSets {
   session_id: string
   /** That session's completed_at (ISO 8601). */
   date: string
-  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories?: number | null }>
+  sets: PreviousSet[]
+  /** The exercise is in several rows today: each row's own sets last time, by today's row position. */
+  by_row?: Record<string, PreviousSet[]>
 }
+interface PreviousSet { reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories?: number | null }
 
 /** Mirrors server/coach/script.ts — one set of the workout, in the order it is performed, with its clocks. */
 export interface CoachStep {
@@ -285,6 +289,19 @@ export function useMySessions(orgId: string | undefined, filters: Omit<SessionFi
   })
 }
 
+const HISTORY_PAGE = 100
+
+/** Historik: every session of mine, newest first, 100 at a time (`fetchNextPage` = the older ones). */
+export function useMySessionHistory(orgId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: [...qk.mySessions(orgId ?? ''), 'history'] as const,
+    queryFn: ({ pageParam }) => apiJson<SessionListItem[]>(`/api/sessions/${orgId}/mine${toSearch({ limit: String(HISTORY_PAGE), offset: pageParam ? String(pageParam) : undefined })}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.length === HISTORY_PAGE ? pages.length * HISTORY_PAGE : undefined),
+    enabled: !!orgId,
+  })
+}
+
 export function useSession(orgId: string | undefined, sessionId: string | undefined) {
   return useQuery({
     queryKey: qk.session(orgId ?? '', sessionId ?? ''),
@@ -338,23 +355,46 @@ export function useRecordVerdict(orgId: string, sessionId: string) {
   })
 }
 
-/** One set as the athlete logs it: only the values that are sent replace the plan; `skipped` skips the set. */
-export interface SetLogInput extends ActualSetInput { skipped?: boolean }
+/**
+ * One set as the athlete logs it: only the values that are sent replace the plan; `skipped` skips the
+ * set. `confirmed` = the kilos are not to be asked about (nobody typed them: they came along from the
+ * set before).
+ */
+export interface SetLogInput extends ActualSetInput { skipped?: boolean; confirmed?: boolean }
 
 const sameSet = (l: SetLog, position: number, setNumber: number) => l.position === position && l.set_number === setNumber
+/** Shown before the server has answered. */
+const isPending = (l: SetLog) => l.id.startsWith('pending-')
+
+/** The session's write queue: its writes reach the server one after another, in the order they were made. */
+const writeQueue = (sessionId: string) => ({ id: `session-${sessionId}` })
+
+/**
+ * Run a request last in a session's write queue, after every tick still on its way (or waiting for
+ * a signal): a session that is ended, thrown away or started over first gets the sets that were
+ * done. For the hooks that learn which session it is when they are called.
+ */
+function afterWrites<T>(qc: ReturnType<typeof useQueryClient>, sessionId: string, run: () => Promise<T>): Promise<T> {
+  return qc.getMutationCache().build<T, Error, void, unknown>(qc, { scope: writeQueue(sessionId), mutationFn: run }).execute()
+}
+
+/** A write was refused and its own change is taken back: fetch what the server has, once no other write is on its way. */
+function refetchWhenQuiet(qc: ReturnType<typeof useQueryClient>, orgId: string, sessionId: string) {
+  if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) void qc.invalidateQueries({ queryKey: qk.session(orgId, sessionId) })
+}
 
 /**
  * Tick ONE set (`input` null = un-tick it). The tap shows at once: the log is written into the
- * cached session before the request leaves, and rolled back if the server refuses. Writes of one
- * session run one after another (`scope`), so two quick taps never overwrite each other, and a
- * dropped connection is retried before the tap is given up.
+ * cached session before the request leaves. If the server refuses, this one set is put back as it
+ * was; other taps stay. Writes of one session run one after another (`scope`), so two quick taps
+ * never overwrite each other, and a dropped connection is retried before the tap is given up.
  */
 export function useLogSet(orgId: string, sessionId: string) {
   const qc = useQueryClient()
   const key = qk.session(orgId, sessionId)
   return useMutation({
     mutationKey: ['log-set', sessionId],
-    scope: { id: `session-${sessionId}` },
+    scope: writeQueue(sessionId),
     // a refusal the server answered (4xx) is final — only a dropped connection or a 5xx is retried
     retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
     mutationFn: async (p: { position: number; setNumber: number; input: SetLogInput | null }) => {
@@ -385,8 +425,10 @@ export function useLogSet(orgId: string, sessionId: string) {
       }
       return { before }
     },
-    onError: (_err, _p, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    onError: (_err, p, ctx) => {
+      const was = ctx?.before?.logs.find((l) => sameSet(l, p.position, p.setNumber) && !isPending(l))
+      qc.setQueryData<Session>(key, (cur) => cur && { ...cur, logs: [...cur.logs.filter((l) => !sameSet(l, p.position, p.setNumber)), ...(was ? [was] : [])] })
+      refetchWhenQuiet(qc, orgId, sessionId)
     },
     onSuccess: (s) => {
       // while later taps are still on their way the cache already holds them — the last answer wins
@@ -406,7 +448,7 @@ export function useBlockResult(orgId: string, sessionId: string) {
   const key = qk.session(orgId, sessionId)
   return useMutation({
     mutationKey: ['log-set', sessionId],
-    scope: { id: `session-${sessionId}` },
+    scope: writeQueue(sessionId),
     retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
     mutationFn: (p: { group: string; positions: number[]; input: BlockResult | null }) =>
       apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/blocks/${encodeURIComponent(p.group)}/result`, p.input === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(p.input) }),
@@ -423,8 +465,18 @@ export function useBlockResult(orgId: string, sessionId: string) {
       }
       return { before }
     },
-    onError: (_err, _p, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    onError: (_err, p, ctx) => {
+      const { before } = ctx ?? {}
+      if (before) {
+        qc.setQueryData<Session>(key, (cur) => {
+          if (!cur) return cur
+          const { [p.group]: _failed, ...others } = cur.block_results ?? {}
+          const was = before.block_results?.[p.group]
+          const mine = (l: SetLog) => p.positions.includes(l.position)
+          return { ...cur, block_results: was ? { ...others, [p.group]: was } : others, logs: p.input === null ? [...cur.logs.filter((l) => !mine(l)), ...before.logs.filter(mine)] : cur.logs }
+        })
+      }
+      refetchWhenQuiet(qc, orgId, sessionId)
     },
     onSuccess: (s) => {
       if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
@@ -437,21 +489,12 @@ export function useBlockResult(orgId: string, sessionId: string) {
 export function useCompleteSession(orgId: string, sessionId: string) {
   const qc = useQueryClient()
   return useMutation({
+    // after the ticks still waiting to be sent: a finished session takes no more sets
+    scope: writeQueue(sessionId),
     mutationFn: (input: { athlete_notes?: string | null; rpe_session?: number | null; description?: string | null }) =>
       apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/complete?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (s) => {
       qc.setQueryData(qk.session(orgId, sessionId), s)
-      invalidateAll(qc, orgId)
-    },
-  })
-}
-
-export function useAbandonSession(orgId: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (sessionId: string) => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/abandon`, { method: 'POST' }),
-    onSuccess: (s) => {
-      qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
     },
   })
@@ -471,7 +514,7 @@ export function useEndSession(orgId: string) {
         ? `/api/sessions/${orgId}/${p.sessionId}/discard`
         : `/api/sessions/${orgId}/${p.sessionId}/complete?date=${localToday()}`
       try {
-        await apiJson<unknown>(path, { method: 'POST', body: p.how === 'finish' ? '{}' : undefined })
+        await afterWrites(qc, p.sessionId, () => apiJson<unknown>(path, { method: 'POST', body: p.how === 'finish' ? '{}' : undefined }))
       } catch (err) {
         if (!(err instanceof ApiError && (err.status === 409 || err.status === 404))) throw err
       }
@@ -484,9 +527,22 @@ export function useEndSession(orgId: string) {
 export function useDiscardSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (sessionId: string) => apiJson<{ id: string; deleted: true }>(`/api/sessions/${orgId}/${sessionId}/discard`, { method: 'POST' }),
+    mutationFn: (sessionId: string) => afterWrites(qc, sessionId, () => apiJson<{ id: string; deleted: true }>(`/api/sessions/${orgId}/${sessionId}/discard`, { method: 'POST' })),
     onSuccess: (_r, sessionId) => {
       qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
+      invalidateAll(qc, orgId)
+    },
+  })
+}
+
+/** "Starta om passet": the open session is thrown away like a discard and the same workout starts again. Answers the new session. */
+export function useRestartSession(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => afterWrites(qc, sessionId, () => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/restart`, { method: 'POST' })),
+    onSuccess: (s, sessionId) => {
+      qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
+      qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)
     },
   })
@@ -502,7 +558,7 @@ export function useAdjustSession(orgId: string, sessionId: string) {
   const key = qk.session(orgId, sessionId)
   return useMutation({
     mutationKey: ['log-set', sessionId],
-    scope: { id: `session-${sessionId}` },
+    scope: writeQueue(sessionId),
     retry: 2,
     mutationFn: (p: { kind: 'skip-rest'; position: number; block?: boolean } | { kind: 'order'; order: number[] | null } | { kind: 'swap'; position: number; exerciseId: string | null }) => {
       const at = `/api/sessions/${orgId}/${sessionId}`
@@ -514,6 +570,7 @@ export function useAdjustSession(orgId: string, sessionId: string) {
       // the skip shows at once: the row's open sets read as skipped before the answer comes back
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Session>(key)
+      const skipped = new Set<string>()
       if (before && p.kind === 'skip-rest') {
         const target = before.snapshot.rows.find((r) => r.position === p.position)
         const group = (target?.superset_group ?? '').trim().toUpperCase()
@@ -524,11 +581,14 @@ export function useAdjustSession(orgId: string, sessionId: string) {
           reps: null, weight_kg: null, time_s: null, distance_m: null, rpe: null, rir: null, adjustment_note: null, prescribed: set, logged_at: new Date().toISOString(),
         })).filter((l) => !has.has(`${l.position}:${l.set_number}`)))
         qc.setQueryData<Session>(key, { ...before, logs: [...before.logs, ...added] })
+        for (const l of added) skipped.add(l.id)
       }
-      return { before }
+      return { skipped }
     },
     onError: (_err, _p, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before)
+      // only the sets this one showed as skipped; one ticked since then is another write's
+      qc.setQueryData<Session>(key, (cur) => cur && { ...cur, logs: cur.logs.filter((l) => !(ctx?.skipped.has(l.id) && l.outcome === 'skipped')) })
+      refetchWhenQuiet(qc, orgId, sessionId)
     },
     onSuccess: (s) => {
       if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
@@ -577,6 +637,7 @@ export function useDeleteSession(orgId: string) {
   })
 }
 
+/** Take a deleted session back. One that was never finished comes back in progress: 409 `session_in_progress` (+ `session_id`) while another is. */
 export function useRestoreSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({

@@ -1,6 +1,5 @@
 {
   "actions": {
-    "abandon": "Avbryt passet",
     "abandonMedia": "Bilderna och filmerna du lagt till tas bort.",
     "back": "Tillbaka",
     "close": "Stäng",
@@ -16,6 +15,7 @@
   },
   "coach": {
     "about": "ca {{time}}",
+    "addRound": "Lägg till varv",
     "addSet": "Lägg till set",
     "changed": "Ändrad",
     "closeRest": "Stäng klockan",
@@ -36,6 +36,7 @@
       "bpm": "{{range}} slag/min",
       "effort": "Ansträngning {{range}} av 10",
       "estimatedMax": "Beräknat max {{kg}} kg",
+      "lighterStart": "Lättare start, räknat på {{kg}} kg",
       "pace": "{{range}} /km",
       "topSet": "Toppset {{kg}} kg",
       "watts": "{{range}} W",
@@ -57,16 +58,20 @@
     "previous": "Förra gången, {{date}}: {{sets}}",
     "previousSame": "{{set}} · {{count}} set",
     "ready": "Jag är redo",
+    "repsCount_one": "{{count}} rep",
+    "repsCount_other": "{{count}} reps",
     "rest": "Vila",
     "restAfter": "Sedan vila {{time}}",
     "resume": "Fortsätt",
     "roundOf": "Varv {{n}} av {{total}}",
+    "roundsProgress": "{{done}} av {{total}} varv",
     "save": "Spara",
     "seconds": "{{n}} s",
     "setN": "Set {{n}}",
     "setOf": "Set {{n}} av {{total}}",
     "setsProgress": "{{done}} av {{total}} set",
     "skipExercise": "Hoppa över övningen",
+    "skipInRound": "Hoppa över i varvet",
     "skipRest": "Hoppa över vilan",
     "skipSet": "Hoppa över",
     "skipped": "Hoppade över",
@@ -74,6 +79,7 @@
     "soundOff": "Ljud av",
     "soundOn": "Ljud på",
     "startClock": "Starta {{time}}",
+    "straightOn": "Sedan direkt till {{name}}",
     "technique": "Teknik",
     "then": "Sedan",
     "thenRest": "vila {{time}}",
@@ -116,13 +122,17 @@
     "workout_unavailable": "Passet finns inte längre."
   },
   "finish": {
+    "count": "Skriv in",
     "lifted": "Lyft",
     "sets": "Set",
     "time": "Tid",
-    "titleDone": "Bra jobbat!"
+    "titleDone": "Bra jobbat!",
+    "uncounted_one": "Du har inte skrivit hur många det blev i ett set.",
+    "uncounted_other": "Du har inte skrivit hur många det blev i {{count}} set."
   },
   "history": {
     "empty": "Inga pass ännu. Starta ditt första från Idag.",
+    "more": "Visa fler",
     "notFound": "Passet hittades inte.",
     "testBadge": "Test",
     "title": "Historik"
@@ -175,8 +185,12 @@
     "laterExercise": "Gör övningen senare",
     "next": "Nästa övning",
     "pauseClock": "Pausa klockan",
+    "restart": "Starta om passet",
+    "restartConfirm": "Allt du har loggat i passet tas bort och klockan börjar om.",
+    "restartYes": "Starta om",
     "resumeClock": "Fortsätt klockan",
     "save": "Spara och avsluta",
+    "skipSuperset": "Hoppa över resten av supersetet",
     "staleBody": "Du startade det {{date}}. Vad vill du göra med det?",
     "staleResume": "Fortsätt träna nu",
     "staleSave": "Spara som klart ({{date}})",
@@ -208,7 +222,8 @@
     "saved": "Sparat",
     "setN": "Set {{n}}",
     "skippedNote": "Anledning: {{note}}",
-    "unanswered": "Ej besvarad"
+    "unanswered": "Ej besvarad",
+    "usedWeight": "Vikten blev {{kg}} kg"
   },
   "session": {
     "adhoc": "Fritt pass",

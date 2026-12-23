@@ -86,4 +86,22 @@ describe('useReorderPlan — optimistic with 409 rollback (state rule: never a d
     expect(after?.today.map((i) => i.id)).toEqual(['a'])
     expect(after?.upcoming.map((i) => i.id)).toEqual(['b'])
   })
+
+  it('applyOrder (weekly): a rest day that has passed never becomes next while a workout is due (bug 21, as the server)', async () => {
+    const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return localToday(d) }
+    const rest = item('r', 1, { workout: null, scheduled_date: day(-1) })
+    const weeklyPlan: Plan = {
+      mode: 'weekly', phase: 'active', plan_version: 5,
+      next: item('w', 2, { scheduled_date: day(0) }), today: [item('w', 2, { scheduled_date: day(0) })],
+      upcoming: [rest, item('x', 3, { scheduled_date: day(2) })],
+      optional: [], optional_now: [], finished: [], done_count: 0, skipped_count: 0, total_required: 3, next_date: day(0),
+    }
+    qc.setQueryData(qk.plan('o1', 'a1'), weeklyPlan)
+    apiJson.mockResolvedValueOnce({ id: 'a1', plan: null })
+    const { result } = renderHook(() => useReorderPlan('o1', 'a1'), { wrapper })
+    await act(async () => { await result.current.mutateAsync({ item_ids: ['r', 'w', 'x'], plan_version: 5 }) })
+    const after = qc.getQueryData<Plan>(qk.plan('o1', 'a1'))
+    expect(after?.next?.id).toBe('w')
+    expect(after?.upcoming.map((i) => i.id)).toEqual(['r', 'x'])
+  })
 })

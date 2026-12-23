@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { CoachBlock, CoachStep, SnapshotRow } from '@/hooks/useSessions'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { formatClock, formatNumber } from '@/lib/coach'
-import { fmtSetLoad, fmtTarget } from '@/lib/prescription'
+import { effortParts, fmtSetLoad, fmtTarget } from '@/lib/prescription'
 import { formatTitle, stepsInHand } from '@/lib/wod'
 import { setForVariant, useVariant } from '@/lib/variant'
 import type { WodClock } from './coach/useWodClock'
@@ -107,7 +107,7 @@ export function WodScreen({ clock, steps, rows, sound, onToggleSound, onCollapse
 
       <div className="mx-auto mt-2 min-h-0 w-full max-w-[520px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" data-testid="wod-moves">
         {!work ? <p className="mb-1 text-center text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
-        <Moves steps={inHand} />
+        <Moves steps={inHand} rows={rows} />
         {v.next.length > 0 ? <NextUp steps={v.next.map((i) => steps[i]).filter(Boolean)} /> : null}
       </div>
 
@@ -127,8 +127,8 @@ export function WodScreen({ clock, steps, rows, sound, onToggleSound, onCollapse
   )
 }
 
-/** The movements in hand, one big line each: "15 Boxhopp", "10 Thruster · 43 kg". */
-function Moves({ steps }: { steps: CoachStep[] }) {
+/** The movements in hand, one big line each: "15 Boxhopp", "10 Thruster · 43 kg", "5 Marklyft · 100 kg · RPE 8". */
+function Moves({ steps, rows }: { steps: CoachStep[]; rows: SnapshotRow[] }) {
   const exName = useExerciseName()
   const variant = useVariant()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
@@ -139,10 +139,11 @@ function Moves({ steps }: { steps: CoachStep[] }) {
         const load = set.load.kind === 'bodyweight' ? null : fmtSetLoad(set, t as never)
         // a share of the person's max: the kilos to load, not the sum to work out
         const kg = st.guide?.kg != null ? `${formatNumber(st.guide.kg, i18n.language)} kg` : null
+        const more = [kg ?? load, ...effortParts({ sets: [set], tempo: rows.find((r) => r.position === st.position)?.prescription.tempo }, t as never)].filter(Boolean).join(' · ')
         return (
           <li key={st.index} className="text-center font-display text-[clamp(1.15rem,5.4vw,1.5rem)] font-semibold leading-[1.2] [overflow-wrap:anywhere]">
             <span className="tabular-nums">{fmtTarget(set, t as never)}</span> {exName(st.exercise)}
-            {kg ?? load ? <span className="font-body text-[0.82em] font-medium tabular-nums opacity-75"> · {kg ?? load}</span> : null}
+            {more ? <span className="font-body text-[0.82em] font-medium tabular-nums opacity-75"> · {more}</span> : null}
           </li>
         )
       })}

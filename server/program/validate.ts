@@ -24,6 +24,8 @@ export const DAY_LABEL_MAX = 80
 const PROGRAM_TRANSLATION_LIMITS = { nameMax: PROGRAM_NAME_MAX, descriptionMax: PROGRAM_DESCRIPTION_MAX, what: 'program', originalHint: 'PATCH the program\'s name' }
 const DAY_TRANSLATION_LIMITS = { nameMax: DAY_LABEL_MAX, descriptionMax: 0, what: 'day', originalHint: 'the day\'s label' }
 export const DAY_NOTES_MAX = 1000
+/** What a rest day is called when `workout_id: null` came without a label. */
+const REST_DAY = { label: 'Vila', translations: { en: { name: 'Rest' }, fi: { name: 'Lepo' } } as Translations }
 export const WEEKDAY_MIN = 1
 export const WEEKDAY_MAX = 7
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -200,8 +202,9 @@ export function normalizeProgramPatch(body: unknown): ValidationResult<ProgramPa
  * The day list for a program in `m` mode. Positions are server-owned (D4): sequence →
  * `sequence_index = index + 1`, week/weekday must be absent; weekly → `week_number` 1..lengthWeeks
  * and `weekday` 1..7 required, `slot` = 1-based ordinal within the (week, weekday) cell in array
- * order. A day is a workout OR a rest marker with a label (D5). Ownership of ids and workouts is
- * checked against the DB by days.ts — this function is pure.
+ * order. A day is a workout OR a rest marker with a label (D5); `workout_id: null` alone says "rest
+ * day" and is labelled "Vila". Ownership of ids and workouts is checked against the DB by days.ts —
+ * this function is pure.
  */
 export function normalizeDays(m: ScheduleMode, lengthWeeks: number | null, v: unknown): ValidationResult<DayInput[]> {
   if (!Array.isArray(v)) return { ok: false, error: 'invalid_days' }
@@ -234,9 +237,13 @@ export function normalizeDays(m: ScheduleMode, lengthWeeks: number | null, v: un
     if (!notes.ok) return notes
     const optional = bool(day.is_optional, 'is_optional', false)
     if (!optional.ok) return optional
-    if (workoutId === null && label.value === null) return { ok: false, error: 'invalid_day' }
     const tr = day.translations === undefined || day.translations === null ? { ok: true as const, value: {} } : normalizeTranslationMap(day.translations, DAY_TRANSLATION_LIMITS)
     if (!tr.ok) return { ok: false, error: tr.error }
+    if (workoutId === null && label.value === null) {
+      if (day.workout_id !== null) return { ok: false, error: 'invalid_day' }
+      label.value = REST_DAY.label
+      if (Object.keys(tr.value).length === 0) tr.value = REST_DAY.translations
+    }
 
     const hasWeek = day.week_number !== undefined && day.week_number !== null
     const hasWeekday = day.weekday !== undefined && day.weekday !== null

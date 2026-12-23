@@ -10,8 +10,9 @@ import { QUIET } from '@/components/soft/soft'
 import { ClockIcon } from '@/features/train/session/icons'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { formatNumber } from '@/lib/number'
-import { prescriptionFromDraft, type RowDraft } from '@/lib/prescription'
+import { prescriptionFromDraft, withSetCount, type RowDraft } from '@/lib/prescription'
 import { parseNum } from '@/lib/session'
+import { withoutRest, withStartRests } from '@/lib/superset'
 import { blockLetter, formatLine } from '@/lib/wod'
 import { SectionHead } from '../ui'
 
@@ -49,7 +50,7 @@ export function BlockFormats({ drafts, blocks, onChange }: {
           <p className="text-[0.95rem] leading-[1.6] text-muted">{t('wod.builder.hint')}</p>
           <button
             type="button" className={`${QUIET} mt-4 w-full`} data-testid="block-make"
-            onClick={() => onChange({ ...blocks, A: { format: 'for_time' } }, drafts.map((d) => ({ ...d, superset_group: 'A' })))}
+            onClick={() => onChange({ ...blocks, A: { format: 'for_time' } }, drafts.map((d) => ({ ...withoutRest(d), superset_group: 'A' })))}
           >
             <ClockIcon size={18} />{t('wod.builder.make')}
           </button>
@@ -73,14 +74,25 @@ function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts
   const editable = everyRound.length > 0 && everyRound.every((d) => d.uniform && !d.raw)
   const rows = mine.map((d) => ({ superset_group: d.superset_group, prescription: prescriptionFromDraft(d) }))
 
-  const withSets = (n: number) => drafts.map((d) => (everyRound.includes(d) ? { ...d, set_count: n, sets: Array.from({ length: n }, (_, i) => d.sets[i] ?? d.sets[0]) } : d))
+  // an EMOM has no buy-in or finisher: the server refuses one with a row that is done once
+  const choices = mine.some((d) => d.once) ? CHOICES.filter((c) => c !== 'emom') : CHOICES
+
+  const withSets = (n: number, rows = drafts) => rows.map((d) => (everyRound.some((r) => r.key === d.key) ? withSetCount(d, n) : d))
+  const withMine = (rows: RowDraft[]) => drafts.map((d) => rows.find((r) => r.key === d.key) ?? d)
   function pick(choice: Choice) {
     if (choice === (block?.format ?? 'none')) return
-    if (choice === 'none') { onChange(null); return }
+    if (choice === 'none') {
+      // the clock decided the rest: without it the rows need rests of their own to start from
+      const between = block && block.format !== 'amrap' ? block.rest_s : undefined
+      const rested = between ? withStartRests(mine.map(withoutRest), String(between)) : withStartRests(mine)
+      onChange(null, withMine(rested.length > 1 ? rested : rested.map((d) => ({ ...d, superset_group: '' }))))
+      return
+    }
     // what is not about the clock follows along to the new format
     const kept = { ...(block?.goal ? { goal: block.goal } : {}), ...(block?.goal_translations ? { goal_translations: block.goal_translations } : {}), ...(block?.effort_percent ? { effort_percent: block.effort_percent } : {}), ...(block?.versions ? { versions: block.versions } : {}) }
+    const rows = withMine(mine.map(withoutRest)) // a rest on a row is never played inside a clock
     // an AMRAP's rows are ONE round — the same set three times over would only be three rounds in a row
-    onChange({ format: choice, ...START[choice], ...kept }, choice === 'amrap' && editable ? withSets(1) : undefined)
+    onChange({ format: choice, ...START[choice], ...kept }, choice === 'amrap' && editable ? withSets(1, rows) : rows)
   }
   function set(patch: Partial<WorkoutBlock>) {
     if (!block) return
@@ -100,7 +112,7 @@ function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts
         <p className="mt-1 text-[0.88rem] leading-[1.4] text-muted [overflow-wrap:anywhere]">{mine.map((d) => (d.exercise ? exName({ id: d.exercise_id, name: d.exercise.name }) : '—')).join(' · ')}</p>
         {block ? <p className="mt-2 text-[0.95rem] font-medium text-accent" data-testid={`block-line-${letter}`}>{formatLine(block, rows, t as never)}</p> : null}
       </div>
-      <Pills<Choice> options={CHOICES} value={block?.format ?? 'none'} onChange={pick} label={t('wod.builder.format')} render={(c) => t(`wod.builder.${c}`)} />
+      <Pills<Choice> options={choices} value={block?.format ?? 'none'} onChange={pick} label={t('wod.builder.format')} render={(c) => t(`wod.builder.${c}`)} />
       {block ? (
         <>
           <p className="text-[0.9rem] leading-[1.5] text-muted">{t(`wod.explain.${block.format}`)}</p>

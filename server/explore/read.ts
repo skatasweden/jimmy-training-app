@@ -67,6 +67,29 @@ async function creators(supabase: SupabaseClient, orgs: OrgEmbed[]): Promise<Map
 
 const NO_RATING: RatingSummaryDto = { average: null, count: 0 }
 
+type ListRecord = ProgramEmbed & { days: Array<{ count: number }> }
+
+/** THE program card: who made it, its cover and its rating. */
+async function toSummaries(supabase: SupabaseClient, rows: ListRecord[], ratings: Map<string, RatingSummaryDto>): Promise<ExploreProgramSummaryDto[]> {
+  const [who, urls] = await Promise.all([
+    creators(supabase, rows.map((r) => one(r.org)!)),
+    signCovers(supabase, rows.map((r) => r.cover)),
+  ])
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    translations: cleanTranslations(r.translations),
+    category: r.category ?? null,
+    schedule_mode: r.schedule_mode,
+    length_weeks: r.length_weeks ?? null,
+    day_count: r.days?.[0]?.count ?? 0,
+    cover_url: coverUrlOf(r.cover, urls),
+    creator: who.get(r.org_id) ?? { org_id: r.org_id, user_id: null, name: one(r.org)!.name, avatar_url: null },
+    rating: ratings.get(r.id) ?? { ...NO_RATING },
+  }))
+}
+
 const LIST_SELECT =
   'id, org_id, name, description, translations, category, schedule_mode, length_weeks, cover, updated_at, ' +
   'days:program_days(count), org:organizations!inner(id, name, is_personal, created_by, deleted_at)'
@@ -155,7 +178,7 @@ export async function listExplorePrograms(supabase: SupabaseClient, filters: Exp
     console.error('[explore] list failed', error.message)
     return { ok: false, status: 500, error: 'list_failed' }
   }
-  const rows = (data ?? []) as unknown as Array<ProgramEmbed & { days: Array<{ count: number }> }>
+  const rows = (data ?? []) as unknown as ListRecord[]
   let live = rows.filter((r) => !!one(r.org) && one(r.org)!.deleted_at === null)
   const ratings = await ratingSummaries(supabase, live.map((r) => r.id))
   if (!ratings) return { ok: false, status: 500, error: 'list_failed' }
@@ -167,26 +190,30 @@ export async function listExplorePrograms(supabase: SupabaseClient, filters: Exp
       return (rb.average ?? -1) - (ra.average ?? -1) || rb.count - ra.count || at.get(a.id)! - at.get(b.id)!
     }).slice(offset, offset + limit)
   }
-  const [who, urls] = await Promise.all([
-    creators(supabase, live.map((r) => one(r.org)!)),
-    signCovers(supabase, live.map((r) => r.cover)),
-  ])
-  return {
-    ok: true,
-    programs: live.map((r) => ({
-      id: r.id,
-      name: r.name,
-      description: r.description,
-      translations: cleanTranslations(r.translations),
-      category: r.category ?? null,
-      schedule_mode: r.schedule_mode,
-      length_weeks: r.length_weeks ?? null,
-      day_count: r.days?.[0]?.count ?? 0,
-      cover_url: coverUrlOf(r.cover, urls),
-      creator: who.get(r.org_id) ?? { org_id: r.org_id, user_id: null, name: one(r.org)!.name, avatar_url: null },
-      rating: ratings.get(r.id) ?? { ...NO_RATING },
-    })),
+  return { ok: true, programs: await toSummaries(supabase, live, ratings) }
+}
+
+/**
+ * The programs among `ids` that a person in the space `orgId` may see: public ones, and that
+ * space's own whatever their visibility. Everything else (private, deleted, unknown) is left out.
+ * The read behind favourite programs (server/favorites/programs.ts). null on a DB error.
+ */
+export async function readVisiblePrograms(supabase: SupabaseClient, ids: string[], orgId: string): Promise<ExploreProgramSummaryDto[] | null> {
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('programs')
+    .select(LIST_SELECT)
+    .in('id', ids)
+    .or(`visibility.eq.public,org_id.eq.${orgId}`)
+    .is('deleted_at', null)
+    .is('org.deleted_at', null)
+  if (error) {
+    console.error('[explore] programs by id failed', error.message)
+    return null
   }
+  const rows = (data ?? []) as unknown as ListRecord[]
+  const ratings = await ratingSummaries(supabase, rows.map((r) => r.id))
+  return ratings && toSummaries(supabase, rows, ratings)
 }
 
 /**

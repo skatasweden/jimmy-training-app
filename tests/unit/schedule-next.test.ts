@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  addDays, cellOfDate, computeSchedule, dateOfCell, daysBetween, isValidIsoDate, isoWeekday, mondayOf, todayIso,
+  addDays, cellOfDate, computeSchedule, dateOfCell, daysBetween, defaultStartDate, isValidIsoDate, isoWeekday, mondayOf, pauseShiftDays, todayIso,
 } from '../../server/program-schedule/next'
 import type { ProgramDayDto } from '../../server/program/shared'
 
@@ -173,5 +173,41 @@ describe('computeSchedule — weekly', () => {
     expect(s.weekday).toBe(4)
     expect(s.today.map((d) => d.id)).toEqual(['w2-4-1'])
     expect(s.next_date).toBe('2027-01-07')
+  })
+})
+
+/** 2026-12-23: a program never starts behind, and a pause is a pause. */
+describe('defaultStartDate', () => {
+  const FRI = '2026-12-25'
+  it('weekly: a required workout of week 1 on a weekday that has passed → the coming Monday', () => {
+    expect(defaultStartDate('weekly', [weekDay(1, 1), weekDay(1, 5)], FRI)).toBe('2026-12-28')
+    expect(defaultStartDate('weekly', [weekDay(1, 6)], '2026-12-27')).toBe('2026-12-28') // Sunday
+  })
+  it('weekly: nothing required has passed (today counts; rest days, bonus days and later weeks do not) → today', () => {
+    expect(defaultStartDate('weekly', [weekDay(1, 5), weekDay(1, 7)], FRI)).toBe(FRI)
+    expect(defaultStartDate('weekly', [weekDay(1, 1, 1, { workout_id: null, label: 'Vila' }), weekDay(1, 5)], FRI)).toBe(FRI)
+    expect(defaultStartDate('weekly', [weekDay(1, 1, 1, { is_optional: true }), weekDay(1, 5)], FRI)).toBe(FRI)
+    expect(defaultStartDate('weekly', [weekDay(2, 1), weekDay(1, 5)], FRI)).toBe(FRI)
+    expect(defaultStartDate('weekly', [weekDay(1, 1)], '2026-12-21')).toBe('2026-12-21') // a Monday
+    expect(defaultStartDate('weekly', [], FRI)).toBe(FRI)
+  })
+  it('sequence: always today', () => {
+    expect(defaultStartDate('sequence', [seqDay(1)], FRI)).toBe(FRI)
+  })
+})
+
+describe('pauseShiftDays', () => {
+  const START = '2026-12-07'
+  it('whole weeks between the Monday of the pause and the Monday of today, never negative', () => {
+    expect(pauseShiftDays('2026-12-16T09:00:00+00:00', START, '2027-01-04')).toBe(21)
+    expect(pauseShiftDays('2026-12-16T09:00:00+00:00', START, '2026-12-20')).toBe(0) // the same week
+    expect(pauseShiftDays('2026-12-20T21:00:00+00:00', START, '2026-12-21')).toBe(7) // Sunday → Monday
+    expect(pauseShiftDays('2026-12-21T09:00:00+00:00', START, '2026-12-20')).toBe(0)
+  })
+  it('a program that had not begun: only the weeks after its start count', () => {
+    const paused = '2026-12-25T09:00:00+00:00'
+    expect(pauseShiftDays(paused, '2026-12-28', '2026-12-28')).toBe(0)
+    expect(pauseShiftDays(paused, '2026-12-28', '2027-01-05')).toBe(7)
+    expect(pauseShiftDays(paused, '2027-01-11', '2027-01-04')).toBe(0)
   })
 })

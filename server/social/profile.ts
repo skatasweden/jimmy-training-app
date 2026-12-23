@@ -178,7 +178,7 @@ export interface BestLiftDto {
 /** The person's abilities as a follower sees them: the current values — never their notes. */
 export interface PublicAbilitiesDto {
   metrics: Record<PersonMetric, { value: number; measured_on: string | null } | null>
-  /** The max per exercise the workouts use (entered, else estimated from the logs). */
+  /** The max per exercise to show: entered, else estimated from the logs. The workouts use an entered (approved) one only. */
   exercises: Array<{
     exercise: { id: string; name: string }
     effective_one_rm_kg: number

@@ -1,6 +1,5 @@
 {
   "actions": {
-    "abandon": "Abandon session",
     "abandonMedia": "The images and videos you added are removed.",
     "back": "Back",
     "close": "Close",
@@ -16,6 +15,7 @@
   },
   "coach": {
     "about": "about {{time}}",
+    "addRound": "Add round",
     "addSet": "Add set",
     "changed": "Changed",
     "closeRest": "Close the clock",
@@ -36,6 +36,7 @@
       "bpm": "{{range}} bpm",
       "effort": "Effort {{range}} of 10",
       "estimatedMax": "Estimated max {{kg}} kg",
+      "lighterStart": "Lighter start, based on {{kg}} kg",
       "pace": "{{range}} /km",
       "topSet": "Top set {{kg}} kg",
       "watts": "{{range}} W",
@@ -57,16 +58,20 @@
     "previous": "Last time, {{date}}: {{sets}}",
     "previousSame": "{{set}} · {{count}} sets",
     "ready": "I'm ready",
+    "repsCount_one": "{{count}} rep",
+    "repsCount_other": "{{count}} reps",
     "rest": "Rest",
     "restAfter": "Then rest {{time}}",
     "resume": "Resume",
     "roundOf": "Round {{n}} of {{total}}",
+    "roundsProgress": "{{done}} of {{total}} rounds",
     "save": "Save",
     "seconds": "{{n}} s",
     "setN": "Set {{n}}",
     "setOf": "Set {{n}} of {{total}}",
     "setsProgress": "{{done}} of {{total}} sets",
     "skipExercise": "Skip the exercise",
+    "skipInRound": "Skip in this round",
     "skipRest": "Skip the rest",
     "skipSet": "Skip",
     "skipped": "Skipped",
@@ -74,6 +79,7 @@
     "soundOff": "Sound off",
     "soundOn": "Sound on",
     "startClock": "Start {{time}}",
+    "straightOn": "Then straight on to {{name}}",
     "technique": "Technique",
     "then": "Next",
     "thenRest": "rest {{time}}",
@@ -116,13 +122,17 @@
     "workout_unavailable": "The workout no longer exists."
   },
   "finish": {
+    "count": "Fill in",
     "lifted": "Lifted",
     "sets": "Sets",
     "time": "Time",
-    "titleDone": "Well done!"
+    "titleDone": "Well done!",
+    "uncounted_one": "You have not written how many you did in one set.",
+    "uncounted_other": "You have not written how many you did in {{count}} sets."
   },
   "history": {
     "empty": "No sessions yet. Start your first one from Today.",
+    "more": "Show more",
     "notFound": "The session was not found.",
     "testBadge": "Test",
     "title": "History"
@@ -175,8 +185,12 @@
     "laterExercise": "Do this exercise later",
     "next": "Next exercise",
     "pauseClock": "Pause the clock",
+    "restart": "Start the session over",
+    "restartConfirm": "Everything you have logged in the session is removed and the clock starts again.",
+    "restartYes": "Start over",
     "resumeClock": "Resume the clock",
     "save": "Save and finish",
+    "skipSuperset": "Skip what is left of the superset",
     "staleBody": "You started it on {{date}}. What do you want to do with it?",
     "staleResume": "Keep training now",
     "staleSave": "Save as done ({{date}})",
@@ -208,7 +222,8 @@
     "saved": "Saved",
     "setN": "Set {{n}}",
     "skippedNote": "Reason: {{note}}",
-    "unanswered": "Not answered"
+    "unanswered": "Not answered",
+    "usedWeight": "Weight used: {{kg}} kg"
   },
   "session": {
     "adhoc": "Free session",

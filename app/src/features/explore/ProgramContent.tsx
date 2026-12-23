@@ -9,6 +9,7 @@ import { RatingLine } from '@/components/rating/Stars'
 import { ProgramReviews } from '@/components/rating/ProgramReviews'
 import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
+import { playedRests } from '@/lib/superset'
 import { rowBlocks } from '@/lib/wod'
 import { useVariant } from '@/lib/variant'
 import { BlockView } from '@/components/workout/BlockView'
@@ -95,10 +96,13 @@ function dayGutter(d: ExploreDay, index: number, t: (k: string, o?: Record<strin
 function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
   const names = useContentName()
   const exName = useExerciseName()
+  const own = useOwnText()
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
   const variant = useVariant()
   const [open, setOpen] = useState(false)
   const name = (d.workout ? names.workout(d.workout) : null) ?? names.day(d) ?? t('explore:detail.rest')
+  const rows = d.workout?.rows ?? []
+  const rests = playedRests(rows, d.workout?.blocks)
 
   return (
     <li className="border-b border-line py-4">
@@ -120,15 +124,13 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
       {d.notes ? <p className="mt-1 pl-[108px] text-[0.85rem] text-muted leading-[1.6]">{d.notes}</p> : null}
       {open && d.workout ? (
         <div className="mt-3 space-y-4 border-t border-line-soft pt-3 md:pl-[108px]">
-          {rowBlocks(d.workout.rows, d.workout.blocks).map(({ format, rows: [row, ...others] }) => format ? (
-            <BlockView key={row.position} format={format} rows={[row, ...others]} variant={variant} under={(r) => <RowMedia row={r} />} />
+          {rowBlocks(rows, d.workout.blocks, { supersets: true }).map(({ format, rows: [row, ...others] }, i, all) => format || others.length > 0 ? (
+            <BlockView key={row.position} format={format} rows={[row, ...others]} variant={variant} last={i === all.length - 1} under={(r) => <RowMedia row={r} />} />
           ) : (
             <div key={row.position}>
-              <p className="flex items-baseline gap-2">
-                <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(exName(row.exercise))}</span>
-                {row.superset_group ? <Badge variant="ink">{row.superset_group}</Badge> : null}
-              </p>
-              <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>
+              <p className="font-display text-[0.98rem] font-semibold">{breakAfterSlash(exName(row.exercise))}</p>
+              <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string, rests[rows.indexOf(row)])}</p>
+              {row.prescription.notes ? <p className="mt-1 max-w-[52ch] whitespace-pre-line text-[0.92rem] leading-[1.5] text-ink">{own.text(row.prescription.notes, row.prescription.notes_translations)}</p> : null}
               <RowMedia row={row} />
             </div>
           ))}

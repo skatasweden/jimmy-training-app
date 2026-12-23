@@ -1,6 +1,5 @@
 {
   "actions": {
-    "abandon": "Keskeytä treeni",
     "abandonMedia": "Lisäämäsi kuvat ja videot poistetaan.",
     "back": "Takaisin",
     "close": "Sulje",
@@ -16,6 +15,7 @@
   },
   "coach": {
     "about": "n. {{time}}",
+    "addRound": "Lisää kierros",
     "addSet": "Lisää sarja",
     "changed": "Muutettu",
     "closeRest": "Sulje kello",
@@ -36,6 +36,7 @@
       "bpm": "{{range}} lyöntiä/min",
       "effort": "Rasitus {{range}}/10",
       "estimatedMax": "Arvioitu maksimi {{kg}} kg",
+      "lighterStart": "Kevyempi aloitus, perusteena {{kg}} kg",
       "pace": "{{range}} /km",
       "topSet": "Huippusarja {{kg}} kg",
       "watts": "{{range}} W",
@@ -57,16 +58,20 @@
     "previous": "Viime kerralla, {{date}}: {{sets}}",
     "previousSame": "{{set}} · {{count}} sarjaa",
     "ready": "Olen valmis",
+    "repsCount_one": "{{count}} toisto",
+    "repsCount_other": "{{count}} toistoa",
     "rest": "Lepo",
     "restAfter": "Sitten lepo {{time}}",
     "resume": "Jatka",
     "roundOf": "Kierros {{n}}/{{total}}",
+    "roundsProgress": "{{done}}/{{total}} kierrosta",
     "save": "Tallenna",
     "seconds": "{{n}} s",
     "setN": "Sarja {{n}}",
     "setOf": "Sarja {{n}}/{{total}}",
     "setsProgress": "{{done}}/{{total}} sarjaa",
     "skipExercise": "Ohita liike",
+    "skipInRound": "Ohita tällä kierroksella",
     "skipRest": "Ohita lepo",
     "skipSet": "Ohita",
     "skipped": "Ohitettu",
@@ -74,6 +79,7 @@
     "soundOff": "Äänet pois",
     "soundOn": "Äänet päälle",
     "startClock": "Aloita {{time}}",
+    "straightOn": "Sitten heti perään {{name}}",
     "technique": "Tekniikka",
     "then": "Sitten",
     "thenRest": "lepo {{time}}",
@@ -116,13 +122,17 @@
     "workout_unavailable": "Treeniä ei ole enää olemassa."
   },
   "finish": {
+    "count": "Kirjaa",
     "lifted": "Nostettu",
     "sets": "Sarjat",
     "time": "Aika",
-    "titleDone": "Hyvää työtä!"
+    "titleDone": "Hyvää työtä!",
+    "uncounted_one": "Et ole kirjannut yhden sarjan määrää.",
+    "uncounted_other": "Et ole kirjannut {{count}} sarjan määrää."
   },
   "history": {
     "empty": "Ei vielä treenejä. Aloita ensimmäinen Tänään-sivulta.",
+    "more": "Näytä lisää",
     "notFound": "Treeniä ei löytynyt.",
     "testBadge": "Testi",
     "title": "Historia"
@@ -175,8 +185,12 @@
     "laterExercise": "Tee liike myöhemmin",
     "next": "Seuraava liike",
     "pauseClock": "Pysäytä kello",
+    "restart": "Aloita treeni alusta",
+    "restartConfirm": "Kaikki treeniin kirjaamasi poistetaan ja kello alkaa alusta.",
+    "restartYes": "Aloita alusta",
     "resumeClock": "Jatka kelloa",
     "save": "Tallenna ja lopeta",
+    "skipSuperset": "Ohita loput supersarjasta",
     "staleBody": "Aloitit sen {{date}}. Mitä haluat tehdä sillä?",
     "staleResume": "Jatka treeniä nyt",
     "staleSave": "Tallenna valmiina ({{date}})",
@@ -208,7 +222,8 @@
     "saved": "Tallennettu",
     "setN": "Sarja {{n}}",
     "skippedNote": "Syy: {{note}}",
-    "unanswered": "Ei vastattu"
+    "unanswered": "Ei vastattu",
+    "usedWeight": "Käytetty paino: {{kg}} kg"
   },
   "session": {
     "adhoc": "Vapaa treeni",

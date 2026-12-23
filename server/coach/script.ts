@@ -16,7 +16,9 @@
  *   work       a set with `time_s` is timed work (`work_s`); reps / distance sets are untimed.
  *   rest       after a set = `set.rest_s ?? prescription.rest_s`. Inside a superset round a
  *              missing rest between the exercises means "go straight on" (0); the rest after the
- *              round is the LAST exercise's. `null` = nothing prescribed → the player counts up.
+ *              round is the block's LAST row's — also in a round that row has no set in (it has
+ *              fewer sets): then its row rest, else its last set's, unless the set that ends the
+ *              round has a rest of its own. `null` = nothing prescribed → the player counts up.
  *              The very last step of the workout has no rest.
  *   blocks     every block in the same order, each with its steps. A superset with a FORMAT
  *              (server/workout/blocks.ts: for_time, amrap, emom) also carries `phases` — what its
@@ -26,11 +28,13 @@
  *   guide      a relative ask (zone, % of FTP, % of max heart rate, % of 1RM, % of the top set)
  *              in the person's own numbers — when `abilities` are given and hold what the ask
  *              needs (guide.ts). Without them the step has no guide and the relative ask stands.
+ *   plays      the same thing in words, one line per block (plays.ts).
  */
 import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { Prescription, SetTarget } from '../workout/prescription.js'
 import { blockKey, type WorkoutBlock, type WorkoutBlocks } from '../workout/blocks.js'
 import { guidesOfRow, type LoggedSet, type StepGuide } from './guide.js'
+import { playsOf, type CoachPlay } from './plays.js'
 
 export type { StepGuide } from './guide.js'
 
@@ -64,7 +68,7 @@ export interface CoachStep {
   guide: StepGuide | null
 }
 
-export const COACH_WARNINGS = ['rest_missing', 'timing_in_notes', 'timed_exercise_without_time', 'intensity_missing'] as const
+export const COACH_WARNINGS = ['rest_missing', 'timing_in_notes', 'timed_exercise_without_time', 'intensity_missing', 'superset_alone', 'superset_split', 'rest_ignored'] as const
 export type CoachWarningCode = (typeof COACH_WARNINGS)[number]
 
 export interface CoachWarning {
@@ -122,6 +126,8 @@ export interface CoachScript {
   blocks: CoachBlock[]
   steps: CoachStep[]
   totals: CoachTotals
+  /** In words, how each block will be played — one per block, in performing order. */
+  plays: CoachPlay[]
   warnings: CoachWarning[]
 }
 
@@ -138,6 +144,12 @@ function setsOf(p: Prescription | null | undefined): SetTarget[] {
 function restAfter(row: CoachRow, set: SetTarget): number | null {
   const v = set.rest_s ?? row.prescription?.rest_s
   return typeof v === 'number' ? v : null
+}
+
+/** The rest after a superset round that ended before the block's last row (it has fewer sets). */
+function restAfterRound(row: CoachRow, set: SetTarget, lastRow: CoachRow): number | null {
+  if (row === lastRow || typeof set.rest_s === 'number') return restAfter(row, set)
+  return lastRow.prescription?.rest_s ?? setsOf(lastRow.prescription).at(-1)?.rest_s ?? restAfter(row, set)
 }
 
 function groupKey(row: CoachRow): string | null {
@@ -207,7 +219,6 @@ export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilitie
       members.forEach((row, i) => {
         const sets = setsOf(row.prescription)
         const set = sets[round - 1]
-        const prescribed = restAfter(row, set)
         const lastOfRound = i === members.length - 1
         steps.push({
           index: steps.length,
@@ -219,7 +230,7 @@ export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilitie
           exercise: { id: row.exercise_id, name: row.exercise?.name ?? '' },
           set,
           work_s: typeof set.time_s === 'number' ? set.time_s : null,
-          rest_after_s: superset && !lastOfRound ? prescribed ?? 0 : prescribed,
+          rest_after_s: superset && !lastOfRound ? restAfter(row, set) ?? 0 : restAfterRound(row, set, block[block.length - 1]),
           guide: guides.get(row.position)?.[round - 1] ?? null,
         })
       })
@@ -252,7 +263,8 @@ export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilitie
     blocks,
     steps,
     totals: { steps: steps.length, timed_steps: timed, work_s: workS, rest_s: restS, estimated_s: estimated },
-    warnings: warningsOf(rows, steps, byClock),
+    plays: playsOf(blocks, steps, new Map(rows.flatMap((r) => (r.prescription?.once ? [[r.position, r.prescription.once] as const] : [])))),
+    warnings: warningsOf(rows, steps, blocks),
   }
 }
 
@@ -317,19 +329,42 @@ function formattedBlock(block: CoachRow[], group: string, format: WorkoutBlock, 
   }
 }
 
-/** `byClock` = the steps of formatted blocks: the block's clock says when to rest and how hard to go on, so only its own gaps are worth a warning. */
-function warningsOf(rows: CoachRow[], steps: CoachStep[], byClock: ReadonlySet<number>): CoachWarning[] {
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction', style: 'long' })
+
+/** A block with a format has its own clock, which says when to rest and how hard to go on: of its rows only the letter and a rest nobody will see are worth a warning. */
+function warningsOf(rows: CoachRow[], steps: CoachStep[], blocks: readonly CoachBlock[]): CoachWarning[] {
   const out: CoachWarning[] = []
   const lastIndex = steps.length - 1
-  for (const row of [...rows].sort((a, b) => a.position - b.position)) {
+  const sorted = [...rows].sort((a, b) => a.position - b.position)
+  const blockOf = new Map(blocks.flatMap((b) => b.positions.map((p) => [p, b] as const)))
+  /** Letters already reported as split: once per block, on its first row after a gap. */
+  const split = new Set<string>()
+  for (const [at, row] of sorted.entries()) {
     const name = row.exercise?.name ?? ''
     const sets = setsOf(row.prescription)
     const mine = steps.filter((s) => s.position === row.position)
     const add = (code: CoachWarningCode, message: string) => out.push({ code, position: row.position, exercise: name, message })
+    const letter = groupKey(row)
+    const block = blockOf.get(row.position)
+    const together = block?.positions ?? []
 
-    if (mine.some((s) => byClock.has(s.index))) continue
+    if (letter && !block?.format && together.length === 1) {
+      add('superset_alone', `Only this row has the letter ${letter}, so it is played alone. The rows of a superset share exactly the same letter, e.g. both A.`)
+    }
+    if (letter && together[0] !== row.position && groupKey(sorted[at - 1]) !== letter && !split.has(letter)) {
+      split.add(letter)
+      add('superset_split', `Rows ${LIST.format(together.map(String))} share the letter ${letter} and are played as one block, where row ${together[0]} is; the rows between them are not played in the order you see. Give the second superset its own letter, or put the rows next to each other.`)
+    }
+    if (block?.format) {
+      const rested = typeof row.prescription?.rest_s === 'number' && row.prescription.rest_s > 0 || sets.some((s) => typeof s.rest_s === 'number' && s.rest_s > 0)
+      if (together.at(-1) === row.position && rested && !block.format.rest_s) {
+        add('rest_ignored', `This block runs as ${block.format.format} on one clock, so rest_s on its rows is not used. Leave it out. If you want a rest between rounds or windows, put rest_s on the block; for an ordinary superset send blocks { "${letter}": null }.`)
+      }
+      continue
+    }
 
-    if (mine.some((s) => s.index !== lastIndex && s.rest_after_s === null)) {
+    // Inside a superset only the last row is asked: its rest is the one after the round, on another row it would split the round.
+    if ((together.length < 2 || together.at(-1) === row.position) && mine.some((s) => s.index !== lastIndex && s.rest_after_s === null)) {
       add('rest_missing', 'No rest is prescribed after this exercise, so the coach cannot count the rest down (it counts up instead). Set prescription.rest_s (seconds), or rest_s on a set; use 0 for "go straight on".')
     }
     const timedSets = sets.some((s) => typeof s.time_s === 'number')

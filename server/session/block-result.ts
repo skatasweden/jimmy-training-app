@@ -142,7 +142,8 @@ export function normalizeBlockResult(body: Record<string, unknown>, block: Coach
     }
   } else if (format.format === 'amrap') {
     if (out.rounds === undefined && !scoredByAmount(block, steps)) return bad('An amrap result is rounds (full ones) and reps (into the next) — or amounts when the score is an "as many as possible" set.')
-    if (block.rounds !== null && (out.rounds ?? 0) > block.rounds) return bad(`rounds is at most ${block.rounds}: the last part comes after them.`)
+    // the planned rounds are those of one window; `rounds` is all windows together
+    if (block.rounds !== null && Math.max(0, ...(out.windows?.map((w) => w.rounds) ?? [out.rounds ?? 0])) > block.rounds) return bad(`rounds is at most ${block.rounds}${out.windows ? ' in each window' : ''}: the last part comes after them.`)
   } else {
     if (out.rounds === undefined) out.rounds = block.rounds ?? 0
     if (block.rounds !== null && out.rounds > block.rounds) return bad(`rounds is at most ${block.rounds} (the planned ones).`)

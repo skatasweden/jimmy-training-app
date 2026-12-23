@@ -5,7 +5,7 @@ import { useState } from 'react'
 import i18n from '../../../locales'
 import type { Exercise } from '@/hooks/useExercises'
 import { draftFromRow, rowFromDraft, type RowDraft } from '@/lib/prescription'
-import type { WorkoutRow } from '@/hooks/useWorkouts'
+import type { Prescription, WorkoutBlocks, WorkoutRow } from '@/hooks/useWorkouts'
 
 const library: Exercise[] = [
   { id: 'e1', org_id: null, slug: 'knaboj', name: 'Knäböj', name_en: null, translations: {}, description: null, movement_pattern: 'squat', primary_muscles: [], secondary_muscles: [], equipment: [], load_type: 'weight', video_url: null, media: { image: null, video: null }, code: null, created_by: null, created_at: '', updated_at: '' },
@@ -33,12 +33,12 @@ const row = (id: string, exercise_id: string, name: string, superset: string | n
 
 /** Harness: owns the drafts like the editor page does and exposes the latest value. */
 const latest: { drafts: RowDraft[]; structural: boolean[] } = { drafts: [], structural: [] }
-function Harness({ initial }: { initial: RowDraft[] }) {
+function Harness({ initial, blocks }: { initial: RowDraft[]; blocks?: WorkoutBlocks }) {
   const [drafts, setDrafts] = useState(initial)
   latest.drafts = drafts
   return (
     <MemoryRouter>
-      <WorkoutRowsBuilder orgId="o1" drafts={drafts} onChange={(next, opts) => { latest.structural.push(!!opts?.structural); setDrafts(next) }} />
+      <WorkoutRowsBuilder orgId="o1" drafts={drafts} blocks={blocks} onChange={(next, opts) => { latest.structural.push(!!opts?.structural); setDrafts(next) }} />
     </MemoryRouter>
   )
 }
@@ -58,7 +58,9 @@ describe('WorkoutRowsBuilder', () => {
     expect(rowNames()).toEqual(['Knäböj', 'Rodd', 'Bänkpress'])
     expect(screen.getByText('A1')).toBeTruthy()
     expect(screen.getByText('A2')).toBeTruthy()
-    expect(screen.getByTestId('row-summary-0').textContent).toBe('2 × 5 @ 80 kg · vila 90 s')
+    // in a superset the rest stands between the exercises and after the round, not on the row
+    expect([0, 1, 2].map((i) => screen.getByTestId(`row-summary-${i}`).textContent)).toEqual(['2 × 5 @ 80 kg', '2 × 5 @ 80 kg', '2 × 5 @ 80 kg · vila 90 s'])
+    expect([0, 1].map((i) => screen.getByTestId(`row-then-${i}`).textContent)).toEqual(['vila 90 s', 'vila 90 s efter varvet'])
     expect(within(screen.getByTestId('workout-row-0')).queryByRole('button', { name: /Flytta/ })).toBeNull()
 
     openRow(0)
@@ -76,8 +78,9 @@ describe('WorkoutRowsBuilder', () => {
 
     openRow(2)
     expect((sheet().getByRole('button', { name: /Flytta ner/ }) as HTMLButtonElement).disabled).toBe(true)
+    // an ordinary exercise steps over the whole superset
     fireEvent.click(sheet().getByRole('button', { name: /Flytta upp/ }))
-    expect(rowNames()).toEqual(['Rodd', 'Bänkpress', 'Knäböj'])
+    expect(rowNames()).toEqual(['Bänkpress', 'Rodd', 'Knäböj'])
     fireEvent.click(sheet().getByRole('button', { name: 'Ta bort raden' }))
     expect(screen.queryByTestId('row-sheet')).toBeNull()
     expect(rowNames()).toEqual(['Rodd', 'Knäböj'])
@@ -113,15 +116,136 @@ describe('WorkoutRowsBuilder', () => {
     fireEvent.click(screen.getByTestId('pick-add'))
     expect(rowNames()).toEqual(['Rodd', 'Knäböj', 'Rodd'])
 
-    // the row's sheet edits it: target, superset → summary + payload follow
+    // the row's sheet edits it: summary + payload follow
     openRow(0)
     expect(sheet().getByRole('button', { name: 'Tid (s)' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.change(sheet().getByLabelText('Tid (s)'), { target: { value: '120' } })
-    fireEvent.change(sheet().getByLabelText('Superset'), { target: { value: 'a' } })
     done()
     expect(screen.getByTestId('row-summary-0').textContent).toBe('3 × 2 min · vila 60 s')
-    expect(screen.getByText('A1')).toBeTruthy()
-    expect(rowFromDraft(latest.drafts[0]).superset_group).toBe('A')
+  })
+
+  /* ---------- supersets and rests (spec 2026-12-23 §B) ---------- */
+
+  const payload = () => latest.drafts.map(rowFromDraft)
+  const rests = () => payload().map((r) => [r.superset_group, r.prescription.rest_s, ...r.prescription.sets.map((x) => x.rest_s)])
+  const joinButton = (i: number) => screen.getByTestId(`row-join-${i}`)
+  const type = (label: string, value: string) => fireEvent.change(sheet().getByLabelText(label), { target: { value } })
+  const choose = (name: string) => fireEvent.click(sheet().getByRole('button', { name }))
+  const valueOf = (label: string) => (sheet().getByLabelText(label) as HTMLInputElement).value
+  const plan = (id: string, name: string, prescription: Prescription, superset: string | null = null) => draftFromRow({ ...row(id, 'e1', name, superset), prescription })
+  const fives = (rest_s?: number, own: Array<number | undefined> = [undefined, undefined, undefined]): Prescription => ({ sets: own.map((r) => ({ reps: 5, load: { kind: 'kg', value: 80 }, ...(r === undefined ? {} : { rest_s: r }) })), ...(rest_s === undefined ? {} : { rest_s }) })
+
+  it('one button between two exercises makes them a superset and takes it apart: no letter is typed', () => {
+    render(<Harness initial={[plan('r1', 'Frontböj', fives(60)), plan('r2', 'Knäböj', fives(120)), plan('r3', 'Rodd', fives(60))]} />)
+    expect(screen.queryByLabelText('Superset')).toBeNull()
+    expect([0, 1].map((i) => joinButton(i).textContent)).toEqual(['Kör ihop med nästa övning', 'Kör ihop med nästa övning'])
+    expect(screen.queryByTestId('row-join-2')).toBeNull() // nothing after the last one
+
+    fireEvent.click(joinButton(0))
+    expect(latest.structural.at(-1)).toBe(true)
+    expect(rests()).toEqual([['A', 0, undefined, undefined, undefined], ['A', 120, undefined, undefined, undefined], [null, 60, undefined, undefined, undefined]])
+    expect([screen.getByText('A1'), screen.getByText('A2')]).toHaveLength(2)
+    expect([0, 1].map((i) => screen.getByTestId(`row-then-${i}`).textContent)).toEqual(['direkt till', 'vila 120 s efter varvet'])
+    expect([0, 1].map((i) => joinButton(i).textContent)).toEqual(['Dela upp', 'Kör ihop med nästa övning'])
+
+    fireEvent.click(joinButton(0))
+    expect(rests().map((r) => r.slice(0, 2))).toEqual([[null, 120], [null, 120], [null, 60]])
+    expect(screen.queryByText('A1')).toBeNull()
+  })
+
+  it('a superset with another exercise written in between is listed the way it is played', () => {
+    render(<Harness initial={[plan('r1', 'Frontböj', fives(0), 'A'), plan('r2', 'Rodd', fives(60)), plan('r3', 'Knäböj', fives(120), 'A')]} />)
+    expect(rowNames()).toEqual(['Frontböj', 'Knäböj', 'Rodd'])
+    expect([0, 1].map((i) => joinButton(i).textContent)).toEqual(['Dela upp', 'Kör ihop med nästa övning'])
+  })
+
+  it('the rests of a superset are changed where they are: before the next exercise, and after the round — one value or one per round', () => {
+    render(<Harness initial={[plan('r1', 'Frontböj', fives(0), 'A'), plan('r2', 'Knäböj', fives(60), 'A'), plan('r3', 'Rodd', fives(60))]} />)
+    openRow(0)
+    expect(valueOf('Vila före nästa övning (s)')).toBe('0')
+    type('Vila före nästa övning (s)', '30')
+    done()
+    openRow(1)
+    expect(valueOf('Vila efter varvet (s)')).toBe('60')
+    choose('Olika vila per varv')
+    expect(['Varv 1', 'Varv 2', 'Varv 3'].map(valueOf)).toEqual(['60', '60', '60'])
+    type('Varv 2', '300')
+    expect(sheet().getByText('Den sista vilan är före nästa övning.')).toBeTruthy()
+    done()
+    expect(rests().slice(0, 2)).toEqual([['A', 30, undefined, undefined, undefined], ['A', 60, undefined, 300, undefined]])
+    expect([0, 1].map((i) => screen.getByTestId(`row-then-${i}`).textContent)).toEqual(['vila 30 s', 'vila 60/300/60 s efter varvet'])
+  })
+
+  it('a set can rest longer than the others: the field shows what is played, an emptied one goes back to it, and one value for all clears them', () => {
+    render(<Harness initial={[plan('r1', 'Knäböj', fives(120)), plan('r2', 'Rodd', fives(60))]} />)
+    openRow(0)
+    expect(sheet().queryByLabelText('Set 2')).toBeNull()
+    choose('Olika vila per set')
+    type('Set 2', '300')
+    expect(rests()[0]).toEqual([null, 120, undefined, 300, undefined])
+    type('Set 2', '')
+    expect(valueOf('Set 2')).toBe('') // while typing
+    fireEvent.blur(sheet().getByLabelText('Set 2'))
+    expect(valueOf('Set 2')).toBe('120')
+    type('Set 1', '180')
+    choose('Samma vila')
+    expect(valueOf('Vila (s)')).toBe('180')
+    expect(rests()[0]).toEqual([null, 180, undefined, undefined, undefined])
+  })
+
+  it('rests written set by set through the API are shown and stay through another change; the last set of the workout has none', () => {
+    render(<Harness initial={[plan('r1', 'Knäböj', fives(undefined, [60, 300, 90]))]} />)
+    expect(screen.getByTestId('row-summary-0').textContent).toBe('3 × 5 @ 80 kg · vila 60/300 s')
+    openRow(0)
+    expect([valueOf('Set 1'), valueOf('Set 2'), sheet().queryByLabelText('Set 3')]).toEqual(['60', '300', null])
+    type('Antal set', '4')
+    type('kg', '85')
+    expect(rests()[0]).toEqual([null, undefined, 60, 300, 90, 90])
+    expect(payload()[0].prescription.sets.map((x) => x.load.value)).toEqual([85, 85, 85, 85])
+  })
+
+  it('in a block with a clock there is no rest to set: the clock decides', () => {
+    render(<Harness blocks={{ A: { format: 'amrap', duration_s: 600 } }} initial={[plan('r1', 'Knäböj', fives(), 'A'), plan('r2', 'Rodd', fives(), 'A')]} />)
+    expect([screen.queryByTestId('row-then-0'), joinButton(0).textContent]).toEqual([null, 'Dela upp'])
+    openRow(0)
+    expect(sheet().getByText('Klockan styr vilan här.')).toBeTruthy()
+    expect([sheet().queryByLabelText('Vila (s)'), sheet().queryByRole('button', { name: 'Olika vila per set' })]).toEqual([null, null])
+  })
+
+  it('an exercise can have a clock of its own among others: it gets a letter nobody else has', () => {
+    render(<Harness initial={[plan('r1', 'Knäböj', fives(0), 'A'), plan('r2', 'Bänkpress', fives(60), 'A'), plan('r3', 'Rodd', fives(60))]} />)
+    openRow(2)
+    choose('Lägg en klocka runt övningen')
+    expect(screen.queryByTestId('row-sheet')).toBeNull()
+    expect(rests().map((r) => r.slice(0, 2))).toEqual([['A', 0], ['A', 60], ['B', 60]])
+    openRow(0)
+    expect(sheet().queryByRole('button', { name: 'Lägg en klocka runt övningen' })).toBeNull()
+  })
+
+  it('another kind of load does not keep the old number, and an RPE becomes the load', () => {
+    render(<Harness initial={[plan('r1', 'Knäböj', { sets: [{ reps: 5, load: { kind: 'kg', value: 80 }, rpe: 8 }] }), plan('r2', 'Rodd', fives(60))]} />)
+    openRow(0)
+    choose('% av RM')
+    expect(valueOf('% av RM')).toBe('')
+    expect(payload()[0].prescription.sets[0].load).toEqual({ kind: 'percent_rm', rm_reps: 1 })
+    choose('RPE')
+    expect(payload()[0].prescription.sets).toEqual([{ reps: 5, load: { kind: 'rpe', value: 8 } }])
+  })
+
+  it('a value the server refuses is said at its own field, in the set it is in', () => {
+    render(<Harness initial={[{ ...plan('r1', 'Knäböj', fives(60)), uniform: false }, plan('r2', 'Rodd', fives(60))]} />)
+    openRow(0)
+    const invalid = () => [...screen.getByTestId('row-sheet').querySelectorAll('[aria-invalid="true"]')].map((e) => e.id.replace('row-r1-', ''))
+    const says = () => sheet().queryAllByRole('alert').map((e) => e.textContent)
+    expect([invalid(), says()]).toEqual([[], []])
+    fireEvent.change(sheet().getAllByLabelText('RPE')[1], { target: { value: '80' } })
+    expect([invalid(), says()]).toEqual([['rpe1'], [i18n.t('workouts:errors.rpeInvalid')]])
+    fireEvent.change(sheet().getAllByLabelText('RPE')[1], { target: { value: '8' } })
+    type('Vila (s)', '2400')
+    expect([invalid(), says()]).toEqual([['rest'], [i18n.t('workouts:errors.restInvalid')]])
+    type('Vila (s)', '1800')
+    fireEvent.change(sheet().getByLabelText(/^Tempo/), { target: { value: 'långsamt' } })
+    expect([invalid(), says()]).toEqual([['tempo'], [i18n.t('workouts:errors.tempoInvalid')]])
   })
 
   it('drill-down: with exerciseHref the row sheet links to the exercise; removing flags opts.structural', () => {
@@ -208,12 +332,15 @@ describe('WorkoutRowsBuilder', () => {
     expect(payload[1].prescription).toBe(mixed.prescription)
     done()
 
-    // opened: the sets as stored, no inputs for them, and one way out
+    // opened: the sets as stored, no inputs for them — its rest is changed like any other's — and one way out
     openRow(1)
+    fireEvent.change(sheet().getByLabelText('Vila (s)'), { target: { value: '45' } })
+    expect(latest.drafts.map(rowFromDraft)[1].prescription).toEqual({ ...mixed.prescription, rest_s: 45 })
+    fireEvent.change(sheet().getByLabelText('Vila (s)'), { target: { value: '' } })
     expect(within(screen.getByTestId('stored-sets-r5')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Set 120 min @ 75 % av maxpuls', 'Set 245 s @ Max', 'Set 3400 m @ Hårt'])
     expect(sheet().queryByLabelText('Antal set')).toBeNull()
     expect(screen.queryByTestId('zone-0')).toBeNull()
-    expect(latest.drafts.map(rowFromDraft)[1].prescription).toBe(mixed.prescription)
+    expect(latest.drafts.map(rowFromDraft)[1].prescription).toEqual(mixed.prescription)
 
     fireEvent.click(sheet().getByRole('button', { name: 'Gör om raden från första setet' }))
     expect(sheet().getByLabelText('Antal set')).toBeTruthy()

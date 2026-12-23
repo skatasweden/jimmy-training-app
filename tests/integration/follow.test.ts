@@ -112,6 +112,48 @@ describe('follow a public program', () => {
     expect(again[0]!.program_id).toBe(r.program_id)
   })
 
+  it('one program at a time: following another one pauses the first and names it', async () => {
+    const other = ((await (await api('POST', `/api/programs/${orgId}`, creator.token, { name: `Annat ${stamp}`, days: [{ workout_id: workoutId }] })).json()) as { id: string }).id
+    expect((await api('PATCH', `/api/programs/${orgId}/${other}`, creator.token, { visibility: 'public' })).status).toBe(200)
+    const mine = async () => (await (await api('GET', `/api/assignments/${personalOrgId}/mine`, follower.token)).json()) as Array<{ id: string; program_id: string; status: string }>
+    const [first] = await mine()
+    const res = await api('POST', `/api/explore/programs/${other}/follow`, follower.token)
+    expect(res.status).toBe(201)
+    const r = (await res.json()) as { assignment_id: string; paused_assignments: unknown }
+    expect(r.paused_assignments).toEqual([{ id: first.id, program_id: first.program_id, program_name: `Vinterblock ${stamp}` }])
+    expect(Object.fromEntries((await mine()).map((a) => [a.id, a.status]))).toEqual({ [first.id]: 'paused', [r.assignment_id]: 'active' })
+    // following the one that is paused is refused (the app resumes it) and pauses nothing
+    expect((await api('POST', `/api/explore/programs/${programId}/follow`, follower.token)).status).toBe(409)
+    expect((await mine()).find((a) => a.id === r.assignment_id)?.status).toBe('active')
+    expect((await api('POST', `/api/assignments/${personalOrgId}/${r.assignment_id}/cancel`, follower.token)).status).toBe(200)
+    // nothing active left: nothing is paused
+    expect((await api('POST', `/api/assignments/${personalOrgId}/${first.id}/cancel`, follower.token)).status).toBe(200)
+    const again = (await (await api('POST', `/api/explore/programs/${other}/follow`, follower.token)).json()) as { assignment_id: string; paused_assignments: unknown }
+    expect(again.paused_assignments).toEqual([])
+    expect((await api('POST', `/api/assignments/${personalOrgId}/${again.assignment_id}/cancel`, follower.token)).status).toBe(200)
+    expect((await api('DELETE', `/api/programs/${orgId}/${other}`, creator.token)).status).toBe(204)
+  })
+
+  it('?date= is today, not the start: a weekly program whose Monday has passed starts next Monday, by the days of the copy that is followed', async () => {
+    const weekly = ((await (await api('POST', `/api/programs/${orgId}`, creator.token, {
+      name: `Vecka ${stamp}`, schedule_mode: 'weekly', length_weeks: 2, days: [{ workout_id: workoutId, week_number: 1, weekday: 1 }, { workout_id: workoutId, week_number: 1, weekday: 5 }],
+    })).json()) as { id: string }).id
+    expect((await api('PATCH', `/api/programs/${orgId}/${weekly}`, creator.token, { visibility: 'public' })).status).toBe(200)
+    const follow = async (date: string) => {
+      const r = (await (await api('POST', `/api/explore/programs/${weekly}/follow?date=${date}`, follower.token)).json()) as { program_id: string; assignment_id: string }
+      const a = (await (await api('GET', `/api/assignments/${personalOrgId}/${r.assignment_id}?date=${date}`, follower.token)).json()) as { start_date: string; plan: { phase: string; next: { scheduled_date: string } } }
+      expect((await api('POST', `/api/assignments/${personalOrgId}/${r.assignment_id}/cancel`, follower.token)).status).toBe(200)
+      return { ...a, program_id: r.program_id }
+    }
+    const friday = await follow('2026-12-25')
+    expect(friday).toMatchObject({ start_date: '2026-12-28', plan: { phase: 'upcoming', next: { scheduled_date: '2026-12-28' } } })
+    expect((await follow('2026-12-21')).start_date).toBe('2026-12-21')
+    // the follower took Monday out of their copy: that copy is followed again, and Friday is not late
+    expect((await api('PUT', `/api/programs/${personalOrgId}/${friday.program_id}/days`, follower.token, { days: [{ workout_id: null, label: 'Vila', week_number: 1, weekday: 1 }, { label: 'Vila', week_number: 1, weekday: 5 }] })).status).toBe(200)
+    expect((await follow('2026-12-25')).start_date).toBe('2026-12-25')
+    expect((await api('DELETE', `/api/programs/${orgId}/${weekly}`, creator.token)).status).toBe(204)
+  })
+
   it('the follower owns the copy (may edit it); the creator sees nothing new', async () => {
     const { data: progRow } = await admin.from('programs').select('id').eq('org_id', personalOrgId).eq('source_program_id', programId).is('deleted_at', null).single()
     expect((await api('PATCH', `/api/programs/${personalOrgId}/${progRow!.id}`, follower.token, { name: 'Min variant' })).status).toBe(200)

@@ -88,7 +88,8 @@ answer usually transfers.
 - **Follow = deep copy (D1):** following a public program deep-copies its closure into the
   follower's PERSONAL space (RPC `program_deep_copy`, one transaction, provenance in
   `source_program_id` / `source_workout_id` / `source_exercise_id`, dedupe against existing live
-  copies) and self-assigns through the same `assignment_create_with_plan`. The copy is frozen at
+  copies) and self-assigns through the same `assignment_create_with_plan`, which pauses the
+  program that was active (one program at a time, §3.4). The copy is frozen at
   fetch time and always `private`; the creator never sees the follower or their logs. Re-follow
   with an open assignment → `409 already_assigned`; after completion the existing copy is
   assigned afresh. Update-tracking on copies is a possible later additive (via the provenance
@@ -140,7 +141,7 @@ Invariant: an exercise referenced by any `set_log` can be soft-deleted but never
 |---|---|
 | `workout_id`, `exercise_id` | FKs |
 | `position` | int, UNIQUE `(workout_id, position)` |
-| `superset_group` | text NULL (`^[A-Z0-9]{1,8}$`) — rows sharing a group are performed alternating (A1/A2) . A group may carry a **format** in `workouts.blocks` (2026-12-23, `docs/superpowers/specs/2026-12-23-wod-formats-design.md`): `{ "A": { format: 'for_time' \| 'amrap' \| 'emom', time_cap_s? \| duration_s, windows? \| every_s, alternate?; rest_s?, effort_percent?, goal?, versions? } }` — one clock around the whole group; the rounds are the rows' sets |
+| `superset_group` | text NULL (`^[A-Z0-9]{1,8}$`) — rows one after another with exactly the same letter are performed in rounds (the app shows them as A1/A2). A row's `rest_s` is the rest before the next exercise (0 = straight on), the last row's the rest after the round; any set may have its own `rest_s`. A group may carry a **format** in `workouts.blocks` (2026-12-23, `docs/superpowers/specs/2026-12-23-wod-formats-design.md`): `{ "A": { format: 'for_time' \| 'amrap' \| 'emom', time_cap_s? \| duration_s, windows? \| every_s, alternate?; rest_s?, effort_percent?, goal?, versions? } }` — one clock around the whole group; the rounds are the rows' sets |
 | `prescription` | jsonb — **typed schema validated in `server/workout/prescription.ts`** (slice 4): `{ sets: [{reps|reps_range{min,max}|time_s|distance_m (exactly one), load: {kind:'kg'|'percent_rm'|'percent_top_set'|'rpe'|'rir'|'bodyweight'|'percent_max_hr'|'free', value?, rm_reps? (percent_rm), text? (free)}, rpe?, rir?, rest_s?}], rest_s?, tempo?, notes? }` — the §6 load kinds from day one . Since 2026-12-23 a set may also ask for `calories` or be open (`max: 'reps' \| 'calories' \| 'distance_m'`), and carry the second number of a pair (`women: { reps?, time_s?, distance_m?, calories?, kg? }` — both are shown, the person picks, the app never guesses); a row may be done `once` (`start` = buy-in, `end` = finisher) |
 | `progression` | jsonb NULL — the session-indexed "Pass 1–8" table (§6); present since slice 4, unused until the progression slice |
 
@@ -186,7 +187,8 @@ below the highest planned week (400 `invalid_length_weeks`).
 | column | notes |
 |---|---|
 | `org_id`, `program_id`, `athlete_user_id` | FKs; `athlete_user_id` must be a CURRENT member of the org, any role — coaches train too (checked in TS, G3; the trigger `program_assignments_program_org_guard` refuses a program of another org) |
-| `start_date` | date — anchors weekly mode: **program week 1 = the ISO week (Mon–Sun) containing `start_date`**, so `weekday` stays a real calendar weekday; defaults to the caller's local day |
+| `start_date` | date — anchors weekly mode: **program week 1 = the ISO week (Mon–Sun) containing `start_date`**, so `weekday` stays a real calendar weekday; defaults to the caller's local day, or the coming Monday when week 1 has a required workout on a weekday that has passed (2026-12-23). Changing it moves the planned items of a weekly plan by whole weeks |
+| `paused_at` | timestamptz NULL (2026-12-23) — when the current pause began, kept by a trigger. Resuming a weekly program moves what is left by the whole weeks the pause lasted; what was late before stays as late |
 | `status` | `active` ⇄ `paused` (pause/resume) → `completed` \| `cancelled` (terminal, final) — the machine lives in `server/assignment/status.ts`; `ended_at` is set exactly with a terminal status (CHECK). `completed` is now set by the plan engine (`plan_autocomplete`) the moment the last *required* item leaves `planned` |
 | `plan_version` | int NOT NULL DEFAULT 1 — the athlete plan queue's optimistic-concurrency token (2026-08-24, replaces `cursor_sequence_index`). Bumped by every write to `assignment_plan_items` (trigger `assignment_plan_items_version_bump`, plus `plan_apply_items` on DELETE). The client sends the version it last saw with `reorder`; a mismatch is `409 plan_changed` |
 | `notes` | text ≤ 1000 — the coach's note to the athlete, shown on Idag |
@@ -232,6 +234,12 @@ writes back to it.
   via the FK's `ON DELETE SET NULL`. This is harmless — history reads through the item's own
   `label`/`workout`, never through `program_day_id`.
 
+**Invariant — one program at a time (2026-12-23):** at most ONE `active` assignment per person in a
+space (partial UNIQUE `(org_id, athlete_user_id) WHERE status = 'active'`). Following or resuming a
+program pauses the active one in the same transaction, its place in the plan kept, and the answer
+names it (`paused_assignments`). A program you only want to remember is a favourite
+(`program_favorites`).
+
 **Invariant:** at most one **open** (`active` or `paused`) assignment per `(athlete_user_id,
 program_id)` — partial UNIQUE index — regardless of who created it (a paused assignment is still THE
 assignment of that program; resuming must never collide). `/api/v1` keeps a DERIVED, deprecated
@@ -251,10 +259,10 @@ Built in slice 7 (2026-08-19, spec `docs/superpowers/specs/2026-08-19-slice-7-se
 | `prescription_snapshot` | jsonb NOT NULL — `{ workout, rows: [{position, workout_exercise_id, exercise_id, exercise{name,load_type,…}, superset_group, prescription}], day, program }` as they were at start, built by `server/session/snapshot.ts` from the SAME `readWorkout()` DTO the coach builder uses. Exercise description/media are NOT snapshotted (catalog truth, read live) . `blocks` is frozen with the rows (2026-12-23) |
 | `block_results` | jsonb `{}` (2026-12-23) — the score of each block with a format, keyed by its letter: `{ time_s?, rounds?, reps?, windows?, capped?, level?, variant?, splits_s?, weights?, amounts?, note? }`. Written ONLY by `server/session/block-result.ts`, in the same transaction as the `set_logs` it stands for |
 | `started_at`, `completed_at` | timestamptz; `completed_at` is set exactly with `status = 'completed'` (CHECK) |
-| `status` | `in_progress` → `completed` (complete) \| `abandoned` (abandon); terminal states are final. **At most ONE session in progress per athlete per org** (partial UNIQUE) — starting another answers 409 `session_in_progress` + the open session's id |
+| `status` | `in_progress` → `completed` (complete) \| `abandoned` (abandon, discard, restart). `completed` is final; an `abandoned` session can be restored to `in_progress` (2026-12-23). **At most ONE session in progress per athlete per org** (partial UNIQUE) — starting another answers 409 `session_in_progress` + the open session's id |
 | `athlete_notes`, `rpe_session` | optional; set at completion (≤ 1000 / 1–10 in 0.5 steps) |
 | `corrects_session_id` | set on a correction: this session replaces that one; completing the correction soft-deletes the source in the same transaction |
-| `deleted_at` | soft — ONLY the correction flow sets it (the superseded session); reads filter it out |
+| `deleted_at` | soft — a delete, a discard, a restart ("Starta om passet": this session goes, a new one starts) or a correction that superseded it; reads filter it out, `restore` clears it (never for a superseded one) |
 
 `set_logs` — one row per prescribed/performed set:
 
@@ -323,6 +331,9 @@ session all go through the identical rule. Unanswered rows stay unlogged.
   a favourite id — idempotent `PUT`/`DELETE /api/favorites/:orgId/:workoutId`); RLS lets a coach
   read the org's rows, but no coach route exists yet. A soft-deleted workout keeps its rows and
   leaves the list.
+- `program_favorites` — PK `(user_id, program_id)`, `created_at` (2026-12-23); hard delete. A star on
+  a program of your own or on a public one, without following it. One that is no longer public, or
+  was deleted, leaves the list.
 
 ---
 

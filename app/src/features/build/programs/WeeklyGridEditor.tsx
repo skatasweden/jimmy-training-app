@@ -270,6 +270,7 @@ function DayEditor({
         {workoutHref && draft.workout && !draft.workout.deleted ? (
           <Link to={workoutHref(draft.workout.id)} state={linkState} className="mt-1 inline-flex min-h-[44px] items-center text-[0.9rem] font-medium text-accent underline underline-offset-4">{t('build:days.openWorkout')}</Link>
         ) : null}
+        {draft.workout?.deleted ? <p className="mt-2 text-[0.95rem] leading-[1.6] text-muted">{t('programs:days.deletedWorkout')}</p> : null}
       </div>
 
       <div className="grid gap-5 md:grid-cols-[120px_1fr]">

@@ -36,15 +36,15 @@ describe('prescription: the CrossFit additions', () => {
     expect(one({ reps: 10, load: { kind: 'kg', value: 60 }, women: { kg: 42.5 } })).toEqual({ ok: true, value: { sets: [{ reps: 10, women: { kg: 42.5 }, load: { kind: 'kg', value: 60 } }] } })
   })
   it('refuses what says two things or nothing', () => {
-    for (const bad of [{}, { max: 'watts' }, { reps: 5, calories: 5 }, { calories: 0 }, { distance_m: 200, max: 'calories' }, { reps: 5, max: 'calories' }]) expect(one(bad)).toEqual({ ok: false, error: 'invalid_set_target' })
+    for (const bad of [{}, { max: 'watts' }, { reps: 5, calories: 5 }, { calories: 0 }, { distance_m: 200, max: 'calories' }, { reps: 5, max: 'calories' }]) expect(one(bad)).toMatchObject({ ok: false, error: 'invalid_set_target' })
     // the second number needs a first one
-    for (const women of [{ kg: 40 }, { calories: 15 }, 'x', { reps: 0 }]) expect(one({ reps: 10, women })).toEqual({ ok: false, error: 'invalid_women' })
+    for (const women of [{ kg: 40 }, { calories: 15 }, 'x', { reps: 0 }]) expect(one({ reps: 10, women })).toMatchObject({ ok: false, error: 'invalid_women' })
     // the same number twice is no pair
     expect(one({ reps: 10, women: { reps: 10 } })).toEqual({ ok: true, value: { sets: [reps(10)] } })
   })
   it('once is start or end', () => {
     expect(one({ reps: 5 }, { once: 'start' })).toEqual({ ok: true, value: { sets: [reps(5)], once: 'start' } })
-    expect(one({ reps: 5 }, { once: 'middle' })).toEqual({ ok: false, error: 'invalid_once' })
+    expect(one({ reps: 5 }, { once: 'middle' })).toMatchObject({ ok: false, error: 'invalid_once' })
   })
 })
 
@@ -61,8 +61,8 @@ describe('texts in every language (1.16.0)', () => {
   it('refuses Swedish (it is the original), a text of the wrong kind or length, and a translation of nothing', () => {
     for (const tr of [{ sv: 'x' }, { english: 'x' }, { en: 5 }, { en: 'x'.repeat(200) }, 'x']) expect(normalizeBlocks({ A: { ...goal, goal_translations: tr } }, rows).ok).toBe(false)
     expect(normalizeBlocks({ A: { format: 'for_time', goal_translations: { en: 'x' } } }, rows).ok).toBe(false)
-    expect(normalizePrescription({ sets: [reps(5)], notes_translations: { en: 'x' } })).toEqual({ ok: false, error: 'invalid_text_translations' })
-    expect(normalizePrescription({ sets: [{ reps: 5, load: { kind: 'free', text_translations: { en: 'x' } } }] })).toEqual({ ok: false, error: 'invalid_text_translations' })
+    expect(normalizePrescription({ sets: [reps(5)], notes_translations: { en: 'x' } })).toMatchObject({ ok: false, error: 'invalid_text_translations' })
+    expect(normalizePrescription({ sets: [{ reps: 5, load: { kind: 'free', text_translations: { en: 'x' } } }] })).toMatchObject({ ok: false, error: 'invalid_text_translations' })
   })
 })
 
@@ -149,6 +149,23 @@ describe('coach script: a block with a format', () => {
   })
 })
 
+describe('coach script: rest written on the rows of a block with a clock', () => {
+  const rows = (last: Partial<Prescription>, sets = times(3, reps(5))) => [rx(0, 'Front squat', times(3, reps(5))), rx(1, 'Back squat', sets, last)]
+  const codes = (s: ReturnType<typeof play>) => s.warnings.map((w) => [w.code, w.position])
+  it('is not played, and says so once', () => {
+    const s = play(rows({ rest_s: 60 }), { format: 'for_time' })
+    expect(s.steps.map((x) => x.rest_after_s)).toEqual([0, 0, 0, 0, 0, null])
+    expect(codes(s)).toEqual([['rest_ignored', 1]])
+    expect(s.warnings[0].message).toContain('for_time')
+    expect(codes(play(rows({}, times(3, { ...reps(5), rest_s: 90 })), { format: 'amrap', duration_s: 720 }))).toEqual([['rest_ignored', 1]])
+  })
+  it('no warning when the block has its own rest, or the rows say 0 or nothing', () => {
+    expect(play(rows({ rest_s: 60 }), { format: 'for_time', rest_s: 60 }).warnings).toEqual([])
+    expect(play(rows({ rest_s: 0 }), { format: 'for_time' }).warnings).toEqual([])
+    expect(play(rows({}), { format: 'for_time' }).warnings).toEqual([])
+  })
+})
+
 describe('the sets a score means', () => {
   const fran = [rx(0, 'Thruster', [21, 15, 9].map((n) => ({ ...reps(n, { kind: 'kg', value: 42.5 }), women: { kg: 30 } }))), rx(1, 'Pull-up', [21, 15, 9].map((n) => reps(n, { kind: 'bodyweight' })))]
   const cindy = [rx(0, 'Pull-up', [reps(5)]), rx(1, 'Armhävning', [reps(10)]), rx(2, 'Knäböj', [reps(15)])]
@@ -204,6 +221,15 @@ describe('the sets a score means', () => {
     const rows = [rx(0, 'Löpning', [{ distance_m: 200, load: free }]), rx(1, 'Rodd', [{ max: 'calories', load: free }])]
     const logs = score(rows, { format: 'amrap', duration_s: 180, windows: 3, rest_s: 60 }, { amounts: { 1: [22, 20, 19] } }) as unknown[][]
     expect(logs).toEqual([[0, 1, 'done', null, null], [0, 2, 'done', null, null], [0, 3, 'done', null, null], [1, 1, 'done', 22, null], [1, 2, 'done', 20, null], [1, 3, 'done', 19, null]])
+  })
+  it('an amrap in windows that ends in a finisher: the planned rounds are per window, not all together', () => {
+    const rows = [rx(0, 'Löpning', [{ distance_m: 400, load: free }]), rx(1, 'Rodd', [{ max: 'calories', load: free }], { once: 'end' })]
+    const block: WorkoutBlock = { format: 'amrap', duration_s: 180, windows: 3, rest_s: 60 }
+    const all = [[0, 1, 'done', null, null], [0, 2, 'done', null, null], [0, 3, 'done', null, null], [1, 1, 'done', 20, null], [1, 2, 'done', 21, null], [1, 3, 'done', 22, null]]
+    expect(score(rows, block, { windows: times(3, { rounds: 1, reps: 0 }), amounts: { 1: [20, 21, 22] } })).toEqual(all)
+    expect(score(rows, block, { amounts: { 1: [20, 21, 22] } })).toEqual(all)
+    expect(score(rows, block, { windows: [{ rounds: 2, reps: 0 }] })).toContain('rounds is at most 1')
+    expect(score(rows, { format: 'amrap', duration_s: 180 }, { rounds: 2 })).toContain('rounds is at most 1')
   })
   it('emom: the rounds done, kilos per set, the missed ones skipped', () => {
     const rows = [rx(0, 'Ryck', times(4, reps(2, { kind: 'free' })))]

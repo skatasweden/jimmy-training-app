@@ -5,6 +5,7 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { categoryName, programMeta, usePrograms, type ProgramSummary } from '@/hooks/usePrograms'
+import { useMyAssignments } from '@/hooks/useAssignments'
 import { useProfile } from '@/hooks/useProfile'
 import { useExploreCategories, useExplorePrograms, type ExploreCreator, type ExploreProgramSummary, type ExploreScope, type ExploreSort, type RatingSummary } from '@/hooks/useExplore'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -14,6 +15,7 @@ import { Avatar } from '@/components/social/Avatar'
 import { ProgramPoster } from '@/components/media/ProgramPoster'
 import { RatingLine } from '@/components/rating/Stars'
 import { PRIMARY, QUIET } from '@/components/soft/soft'
+import { ProgramStar } from '../favorites/FavoriteStar'
 import { FollowControl, type FollowTarget } from './FollowControl'
 import { useContentName } from '@/hooks/useContentName'
 
@@ -24,9 +26,10 @@ import { useContentName } from '@/hooks/useContentName'
  *   1. On top: the search, and **Filter** (a sheet: sort by newest or best rating, and category).
  *   2. Under it, always in sight: **Alla · Vänner · Mina** — everybody's public programs, those of
  *      the people who accepted you in Flöde, and every program of your own space (built or
- *      followed, public or private).
- *   3. The posts: who made it → the cover edge to edge → name, meta, the rating (a link to the
- *      reviews), the description → **Visa innehåll** and **Följ** (or **Följer ✓**) side by side.
+ *      followed, public or private): the one you follow first, then the paused ones.
+ *   3. The posts: who made it → the cover edge to edge → name with the star, meta, the rating (a
+ *      link to the reviews), the description → **Visa innehåll** and **Följ** (or **Följer ✓**,
+ *      or **Återuppta**) side by side.
  *
  * The circles row is gone: your programs are under Mina, and the plan you follow opens from Idag
  * or from Följer.
@@ -66,6 +69,7 @@ export function TrainProgramsPage() {
   // Mina reads your own space; the public list still feeds it the ratings (yours and your copies' sources).
   const explore = useExplorePrograms(view === 'mine' ? {} : { q, sort, category, scope })
   const programs = usePrograms(orgId)
+  const mine = useMyAssignments(orgId)
   const profile = useProfile()
 
   const items = useMemo<FeedItem[]>(() => {
@@ -101,9 +105,14 @@ export function TrainProgramsPage() {
       })
     if (sort === 'rating') {
       list.sort((a, b) => (b.rating?.average ?? -1) - (a.rating?.average ?? -1) || (b.rating?.count ?? 0) - (a.rating?.count ?? 0))
+    } else {
+      // this is where a paused program is found again: active, then paused, then the rest in their order
+      const status = new Map((mine.data ?? []).map((a) => [a.program_id, a.status]))
+      const place = (id: string) => (status.get(id) === 'active' ? 0 : status.get(id) === 'paused' ? 1 : 2)
+      list.sort((a, b) => place(a.key) - place(b.key))
     }
     return list
-  }, [view, explore.data, programs.data, profile.data, q, category, sort, orgId, href, t])
+  }, [view, explore.data, programs.data, mine.data, profile.data, q, category, sort, orgId, href, t])
 
   const loading = view === 'mine' ? programs.isLoading : explore.isLoading
   const error = view === 'mine' ? programs.error : explore.error
@@ -180,7 +189,7 @@ export function TrainProgramsPage() {
 
 /**
  * One program as a post (DESIGN_SYSTEM.md "Program post"): edge to edge below 560 px like a Flöde
- * post, a white card above it. Maker → cover (a link to the content) → name, meta, rating,
+ * post, a white card above it. Maker → cover (a link to the content) → name and star, meta, rating,
  * description → Visa innehåll · Följ.
  */
 function ProgramPost({ item, spaceId }: { item: FeedItem; spaceId: string }) {
@@ -206,8 +215,13 @@ function ProgramPost({ item, spaceId }: { item: FeedItem; spaceId: string }) {
         <ProgramPoster name={item.name} url={item.cover_url} />
       </Link>
       <div className="px-5 pt-3">
-        <Link to={item.contentHref} className="block font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{item.name}</Link>
-        <p className="mt-0.5 text-[0.9rem] text-muted">{programMeta(item.meta, tp)}</p>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Link to={item.contentHref} className="block font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{item.name}</Link>
+            <p className="mt-0.5 text-[0.9rem] text-muted">{programMeta(item.meta, tp)}</p>
+          </div>
+          <span className="-mr-2.5 -mt-2 shrink-0"><ProgramStar orgId={spaceId} programId={item.key} /></span>
+        </div>
         {item.rating && item.reviewsHref ? (
           <Link to={item.reviewsHref} className="mt-1 inline-flex min-h-[32px] items-center" data-testid="post-rating">
             <RatingLine rating={item.rating} />

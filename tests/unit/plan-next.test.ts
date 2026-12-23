@@ -77,6 +77,38 @@ describe('computePlan — weekly', () => {
     expect(t.phase).toBe('active')
   })
 
+  // 2026-12-23: a rest day never stands in the way of a workout
+  it('an old untapped rest day is passed over: today\'s workout is next, the rest day stays in upcoming (reorder needs every planned id)', () => {
+    const items = [
+      wk('monDone', 1, '2026-12-07', { status: 'done', status_changed_at: '2026-12-07T10:00:00Z' }),
+      wk('tueRest', 2, '2026-12-08', { workout: null, label: 'Vila' }),
+      wk('wed', 3, '2026-12-09'),
+      wk('fri', 4, '2026-12-11'),
+    ]
+    const wed = computePlan('weekly', 1, items, '2026-12-09')
+    expect(wed.next?.id).toBe('wed')
+    expect(wed.next_date).toBe('2026-12-09')
+    expect(wed.today.map((i) => i.id)).toEqual(['wed'])
+    expect(wed.upcoming.map((i) => i.id)).toEqual(['tueRest', 'fri'])
+    // Wednesday done too: the next workout, not Tuesday's rest
+    const thu = computePlan('weekly', 1, items.map((i) => (i.id === 'wed' ? { ...i, status: 'done' as const, status_changed_at: '2026-12-09T10:00:00Z' } : i)), '2026-12-10')
+    expect(thu.next?.id).toBe('fri')
+    expect(thu.phase).toBe('active')
+  })
+
+  it('today\'s own rest day is next on its day, but a missed workout still comes first', () => {
+    const rest = wk('tueRest', 2, '2026-12-08', { workout: null, label: 'Vila' })
+    expect(computePlan('weekly', 1, [rest, wk('wed', 3, '2026-12-09')], '2026-12-08').next?.id).toBe('tueRest')
+    expect(computePlan('weekly', 1, [wk('mon', 1, '2026-12-07'), rest, wk('wed', 3, '2026-12-09')], '2026-12-08').next?.id).toBe('mon')
+    expect(computePlan('weekly', 1, [wk('mon', 1, '2026-12-07'), rest, wk('wed', 3, '2026-12-09')], '2026-12-09').next?.id).toBe('mon')
+  })
+
+  it('an old rest day is next only when nothing else is left', () => {
+    const p = computePlan('weekly', 1, [wk('rest', 1, '2026-12-08', { workout: null, label: 'Vila' })], '2026-12-10')
+    expect(p.next?.id).toBe('rest')
+    expect(p.phase).toBe('active')
+  })
+
   it('optional_now = the planned bonus items dated in the ISO week of date (Mon–Sun) plus undated ones; optional keeps them all', () => {
     const p = computePlan('weekly', 1, [
       wk('req', 1, '2026-11-23'),

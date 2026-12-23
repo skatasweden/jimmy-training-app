@@ -105,8 +105,13 @@ describe('workouts', () => {
     for (const [body, error] of cases) {
       const res = await api('POST', `/api/workouts/${orgId}`, owner.token, body)
       expect(res.status, JSON.stringify(body)).toBe(400)
-      expect(await res.json()).toEqual({ error })
+      expect(await res.json()).toMatchObject({ error })
     }
+    // a wrong row is named: which row, which set, which field, which exercise
+    const at = async (rows: unknown) => ((await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name: 'B', rows })).json()) as { message?: string }).message
+    const good = { exercise_id: squat, prescription: P5x80 }
+    expect(await at([good, good, { ...good, prescription: { sets: [P5x80.sets[0], { reps: '5' }] } }])).toBe('rows[2].prescription.sets[1].reps: a whole number, 1–999.')
+    expect(await at([good, { ...good, exercise_id: '00000000-0000-4000-8000-000000000000' }])).toBe('rows[1].exercise_id (00000000-0000-4000-8000-000000000000): not in the exercise list.')
     expect((await api('POST', `/api/workouts/${orgId}`, owner.token, 'not json' as unknown)).status).toBe(400)
     // nothing half-created
     const list = (await (await api('GET', `/api/workouts/${orgId}`, owner.token)).json()) as SummaryDto[]
@@ -238,11 +243,11 @@ describe('workouts', () => {
     expect((await api('DELETE', `/api/exercises/${orgId}/${retired}`, owner.token)).status).toBe(204)
     const dead = await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, { rows: [{ exercise_id: retired, prescription: P5x80 }] })
     expect(dead.status).toBe(400)
-    expect(await dead.json()).toEqual({ error: 'invalid_exercise' })
+    expect(await dead.json()).toEqual({ error: 'invalid_exercise', message: `rows[0].exercise_id (${retired}): not in the exercise list.` })
 
     expect((await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, { rows: [{ exercise_id: '00000000-0000-4000-8000-000000000000', prescription: P5x80 }] })).status).toBe(400)
     expect((await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, { nope: 1 })).status).toBe(400)
-    expect(await (await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, { nope: 1 })).json()).toEqual({ error: 'invalid_rows' })
+    expect(await (await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, { nope: 1 })).json()).toEqual({ error: 'invalid_rows', message: 'rows: a list of at most 60 rows.' })
     expect((await put(`/api/workouts/${orgId}/${passA}/rows`, owner.token, [] as unknown)).status).toBe(400)
 
     const after = (await (await api('GET', `/api/workouts/${orgId}/${passA}`, owner.token)).json()) as Dto

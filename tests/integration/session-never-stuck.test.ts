@@ -180,10 +180,54 @@ describe('sessions: the player never stops you', () => {
     expect((await discard(old.id)).status).toBe(404)
     const next = await start()
     expect((await discard(next.id)).status).toBe(200)
-    // the thrown-away session can be brought back
+    // the thrown-away session can be brought back, and goes on where it was
     const restored = await api('POST', `${base()}/${old.id}/restore`, me.token)
     expect(restored.status).toBe(200)
-    expect((await json<S>(restored)).status).toBe('abandoned')
+    expect((await json<S>(restored)).status).toBe('in_progress')
+    expect((await discard(old.id)).status).toBe(200)
+  })
+
+  it('a session thrown away or stopped by mistake is continued, saved and counted — unless another one is open', async () => {
+    const thrown = await start()
+    await api('PUT', `${base()}/${thrown.id}/rows/1/sets/1`, me.token, {})
+    expect((await discard(thrown.id)).status).toBe(200)
+
+    const open = await start()
+    const busy = await api('POST', `${base()}/${thrown.id}/restore`, me.token)
+    expect(busy.status).toBe(409)
+    expect(await json(busy)).toMatchObject({ error: 'session_in_progress', session_id: open.id })
+    // "Avbryt" leaves the session in the history: it can be continued from there too
+    expect((await api('POST', `${base()}/${open.id}/abandon`, me.token)).status).toBe(200)
+    const again = await api('POST', `${base()}/${open.id}/restore`, me.token)
+    expect(again.status).toBe(200)
+    expect((await json<S>(again)).status).toBe('in_progress')
+    expect((await api('POST', `${base()}/${open.id}/restore`, me.token)).status).toBe(404) // nothing to restore
+    expect((await discard(open.id)).status).toBe(200)
+
+    const back = await json<S>(await api('POST', `${base()}/${thrown.id}/restore`, me.token))
+    expect(logged(back, 1)).toHaveLength(1)
+    expect((await api('PUT', `${base()}/${thrown.id}/rows/1/sets/2`, me.token, {})).status).toBe(200)
+    const done = await json<S>(await api('POST', `${base()}/${thrown.id}/complete`, me.token, {}))
+    expect(done.status).toBe('completed')
+    expect(logged(done, 1)).toHaveLength(2)
+  })
+
+  it('a swapped-in exercise gets the person\'s own kilos when its max is saved, and {} logs them', async () => {
+    for (const [ex, one_rm_kg] of [[benchId, 100], [swapId, 60]] as const) expect((await api('PUT', `/api/abilities/${space}/exercises/${ex}`, me.token, { one_rm_kg })).status).toBe(200)
+    const pct = { reps: 5, load: { kind: 'percent_rm', value: 80 } }
+    const w = await json<{ id: string }>(await api('POST', `/api/workouts/${space}`, me.token, { name: 'Procent', rows: [{ exercise_id: benchId, prescription: { sets: [pct, pct, pct], rest_s: 60 } }] }))
+    type G = Omit<S, 'coach'> & { coach: { steps: Array<Step & { guide: { kg: number } | null }> } }
+    const kgs = (x: G) => x.coach.steps.map((st) => st.guide?.kg ?? null)
+    const s = (await start(w.id)) as unknown as G
+    expect(kgs(s)).toEqual([80, 80, 80])
+    const swapped = await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: swapId }))
+    expect(kgs(swapped)).toEqual([47.5, 47.5, 47.5])
+    expect(Object.keys(swapped.snapshot.rows[0].exercise).sort()).toEqual(['id', 'load_type', 'movement_pattern', 'name'])
+    expect((await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/sets/1`, me.token, {}))).logs[0]).toMatchObject({ exercise_id: swapId, weight_kg: 47.5 })
+    // an exercise without a max has no kilos; back to the plan's own
+    expect(kgs(await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: rowId })))).toEqual([null, null, null])
+    expect(kgs(await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: null })))).toEqual([80, 80, 80])
+    expect((await discard(s.id)).status).toBe(200)
   })
 
   it('scenario 10: a session open for days gets the day it was trained and a reasonable time', async () => {

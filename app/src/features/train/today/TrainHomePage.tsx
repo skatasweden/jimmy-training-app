@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
@@ -7,34 +7,39 @@ import { ApiError } from '@/lib/api-client'
 import { formatShortDate, itemMeta, itemName, progressLabel } from '@/lib/schedule'
 import { formatTime, sessionTitle } from '@/lib/session'
 import { apiErrorText } from '@/lib/api-errors'
-import { localToday, useMyAssignments, useSelfAssign, type Assignment, type PlanItem } from '@/hooks/useAssignments'
+import { localToday, useAssignment, useAssignmentTransition, useMyAssignments, useSelfAssign, type Assignment, type PlanItem } from '@/hooks/useAssignments'
 import { useCompletePlanItem, useSkipPlanItem } from '@/hooks/usePlan'
-import { useAbandonSession, useMySessions, useStartSession, type SessionListItem } from '@/hooks/useSessions'
+import { useEndSession, useMySessions, useSession, useStartSession, type SessionListItem } from '@/hooks/useSessions'
 import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { useWorkout, type Prescription } from '@/hooks/useWorkouts'
-import { summarizeTargets } from '@/lib/prescription'
-import { formatDetails, formatTitle, rowBlocks } from '@/lib/wod'
+import { summarizeTargets, supersetLabels } from '@/lib/prescription'
+import { blockLetter, formatDetails, formatTitle, rowBlocks } from '@/lib/wod'
 import { Sheet } from '@/components/ui/Sheet'
 import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT } from '@/components/soft/soft'
 import { PlanItemPanel } from '../plan/PlanItemPanel'
 import { SkipPanel } from '../plan/SkipPanel'
 import { DoSomethingElseSheet } from '../plan/DoSomethingElseSheet'
+import { useSwitchProgram } from '../programs/useSwitchProgram'
 import { OpenQuestionsCard } from '../history/SessionQuestions'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
 
 /**
- * The athlete's home ("Idag"), as soft cards. Driven by the server-computed queue: the NEXT item
- * of each open assignment is one big card — the picture, the name, what it holds (time, exercises,
+ * The athlete's home ("Idag"), as soft cards. One program at a time (spec 2026-12-23 §E): the
+ * active one, or — nothing active but something paused — one quiet card with the way back to it
+ * (other paused programs are under Program → Mina). Driven by the server-computed queue: the NEXT
+ * item is one big card — the picture, the name, what it holds (time, exercises,
  * sets, and a peek at the exercises themselves) and ONE green action: "Starta passet" (→ the
  * session page) or, for a rest marker, "Klar". Under it two quiet pills ("Hoppa över" opens an
  * inline reason panel; "Gör ett annat" opens the sheet of favourites, other plan items and all
  * workouts) and "Mer" (the item's other moves, in a sheet). SEDAN is a row of small cards you
- * swipe sideways — the next four items; tapping one opens its moves. VALFRITT lists what can be
+ * swipe sideways — the next four items (never a rest day that has passed; today's workout first when
+ * the big card is an older one); tapping one opens its moves. VALFRITT lists what can be
  * done any time. A session in progress comes first as the resume card and hides every start
  * action (an athlete is in one pass at a time). Completion lives at PAGE level: any mutation that
- * returns an assignment with status 'completed' calls `onCompleted`, and the celebration card
- * renders independent of the /mine list — so it survives the refetch that drops the assignment.
+ * returns an assignment with status 'completed' calls `onCompleted`, and a session finished in the
+ * player arrives with router state `{ finishedAssignmentId }`; the celebration card renders
+ * independent of the /mine list — so it survives the refetch that drops the assignment.
  * No open assignment (and no celebration) → one calm sentence + a link to the programs.
  */
 export function TrainHomePage() {
@@ -44,9 +49,12 @@ export function TrainHomePage() {
   const href = useOrgHref()
   const mine = useMyAssignments(orgId)
   const open = useMySessions(orgId, { status: 'in_progress', limit: '1' })
-  const list = mine.data ?? []
   const inProgress = open.data?.[0] ?? null
   const [finished, setFinished] = useState<Assignment | null>(null)
+  const trained = useTrainedProgram(orgId)
+  const done = finished ?? trained.completed
+  const active = mine.data?.find((a) => a.status === 'active' && a.id !== done?.id) ?? null
+  const paused = active ? null : (mine.data ?? []).filter((a) => a.status === 'paused' && a.id !== done?.id).sort((a, b) => (b.paused_at ?? '').localeCompare(a.paused_at ?? ''))[0] ?? null
   const today = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
 
   return (
@@ -57,19 +65,64 @@ export function TrainHomePage() {
       </header>
       {inProgress ? <ResumeCard orgId={orgId} session={inProgress} /> : null}
       {!inProgress ? <OpenQuestionsCard orgId={orgId} /> : null}
-      {finished ? <CompletionCard orgId={orgId} assignment={finished} onDismiss={() => setFinished(null)} /> : null}
+      {done ? <CompletionCard orgId={orgId} assignment={done} onDismiss={() => { setFinished(null); trained.dismiss() }} /> : null}
       {mine.isLoading ? <p className="text-[0.95rem] text-muted">{t('common:loading')}</p> : null}
       {mine.isError ? <p className="text-[0.95rem] text-danger">{apiErrorText(mine.error)}</p> : null}
-      {mine.data && list.length === 0 && !finished ? (
+      {mine.data && !active && !paused && !done && !trained.loading ? (
         <div className={`${CARD} p-6 text-center`}>
           <p className="mx-auto max-w-[30ch] text-[1.05rem] leading-[1.5] text-ink">{t('org:train.empty')}</p>
           <Link to={href('/train/programs')} className={`${PRIMARY} mt-5`}>{t('assignments:today.browse')}</Link>
         </div>
       ) : null}
-      <div className="space-y-12">
-        {list.map((a) => <AssignmentCard key={a.id} orgId={orgId} assignment={a} onCompleted={setFinished} />)}
-      </div>
+      {active ? <AssignmentCard key={active.id} orgId={orgId} assignment={active} onCompleted={setFinished} /> : null}
+      {paused ? <PausedCard orgId={orgId} assignment={paused} /> : null}
     </>
+  )
+}
+
+/**
+ * The program of the session that was just finished in the player (router state
+ * `{ finishedAssignmentId }`): when that session was the last one, the program is completed and
+ * gone from /mine, so it is read by itself. The router state is used up at once — going back or
+ * reloading never celebrates again.
+ */
+function useTrainedProgram(orgId: string) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [id, setId] = useState(() => (location.state as { finishedAssignmentId?: string | null } | null)?.finishedAssignmentId ?? undefined)
+  useEffect(() => {
+    if (id) navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+    // once, for the state the page was opened with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const q = useAssignment(orgId, id)
+  return {
+    completed: q.data?.status === 'completed' ? q.data : null,
+    loading: !!id && q.isFetching,
+    dismiss: () => setId(undefined),
+  }
+}
+
+/** Nothing active, something paused: its name, where you were, and the way back. No question — nothing is switched off. */
+function PausedCard({ orgId, assignment: a }: { orgId: string; assignment: Assignment }) {
+  const { t, i18n } = useTranslation(['assignments', 'common'])
+  const names = useContentName()
+  const href = useOrgHref()
+  const transition = useAssignmentTransition(orgId)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onResume() {
+    setError(null)
+    try { await transition.mutateAsync({ assignmentId: a.id, transition: 'resume' }) } catch (err) { setError(apiErrorText(err)) }
+  }
+
+  return (
+    <section className={`${CARD} p-5`} data-testid="paused-card">
+      <p className="text-[0.9rem] tabular-nums text-muted">{[t('assignments:status.paused'), progressLabel(a.plan, t, i18n.language)].filter(Boolean).join(' · ')}</p>
+      <Link to={href(`/train/program/${a.id}`)} className="mt-1 block font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program ? names.program(a.program) : '—'}</Link>
+      <button type="button" disabled={transition.isPending} onClick={() => void onResume()} className={`${QUIET} mt-4 w-full`}>{transition.isPending ? t('common:loading') : t('assignments:actions.resume')}</button>
+      {error ? <p role="alert" className="mt-3 text-[0.95rem] text-danger">{error}</p> : null}
+    </section>
   )
 }
 
@@ -86,8 +139,16 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
   const { t, i18n } = useTranslation(['sessions', 'common'])
   const names = useContentName()
   const href = useOrgHref()
-  const abandon = useAbandonSession(orgId)
+  const end = useEndSession(orgId)
   const [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // the list does not say whether the session has photos; asked for only when the question is
+  const detail = useSession(orgId, confirm ? s.id : undefined)
+
+  async function onDiscard() {
+    setError(null)
+    try { await end.mutateAsync({ sessionId: s.id, how: 'discard' }) } catch (err) { setError(apiErrorText(err)) }
+  }
   return (
     <section className="mb-8 rounded-card bg-accent p-5 text-paper shadow-card" data-testid="resume-card">
       <p className="text-[0.9rem] font-medium text-paper/75">{t('sessions:session.resumeTitle')}</p>
@@ -98,12 +159,16 @@ function ResumeCard({ orgId, session: s }: { orgId: string; session: SessionList
       <div className="mt-5 space-y-2">
         <Link to={href(`/train/session/${s.id}`)} className={PRIMARY_ON_GREEN}>{t('sessions:actions.resume')}</Link>
         {!confirm ? (
-          <button type="button" onClick={() => setConfirm(true)} className="block min-h-[48px] w-full text-center text-[0.95rem] text-paper/75 [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>
+          <button type="button" onClick={() => setConfirm(true)} className="block min-h-[48px] w-full text-center text-[0.95rem] text-paper/75 [touch-action:manipulation]">{t('sessions:player.discard')}</button>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setConfirm(false)} className="flex min-h-[48px] items-center justify-center rounded-full border border-paper/30 px-4 text-[0.95rem] font-medium text-paper [touch-action:manipulation]">{t('common:actions.cancel')}</button>
-            <button type="button" disabled={abandon.isPending} onClick={() => void abandon.mutateAsync(s.id).catch(() => undefined)} className="flex min-h-[48px] items-center justify-center rounded-full bg-paper px-4 text-[0.95rem] font-semibold text-danger [touch-action:manipulation]">{t('sessions:actions.abandon')}</button>
-          </div>
+          <>
+            <p className="pt-2 text-[0.95rem] leading-[1.5] text-paper">{t('sessions:player.discardConfirm')}{(detail.data?.media?.length ?? 0) > 0 ? ` ${t('sessions:actions.abandonMedia')}` : ''}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setConfirm(false)} className="flex min-h-[48px] items-center justify-center rounded-full border border-paper/30 px-4 text-[0.95rem] font-medium text-paper [touch-action:manipulation]">{t('common:actions.cancel')}</button>
+              <button type="button" disabled={end.isPending} onClick={() => void onDiscard()} className="flex min-h-[48px] items-center justify-center rounded-full bg-paper px-4 text-[0.95rem] font-semibold text-danger [touch-action:manipulation]">{t('sessions:player.discardYes')}</button>
+            </div>
+            {error ? <p role="alert" className="text-[0.95rem] text-paper">{error}</p> : null}
+          </>
         )}
       </div>
     </section>
@@ -117,6 +182,7 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
   const names = useContentName()
   const href = useOrgHref()
   const selfAssign = useSelfAssign(orgId)
+  const swap = useSwitchProgram(orgId)
   const [error, setError] = useState<string | null>(null)
 
   async function onRestart() {
@@ -135,10 +201,11 @@ function CompletionCard({ orgId, assignment: a, onDismiss }: { orgId: string; as
     <section className={`${CARD} mb-8 space-y-4 p-6`} data-testid="completion-card">
       <p className="font-display text-[1.6rem] font-semibold leading-[1.15] text-ink">{t('assignments:queue.finishedTitle', { name: a.program ? names.program(a.program) : '' })}</p>
       <div className="space-y-2">
-        <button type="button" disabled={selfAssign.isPending} onClick={() => void onRestart()} className={PRIMARY}>{selfAssign.isPending ? t('common:loading') : t('assignments:queue.restart')}</button>
+        <button type="button" disabled={selfAssign.isPending} onClick={() => swap.begin(a.program_id, () => void onRestart())} className={PRIMARY}>{selfAssign.isPending ? t('common:loading') : t('assignments:queue.restart')}</button>
         <Link to={href('/train/programs')} className={`${QUIET} w-full`}>{t('assignments:queue.findNew')}</Link>
       </div>
       {error ? <p role="alert" className="text-[0.95rem] text-danger">{error}</p> : null}
+      {swap.sheet}
     </section>
   )
 }
@@ -152,6 +219,10 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
   const rows = q.data?.rows ?? []
   if (rows.length === 0) return null
   const blocks = rowBlocks(rows, q.data?.blocks)
+  // A1, A2 before the names of a superset; a letter that is on one row only is no superset
+  const labels = supersetLabels(rows.map((r) => r.superset_group))
+  const letters = rows.map((r) => blockLetter(r.superset_group))
+  const labelOf = new Map(rows.map((r, i) => [r.id, letters.filter((l) => l === letters[i]).length > 1 ? labels[i] : null]))
   const shown = blocks.slice(0, 5)
   const hidden = blocks.slice(5).reduce((sum, b) => sum + b.rows.length, 0)
   return (
@@ -167,7 +238,10 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
         </li>
       ) : (
         <li key={r.id} className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{exName(r.exercise)}</span>
+          <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">
+            {labelOf.get(r.id) ? <span className="mr-2 font-semibold text-accent">{labelOf.get(r.id)}</span> : null}
+            {exName(r.exercise)}
+          </span>
           <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{summarizeTargets(r.prescription, t as never)}</span>
         </li>
       ))}
@@ -190,7 +264,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
   const [openItem, setOpenItem] = useState<PlanItem | null>(null)
   const plan = a.plan
   const next = plan?.next ?? null
-  const nextWorkout = useWorkout(orgId, a.status === 'active' ? next?.workout?.id : undefined)
+  const nextWorkout = useWorkout(orgId, next?.workout?.id)
 
   function fail(err: unknown) {
     const code = err instanceof ApiError ? err.code : 'generic'
@@ -224,7 +298,11 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
     try { afterMutation(await done.mutateAsync({ itemId: item.id })) } catch (err) { fail(err) }
   }
 
-  const upcomingPreview = plan?.upcoming.slice(0, 4) ?? []
+  // A rest day that has passed is nothing to do. With an older workout on the big card, today's stands first here.
+  const today = localToday()
+  const waiting = (plan?.upcoming ?? []).filter((i) => i.workout || !i.scheduled_date || i.scheduled_date >= today)
+  const isTodays = (i: PlanItem) => !!i.workout && i.scheduled_date === today && !!next?.scheduled_date && next.scheduled_date < today
+  const upcomingPreview = [...waiting.filter(isTodays), ...waiting.filter((i) => !isTodays(i))].slice(0, 4)
   const totals = nextWorkout.data?.coach?.totals
   const minutes = next?.workout?.est_duration_min ?? (totals && totals.estimated_s > 0 ? Math.max(1, Math.round(totals.estimated_s / 60)) : null)
 
@@ -234,16 +312,12 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
         <div className="flex items-baseline justify-between gap-4">
           <Link to={href(`/train/program/${a.id}`)} className="min-w-0 truncate font-display text-[1.25rem] font-semibold leading-[1.2] text-ink">{a.program ? names.program(a.program) : '—'}</Link>
           {/* not before the start: the line under the header says "Börjar …" already */}
-          {a.status === 'paused' || plan?.phase !== 'upcoming'
-            ? <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{a.status === 'paused' ? t('assignments:status.paused') : progressLabel(plan, t, i18n.language)}</span>
-            : null}
+          {plan?.phase !== 'upcoming' ? <span className="shrink-0 text-[0.9rem] tabular-nums text-muted">{progressLabel(plan, t, i18n.language)}</span> : null}
         </div>
-        {a.status === 'active' && plan && plan.total_required > 0 ? <Bar done={plan.done_count} total={plan.total_required} className="mt-3" /> : null}
+        {plan && plan.total_required > 0 ? <Bar done={plan.done_count} total={plan.total_required} className="mt-3" /> : null}
       </div>
 
-      {a.status === 'paused' ? <p className={`${CARD} p-5 text-[1rem] text-muted`}>{t('assignments:today.paused')}</p> : null}
-
-      {a.status === 'active' && plan ? (
+      {plan ? (
         <div className="space-y-8">
           {plan.total_required === 0 ? <p className={`${CARD} p-5 text-[1rem] text-muted`}>{t('assignments:today.noPlan')}</p> : null}
           {plan.phase === 'upcoming' && plan.next_date ? <p className="text-[1rem] text-muted">{t('assignments:today.upcoming', { date: formatShortDate(plan.next_date, i18n.language) })}</p> : null}
@@ -260,7 +334,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                 <p className="text-[0.9rem] font-semibold text-accent">
                   {t('assignments:queue.next')}
                   {plan.mode === 'weekly' && next.scheduled_date ? (
-                    <span className="font-normal text-muted"> · {next.scheduled_date < localToday()
+                    <span className="font-normal text-muted"> · {next.scheduled_date < today
                       ? t('assignments:queue.fromDate', { date: formatShortDate(next.scheduled_date, i18n.language) })
                       : formatShortDate(next.scheduled_date, i18n.language)}</span>
                   ) : null}
@@ -316,7 +390,7 @@ function AssignmentCard({ orgId, assignment: a, onCompleted }: { orgId: string; 
                       <span className="block p-3.5">
                         <span className="block truncate text-[1rem] font-semibold leading-[1.25] text-ink">{itemName(i, t, names)}</span>
                         <span className="mt-1 block truncate text-[0.85rem] text-muted">
-                          {i.scheduled_date ? formatShortDate(i.scheduled_date, i18n.language) : itemMeta(i, t) || t('assignments:today.restDay')}
+                          {i.scheduled_date ? (i.scheduled_date === today ? t('assignments:plan.todayMarker') : formatShortDate(i.scheduled_date, i18n.language)) : itemMeta(i, t) || t('assignments:today.restDay')}
                         </span>
                       </span>
                     </button>

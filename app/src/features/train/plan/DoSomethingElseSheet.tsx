@@ -13,7 +13,8 @@ import { useContentName } from '@/hooks/useContentName'
  * "Gör ett annat" — a sheet on Idag: Favoriter first, then Kommande i planen, then Alla pass, each
  * a soft card of rows (an empty group is not shown). A row's action is a small tinted "Starta
  * passet" pill (never the full green — that is the NÄSTA card's): ad hoc for workouts — the queue
- * does not move; the actual item for plan rows — completes out of order. Under a workout's name,
+ * does not move, except for the very workout the plan is waiting for, which starts as that item and
+ * counts; the actual item for plan rows — completes out of order. Under a workout's name,
  * the quiet "Lägg in i planen" adds it to the queue instead of starting it.
  *
  * The groups show together, once both lists are in: a Favoriter group arriving after Alla pass
@@ -41,6 +42,7 @@ export function DoSomethingElseSheet({
   )
 
   function workoutRow(w: { id: string; name: string }, key: string) {
+    const next = plan.next?.workout?.id === w.id ? plan.next : null
     return (
       <li key={key} className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2">
         <span className="min-w-0 flex-1">
@@ -49,7 +51,7 @@ export function DoSomethingElseSheet({
             {t('assignments:queue.addToPlan')}
           </button>
         </span>
-        {startPill(() => onStartWorkout(w.id))}
+        {startPill(() => (next ? onStartItem(next) : onStartWorkout(w.id)))}
       </li>
     )
   }

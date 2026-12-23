@@ -179,7 +179,7 @@ describe('abilities', () => {
       expect(guideOf(w.coach, 0, 1)).toMatchObject({ kg: 95, from: { one_rm_kg: { value: 120, source: 'entered' } } })
       expect(guideOf(w.coach, 0, 2)?.kg).toBe(102.5)
       expect(guideOf(w.coach, 1, 1)).toBeNull() // absolute kilos need no guide
-      expect(guideOf(w.coach, 1, 3)).toMatchObject({ kg: 90, from: { top_set_kg: { value: 100, source: 'prescribed' } } })
+      expect(guideOf(w.coach, 1, 3)).toBeNull() // the top set is an RPE set after the 100 kg: no share of it before it is lifted
       expect(guideOf(w.coach, 2, 2)).toMatchObject({ zone: 4, level: 'hard', watts: { min: 228, max: 263 }, bpm: { min: 152, max: 171 }, pace_s_per_km: { min: 245, max: 263 }, rpe: { min: 7, max: 8 } })
 
       const read = await json<Workout>(await api('GET', `/api/workouts/${orgId}/${workoutId}`, alva.token))

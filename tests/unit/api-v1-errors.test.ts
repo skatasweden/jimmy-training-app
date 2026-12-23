@@ -47,8 +47,11 @@ describe('api-v1 errors — hints', () => {
     expect(Object.keys(b).sort()).toEqual(['code', 'details', 'error', 'hint', 'message', 'request_id'])
     expect(b.message).toBe('bad')
   })
+  it('already_assigned says how to go on with a paused program', () => {
+    expect(REASON_HINTS.already_assigned).toContain('/resume')
+  })
   it('the common engine codes all have a hint', () => {
-    for (const reason of ['invalid_body', 'invalid_exercise', 'invalid_prescription', 'invalid_load', 'invalid_sets', 'invalid_date', 'invalid_view', 'mode_locked', 'program_in_use', 'already_assigned', 'session_in_progress', 'not_in_progress', 'exercise_exists', 'exercise_in_use', 'not_your_exercise', 'plan_changed', 'invalid_metric']) {
+    for (const reason of ['invalid_body', 'invalid_exercise', 'invalid_prescription', 'invalid_load', 'invalid_sets', 'invalid_date', 'invalid_view', 'mode_locked', 'program_in_use', 'already_assigned', 'session_in_progress', 'not_in_progress', 'exercise_exists', 'exercise_in_use', 'not_your_exercise', 'plan_changed', 'invalid_metric', 'invalid_superset_group', 'invalid_day', 'invalid_day_shape', 'invalid_week', 'invalid_weekday', 'invalid_length_weeks', 'is_correction', 'session_replaced']) {
       expect(REASON_HINTS[reason], reason).toBeTruthy()
     }
   })

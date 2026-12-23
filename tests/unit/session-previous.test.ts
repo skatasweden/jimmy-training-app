@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { readPrevious } from '../../server/session/read'
+import { listSessions, readPrevious } from '../../server/session/read'
 
 type Row = Record<string, unknown>
 
@@ -63,6 +63,20 @@ describe('previous sets', () => {
     expect(ranges).toEqual([[0, 999], [1000, 1999]]) // read in pages, stopped at the short one
   })
 
+  it('an exercise that is in the workout twice: each row gets the sets of its own row last time', async () => {
+    const set = (session_id: string, position: number, n: number, reps: number, kg: number) => ({ session_id, exercise_id: 'squat', position, set_number: n, reps, weight_kg: kg, time_s: null, distance_m: null, calories: null })
+    const warm = [set('s0', 1, 1, 10, 40), set('s0', 1, 2, 10, 40)]
+    const main = [set('s0', 4, 1, 5, 100), set('s0', 4, 2, 5, 100)]
+    const today = (positions: number[]) => ({ ...current, prescription_snapshot: { rows: positions.map((position) => ({ position, exercise_id: 'squat', prescription: { sets: [] } })) } })
+    const read = async (positions: number[], set_logs: Row[]) => (await readPrevious(pagedSupabase({ workout_sessions: [{ id: 's0', completed_at: '2026-10-01T10:00:00Z' }], set_logs }, 1000).client, 'o', today(positions))).squat
+    const both = await read([0, 3], [...warm, ...main])
+    expect(both.sets).toHaveLength(4)
+    expect(Object.fromEntries(Object.entries(both.by_row!).map(([p, sets]) => [p, sets.map((s) => s.weight_kg)]))).toEqual({ 0: [40, 40], 3: [100, 100] })
+    // once in the workout, or in another number of rows last time: all the sets, as before
+    expect(await read([0], [...warm, ...main])).not.toHaveProperty('by_row')
+    expect(await read([0, 3], main)).not.toHaveProperty('by_row')
+  })
+
   it('a short history is one read; no exercises or no earlier session is no read of the logs at all', async () => {
     const few = pagedSupabase({ workout_sessions: sessions.slice(0, 2), set_logs: logs.filter((l) => l.session_id <= 's01') }, 1000)
     expect((await readPrevious(few.client, 'o', current)).row).toMatchObject({ session_id: 's01' })
@@ -71,5 +85,17 @@ describe('previous sets', () => {
     expect(await readPrevious(none.client, 'o', current)).toEqual({})
     expect(none.ranges).toEqual([])
     expect(await readPrevious(none.client, 'o', { ...current, prescription_snapshot: { rows: [] } })).toEqual({})
+  })
+})
+
+/** server/session/read.ts listSessions — the summary of a long list survives the same cap. */
+describe('the history list', () => {
+  it('60 sessions of 24 logged sets (1440 rows): every one reads as done', async () => {
+    const rows = Array.from({ length: 6 }, (_, position) => ({ position, exercise_id: `e${position}`, exercise: { name: '' }, prescription: { sets: Array.from({ length: 4 }, () => ({ reps: 5 })) } }))
+    const workout_sessions = Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, athlete_user_id: 'u', status: 'completed', started_at: `2026-10-01T10:00:${String(i).padStart(2, '0')}Z`, prescription_snapshot: { rows } }))
+    const set_logs = workout_sessions.flatMap((s) => rows.flatMap((r) => r.prescription.sets.map((_, n) => ({ id: `${s.id}-${r.position}-${n}`, session_id: s.id, position: r.position, outcome: 'done' }))))
+    const list = await listSessions(pagedSupabase({ workout_sessions, set_logs, user_profiles: [] }, 1000).client, 'o', { limit: 100 }, 'u')
+    expect(list).toHaveLength(60)
+    expect(list!.every((s) => s.summary.done === 6 && s.summary.rows_logged === 6)).toBe(true)
   })
 })

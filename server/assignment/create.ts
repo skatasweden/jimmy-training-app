@@ -2,12 +2,14 @@
  * Create an assignment — THE engine both entry points use (coach `POST /:orgId`, self
  * `POST /:orgId/self`; /api/v1 later). Binds (G3): the program must be a LIVE program of the org,
  * the athlete a CURRENT member of the org (any role — coaches train too). The one-open rule (D3)
- * is the partial UNIQUE index → 409 already_assigned. org_id / assigned_by / status / cursor are
- * set here, never from the body (G5).
+ * is the partial UNIQUE index → 409 already_assigned. A person has one ACTIVE program: the RPC
+ * pauses the one that was, and the answer names it (`paused_assignments`). org_id / assigned_by /
+ * status are set here, never from the body (G5).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkMembership, pickAllowed } from '../middleware/org-access.js'
 import { todayIso } from '../program-schedule/next.js'
+import { activeAssignments, readDefaultStartDate } from './begin.js'
 import { readAssignment } from './read.js'
 import type { AssignmentDto } from './shared.js'
 import { CREATE_FIELDS, normalizeCreate, SELF_CREATE_FIELDS } from './validate.js'
@@ -55,13 +57,18 @@ export async function createAssignment(
   // G3 for a body-carried user id: a current member of THIS org (self is a member by G2).
   if (!opts.self && !(await checkMembership(supabase, athleteUserId, orgId))) return { ok: false, status: 400, error: 'invalid_athlete' }
 
+  // A sent start date is kept. Otherwise today, or the coming Monday when a weekly program would
+  // start behind; today = the caller's local day (?date=), else the UTC day (D7).
+  const startDate = v.value.start_date ?? (await readDefaultStartDate(supabase, v.value.program_id, opts.date ?? todayIso()))
+  if (!startDate) return { ok: false, status: 500, error: 'create_failed' }
+  const paused = await activeAssignments(supabase, orgId, athleteUserId)
+
   const { data, error } = await supabase.rpc('assignment_create_with_plan', {
     p_org_id: orgId,
     p_program_id: v.value.program_id,
     p_athlete_user_id: athleteUserId,
     p_assigned_by: actorUserId,
-    // default start = the caller's local day (?date=), else the UTC day (D7)
-    p_start_date: v.value.start_date ?? opts.date ?? todayIso(),
+    p_start_date: startDate,
     p_notes: v.value.notes,
   })
   if (error || !data) {
@@ -72,5 +79,5 @@ export async function createAssignment(
   }
   const dto = await readAssignment(supabase, orgId, data as string, opts.date ?? null)
   if (!dto) return { ok: false, status: 500, error: 'create_failed' }
-  return { ok: true, assignment: dto }
+  return { ok: true, assignment: { ...dto, paused_assignments: paused } }
 }

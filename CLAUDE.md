@@ -368,11 +368,12 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   (`guide`: kilos from a percentage, watts / heart rate / pace from a zone). The training page
   plays it and `/api/v1` returns it; never work out an order, a rest or a target in the client or
   in a second engine. Time and intensity live in the structured fields (`time_s`, `rest_s`, a
-  `zone` / `percent_*` load) — never in `notes`; `coach.warnings` tells the writer what is missing.
+  `zone` / `percent_*` load) — never in `notes`; `coach.warnings` tells the writer what is missing and
+  `coach.plays` says in words how each block runs, every rest included.
 - **Abilities are one current value per account, metric and exercise** (`athlete_abilities`,
   `server/ability/`). What the logs teach (the estimated 1RM) is calculated on read, never stored,
-  is used when nothing is entered, and only *suggests* when something is — the system never
-  changes an entered value by itself. A session freezes the abilities it was started with
+  and only *suggests*: a percentage has no kilos until the person has saved a max, and the system
+  never changes an entered value by itself. A session freezes the abilities it was started with
   (`snapshot.abilities`). Abilities are edited in the web dashboard, on the phone's Förmåga page
   (2026-11-27, its edit sheets) and through the API; the session player shows them and never asks
   for them. Every in-app save sends the day it was measured (`measured_on`, the device's local day
@@ -384,7 +385,11 @@ The training-domain equivalents of keyholder's fiscal-year / balance rules. Full
   never change what the athlete saw and logged. Corrections append; deletion is soft.
 - **A program has exactly one scheduling mode** — `sequence` (ordered days the athlete progresses
   through at their own pace) or `weekly` (week N × weekday). Never mix modes inside one program.
-- **Exactly one active assignment per athlete per program**, and "next workout" is computed by
+- **One followed program at a time** (2026-12-23): a person has at most one `active` assignment
+  (partial UNIQUE `(org_id, athlete_user_id)`). Following or resuming a program pauses the active
+  one in the same RPC — its place is kept — and the answer names it (`paused_assignments`). At most
+  one open (active or paused) assignment per program. A program to remember without following it is a
+  favourite (`program_favorites`, `server/favorites/programs.ts`). "Next workout" is computed by
   the server (`server/program-schedule/`) — never by the client.
 - **Every `set_log` references an `exercise_id`** — never free-text-only, and always an exercise
   of the shared list, so the same movement is the same row for every account.

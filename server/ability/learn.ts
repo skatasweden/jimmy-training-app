@@ -5,10 +5,10 @@
  *                   90 days — sets of completed, not soft-deleted sessions, not skipped, with
  *                   kilos and 1–12 reps. The estimate carries the set it came from and what the
  *                   other three formulas say about that same set.
- *   effective 1RM   entered ?? estimated — so a few logged weeks are enough for "80 % of 1RM" to
- *                   become kilos without anybody typing a number.
- *   suggestion      both exist and the logs say at least 2.5 % more than the entered value →
- *                   suggest the estimate. The system never changes an entered value itself, and
+ *   effective 1RM   entered ?? estimated — a number to show, kept for 1.4.0 readers. The kilos of
+ *                   "80 % of 1RM" come from the entered value only (read.ts effectiveAbilities).
+ *   suggestion      nothing entered yet, or the logs say at least 2.5 % more than the entered value
+ *                   → suggest the estimate. The system never changes an entered value itself, and
  *                   never suggests lowering one.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -65,14 +65,14 @@ export function estimatesFromSets(sets: LoggedSet[]): Map<string, OneRmEstimate>
   return out
 }
 
-/** entered ?? estimated. null when there is neither. Pure. */
+/** entered ?? estimated, to show — never what a percentage is taken of. null when there is neither. Pure. */
 export function effectiveOneRm(entered: number | null, estimated: number | null): { value: number; source: 'entered' | 'estimated' } | null {
   if (entered !== null) return { value: entered, source: 'entered' }
   if (estimated !== null) return { value: estimated, source: 'estimated' }
   return null
 }
 
-/** The logs say clearly more than the entered value → suggest the estimate. Pure. */
+/** Nothing entered yet, or the logs say clearly more than the entered value → suggest the estimate. Pure. */
 export function suggestionFor(entered: number | null, estimated: number | null): OneRmSuggestion | null {
   if (estimated === null) return null
   if (entered === null) return { one_rm_kg: estimated, reason: 'no_max_yet' }

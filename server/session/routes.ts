@@ -1,7 +1,7 @@
 /**
  * /api/sessions — the athlete's ledger. Gate per route (docs/security/ACCESS-CONTROL-GATE.md):
  *   GET  /:orgId                          G2 (+G6: an athlete gets ONLY their own rows)              read.ts list
- *   GET  /:orgId/mine                     G2 + G6 (self by construction)                               read.ts mine
+ *   GET  /:orgId/mine                     G2 + G6 (self by construction); ?status=&limit=&offset=       read.ts mine
  *   POST /:orgId                          G2 + G6 (self: athlete = caller) + G5 + G3 (assignment own+in org, item ∈ assignment, workout live)  start.ts
  *   GET  /:orgId/:sessionId               G2 + G3+G6 (requireBoundOwnedObject — coach or owner)        read.ts one
  *   PUT  /:orgId/:sessionId/rows/:position G2 + G3+G6 + SELF-ONLY write + G5 (VERDICT_FIELDS)          log.ts
@@ -10,6 +10,7 @@
  *   POST /:orgId/:sessionId/complete      G2 + G3+G6 + SELF-ONLY + G5 (COMPLETE_FIELDS)               complete.ts (RPC, atomic)
  *   POST /:orgId/:sessionId/abandon       G2 + G3+G6 + SELF-ONLY                                       status.ts
  *   POST /:orgId/:sessionId/discard       "Släng passet": abandon + soft delete, SELF-ONLY             status.ts discardSession
+ *   POST /:orgId/:sessionId/restart       "Starta om passet": discard + the same workout from the start, SELF-ONLY  restart.ts
  *   POST /:orgId/:sessionId/rows/:position/skip-rest  "Nästa": the row's open sets skipped, SELF-ONLY  log.ts skipRest
  *   PUT  /:orgId/:sessionId/order         { order } the person's order of the rows, SELF-ONLY          adjust.ts reorderSession
  *   PUT  /:orgId/:sessionId/rows/:position/exercise  { exercise_id } swap the exercise, SELF-ONLY     adjust.ts swapExercise
@@ -21,7 +22,7 @@
  *   DELETE /:orgId/:sessionId/media/:mediaId       SELF-ONLY                                             social/media.ts
  *   PUT  /:orgId/:sessionId/post          { description } of a completed session's post, SELF-ONLY     social/post.ts
  *   DELETE /:orgId/:sessionId             soft delete (undoable), SELF-ONLY                              remove.ts
- *   POST /:orgId/:sessionId/restore       undo a delete, SELF-ONLY (engine checks the owner)             remove.ts
+ *   POST /:orgId/:sessionId/restore       undo a delete; an unfinished one comes back in progress, SELF-ONLY (engine checks the owner)  remove.ts
  *   GET  /:orgId/deleted                  your deleted sessions                                          remove.ts
  *   PATCH /:orgId/:sessionId              { athlete_notes?, rpe_session? } directly, SELF-ONLY           notes.ts
  * (the session's post has the session's id — its media hang on that post id, also while the
@@ -49,10 +50,11 @@ import { listMySessions, listSessions, readSession, readSessionRow } from './rea
 import { startSession } from './start.js'
 import { abandonSession, discardSession } from './status.js'
 import { deleteSession, listDeletedSessions, restoreSession } from './remove.js'
+import { restartSession } from './restart.js'
 import { updateSessionNotes } from './notes.js'
 import { addSessionMedia, isMediaId, parseMediaUpload, removeMedia, setMediaPoster } from '../social/media.js'
 import { updateSessionPostDescription } from '../social/post.js'
-import { isUuid, parseLimit, parsePosition, parseSetNumber, parseStatusFilter } from './validate.js'
+import { isUuid, parseLimit, parseOffset, parsePosition, parseSetNumber, parseStatusFilter } from './validate.js'
 
 /** Writes are self-only: the bound row's owner must be the caller (the local bypass has no self). */
 function isOwner(c: Context<AppEnv>): boolean {
@@ -96,9 +98,11 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!status.ok) return c.json({ error: status.error }, 400)
     const limit = parseLimit(c.req.query('limit'))
     if (!limit.ok) return c.json({ error: limit.error }, 400)
+    const offset = parseOffset(c.req.query('offset'))
+    if (!offset.ok) return c.json({ error: offset.error }, 400)
     const userId = c.get('userId')
     if (!userId) return c.json(MEMBERSHIP_DENIED_BODY, 403) // the local service bypass has no "mine"
-    const list = await listMySessions(supabase, c.get('orgId'), userId, { status: status.value, limit: limit.value })
+    const list = await listMySessions(supabase, c.get('orgId'), userId, { status: status.value, limit: limit.value, offset: offset.value })
     if (!list) return c.json({ error: 'list_failed' }, 500)
     return c.json(list)
   })
@@ -185,6 +189,13 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ id: r.id, deleted: true })
   })
 
+  app.post('/:orgId/:sessionId/restart', m, bound, async (c) => {
+    if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
+    const r = await restartSession(supabase, c.get('orgId'), c.req.param('sessionId'))
+    if (!r.ok) return c.json({ error: r.error, message: r.message }, r.status)
+    return c.json(r.session, 201)
+  })
+
   app.post('/:orgId/:sessionId/rows/:position/skip-rest', m, bound, async (c) => {
     if (!isOwner(c)) return c.json(MEMBERSHIP_DENIED_BODY, 403)
     const position = parsePosition(c.req.param('position'))
@@ -248,7 +259,7 @@ export function createSessionRoutes(deps: AppDeps): Hono<AppEnv> {
     const userId = c.get('userId')
     if (!userId || !isUuid(c.req.param('sessionId'))) return c.json({ error: 'not_found' }, 404)
     const r = await restoreSession(supabase, c.get('orgId'), c.req.param('sessionId'), userId)
-    if (!r.ok) return c.json({ error: r.error, message: r.message }, r.status)
+    if (!r.ok) return c.json({ error: r.error, message: r.message, session_id: r.session_id }, r.status)
     return c.json(r.session)
   })
 

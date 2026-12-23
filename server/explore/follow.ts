@@ -4,13 +4,16 @@
  * and creates the assignment in ONE transaction. Exercises are NOT copied — the copy's rows point
  * at the same shared exercises, so everybody's logs land on the same exercise. The copy ALWAYS
  * lands in the caller's own space. Cover images are copied best-effort AFTER commit. The creator
- * is never notified and never sees the follower.
+ * is never notified and never sees the follower. One program at a time: the RPC pauses the
+ * caller's active one, and the answer names it (`paused_assignments`).
  */
 import type { Context } from 'hono'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ensurePersonalOrg } from '../organization/personal.js'
 import { isValidIsoDate, todayIso } from '../program-schedule/next.js'
 import { copyCover } from '../media/cover.js'
+import { activeAssignments, readDefaultStartDate } from '../assignment/begin.js'
+import type { PausedAssignment } from '../assignment/shared.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -23,9 +26,10 @@ interface DeepCopyResult {
 }
 
 export type FollowResult =
-  | { ok: true; org_id: string; program_id: string; assignment_id: string }
+  | { ok: true; org_id: string; program_id: string; assignment_id: string; paused_assignments: PausedAssignment[] }
   | { ok: false; status: 403 | 404 | 409 | 500; error: string }
 
+/** `date` = the caller's local day: the program starts then, or the coming Monday when it would start behind. */
 export async function followProgram(
   supabase: SupabaseClient,
   c: Context,
@@ -53,11 +57,17 @@ export async function followProgram(
   const personal = await ensurePersonalOrg(supabase, c, userId)
   if (!personal.ok) return { ok: false, status: 500, error: 'follow_failed' }
 
+  // The start follows the days that will be trained: the caller's own copy when there is one (the RPC reuses it).
+  const { data: copy } = await supabase.from('programs').select('id').eq('org_id', personal.org.id).eq('source_program_id', programId).is('deleted_at', null).maybeSingle()
+  const startDate = await readDefaultStartDate(supabase, (copy?.id as string | undefined) ?? programId, date && isValidIsoDate(date) ? date : todayIso())
+  if (!startDate) return { ok: false, status: 500, error: 'follow_failed' }
+  const paused = await activeAssignments(supabase, personal.org.id, userId)
+
   const params = {
     p_source_program_id: programId,
     p_org_id: personal.org.id,
     p_athlete_user_id: userId,
-    p_start_date: date && isValidIsoDate(date) ? date : todayIso(),
+    p_start_date: startDate,
   }
   let { data, error } = await supabase.rpc('program_deep_copy', params)
   if (error && error.code === UNIQUE_VIOLATION) {
@@ -82,5 +92,5 @@ export async function followProgram(
     await copyCover(supabase, { owner: 'program', orgId: personal.org.id, fromOrgId: source.org_id, fromId: programId, toId: r.program_id })
   }
 
-  return { ok: true, org_id: personal.org.id, program_id: r.program_id, assignment_id: r.assignment_id }
+  return { ok: true, org_id: personal.org.id, program_id: r.program_id, assignment_id: r.assignment_id, paused_assignments: paused }
 }

@@ -85,6 +85,21 @@ describe('program validation', () => {
     expect(normalizeDays('sequence', null, [])).toEqual({ ok: true, value: [] })
   })
 
+  it('a rest day sent as workout_id null without a label is called "Vila", in every language; a day that says nothing is still refused', () => {
+    const REST = { en: { name: 'Rest' }, fi: { name: 'Lepo' } }
+    const label = (days: unknown, m: 'sequence' | 'weekly' = 'sequence') => {
+      const r = normalizeDays(m, null, days)
+      return r.ok ? r.value.map((d) => [d.workout_id, d.label, d.translations]) : r.error
+    }
+    expect(label([{ workout_id: WO_A }, { workout_id: null }])).toEqual([[WO_A, null, {}], [null, 'Vila', REST]])
+    expect(label([{ workout_id: null, week_number: 1, weekday: 2, label: '  ' }], 'weekly')).toEqual([[null, 'Vila', REST]])
+    // what was sent is kept
+    expect(label([{ workout_id: null, label: 'Rörlighet' }])).toEqual([[null, 'Rörlighet', {}]])
+    expect(label([{ workout_id: null, translations: { en: { name: 'Day off' } } }])).toEqual([[null, 'Vila', { en: { name: 'Day off' } }]])
+    expect(label([{}])).toBe('invalid_day')
+    expect(label([{ notes: 'Promenad' }])).toBe('invalid_day')
+  })
+
   it('weekly days: week ≤ length, weekday 1–7, slot = ordinal within the cell in array order', () => {
     const r = normalizeDays('weekly', 2, [
       { workout_id: WO_A, week_number: 1, weekday: 1 },

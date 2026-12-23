@@ -9,7 +9,7 @@ export type PlanItemStatus = 'planned' | 'done' | 'skipped'
 export type PlanItemSource = 'program' | 'athlete' | 'coach'
 
 export const PLAN_ITEM_SELECT =
-  'id, org_id, assignment_id, program_day_id, workout_id, position, scheduled_date, scheduled_date_overridden, is_optional, label, notes, status, skip_note, session_id, source, status_changed_at, created_at, updated_at, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count))'
+  'id, org_id, assignment_id, program_day_id, workout_id, position, scheduled_date, scheduled_date_overridden, is_optional, label, notes, status, skip_note, session_id, source, status_changed_at, created_at, updated_at, workout:workouts(id, name, est_duration_min, deleted_at, cover, rows:workout_exercises(count)), session:workout_sessions!assignment_plan_items_session_id_fkey(deleted_at)'
 
 export interface PlanItemWorkoutEmbed {
   id: string
@@ -41,6 +41,7 @@ export interface PlanItemRowRecord {
   updated_at: string
   /** PostgREST embeds a single object for a to-one FK (may come back as an array). */
   workout: PlanItemWorkoutEmbed | PlanItemWorkoutEmbed[] | null
+  session: { deleted_at: string | null } | null
 }
 
 export interface PlanItemDto {
@@ -56,6 +57,7 @@ export interface PlanItemDto {
   scheduled_date: string | null
   scheduled_date_overridden: boolean
   skip_note: string | null
+  /** The session that finished it; null once that session is deleted (restoring it brings the link back). */
   session_id: string | null
   status_changed_at: string | null
 }
@@ -84,7 +86,7 @@ export function toPlanItemDto(row: PlanItemRowRecord, urls: ReadonlyMap<string, 
     scheduled_date: row.scheduled_date ?? null,
     scheduled_date_overridden: !!row.scheduled_date_overridden,
     skip_note: row.skip_note ?? null,
-    session_id: row.session_id ?? null,
+    session_id: row.session?.deleted_at ? null : (row.session_id ?? null),
     status_changed_at: row.status_changed_at ?? null,
   }
 }

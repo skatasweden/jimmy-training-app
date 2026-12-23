@@ -3,7 +3,7 @@
  * the ordered row list (create-with-rows, PUT rows, duplicate). Decisions live here (TS); the DB
  * CHECKs (supabase/migrations/20260818000007_workouts.sql) only refuse what slips past.
  */
-import { normalizePrescription, type Prescription } from './prescription.js'
+import { normalizePrescription, refuse, type Prescription } from './prescription.js'
 import { normalizeTranslationMap, type Translations } from '../lib/translations.js'
 
 export const WORKOUT_NAME_MAX = 120
@@ -42,7 +42,8 @@ export interface RowInput {
   prescription: Prescription
 }
 
-export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string }
+/** `message` (the row list only): where it is and what belongs there — "rows[2].prescription.sets[1].reps: a whole number, 1–999." */
+export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string; message?: string }
 
 function optionalText(v: unknown, max: number, field: string): ValidationResult<string | null> {
   if (v === undefined || v === null) return { ok: true, value: null }
@@ -137,36 +138,35 @@ export function normalizeWorkoutPatch(body: unknown): ValidationResult<Partial<W
  * The ordered row list. Position = array index (the client never sends positions); ids are
  * optional (existing rows) and must be uuid-shaped; exercise ids uuid-shaped; superset group is
  * upper-cased; the prescription goes through normalizePrescription. Ownership of ids and
- * exercises is checked against the DB by rows.ts — this function is pure.
+ * exercises is checked against the DB by rows.ts — this function is pure. A refusal names the row,
+ * the set and the field (`message`), so whoever wrote 30 sets knows which one to change.
  */
 export function normalizeRows(v: unknown): ValidationResult<RowInput[]> {
-  if (!Array.isArray(v)) return { ok: false, error: 'invalid_rows' }
-  if (v.length > ROWS_MAX) return { ok: false, error: 'invalid_rows' }
+  if (!Array.isArray(v) || v.length > ROWS_MAX) return refuse('invalid_rows', 'rows', `a list of at most ${ROWS_MAX} rows.`)
   const out: RowInput[] = []
   const seenIds = new Set<string>()
   for (let i = 0; i < v.length; i++) {
     const r = v[i]
-    if (!r || typeof r !== 'object' || Array.isArray(r)) return { ok: false, error: 'invalid_rows' }
+    const at = `rows[${i}]`
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return refuse('invalid_rows', at, 'an object with exercise_id and prescription.')
     const row = r as Record<string, unknown>
-    if (typeof row.exercise_id !== 'string' || !UUID_RE.test(row.exercise_id)) return { ok: false, error: 'invalid_exercise' }
+    if (typeof row.exercise_id !== 'string' || !UUID_RE.test(row.exercise_id)) return refuse('invalid_exercise', `${at}.exercise_id`, 'the id of an exercise.')
     let id: string | undefined
     if (row.id !== undefined && row.id !== null) {
-      if (typeof row.id !== 'string' || !UUID_RE.test(row.id)) return { ok: false, error: 'invalid_row_id' }
-      id = row.id.toLowerCase()
-      if (seenIds.has(id)) return { ok: false, error: 'invalid_row_id' }
+      id = typeof row.id === 'string' && UUID_RE.test(row.id) ? row.id.toLowerCase() : undefined
+      if (!id || seenIds.has(id)) return refuse('invalid_row_id', `${at}.id`, 'the id of a row of this workout, once; leave it out for a new row.')
       seenIds.add(id)
     }
     let superset: string | null = null
     if (row.superset_group !== undefined && row.superset_group !== null) {
-      if (typeof row.superset_group !== 'string') return { ok: false, error: 'invalid_superset_group' }
-      const s = row.superset_group.trim().toUpperCase()
-      if (s.length > 0) {
-        if (!SUPERSET_RE.test(s)) return { ok: false, error: 'invalid_superset_group' }
-        superset = s
+      const s = typeof row.superset_group === 'string' ? row.superset_group.trim().toUpperCase() : null
+      if (s === null || (s.length > 0 && !SUPERSET_RE.test(s))) {
+        return refuse('invalid_superset_group', `${at}.superset_group`, '1–8 letters or digits, the same on every row of the superset, e.g. "A".')
       }
+      if (s.length > 0) superset = s
     }
     const p = normalizePrescription(row.prescription)
-    if (!p.ok) return p
+    if (!p.ok) return { ...p, message: `${at}.prescription.${p.message}` }
     const item: RowInput = { exercise_id: row.exercise_id.toLowerCase(), position: i, superset_group: superset, prescription: p.value }
     if (id) item.id = id
     out.push(item)

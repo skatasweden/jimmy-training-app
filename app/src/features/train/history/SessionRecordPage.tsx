@@ -14,11 +14,13 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
 import { FavoriteStar } from '@/features/train/favorites/FavoriteStar'
 import { SessionQuestions } from './SessionQuestions'
+import { useBringBack } from './useBringBack'
 
 /**
  * `/train/history/:sessionId` — the record + "Rätta passet" for a completed session (POST correct
  * → a new in-progress session → the session page). An in-progress id lands on the session page
- * instead. "Ändra inlägget" (social 2026-11-26) opens the post in place: its description and the
+ * instead; one that was stopped is continued from here ("Fortsätt passet": restored, in progress
+ * again). "Ändra inlägget" (social 2026-11-26) opens the post in place: its description and the
  * images / videos — the logged training itself is changed only through "Rätta".
  */
 export function SessionRecordPage() {
@@ -29,6 +31,7 @@ export function SessionRecordPage() {
   const q = useSession(orgId, sessionId)
   const correct = useCorrectSession(orgId)
   const flow = useStartFlow(orgId)
+  const back = useBringBack(orgId)
   const [error, setError] = useState<string | null>(null)
 
   async function onCorrect() {
@@ -56,6 +59,13 @@ export function SessionRecordPage() {
       {s.status === 'in_progress' ? (
         <div className="mt-8"><Link to={href(`/train/session/${s.id}`)} className={buttonClass({ size: 'athlete' })}>{t('sessions:actions.resume')}</Link></div>
       ) : null}
+      {s.status === 'abandoned' ? (
+        <div className="mt-8 space-y-2">
+          <Button type="button" size="athlete" onClick={() => void back.bringBack(s.id, true)} loading={back.busy}>{t('sessions:actions.resume')}</Button>
+          {back.error ? <p role="alert" className="text-[0.9rem] text-danger">{back.error.text}</p> : null}
+          {back.sheet}
+        </div>
+      ) : null}
       {s.status === 'completed' ? <NotesEditor orgId={orgId} session={s} /> : null}
       {s.status === 'completed' ? <PostEditor orgId={orgId} session={s} /> : null}
       {s.status === 'completed' ? (
@@ -66,7 +76,7 @@ export function SessionRecordPage() {
           {flow.sheet}
         </div>
       ) : null}
-      {s.status !== 'in_progress' ? <DeleteSession orgId={orgId} sessionId={s.id} /> : null}
+      {s.status !== 'in_progress' ? <DeleteSession orgId={orgId} session={s} /> : null}
     </div>
   )
 }
@@ -104,7 +114,7 @@ export function TestToggle({ orgId, session: s }: { orgId: string; session: Sess
 }
 
 /** "Radera passet" — asks once, then back to the history with "Ångra" on top (the delete is soft). */
-function DeleteSession({ orgId, sessionId }: { orgId: string; sessionId: string }) {
+function DeleteSession({ orgId, session: s }: { orgId: string; session: Session }) {
   const { t } = useTranslation(['sessions'])
   const href = useOrgHref()
   const navigate = useNavigate()
@@ -115,8 +125,8 @@ function DeleteSession({ orgId, sessionId }: { orgId: string; sessionId: string 
   async function onDelete() {
     setError(null)
     try {
-      await del.mutateAsync(sessionId)
-      navigate(href('/train/history'), { state: { deletedSessionId: sessionId } })
+      await del.mutateAsync(s.id)
+      navigate(href('/train/history'), { state: { deletedSessionId: s.id, unfinished: s.status !== 'completed' } })
     } catch {
       setError(t('sessions:errors.generic'))
     }

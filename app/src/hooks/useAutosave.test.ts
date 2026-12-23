@@ -86,4 +86,69 @@ describe('useAutosave', () => {
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenCalledWith('edited')
   })
+
+  it('a text edit made while a save runs stays unsaved: the chip does not say "saved" and leaving writes it', async () => {
+    let draft = 'a'
+    let release!: () => void
+    const save = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((r) => { release = r }))
+      .mockResolvedValue(undefined)
+    const { result, unmount } = renderHook(() => useAutosave({ serialize: () => draft, save, delayMs: 2000 }))
+    act(() => { draft = 'b'; void result.current.flush() })
+    act(() => { draft = 'c'; result.current.schedule() })
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(1) })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('saving')
+    unmount()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith('c')
+  })
+
+  it('a draft that became invalid while a save ran still reads "invalid" afterwards', async () => {
+    let draft: string | null = 'a'
+    let release!: () => void
+    const save = vi.fn().mockImplementationOnce(() => new Promise<void>((r) => { release = r }))
+    const { result } = renderHook(() => useAutosave({ serialize: () => draft, save, delayMs: 2000 }))
+    act(() => { draft = 'b'; void result.current.flush() })
+    act(() => { draft = null; result.current.schedule() })
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(1) })
+    expect(result.current.status).toBe('invalid')
+  })
+
+  it('a structural change whose save failed is tried again on leaving', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined)
+    const { result, unmount } = renderHook(() => useAutosave({ serialize: () => 'removed a row', save }))
+    await act(async () => { await result.current.flush() })
+    expect(result.current.status).toBe('error')
+    unmount()
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('reseed from inside a save counts: the ids the server gave a new row are not written back', async () => {
+    let draft = { id: '', name: 'X' }
+    const save = vi.fn()
+    const { result } = renderHook(() => {
+      const engine = useAutosave({ serialize: () => draft, save: async (p: typeof draft) => { save(p); draft = { ...draft, id: 'r1' }; engine.reseed(draft) } })
+      return engine
+    })
+    await act(async () => { await result.current.flush() })
+    await act(async () => { await result.current.flush() })
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('isClean: only when nothing here is unsaved, invalid or on its way', async () => {
+    let draft: string | null = 'a'
+    let release!: () => void
+    const save = vi.fn().mockImplementationOnce(() => new Promise<void>((r) => { release = r }))
+    const { result } = renderHook(() => useAutosave({ serialize: () => draft, save, delayMs: 1000, initial: 'a' }))
+    expect(result.current.isClean()).toBe(true)
+    act(() => { draft = 'b'; result.current.schedule() })
+    expect(result.current.isClean()).toBe(false)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+    expect(result.current.isClean()).toBe(false) // in flight
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(1) })
+    expect(result.current.isClean()).toBe(true)
+    draft = null
+    expect(result.current.isClean()).toBe(false)
+  })
 })
