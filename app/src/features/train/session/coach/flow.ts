@@ -1,5 +1,6 @@
 import type { CoachStep, SetLog, SnapshotRow } from '@/hooks/useSessions'
 import { setKey } from '@/lib/coach'
+import { blockLetter } from '@/lib/wod'
 
 /**
  * Where a session goes from a set — pure functions over the coach script's steps, so the clock, the
@@ -13,9 +14,15 @@ export const keyOf = (st: Pick<CoachStep, 'position' | 'set_number'>) => setKey(
 /** Two sets of the same exercise, or of the same superset. */
 export const sameBlock = (a: CoachStep, b: CoachStep) => a.position === b.position || (a.group !== null && a.group === b.group)
 
-/** Seconds of rest after a set (null = none prescribed). The script gives the very last step none; when something follows it after all, it rests as it is written. */
+/**
+ * Seconds of rest after a set (null = none prescribed). The script gives the very last step none; when
+ * something follows it after all, it rests as it is written — in a superset as the round does, which is
+ * its last row's rest also when that row has no set left (script.ts restAfterRound).
+ */
 export function restAfter(st: CoachStep, rows: readonly SnapshotRow[]): number | null {
-  return st.rest_after_s ?? st.set.rest_s ?? rows.find((r) => r.position === st.position)?.prescription.rest_s ?? null
+  const own = rows.find((r) => r.position === st.position)?.prescription
+  const last = st.group === null ? own : rows.filter((r) => blockLetter(r.superset_group) === st.group).sort((a, b) => a.position - b.position).at(-1)?.prescription
+  return st.rest_after_s ?? st.set.rest_s ?? last?.rest_s ?? (last === own ? undefined : last?.sets.at(-1)?.rest_s) ?? own?.rest_s ?? null
 }
 
 /**

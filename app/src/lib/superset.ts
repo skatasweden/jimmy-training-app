@@ -122,6 +122,15 @@ export const START_REST = '60'
 export const withoutRest = (d: RowDraft): RowDraft => give(d, one(''))
 /** Rows that had a clock and will be played as sets: straight on between them, and after the last its own rest or `after`. */
 export const withStartRests = (rows: RowDraft[], after: string = START_REST): RowDraft[] => rows.map((d, i) => (i < rows.length - 1 ? give(d, one('0')) : hasRest(d) ? d : give(d, one(after))))
+/** The row with the rests another one has, or had. */
+export const withRestsOf = (d: RowDraft, other: RowDraft): RowDraft => give(d, restsOf(other))
+
+/** Equal sets the builder may give another number, and not a buy-in or a finisher. */
+const evenSets = (d: RowDraft): boolean => d.uniform && !d.raw && !d.once
+/** A row under a clock is done in the block's rounds. The draft still holds as many sets as it had of its own (withOwnSets). */
+export const withRounds = (d: RowDraft, rounds: number): RowDraft => (evenSets(d) ? withSetCount({ ...d, sets: d.sets.slice(0, Math.max(d.set_count, 1)) }, rounds) : d)
+/** A row that leaves an AMRAP, where it was one set, has its own number of sets again. */
+export const withOwnSets = (d: RowDraft): RowDraft => (evenSets(d) ? withSetCount(d, d.sets.length) : d)
 
 const letterOf = (d: RowDraft | undefined): string | null => blockLetter(d?.superset_group)
 /** The rows that share a row's letter, in order; only itself without one. */
@@ -136,6 +145,14 @@ export function freeLetter(drafts: RowDraft[], blocks: WorkoutBlocks): string {
   const taken = new Set([...drafts.map(letterOf), ...Object.keys(blocks)])
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
   return [...letters, ...letters.map((l) => l + l), ...letters.map((l) => l + l + l)].find((l) => !taken.has(l))!
+}
+
+/** The row on its way out of its block. */
+const leaving = (d: RowDraft, blocks: WorkoutBlocks): RowDraft => (blocks[letterOf(d) ?? '']?.format === 'amrap' ? withOwnSets(d) : d)
+/** The row on its way into a block with a clock, whose rows are `block`: it is in every round. */
+function entering(d: RowDraft, block: RowDraft[], blocks: WorkoutBlocks): RowDraft {
+  const rounds = block.filter((x) => !x.once).map((x) => x.set_count)
+  return rounds.length > 0 ? withRounds(leaving(d, blocks), Math.max(...rounds)) : d
 }
 
 /** Row `i` and the next one are done together. */
@@ -156,23 +173,31 @@ export function joinRows(drafts: RowDraft[], i: number, blocks: WorkoutBlocks = 
     const round = restsOf(left[left.length - 1])
     if ((left.length > 1 && right.length === 1) || !hasRest(rests[rests.length - 1])) rests[rests.length - 1] = round
   }
-  return inPlayOrder(put(drafts, seat(all, rests).map((d) => ({ ...d, superset_group: letter }))))
+  const clocked = blocks[letter] ? all.filter((d) => letterOf(d) === letter) : null
+  return inPlayOrder(put(drafts, seat(all, rests).map((d) => ({ ...(clocked && letterOf(d) !== letter ? entering(d, clocked, blocks) : d), superset_group: letter }))))
 }
 
-/** The superset is cut after row `i`: both parts rest as the round did, and one exercise alone is an ordinary one. */
+/**
+ * The superset is cut after row `i`: both parts rest as the round did, and one exercise alone is an
+ * ordinary one. A clock stays with the part that is done in rounds — when both are, with the larger
+ * one, so that a join taken back leaves the block as it was.
+ */
 export function splitRows(drafts: RowDraft[], i: number, blocks: WorkoutBlocks = {}): RowDraft[] {
   const all = together(drafts, drafts[i])
   const at = all.indexOf(drafts[i]) + 1
   const letter = letterOf(drafts[i])
   if (!letter || at >= all.length) return drafts
-  let [first, second] = [all.slice(0, at), all.slice(at)]
-  if (blocks[letter]) second = withStartRests(second)
-  else {
-    first = seat(first, [...first.slice(0, -1).map(restsOf), restsOf(all[all.length - 1])])
-    if (first.length === 1) first = [{ ...first[0], superset_group: '' }]
+  let first = all.slice(0, at)
+  const second = all.slice(at)
+  const apart = (rows: RowDraft[]) => rows.map((d) => ({ ...d, superset_group: rows.length > 1 ? freeLetter(drafts, blocks) : '' }))
+  if (blocks[letter]) {
+    const inRounds = (rows: RowDraft[]) => rows.some((d) => !d.once)
+    const out = inRounds(first) && (!inRounds(second) || first.length >= second.length) ? second : first
+    return put(drafts, apart(withStartRests(out.map((d) => leaving(d, blocks)))))
   }
-  const other = second.length > 1 ? freeLetter(drafts, blocks) : ''
-  return put(drafts, [...first, ...second.map((d) => ({ ...d, superset_group: other }))])
+  first = seat(first, [...first.slice(0, -1).map(restsOf), restsOf(all[all.length - 1])])
+  if (first.length === 1) first = [{ ...first[0], superset_group: '' }]
+  return put(drafts, [...first, ...apart(second)])
 }
 
 /** A row leaves its superset: the others keep the rests of their places, and the one that left rests as the round did. */
@@ -183,7 +208,7 @@ function leave(all: RowDraft[], d: RowDraft, blocks: WorkoutBlocks): { stay: Row
   const alone = stay.length === 1 && !blocks[letterOf(d) ?? '']
   return {
     stay: alone ? [{ ...stay[0], superset_group: '' }] : stay,
-    out: withStartRests([{ ...give(d, rests[rests.length - 1]), superset_group: '' }])[0],
+    out: withStartRests([{ ...give(leaving(d, blocks), rests[rests.length - 1]), superset_group: '' }])[0],
   }
 }
 
@@ -225,7 +250,10 @@ export function reorderRows(drafts: RowDraft[], keys: string[], key: string, blo
     // the superset around the place it was let go
     const around = letterOf(list[at - 1])
     const into = around && around === letterOf(list[at + 1]) ? around : null
-    changed = [...stay, into ? { ...give(moved, one(blocks[into] ? '' : '0')), superset_group: into } : out]
+    if (into) {
+      const inside = blocks[into] ? withoutRest(entering(moved, list.filter((d) => letterOf(d) === into), blocks)) : give(leaving(moved, blocks), one('0'))
+      changed = [...stay, { ...inside, superset_group: into }]
+    } else changed = [...stay, out]
   }
   return inPlayOrder(put(list, changed))
 }

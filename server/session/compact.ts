@@ -45,6 +45,20 @@ export interface SessionCompactDto {
   next: CoachStep | null
 }
 
+/**
+ * The rest before what comes after a set: the script's, and in a superset the longest one of the
+ * sets of the round right after it that are already answered — a round whose last exercise was
+ * skipped still rests as the round does. The app's restBeforeNext (coach/flow.ts) is the same rule.
+ */
+function restAfterSet(steps: readonly CoachStep[], at: CoachStep, logged: ReadonlySet<string>): number | null {
+  let rest = at.rest_after_s
+  for (const s of steps.slice(at.index + 1)) {
+    if (at.group === null || s.group !== at.group || s.round !== at.round || !logged.has(`${s.position}:${s.set_number}`)) break
+    if (s.rest_after_s === null ? !rest : s.rest_after_s > (rest ?? 0)) rest = s.rest_after_s
+  }
+  return rest
+}
+
 export function toCompactSession(session: SessionDto, written?: { position: number; setNumber: number }): SessionCompactDto {
   const logged = new Set(session.logs.map((l) => `${l.position}:${l.set_number}`))
   const open = session.status === 'in_progress' ? session.coach.steps.filter((s) => !logged.has(`${s.position}:${s.set_number}`)) : []
@@ -58,7 +72,7 @@ export function toCompactSession(session: SessionDto, written?: { position: numb
     rpe_session: session.rpe_session,
     athlete_notes: session.athlete_notes,
     set,
-    rest_after_s: set && at ? at.rest_after_s : null,
+    rest_after_s: set && at ? restAfterSet(session.coach.steps, at, logged) : null,
     summary: session.summary,
     progress: session.progress,
     sets_left: open.length,

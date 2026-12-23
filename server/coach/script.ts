@@ -339,6 +339,8 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[], blocks: readonly Coach
   const blockOf = new Map(blocks.flatMap((b) => b.positions.map((p) => [p, b] as const)))
   /** Letters already reported as split: once per block, on its first row after a gap. */
   const split = new Set<string>()
+  /** Letters whose ignored rest is reported: once per block, on its first row that has one. */
+  const ignored = new Set<string>()
   for (const [at, row] of sorted.entries()) {
     const name = row.exercise?.name ?? ''
     const sets = setsOf(row.prescription)
@@ -357,7 +359,8 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[], blocks: readonly Coach
     }
     if (block?.format) {
       const rested = typeof row.prescription?.rest_s === 'number' && row.prescription.rest_s > 0 || sets.some((s) => typeof s.rest_s === 'number' && s.rest_s > 0)
-      if (together.at(-1) === row.position && rested && !block.format.rest_s) {
+      if (letter && rested && !block.format.rest_s && !ignored.has(letter)) {
+        ignored.add(letter)
         add('rest_ignored', `This block runs as ${block.format.format} on one clock, so rest_s on its rows is not used. Leave it out. If you want a rest between rounds or windows, put rest_s on the block; for an ordinary superset send blocks { "${letter}": null }.`)
       }
       continue

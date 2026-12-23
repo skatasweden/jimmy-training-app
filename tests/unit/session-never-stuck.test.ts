@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildCoachScript, rowsInOrder, type CoachRow } from '../../server/coach/script'
+import { logForSet } from '../../server/session/derive'
 import { applySwaps, readRowOrder, readSnapshot } from '../../server/session/snapshot'
 import { finishTimes, STALE_S } from '../../server/session/times'
 
@@ -32,6 +33,17 @@ describe('the person\'s order (scenario 3) — the coach script stays the one de
     expect(out.rows[0]).toMatchObject({ exercise_id: 'b', exercise: { name: 'B' }, swapped_from: { id: 'a' } })
     expect(snap.rows[0].exercise_id).toBe('a')
     expect(applySwaps(snap, 'junk')).toBe(snap)
+  })
+  it('the planned kilos stay with the planned exercise: a swapped row has none, "done as prescribed" stores none, and the stored snapshot keeps them', () => {
+    const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg', value } })
+    const sets = [{ ...kg(5, 100), women: { kg: 70 } }, { ...kg(5, 100), women: { kg: 70, reps: 4 } }, { reps: 5, load: { kind: 'percent_rm', value: 80 } }, { reps: 8, rpe: 8, load: { kind: 'bodyweight' } }]
+    const planned = (position: number) => ({ position, workout_exercise_id: `w${position}`, exercise_id: 'a', exercise: { id: 'a', name: 'A', load_type: 'weight', movement_pattern: 'squat' }, superset_group: null, prescription: { sets, rest_s: 60 } })
+    const snap = readSnapshot({ rows: [planned(0), planned(1)] })
+    const out = applySwaps(snap, { 0: { id: 'b', name: 'B', load_type: 'weight', movement_pattern: 'push' } })
+    expect(out.rows[0].prescription).toEqual({ rest_s: 60, sets: [{ reps: 5, load: { kind: 'free' } }, { reps: 5, women: { reps: 4 }, load: { kind: 'free' } }, sets[2], sets[3]] })
+    expect(logForSet(out.rows[0], 1, { skipped: false, patch: {} })).toMatchObject({ exercise_id: 'b', outcome: 'done', reps: 5, weight_kg: null })
+    expect(out.rows[1].prescription.sets).toEqual(sets)
+    expect(snap.rows[0].prescription.sets).toEqual(sets)
   })
 })
 

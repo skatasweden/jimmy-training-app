@@ -210,7 +210,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   {
     name: 'swap_exercise', title: 'Swap an exercise during the session', route: 'put /sessions/:id/rows/:position/exercise',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row to swap.' } },
-    description: 'Do another exercise instead of the planned one in one row (search_exercises for its id). The prescription stays; sets logged from now on count for the new exercise. exercise_id null puts the planned one back.',
+    description: 'Do another exercise instead of the planned one in one row (search_exercises for its id). The prescription stays, except its kilos: they were meant for the planned exercise, so ask the person what they lift. Sets logged from now on count for the new exercise; a set already logged keeps the one it was done in. exercise_id null puts the planned one back.',
   },
   { name: 'discard_session', title: 'Throw the session away', route: 'post /sessions/:id/discard', path: id('session_id', 'The session in progress.'), description: 'Throw away the session in progress: it leaves the history at once (soft — restore_session brings it back in progress). To begin the same workout again use restart_session; to keep what was logged use complete_session or abandon_session. Ask the person first.' },
   { name: 'restart_session', title: 'Start the session over', route: 'post /sessions/:id/restart', path: id('session_id', 'The session in progress.'), description: 'Begin the session in progress again from the first set: nothing logged, no swaps, the workout as it is now. The answer is a NEW session with its own id — use that one from here; what was logged goes away with the old one. Ask the person first.' },

@@ -21,7 +21,8 @@ player → change this table in the same PR.
   therefore finished before the page goes on; tapping another set always wins.
 - **Added sets are sets like the others.** They come after the planned ones of their exercise (in a
   superset "Lägg till varv" adds one set of every exercise: one more round), run on the clock, rest like the
-  planned ones, and the next exercise and the finish sheet wait for them.
+  planned ones, and the next exercise and the finish sheet wait for them. Adding one does not take it in hand
+  while a set of that exercise or superset is still open: the one in hand stays, and the added one has its turn.
 - **An ordinary superset is ONE card, one tap per go** (2026-12-23, `SupersetCard.tsx`). A *go* is what is done
   without a rest: every open set of the round up to the first one with a rest after it (`coach/flow.ts`
   `goInHand`). "Klar" ticks the whole go, one write per set in the order they were done, and the rest starts
@@ -31,7 +32,9 @@ player → change this table in the same PR.
   Order, rounds and rests are the coach script's; the card decides none of them.
 - **A round that ends with a skip rests like the round** (`restBeforeNext`, `roundEndedBy`): with the last
   exercise skipped, the rest after the round comes after the last set that was done. A round nobody did
-  anything of has no rest.
+  anything of has no rest. When the last rounds hold fewer exercises, they rest as the superset's last
+  exercise does, also before a round that was added (`restAfter`). The last go of the whole session says no
+  rest under "Klar", because none comes.
 - **"Nästa" says what it does.** With sets left in a superset it reads "Hoppa över resten av supersetet".
   Skipping only one of its exercises is on that exercise's line, for the round or for the rest of the session.
 - **Nästa in the middle of an exercise saves what was done.** A running timed set is saved with
@@ -44,11 +47,18 @@ player → change this table in the same PR.
   another clock saves the running set with its time first. A rest that runs out never starts a set over
   another one the person has taken in hand; while something is being written for a set that is done, the next
   one starts with the clock minimised.
-- **What the clock logs by itself**: the time, and for a loaded exercise the kilos its editor would show
-  (changed kilos come along to the next set that asks for the same). Never reps: a "max reps" set asks for its
-  number in the next rest, the first one that lacks it first, and the finish sheet says how many still do.
+- **What the clock logs by itself**: the time, and for a loaded exercise the kilos its editor shows
+  (changed kilos come along to the next set that asks for the same). What is typed for a set counts whoever
+  starts its clock: before it, in the rest, or while it runs; a time typed before it starts is the time it
+  runs. Never reps nobody has written: a "max reps" set asks for its number in the next rest, every round, the
+  first one that lacks it first, and the finish sheet says how many still do.
+- **What is typed for a set is kept until the set is logged**, also when another set is taken in hand (not over
+  a reload).
 - **"Ångra" instead of "are you sure?"** Skip, do later and swap show a toast with "Ångra" for
   5 s (`UNDO_MS`). Only throwing away what is logged asks first: "Släng passet" and "Starta om passet".
+- **Nothing is thrown away later than it was asked for.** Without signal both are refused at once ("Ingen
+  anslutning"). On a slow line they wait for the ticks before them, and until they go out themselves "Avbryt",
+  closing the sheet or leaving the page takes them back.
 - **A double tap moves one step.** Every action that moves the session on (Klar, Hoppa över,
   Nästa, Föregående, end set, pause, skip rest, start a clock) goes through one tap guard
   (`coach/tapGuard.ts`, 450 ms).
@@ -73,8 +83,8 @@ player → change this table in the same PR.
   (`extras`) and what is written in the finish sheet (`finish`), each as `fs.coach.<part>.<sessionId>`.
   `forgetSession()` removes them all when the session is finished, thrown away or started over.
 - **The session's writes go in one queue**, in the order they were made (`useSessions.ts`, `scope`):
-  saving, throwing away or starting over comes after every tick still on its way, also the ones made
-  offline. A tick that fails takes back only itself and says so.
+  saving, throwing away or starting over comes after every tick still on its way, for saving also the ones
+  made offline. A tick that fails takes back only itself and says so.
 
 ## States
 
@@ -95,9 +105,9 @@ player → change this table in the same PR.
 | **Count-up rest** (no rest given) | Time since the last set | Hoppa över vilan · **Nästa övning** · tick the next set · menu |
 | **Last set ticked / all done** | The finish sheet opens by itself | Spara och avsluta · Fortsätt senare · Släng passet (asks first) · close the sheet = back to the session (correct a set) |
 | **"Till avslutet"** (Nästa on the last exercise) | The rest of the last exercise is skipped, the finish sheet opens; "Ångra" un-skips | As above |
-| **Finish sheet** | Summary, RPE, note, description, media; how many "max" sets lack their number (**Skriv in** = the first of them in hand). "Avsluta passet" pauses the clock, and asks for the result first when a block's clock was started and no result is written | **Spara och avsluta** (complete; a running set is saved first with its time; if it fails the sheet stays, with the reason and everything written) · **Fortsätt senare** (leave it open, back to Idag; a running set is saved first) · **Släng passet** → inline confirm → abandoned + deleted (restorable from deleted sessions) · close (the clock stays paused, what is written is kept) |
-| **"Starta om passet"** (menu, above "Avsluta passet"; not for a correction) | One question: everything logged goes and the clock starts again | Starta om (`POST …/restart`: the same workout as a new session, in the same place in the history of the browser) · Avbryt · if it fails: the session as it was, the clock paused, and an error line |
-| **Session open for hours** (more than 4 h since its last set, on opening it) | The stale sheet: "Du startade det …" | Spara som klart (dated by its last set — `server/session/times.ts`) · Fortsätt träna nu · Släng (asks first) |
+| **Finish sheet** | Summary, RPE, note, description, media; how many "max" sets lack their number (**Skriv in** = the first of them in hand). "Avsluta passet" pauses the clock, and asks for the result first when a block's clock was started and no result is written | **Spara och avsluta** (complete; a running set is saved first with its time; if it fails the sheet stays, with the reason and everything written) · **Fortsätt senare** (leave it open, back to Idag; a running set is saved first) · **Släng passet** → inline confirm → abandoned + deleted (restorable from deleted sessions; without signal: an error line, nothing thrown away) · close (the clock stays paused, what is written is kept) |
+| **"Starta om passet"** (menu, above "Avsluta passet"; not for a correction) | One question: everything logged goes and the clock starts again | Starta om (`POST …/restart`: the same workout as a new session, in the same place in the history of the browser) · Avbryt (also while it waits for the last ticks: nothing is sent, the clock stays paused) · without signal: an error line, everything goes on · if it fails: the session as it was, the clock paused, and an error line |
+| **Session open for hours** (more than 4 h since its last set, on opening it) | The stale sheet: "Du startade det …" | Spara som klart (dated by its last set — `server/session/times.ts`; a block's clock without a saved result asks for the result first, then the finish sheet — the sets of that result are dated now, and the session with them) · Fortsätt träna nu · Släng (asks first) |
 | **Starting a new session while one is open** (409 `session_in_progress`) | "Du har ett pass igång — Fortsätta, spara eller slänga det?" with the old one's start date | Fortsätt det (opens the open one, nothing new starts) · Spara det (complete, then start) · Släng det → inline confirm → discard, then start · Avbryt |
 | **A sheet is open** (menu, technique, swap) | The sheet over the player | Close (×, scrim, Escape, drag down) · the menu's own rows |
 | **Network gone** | The player stays (a failed refresh keeps what is shown); a write that fails shows an error line | A tick made offline is shown at once and waits in the session's own mutation queue (TanStack pauses mutations while offline and sends them, in order, when the phone is back online); the session can be reopened later from Idag |
@@ -121,5 +131,5 @@ player → change this table in the same PR.
 | 13 | A block with a clock: every way in, through and out | `SessionWod.test.tsx`; the timeline `coach/wodTimeline.test.ts`; `tests/integration/wod-blocks.test.ts` |
 | 14 | The clock, the open card and "Nästa" agree: superset, circuit, added sets, out of order, reordered while it runs | `SessionPage.test.tsx` "the clock and the set in hand agree"; `coach/flow.test.ts` |
 | 15 | Ticks still on their way, or refused, when the session is saved, thrown away or started over | `app/src/hooks/sessionWrites.test.tsx` |
-| 16 | A superset: two or three exercises, rest between them, different rests and numbers of sets, a timed one, kilos, correct / undo / skip / swap one, added round, reload mid-round | `SessionPage.test.tsx` "the superset card"; `coach/flow.test.ts`; without signal: `sessionWrites.test.tsx` |
-| 17 | Start the session over | `SessionPage.test.tsx` "start the session over"; `tests/integration/session-restart.test.ts` |
+| 16 | A superset: two or three exercises, rest between them, different rests and numbers of sets (also last in the workout), a timed one, "max reps" on a clock, kilos, correct / undo / skip / swap one, added round, reload mid-round | `SessionPage.test.tsx` "the superset card"; `coach/flow.test.ts`; without signal: `sessionWrites.test.tsx` |
+| 17 | Start the session over; without signal, and taken back on a slow line (the same for "Släng passet") | `SessionPage.test.tsx` "start the session over"; `sessionWrites.test.tsx`; `tests/integration/session-restart.test.ts` |

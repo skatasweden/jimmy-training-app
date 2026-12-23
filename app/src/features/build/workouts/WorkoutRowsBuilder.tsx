@@ -74,7 +74,10 @@ export function WorkoutRowsBuilder({
     const words = superset ? supersetWords(block.rows, t, { last: block.rows.includes(final!) }) : null
     const last = at === block.rows.length - 1
     return {
-      rest: { place: block.format ? 'clock' : !superset ? 'set' : last ? 'round' : 'between', played: played[i], final: final === rows[i] },
+      rest: {
+        place: block.format ? 'clock' : !superset ? 'set' : last ? 'round' : 'between', played: played[i], final: final === rows[i],
+        everyRound: block.rows.every((r) => r.prescription.sets.length <= rows[i].prescription.sets.length),
+      },
       then: words ? (last ? words.after : words.lines[at].then) : null,
       joined: !last && block.rows[at + 1] === rows[i + 1],
     }

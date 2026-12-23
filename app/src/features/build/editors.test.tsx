@@ -119,6 +119,8 @@ async function open(path: string) {
 const release = async () => { server.hold = null; server.waiting.splice(0).forEach((r) => r()); await settle() }
 /** The app is shown again (the phone unlocked, the tab in front). */
 const showAgain = async () => { act(() => { window.dispatchEvent(new Event('visibilitychange')) }); await settle() }
+/** The window is clicked into again; the page was in view all along, beside another window. */
+const clickBackIn = async () => { act(() => { window.dispatchEvent(new Event('focus')) }); await settle() }
 const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
 const leave = async (el: Element) => { fireEvent.blur(el); await settle() }
 const puts = () => server.calls.filter((c) => c.method === 'PUT')
@@ -214,6 +216,18 @@ describe('the program editor', () => {
     expect(server.programs.p1!.days.map((d) => [d.id, d.label])).toEqual([['d2', 'Tungt'], ['d3', null]])
   })
 
+  it('a day changed while the page stood beside another window shows when the window is clicked into, and the next edit keeps it', async () => {
+    addProgram('sequence', [day('d1', 'w1', null, null, null, 1), day('d2', 'w2', null, null, null, 2)])
+    await open('/train/build/programs/p1')
+    server.programs.p1!.days[0]!.label = 'Tungt'
+    await clickBackIn()
+    fireEvent.click(screen.getByText('Beta'))
+    const label = within(screen.getByTestId('day-sheet')).getByLabelText('Rubrik')
+    type(label, 'Lugnt')
+    await leave(label)
+    expect(server.programs.p1!.days.map((d) => [d.id, d.label])).toEqual([['d1', 'Tungt'], ['d2', 'Lugnt']])
+  })
+
   it('days replaced somewhere else while the editor is open: the save is refused, the new days are shown and the page says so', async () => {
     addProgram('sequence', [day('d1', 'w1', null, null, null, 1)])
     await open('/train/build/programs/p1')
@@ -265,6 +279,21 @@ describe('the workout editor', () => {
     expect(summaries()).toEqual([expect.stringContaining('110 kg'), expect.stringContaining('100 kg')])
     openRow(1)
     type(field('Reps'), '6')
+    await leave(field('Reps'))
+    expect(server.workouts.w1!.rows.map((r) => [r.id, r.prescription.sets[0]!.reps, r.prescription.sets[0]!.load.value])).toEqual([['r1', 3, 110], ['r2', 6, 100]])
+  })
+
+  it('a row changed while the page stood beside another window shows when the window is clicked into, and the next edit keeps it', async () => {
+    addWorkout('w1', 'Alfa', [row('r1', 'Knäböj', kg(8, 80)), row('r2', 'Marklyft', kg(5, 100), 1)])
+    await open('/train/build/workouts/w1')
+    server.workouts.w1!.rows[0] = row('r1', 'Knäböj', kg(3, 110))
+    await clickBackIn()
+    expect(summaries()[0]).toContain('110 kg')
+    openRow(1)
+    type(field('Reps'), '6')
+    // unsaved here: a read does not replace it
+    await clickBackIn()
+    expect((field('Reps') as HTMLInputElement).value).toBe('6')
     await leave(field('Reps'))
     expect(server.workouts.w1!.rows.map((r) => [r.id, r.prescription.sets[0]!.reps, r.prescription.sets[0]!.load.value])).toEqual([['r1', 3, 110], ['r2', 6, 100]])
   })

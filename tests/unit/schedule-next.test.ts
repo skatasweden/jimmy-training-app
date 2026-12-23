@@ -204,6 +204,15 @@ describe('pauseShiftDays', () => {
     expect(pauseShiftDays('2026-12-20T21:00:00+00:00', START, '2026-12-21')).toBe(7) // Sunday → Monday
     expect(pauseShiftDays('2026-12-21T09:00:00+00:00', START, '2026-12-20')).toBe(0)
   })
+  it('counted from the first session not late at the pause: a week already finished is not lost', () => {
+    const [friday, sunday] = ['2026-12-11T18:00:00+00:00', '2026-12-13T18:00:00+00:00']
+    expect(pauseShiftDays(sunday, START, '2026-12-14', '2026-12-14')).toBe(0)
+    expect(pauseShiftDays(friday, START, '2026-12-14', '2026-12-14')).toBe(0)
+    expect(pauseShiftDays(friday, START, '2026-12-21', '2026-12-14')).toBe(7)
+    expect(pauseShiftDays(friday, START, '2026-12-14', '2026-12-11')).toBe(7) // Friday's own was left
+    expect(pauseShiftDays(friday, START, '2026-12-14', null)).toBe(7)
+    expect(pauseShiftDays(friday, START, '2026-12-12', '2026-12-14')).toBe(0)
+  })
   it('a program that had not begun: only the weeks after its start count', () => {
     const paused = '2026-12-25T09:00:00+00:00'
     expect(pauseShiftDays(paused, '2026-12-28', '2026-12-28')).toBe(0)

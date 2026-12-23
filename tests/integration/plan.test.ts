@@ -161,6 +161,31 @@ describe('assignment plan queue — routes + engines', () => {
     expect(back.plan?.upcoming.map((i) => i.workout?.id)).toEqual([passB])
   })
 
+  it('a finished item put back is the same item again: its label, its note and optional; another workout, or one after a planned item, is a new one', async () => {
+    const days = [{ workout_id: passA, label: 'Pass 1', notes: '70 % den här veckan' }, { workout_id: passB, label: 'Bonus 1', notes: 'Bara om du orkar', is_optional: true }, { workout_id: passC }]
+    const prog = ((await (await post(`/api/programs/${orgId}`, owner.token, { name: `Tillbaka ${stamp}`, days })).json()) as { id: string }).id
+    const asg = (await (await post(`/api/assignments/${orgId}/self`, coach.token, { program_id: prog })).json()) as Dto
+    const [first, bonus] = [asg.plan?.next as ItemDto, asg.plan?.optional[0] as ItemDto]
+    for (const i of [first, bonus]) expect((await post(`/api/assignments/${orgId}/${asg.id}/plan/items/${i.id}/done`, coach.token)).status).toBe(200)
+    const add = async (workout_id: string, after_item_id: string) => {
+      const known = new Set(((await admin.from('assignment_plan_items').select('id').eq('assignment_id', asg.id)).data ?? []).map((i) => i.id as string))
+      const res = await post(`/api/assignments/${orgId}/${asg.id}/plan/items`, coach.token, { workout_id, after_item_id })
+      expect(res.status).toBe(200)
+      const total = ((await res.json()) as Dto).plan?.total_required
+      const rows = (await admin.from('assignment_plan_items').select('id, label, notes, is_optional, source, program_day_id').eq('assignment_id', asg.id)).data ?? []
+      const { id, ...row } = rows.find((i) => !known.has(i.id as string))!
+      return { id: id as string, row, total }
+    }
+    const mine = { source: 'coach', program_day_id: null }
+    const again = await add(passA, first.id)
+    expect(again).toMatchObject({ row: { label: 'Pass 1', notes: '70 % den här veckan', is_optional: false, ...mine }, total: 3 })
+    expect(await add(passB, bonus.id)).toMatchObject({ row: { label: 'Bonus 1', notes: 'Bara om du orkar', is_optional: true, ...mine }, total: 3 })
+    const plain = { label: null, notes: null, is_optional: false, ...mine }
+    expect((await add(passC, bonus.id)).row).toEqual(plain)
+    expect((await add(passA, again.id)).row).toEqual(plain)
+    expect((await post(`/api/assignments/${orgId}/${asg.id}/cancel`, coach.token)).status).toBe(200)
+  })
+
   it('remove: athlete-added planned only; template items answer 409 item_not_removable', async () => {
     const p0 = await plan(a.id, alva.token)
     const own = [...p0.upcoming, ...p0.optional].find((i) => i.source === 'athlete') as ItemDto

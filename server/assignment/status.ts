@@ -21,12 +21,24 @@ export type TransitionResult =
 
 /** paused → active. false = it was not paused any more (lost the race); null on a DB error. */
 async function resume(supabase: SupabaseClient, row: AssignmentRowRecord, today: string): Promise<boolean | null> {
-  const { data: program, error: readError } = await supabase.from('programs').select('schedule_mode').eq('id', row.program_id).maybeSingle()
-  const weekly = (program as { schedule_mode: string } | null)?.schedule_mode === 'weekly'
+  const { data: program, error: programError } = await supabase.from('programs').select('schedule_mode').eq('id', row.program_id).maybeSingle()
+  let readError = programError
+  let shift = 0
+  if ((program as { schedule_mode: string } | null)?.schedule_mode === 'weekly' && row.paused_at) {
+    const left = await supabase
+      .from('assignment_plan_items')
+      .select('scheduled_date')
+      .eq('assignment_id', row.id).eq('org_id', row.org_id)
+      .eq('status', 'planned').eq('is_optional', false).not('workout_id', 'is', null)
+      .gte('scheduled_date', todayIso(new Date(row.paused_at)))
+      .order('scheduled_date').limit(1).maybeSingle()
+    readError = left.error
+    shift = pauseShiftDays(row.paused_at, row.start_date, today, (left.data as { scheduled_date: string } | null)?.scheduled_date)
+  }
   const { data, error } = readError ? { data: null, error: readError } : await supabase.rpc('assignment_resume', {
     p_assignment_id: row.id,
     p_org_id: row.org_id,
-    p_shift_days: weekly && row.paused_at ? pauseShiftDays(row.paused_at, row.start_date, today) : 0,
+    p_shift_days: shift,
   })
   if (error) {
     console.error('[assignment] resume failed', error.message)

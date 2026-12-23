@@ -159,6 +159,14 @@ describe('coach script: plays', () => {
     expect(say(pair, { A: { format: 'emom', every_s: 60 } })[0].text).toBe('Every 60 s, 1 round: 5 reps Burpee → 12 cal Rodd')
     expect(say(pair, { A: { format: 'emom', every_s: 60, alternate: true, rest_s: 30 } })[0].text).toBe('Every 60 s one exercise, 1 round, rest 30 s between rounds: 5 reps Burpee → 12 cal Rodd')
   })
+  it('a buy-in or finisher without a format is played as an ordinary row, and said as one', () => {
+    const run = (extra: object = {}, group: object = A) => row(2, 'Löpning', { sets: [{ distance_m: 400, load: { kind: 'free' } }], rest_s: 0, ...extra }, group)
+    const s = buildCoachScript([row(0, 'Thruster', { sets: x(3, 3), rest_s: 0 }, A), row(1, 'Chins', { sets: x(3, 3), rest_s: 60 }, A), run({ once: 'end' })])
+    expect(s.steps.map((st) => `${st.position}:${st.round}`)).toEqual(['0:1', '1:1', '2:1', '0:2', '1:2', '0:3', '1:3'])
+    expect(s.plays[0].text).toBe(buildCoachScript([row(0, 'Thruster', { sets: x(3, 3), rest_s: 0 }, A), row(1, 'Chins', { sets: x(3, 3), rest_s: 60 }, A), run()]).plays[0].text)
+    expect(s.plays[0].text).toContain('400 m Löpning (round 1)')
+    expect(say([run({ once: 'start' }, {})])[0].text).toBe('1 set: 400 m Löpning')
+  })
   it('the person\'s own order moves the blocks', () => {
     const s = buildCoachScript([row(0, 'Knäböj', { sets: x(1, 5), rest_s: 60 }), row(1, 'Bänk', { sets: x(1, 5), rest_s: 90 })], null, undefined, [1, 0])
     expect(s.plays).toEqual([{ positions: [1], text: '1 set: 5 reps Bänk → rest 90 s' }, { positions: [0], text: '1 set: 5 reps Knäböj' }])

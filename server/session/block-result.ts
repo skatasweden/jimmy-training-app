@@ -190,6 +190,8 @@ export function logsOfResult(block: CoachBlock, script: CoachScript, rows: reado
   const logs: Array<SetLogWrite & { position: number }> = []
   /** Sets written per row: a round past the listed ones goes on counting. */
   const written = new Map<number, number>()
+  /** The place in `amounts` of each row's next set. */
+  const nextAmount = new Map<number, number>()
   /** The planned sets (position:set_number) somebody got to. */
   const reached = new Set<string>()
 
@@ -203,7 +205,8 @@ export function logsOfResult(block: CoachBlock, script: CoachScript, rows: reado
     const actual: ActualSet = actualsFromPrescribed(set, s.guide?.kg ?? null)
     const kg = at(result.weights?.[String(s.position)], n - 1)
     if (kg !== null) actual.weight_kg = kg
-    const amount = partial ?? at(result.amounts?.[String(s.position)], n - 1)
+    const amount = partial ?? at(result.amounts?.[String(s.position)], nextAmount.get(s.position) ?? 0)
+    nextAmount.set(s.position, (nextAmount.get(s.position) ?? 0) + 1)
     if (amount !== null && amount !== undefined) actual[amountKey(set)] = amount
     const said = partial !== undefined || kg !== null || amount !== null
     logs.push({
@@ -216,7 +219,7 @@ export function logsOfResult(block: CoachBlock, script: CoachScript, rows: reado
   const walk = (steps: readonly CoachStep[], reps: number): boolean => {
     let left = reps
     for (const s of steps) {
-      const amount = at(result.amounts?.[String(s.position)], written.get(s.position) ?? 0)
+      const amount = at(result.amounts?.[String(s.position)], nextAmount.get(s.position) ?? 0)
       if (hasMax(s)) {
         if (left > 0 || amount !== null) write(s, amount === null && left > 0 ? left : undefined)
         return true
@@ -244,7 +247,16 @@ export function logsOfResult(block: CoachBlock, script: CoachScript, rows: reado
     for (let w = 0; w < (format.windows ?? 1); w++) for (const s of [...before, ...(rounds[0] ?? []), ...after]) write(s)
   } else {
     const windows = result.windows ?? [{ rounds: result.rounds ?? 0, reps: result.reps ?? 0 }]
-    for (const w of windows) {
+    for (const [i, w] of windows.entries()) {
+      // A list with a place for every planned set of every window is read by window (a finisher that
+      // was not reached leaves its place empty); a shorter one is the sets that were done, in order.
+      if (block.rounds !== null) {
+        for (const p of block.positions) {
+          const amounts = result.amounts?.[String(p)]
+          const sets = rowOf.get(p)?.prescription?.sets?.length ?? 0
+          if (Array.isArray(amounts) && amounts.length === sets * (format.windows ?? 1)) nextAmount.set(p, i * sets)
+        }
+      }
       if (w.rounds > 0 || w.reps > 0) before.forEach((s) => write(s))
       for (let r = 0; r < w.rounds; r++) rounds[r % rounds.length].forEach((s) => write(s))
       const next = after.length > 0 ? [...rounds.slice(w.rounds).flat(), ...after] : rounds[w.rounds % rounds.length]

@@ -135,8 +135,8 @@ Eight agents looked, eight others tried to refute every finding by running the c
 57 different bugs. Decisions that belong to them **(call)**:
 
 - **A pause is a pause (17).** `paused_at` is kept by the database. Resuming a weekly program moves
-  what is left (and `start_date`) by the whole weeks between the Monday of the pause and the Monday
-  of today. What was late before the pause stays as late. A changed `start_date` moves the plan too.
+  what is left (and `start_date`) by the whole weeks between the Monday of the first required workout
+  that was not late when the pause began (none: the Monday of the pause) and the Monday of today. What was late before the pause stays as late. A changed `start_date` moves the plan too.
 - **A program never starts behind (20).** Following a weekly program without a `start_date`, when
   week 1 has a required workout on a weekday that has passed, starts it next Monday. It can be begun early.
 - **A rest day never stands in the way (21)** and never keeps a program open.

@@ -372,11 +372,14 @@ const writeQueue = (sessionId: string) => ({ id: `session-${sessionId}` })
 /**
  * Run a request last in a session's write queue, after every tick still on its way (or waiting for
  * a signal): a session that is ended, thrown away or started over first gets the sets that were
- * done. For the hooks that learn which session it is when they are called.
+ * done. For the hooks that learn which session it is when they are called. `wanted` is asked when
+ * its turn comes: a person who changed their mind while it waited gets nothing sent, and a rejection.
  */
-function afterWrites<T>(qc: ReturnType<typeof useQueryClient>, sessionId: string, run: () => Promise<T>): Promise<T> {
-  return qc.getMutationCache().build<T, Error, void, unknown>(qc, { scope: writeQueue(sessionId), mutationFn: run }).execute()
+function afterWrites<T>(qc: ReturnType<typeof useQueryClient>, sessionId: string, run: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
+  return qc.getMutationCache().build<T, Error, void, unknown>(qc, { scope: writeQueue(sessionId), mutationFn: () => (wanted() ? run() : Promise.reject(new Error('cancelled'))) }).execute()
 }
+/** A session to throw away; `wanted` turns false when the person takes it back before it was sent. */
+interface ThrowAway { sessionId: string; wanted: () => boolean }
 
 /** A write was refused and its own change is taken back: fetch what the server has, once no other write is on its way. */
 function refetchWhenQuiet(qc: ReturnType<typeof useQueryClient>, orgId: string, sessionId: string) {
@@ -415,8 +418,10 @@ export function useLogSet(orgId: string, sessionId: string) {
       if (before) {
         const row = before.snapshot.rows.find((r) => r.position === p.position)
         const others = before.logs.filter((l) => !sameSet(l, p.position, p.setNumber))
+        // a set done before a swap stays with the exercise it was done in (the server's rule)
+        const was = before.logs.find((l) => sameSet(l, p.position, p.setNumber) && l.outcome !== 'skipped')
         const optimistic: SetLog | null = p.input === null || !row ? null : {
-          id: `pending-${p.position}-${p.setNumber}`, exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id, position: p.position, set_number: p.setNumber,
+          id: `pending-${p.position}-${p.setNumber}`, exercise_id: was?.exercise_id ?? row.exercise_id, workout_exercise_id: row.workout_exercise_id, position: p.position, set_number: p.setNumber,
           outcome: p.input.skipped ? 'skipped' : 'done',
           reps: p.input.reps ?? null, weight_kg: p.input.weight_kg ?? null, time_s: p.input.time_s ?? null, distance_m: p.input.distance_m ?? null, calories: p.input.calories ?? null, rpe: p.input.rpe ?? null, rir: p.input.rir ?? null,
           adjustment_note: null, prescribed: row.prescription.sets?.[p.setNumber - 1] ?? null, logged_at: new Date().toISOString(),
@@ -527,8 +532,8 @@ export function useEndSession(orgId: string) {
 export function useDiscardSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (sessionId: string) => afterWrites(qc, sessionId, () => apiJson<{ id: string; deleted: true }>(`/api/sessions/${orgId}/${sessionId}/discard`, { method: 'POST' })),
-    onSuccess: (_r, sessionId) => {
+    mutationFn: ({ sessionId, wanted }: ThrowAway) => afterWrites(qc, sessionId, () => apiJson<{ id: string; deleted: true }>(`/api/sessions/${orgId}/${sessionId}/discard`, { method: 'POST' }), wanted),
+    onSuccess: (_r, { sessionId }) => {
       qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
       invalidateAll(qc, orgId)
     },
@@ -539,8 +544,8 @@ export function useDiscardSession(orgId: string) {
 export function useRestartSession(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (sessionId: string) => afterWrites(qc, sessionId, () => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/restart`, { method: 'POST' })),
-    onSuccess: (s, sessionId) => {
+    mutationFn: ({ sessionId, wanted }: ThrowAway) => afterWrites(qc, sessionId, () => apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/restart`, { method: 'POST' }), wanted),
+    onSuccess: (s, { sessionId }) => {
       qc.removeQueries({ queryKey: qk.session(orgId, sessionId) })
       qc.setQueryData(qk.session(orgId, s.id), s)
       invalidateAll(qc, orgId)

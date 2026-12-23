@@ -17,7 +17,7 @@ export interface ClockScene {
   /** The rounds of the superset it is in, added ones included; 0 for a straight exercise. */
   rounds: number
   /** A rest that leads into a round of a superset: what is done there in one go — the names, and each with what it asks for. */
-  nextRound: { names: string; asks: string } | null
+  nextRound: { names: string; asks: Array<{ key: string; name: string; ask: string }> } | null
   /** The steps of the block the clock is in, with which are done — the row of segments. */
   block: Array<{ step: CoachStep; done: boolean; current: boolean }>
   /** During work: the rest that follows (seconds; null = none prescribed), and the step after it. */
@@ -175,8 +175,17 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
             {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
             <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focusLabel ?? (scene.nextRound ? t('sessions:coach.roundOf', { n: scene.focus.round, total: scene.rounds }) : exName(scene.focus.exercise))}</p>
             {/* the load is left out only while the level word is on screen above the ring — paused, the line says it */}
-            {scene.focusLabel ? null : <p className={`mt-1 text-[1.05rem] tabular-nums opacity-80 ${scene.nextRound ? 'line-clamp-3 leading-[1.35]' : ''}`}>{scene.nextRound?.asks ?? stepLine(scene.focus, scene.rounds, t, !!level && !clock.paused)}</p>}
-            {/* a round of several exercises says each one's kilos in the line above */}
+            {scene.focusLabel ? null : scene.nextRound ? (
+              // a line per exercise: the name gives way, never the numbers (only a load written as words may be too long to keep)
+              <div className={`mt-1 tabular-nums opacity-80 ${scene.nextRound.asks.length > 3 ? 'text-[0.9rem] leading-[1.25]' : 'text-[1.05rem] leading-[1.35]'}`} data-testid="clock-round">
+                {scene.nextRound.asks.map((a) => (
+                  <p key={a.key} className="flex justify-center gap-1.5">
+                    <span className="min-w-0 truncate">{a.name}</span><span className={a.ask.length <= 24 ? 'shrink-0' : 'min-w-0 truncate'}>{a.ask}</span>
+                  </p>
+                ))}
+              </div>
+            ) : <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, scene.rounds, t, !!level && !clock.paused)}</p>}
+            {/* a round of several exercises says each one's kilos in its lines above */}
             {!work && !scene.nextRound ? chipRow : null}
           </div>
         ) : <p className={`${GAP} text-[1.05rem] opacity-80`}>{t('sessions:coach.last')}</p>}

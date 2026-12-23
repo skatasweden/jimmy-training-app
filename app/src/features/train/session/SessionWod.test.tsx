@@ -365,6 +365,25 @@ describe('SessionPage — a block with one clock around it', () => {
     expect(screen.getByTestId('complete-sheet')).toBeTruthy()
   })
 
+  it('"Spara som klart" on a session left open asks for the time that is not saved too', () => {
+    session = race()
+    const page = renderPage()
+    go()
+    pass(51)
+    tap('Avsluta klockan')
+    tap('Stäng', screen.getByRole('dialog', { name: 'Ditt resultat' }))
+    page.unmount()
+    pass(5 * 3600)
+    renderPage()
+    tap(/Spara som klart/, screen.getByTestId('stale-sheet'))
+    expect(completed).toEqual([])
+    expect([box('Minuter').value, box('Sekunder').value]).toEqual(['0', '51'])
+    tap('Spara resultatet')
+    expect(results[0].input).toMatchObject({ time_s: 51 })
+    tap('Spara och avsluta', screen.getByTestId('complete-sheet'))
+    expect(completed).toHaveLength(1)
+  })
+
   it('… while its clock still runs too, and "utan resultat" goes on to the finish as well', () => {
     session = scripted([row(0, 'Armhävning', { sets: [reps(10)] }), row(1, 'Knäböj', { sets: [reps(5)] }, null)], { format: 'amrap', duration_s: 300 })
     renderPage()

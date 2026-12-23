@@ -123,11 +123,13 @@ export function defaultStartDate(
 /**
  * How far a paused weekly plan moves when it is resumed (2026-12-23): the whole weeks between the
  * Monday of the pause and the Monday of today, in days. Nothing within the same week, and a program
- * that had not begun loses nothing before its start date.
+ * that had not begun loses nothing before its start date. `firstLeft` = the date of the first
+ * required workout that was not late when the pause began: weeks with nothing left to do before it
+ * were no part of the pause, so it lands in the week of today.
  */
-export function pauseShiftDays(pausedAt: string, startDate: string, today: string): number {
-  const paused = todayIso(new Date(pausedAt))
-  return Math.max(0, daysBetween(mondayOf(paused > startDate ? paused : startDate), mondayOf(today)))
+export function pauseShiftDays(pausedAt: string, startDate: string, today: string, firstLeft: string | null = null): number {
+  const from = [todayIso(new Date(pausedAt)), startDate, firstLeft ?? ''].sort().at(-1) as string
+  return Math.max(0, daysBetween(mondayOf(from), mondayOf(today)))
 }
 
 export function computeSchedule(program: Pick<ProgramDto, 'schedule_mode' | 'length_weeks' | 'days'>, a: ScheduleAssignmentInput, date: string): ScheduleDto {

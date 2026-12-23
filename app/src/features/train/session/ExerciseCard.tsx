@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ActualSetInput, PreviousSets, SetLog, SnapshotRow } from '@/hooks/useSessions'
 import { formatClock, formatNumber, levelWord, loggedText, setFields, targetOnly, targetText } from '@/lib/coach'
@@ -7,7 +6,7 @@ import { breakAfterSlash } from '@/lib/text'
 import { SESSION_LIMITS } from '@/hooks/useSessions'
 import { CheckIcon, ClockIcon, PlayIcon, PlusIcon, VideoIcon } from './icons'
 import { PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
-import { editKey, LINK, PreviousLine, readValues, SetFields, startValues, type SetSlot } from './SetFields'
+import { editKey, LINK, PreviousLine, readValues, SetFields, startValues, type SetSlot, type SetValues } from './SetFields'
 import { setForVariant, useVariant } from '@/lib/variant'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useOwnText } from '@/hooks/useOwnText'
@@ -19,14 +18,19 @@ import { useOwnText } from '@/hooks/useOwnText'
  * timed), the ones to come. Any set can be tapped to take it in hand, so the order is the
  * athlete's to change. The open card also says, in one quiet line, what was done the last time.
  */
-export function ExerciseCard({ cardRef, number, row, slots, rests, logs, previous, activeKey, open, clockStep, onShowClock, onPick, onLog, onSkip, onUnlog, onStartClock, onAddSet, onSkipExercise, onTechnique }: {
+export function ExerciseCard({ cardRef, number, row, slots, moreAfter, rests, logs, typed, onType, previous, activeKey, open, clockStep, onShowClock, onPick, onLog, onSkip, onUnlog, onStartClock, onAddSet, onSkipExercise, onTechnique }: {
   cardRef?: (el: HTMLLIElement | null) => void
   number: number
   row: SnapshotRow
   slots: SetSlot[]
+  /** Something outside this exercise is left to do: its last set is followed by a rest. */
+  moreAfter: boolean
   /** The rest that is played after each planned set (lib/superset.ts playedRests), for the overview line. */
   rests: Array<number | null>
   logs: SetLog[]
+  /** What is typed for a set and not logged yet, by SetFields.tsx editKey. The player keeps it: the clock logs it too. */
+  typed: Record<string, SetValues>
+  onType: (key: string, values: SetValues) => void
   /** The sets of the latest completed session that logged this exercise (null = never logged before). */
   previous: PreviousSets | null
   activeKey: string | null
@@ -82,7 +86,8 @@ export function ExerciseCard({ cardRef, number, row, slots, rests, logs, previou
                 {slot.key === activeKey ? (
                   <SetEditor
                     key={editKey(row, slot, variant)}
-                    row={row} slot={slot} logs={logs} total={slots.length} clockStep={clockStep} onShowClock={onShowClock}
+                    row={row} slot={slot} values={typed[editKey(row, slot, variant)] ?? startValues(row, slot, logs, variant, i18n.language)} onChange={(v) => onType(editKey(row, slot, variant), v)} total={slots.length} clockStep={clockStep} onShowClock={onShowClock}
+                    rest={moreAfter || slots.some((o) => o.key !== slot.key && !o.log) ? slot.step?.rest_after_s ?? null : null}
                     onLog={(v) => onLog(slot, v)} onSkip={() => onSkip(slot)} onUnlog={() => onUnlog(slot)} onStartClock={(s, v) => onStartClock(slot, s, v)}
                   />
                 ) : (
@@ -125,11 +130,14 @@ export function ExerciseCard({ cardRef, number, row, slots, rests, logs, previou
  * with the targets as chips, a share of a max is the kilos — which is also where the kilo stepper
  * starts. The page shows these, it never asks for them; without a guide the relative ask stands alone.
  */
-function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSkip, onUnlog, onStartClock }: {
+function SetEditor({ row, slot, values, onChange, total, rest, clockStep, onShowClock, onLog, onSkip, onUnlog, onStartClock }: {
   row: SnapshotRow
   slot: SetSlot
-  logs: SetLog[]
+  values: SetValues
+  onChange: (values: SetValues) => void
   total: number
+  /** The rest that follows this set, in seconds. */
+  rest: number | null
   clockStep: string | null
   onShowClock: () => void
   onLog: (values: ActualSetInput) => void
@@ -137,16 +145,14 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
   onUnlog: () => void
   onStartClock: (seconds: number, values: ActualSetInput) => void
 }) {
-  const { t, i18n } = useTranslation(['sessions', 'workouts'])
+  const { t } = useTranslation(['sessions', 'workouts'])
   const variant = useVariant()
   const planned = slot.planned ? setForVariant(slot.planned, variant) : null
-  const [values, setValues] = useState(() => startValues(row, slot, logs, variant, i18n.language))
   const timed = setFields(row, slot.planned).includes('time_s')
   // a skipped set taken back in hand is done after all (§10: come back to it later) — it starts and ticks like a fresh one
   const logged = !!slot.log && slot.log.outcome !== 'skipped'
   const read = (): ActualSetInput => readValues(row, slot, values)
   const seconds = read().time_s ?? 0
-  const rest = slot.step?.rest_after_s ?? null
   const running = clockStep === slot.key
   const level = levelWord(slot.step?.guide, t)
 
@@ -159,7 +165,7 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
         </span>
         {slot.planned ? <span className="min-w-0 text-[0.9rem] tabular-nums text-muted" data-testid="set-ask">{level ? targetOnly(planned, t) : targetText(planned, t)}</span> : null}
       </div>
-      <SetFields row={row} slot={slot} values={values} onChange={(f, v) => setValues((prev) => ({ ...prev, [f]: v }))} />
+      <SetFields row={row} slot={slot} values={values} onChange={(f, v) => onChange({ ...values, [f]: v })} />
       <div className="mt-4">
         {running ? (
           <button type="button" onClick={onShowClock} className={PRIMARY}><ClockIcon size={20} />{t('sessions:coach.expand')}</button>

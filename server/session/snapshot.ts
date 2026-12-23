@@ -122,10 +122,23 @@ export function readSwaps(raw: unknown): Map<number, SwappedExercise> {
   return out
 }
 
+/** A prescription done in another exercise: its kilos were meant for the planned one, so every kg load is free. */
+export function withoutKilos(p: Prescription): Prescription {
+  if (!Array.isArray(p?.sets)) return p
+  return {
+    ...p,
+    sets: p.sets.map((s) => {
+      const { women, ...set } = s
+      const { kg: _kg, ...pair } = women ?? {}
+      return { ...set, ...(Object.keys(pair).length > 0 ? { women: pair } : {}), load: s.load?.kind === 'kg' ? { kind: 'free' } : s.load }
+    }),
+  }
+}
+
 /**
  * The session as the person is doing it: the snapshot rows with the exercises swapped during the
- * session (the plan's exercise kept as `swapped_from`) and the person's max in them beside the
- * frozen ones. Pure. The logs written for a swapped row carry the new exercise's id.
+ * session (the plan's exercise kept as `swapped_from`, its kilos gone) and the person's max in them
+ * beside the frozen ones. Pure. The logs written for a swapped row carry the new exercise's id.
  */
 export function applySwaps(snapshot: Snapshot, rawSwaps: unknown): Snapshot {
   const swaps = readSwaps(rawSwaps)
@@ -137,7 +150,7 @@ export function applySwaps(snapshot: Snapshot, rawSwaps: unknown): Snapshot {
       const to = swaps.get(r.position)
       if (!to) return r
       const { one_rm_kg: _max, ...exercise } = to
-      return { ...r, exercise_id: to.id, exercise, swapped_from: r.exercise }
+      return { ...r, exercise_id: to.id, exercise, swapped_from: r.exercise, prescription: withoutKilos(r.prescription) }
     }),
     abilities: Object.keys(maxes).length > 0 ? { ...snapshot.abilities, one_rm_kg: { ...maxes, ...snapshot.abilities?.one_rm_kg } } : snapshot.abilities,
   }

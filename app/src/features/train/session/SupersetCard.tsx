@@ -30,7 +30,7 @@ const isDone = (s: SetSlot) => !!s.log && s.log.outcome !== 'skipped'
  *
  * Order, rounds and rests are the script's (coach/flow.ts reads them); nothing here decides one.
  */
-export function SupersetCard({ cardRef, number, rows, slots, logs, previousOf, activeKey, open, clockStep, onShowClock, onPick, onLog, onSkip, onUnlog, onStartClock, onAddRound, onSkipExercise, onSwap, onTechnique }: {
+export function SupersetCard({ cardRef, number, rows, slots, logs, typed, onType, previousOf, activeKey, open, moreAfter, clockStep, onShowClock, onPick, onLog, onSkip, onUnlog, onStartClock, onAddRound, onSkipExercise, onSwap, onTechnique }: {
   cardRef?: (el: HTMLLIElement | null) => void
   number: number
   /** The exercises, in order. */
@@ -38,9 +38,14 @@ export function SupersetCard({ cardRef, number, rows, slots, logs, previousOf, a
   /** Every set of the superset in performing order, added rounds included. */
   slots: Slot[]
   logs: SetLog[]
+  /** What is typed for a set and not logged yet, by SetFields.tsx editKey. The player keeps it: the clock logs it too. */
+  typed: Record<string, SetValues>
+  onType: (key: string, values: SetValues) => void
   previousOf: (row: SnapshotRow) => PreviousSets | null
   activeKey: string | null
   open: boolean
+  /** Something is left to do outside this superset: its last go rests too. */
+  moreAfter: boolean
   /** The set a work clock is running for, by its key (null = none). */
   clockStep: string | null
   onShowClock: () => void
@@ -59,8 +64,7 @@ export function SupersetCard({ cardRef, number, rows, slots, logs, previousOf, a
   const exName = useExerciseName()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
   const variant = useVariant()
-  /** What is typed for each set, and which lines the person has folded or unfolded (SetFields.tsx editKey). */
-  const [typed, setTyped] = useState<Record<string, SetValues>>({})
+  /** Which lines the person has folded or unfolded (SetFields.tsx editKey). */
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({})
 
   const rowOf = (slot: SetSlot) => rows.find((r) => r.position === slot.position)!
@@ -125,7 +129,7 @@ export function SupersetCard({ cardRef, number, rows, slots, logs, previousOf, a
     const seconds = one.step.work_s !== null && !correcting ? readValues(rowOf(one), one, valuesOf(one)).time_s ?? 0 : null
     const running = go.some((s) => s.key === clockStep)
     const waiting = (st: CoachStep) => { const s = slots[steps.indexOf(st)]; return !s.log && !go.includes(s) }
-    const rest = restBeforeNext(steps, go[go.length - 1].step, waiting, rows)
+    const rest = moreAfter || steps.some(waiting) ? restBeforeNext(steps, go[go.length - 1].step, waiting, rows) : null
     const then = sets.find((s) => waiting(s.step))
     const log = () => onLog(go.map((slot) => ({ slot, values: readValues(rowOf(slot), slot, valuesOf(slot)) })))
     return (
@@ -171,7 +175,7 @@ export function SupersetCard({ cardRef, number, rows, slots, logs, previousOf, a
       <ExerciseLine
         row={row} slot={slot} values={valuesOf(slot)} unfolded={isUnfolded} previous={previousOf(row)}
         onToggle={() => setUnfolded((u) => ({ ...u, [key]: !isUnfolded }))}
-        onChange={(values) => setTyped((v) => ({ ...v, [key]: values }))}
+        onChange={(values) => onType(key, values)}
         onSkipInRound={go.length > 1 ? () => onSkip([slot]) : null}
         onSkipExercise={correcting || running ? null : () => onSkipExercise(row)}
         onSwap={() => onSwap(row)} onTechnique={() => onTechnique(row)}

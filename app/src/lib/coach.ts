@@ -142,7 +142,8 @@ export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
  * A pair ("60/42,5 kg") starts on the person's number once they have said which (`variant`), else
  * empty: the app never guesses.
  * After a swap nothing of the old exercise comes along: not its logged sets, not the kilos the plan
- * wrote for it.
+ * wrote for it. Nor does the count of "as many as possible" on a clock: the clock logs the set, so a
+ * number from the set before would be written for this one without anybody having counted.
  */
 export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[], guideKg: number | null = null, variant: Variant | null = null): ActualSetInput {
   const own = logs.find((l) => l.position === row.position && l.set_number === setNumber)
@@ -154,18 +155,20 @@ export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog
     return weight_kg === undefined || row.swapped_from ? rest : { ...rest, weight_kg }
   }
   const planned = sets[setNumber - 1] ?? null
+  const ask = planned ?? sets[sets.length - 1]
+  const uncounted = (v: ActualSetInput): ActualSetInput => (ask?.max && ask.time_s !== undefined ? { ...v, [ask.max]: null } : v)
   if (!planned) {
     // an extra set: like the last set that was done, else like the last planned one
     const last = [...mine].filter((l) => l.outcome !== 'skipped').sort((a, b) => b.set_number - a.set_number)[0]
     const like = asPlanned(sets[sets.length - 1])
-    return last ? { reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m, calories: last.calories ?? like.calories } : like
+    return last ? uncounted({ reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m, calories: last.calories ?? like.calories }) : like
   }
   const plan = asPlanned(planned)
   if (plan.weight_kg === undefined && guideKg !== null) plan.weight_kg = guideKg
   const before = mine.find((l) => l.set_number === setNumber - 1)
   const sameAsk = JSON.stringify(planned) === JSON.stringify(sets[setNumber - 2] ?? null)
   if (!before || before.outcome === 'skipped' || !sameAsk) return plan
-  return { reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m, calories: before.calories ?? plan.calories }
+  return uncounted({ reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m, calories: before.calories ?? plan.calories })
 }
 
 /** Reps with nothing after them say what they are: "5 reps", not "5". */

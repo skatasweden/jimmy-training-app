@@ -212,6 +212,34 @@ describe('sessions: the player never stops you', () => {
     expect(logged(done, 1)).toHaveLength(2)
   })
 
+  it('after a swap the planned kilos are gone from what is left (nothing is asked about them), and a set done before it stays in its own exercise when it is corrected', async () => {
+    type K = Omit<S, 'logs' | 'coach'> & { logs: Array<Log & { weight_kg: number | null }>; coach: { steps: Array<Step & { set: { load: { kind: string } } }> } }
+    const s = await start()
+    const set = async (n: number, body: unknown) => {
+      const r = await api('PUT', `${base()}/${s.id}/rows/1/sets/${n}`, me.token, body)
+      expect(r.status).toBe(200)
+      return (await json<K>(r)).logs.filter((l) => l.position === 1).map((l) => [l.set_number, l.exercise_id, l.reps, l.weight_kg])
+    }
+    const swap = async (exercise_id: string | null) => json<K>(await api('PUT', `${base()}/${s.id}/rows/1/exercise`, me.token, { exercise_id }))
+    await set(1, {})
+    expect((await swap(swapId)).coach.steps.filter((st) => st.position === 1).map((st) => st.set.load.kind)).toEqual(['free', 'free', 'free'])
+    // 60 kg was the plan of another exercise: neither stored nor compared with
+    expect(await set(2, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, null]])
+    expect(await set(2, { weight_kg: 10 })).toEqual([[1, benchId, 5, 60], [2, swapId, 5, 10]])
+    // correcting set 1 changes its reps, not its exercise; {} is that exercise's own plan
+    expect(await set(1, { reps: 4, weight_kg: 60 })).toEqual([[1, benchId, 4, 60], [2, swapId, 5, 10]])
+    expect(await set(1, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, 10]])
+    // the swap undone: the set done in between keeps its exercise too, without the planned kilos
+    expect((await swap(null)).coach.steps.find((st) => st.position === 1)?.set.load.kind).toBe('kg')
+    expect(await set(2, { reps: 6, weight_kg: 10 })).toEqual([[1, benchId, 5, 60], [2, swapId, 6, 10]])
+    expect(await set(2, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, null]])
+    // a skipped set was never done in anything: logged over, it is the exercise in hand
+    await api('PUT', `${base()}/${s.id}/rows/1/sets/3`, me.token, { skipped: true })
+    await swap(swapId)
+    expect((await set(3, {})).at(-1)).toEqual([3, swapId, 5, null])
+    expect((await discard(s.id)).status).toBe(200)
+  })
+
   it('a swapped-in exercise gets the person\'s own kilos when its max is saved, and {} logs them', async () => {
     for (const [ex, one_rm_kg] of [[benchId, 100], [swapId, 60]] as const) expect((await api('PUT', `/api/abilities/${space}/exercises/${ex}`, me.token, { one_rm_kg })).status).toBe(200)
     const pct = { reps: 5, load: { kind: 'percent_rm', value: 80 } }

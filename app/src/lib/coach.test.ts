@@ -81,6 +81,18 @@ describe('coach presentation helpers', () => {
     expect(startingValues(row(), 4, [log({ set_number: 3, reps: 3, weight_kg: 90 })])).toMatchObject({ reps: 3, weight_kg: 90 })
   })
 
+  it('startingValues: a count nobody has given for "max" on a clock is never taken from the set before, the kilos are', () => {
+    const max = { time_s: 20, max: 'reps' as const, load: { kind: 'kg' as const, value: 24 } }
+    const timed = row({ prescription: { sets: [max, max] } })
+    const before = [log({ set_number: 1, reps: 12, weight_kg: 28, time_s: 20 })]
+    expect(startingValues(timed, 2, before)).toMatchObject({ reps: null, weight_kg: 28, time_s: 20 })
+    expect(startingValues(timed, 3, before)).toMatchObject({ reps: null, weight_kg: 28, time_s: 20 }) // an added set
+    expect(startingValues(timed, 1, before)).toMatchObject({ reps: 12 }) // its own
+    // without a clock the person sees the number before "Klar"
+    const { time_s: _clock, ...free } = max
+    expect(startingValues(row({ prescription: { sets: [free, free] } }), 2, before)).toMatchObject({ reps: 12 })
+  })
+
   it('startingValues after a swap: the old exercise\'s kilos and reps do not come along, nor the plan\'s kilos written for it', () => {
     const planned = row().exercise
     const goblet = { id: 'gob', name: 'Goblet squat', load_type: 'weight', movement_pattern: 'squat' }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useState } from 'react'
 import i18n from '../../../locales'
@@ -202,6 +202,39 @@ describe('WorkoutRowsBuilder', () => {
     type('kg', '85')
     expect(rests()[0]).toEqual([null, undefined, 60, 300, 90, 90])
     expect(payload()[0].prescription.sets.map((x) => x.load.value)).toEqual([85, 85, 85, 85])
+  })
+
+  it('one more set after a last one without a rest: the old last set rests as the one before it, and so does the new one', () => {
+    const open3 = (list: RowDraft[], i: number, count = '4') => { const v = render(<Harness initial={list} />); openRow(i); type('Antal set', ''); type('Antal set', count); const r = rests()[i]; v.unmount(); return r }
+    expect(open3([plan('r1', 'Knäböj', fives(undefined, [180, 300, undefined])), plan('r2', 'Rodd', fives(60))], 0)).toEqual([null, undefined, 180, 300, 300, 300])
+    // after the round
+    expect(open3([plan('r1', 'Frontböj', fives(0), 'A'), plan('r2', 'Knäböj', fives(undefined, [60, 300, undefined]), 'A')], 1)).toEqual(['A', undefined, 60, 300, 300, 300])
+    // between two exercises an empty rest means straight on, and round 3 keeps it
+    expect(open3([plan('r1', 'Frontböj', fives(undefined, [30, 30, undefined]), 'A'), plan('r2', 'Knäböj', fives(60), 'A')], 0)).toEqual(['A', undefined, 30, 30, undefined, undefined])
+    // the row's own rest already fills it, and fewer sets change nothing
+    expect(open3([plan('r1', 'Knäböj', fives(90, [180, 300, undefined])), plan('r2', 'Rodd', fives(60))], 0)).toEqual([null, 90, 180, 300, undefined, undefined])
+    expect(open3([plan('r1', 'Knäböj', fives(undefined, [180, 300, undefined])), plan('r2', 'Rodd', fives(60))], 0, '3')).toEqual([null, undefined, 180, 300, undefined])
+  })
+
+  it('"the last rest is before the next exercise" is only said where it is true: not in a superset whose last exercise has fewer sets than the others', () => {
+    const own = fives(undefined, [60, 120, 300])
+    const says = (list: RowDraft[], i: number) => { const v = render(<Harness initial={list} />); openRow(i); const r = !!sheet().queryByText('Den sista vilan är före nästa övning.'); v.unmount(); return r }
+    const superset = (first: number) => [plan('r1', 'Bänkpress', fives(0, Array.from({ length: first }, () => undefined)), 'A'), plan('r2', 'Pullup', own, 'A')]
+    const after = plan('r3', 'Rodd', fives(60))
+    expect([says([...superset(5), after], 1), says(superset(5), 1)]).toEqual([false, false])
+    expect([says([...superset(3), after], 1), says(superset(3), 1), says([...superset(2), after], 1)]).toEqual([true, false, true])
+    expect(says([plan('r1', 'Pullup', own), after], 0)).toBe(true)
+  })
+
+  it('what cannot be changed here does not promise a rest that can, in any language', async () => {
+    const pair: Prescription = { sets: [1, 2, 3].map(() => ({ reps: 9, load: { kind: 'kg', value: 42.5 }, women: { kg: 30 } })) }
+    render(<Harness blocks={{ A: { format: 'for_time' } }} initial={[plan('r1', 'Thruster', pair, 'A'), plan('r2', 'Rodd', fives(), 'A')]} />)
+    openRow(0)
+    for (const [lng, rest] of [['sv', /vila/gi], ['en', /\brest\b/gi], ['fi', /levo/gi]] as const) {
+      await act(async () => { await i18n.changeLanguage(lng) })
+      // once: "Klockan styr vilan här."
+      expect(screen.getByTestId('prescription-r1').textContent!.match(rest), lng).toHaveLength(1)
+    }
   })
 
   it('in a block with a clock there is no rest to set: the clock decides', () => {

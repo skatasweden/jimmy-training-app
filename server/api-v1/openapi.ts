@@ -124,7 +124,7 @@ const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', forma
 
 const TRANSITION_SUMMARIES: Record<Transition, string> = {
   pause: 'Pause the program (409 when it is not active). The plan stays where it is.',
-  resume: 'Go on with a paused program. It becomes the active one: the program that was active is paused and named in `paused_assignments`, and a weekly plan moves forward by the whole weeks the pause lasted (1.17.0).',
+  resume: 'Go on with a paused program. It becomes the active one: the program that was active is paused and named in `paused_assignments`, and a weekly plan moves forward by the whole weeks the pause lasted (1.17.0), counted from the first required session that was not late when the pause began.',
   complete: 'Finish the program for good. A session of it that is still in progress is left alone and named in `open_session_id` (1.17.0).',
   cancel: 'Stop following the program for good; what was logged stays. A session of it that is still in progress is left alone and named in `open_session_id` (1.17.0).',
 }
@@ -276,7 +276,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'put', path: '/sessions/:id/blocks/:group/result', summary: 'Write the score of a block with a format in the session in progress (1.15.0): for_time → { "time_s": 754 } (or { "capped": true, "rounds": 4, "reps": 11 } when the time ran out), amrap → { "rounds": 7, "reps": 12 }, emom → { "rounds": 10 } (all of them when left out). The sets the score stands for are logged for you — never log them one by one. Idempotent: writing it again replaces the score and its sets.', request: 'BlockResult', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { group: GROUP_PARAM } },
   { method: 'delete', path: '/sessions/:id/blocks/:group/result', summary: 'Remove the score of a block, and the sets it stood for (1.15.0).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { group: GROUP_PARAM } },
   { method: 'put', path: '/sessions/:id/order', summary: 'Do the exercises of the session in progress in another order (1.12.0): `order` = every row position of the snapshot once, in the order the person does them; a superset moves as one block. `coach.steps` and `row_order` follow it. null = the plan\'s order again.', request: 'SessionOrder', response: { schema: 'Session' } },
-  { method: 'put', path: '/sessions/:id/rows/:position/exercise', summary: 'Swap the exercise of one row of the session in progress for another of the shared list (1.12.0) — the machine is taken, something hurts. The prescription stays; sets logged from now on carry the new exercise (the row says `swapped_from`). null (or the planned exercise) undoes the swap.', request: 'SessionSwap', response: { schema: 'Session' }, params: { position: POSITION_PARAM } },
+  { method: 'put', path: '/sessions/:id/rows/:position/exercise', summary: 'Swap the exercise of one row of the session in progress for another of the shared list (1.12.0) — the machine is taken, something hurts. The prescription stays, except its kilos: they were meant for the planned exercise, so ask the person what they lift (1.17.0). Sets logged from now on carry the new exercise (the row says `swapped_from`); a set already logged keeps the one it was done in, also when it is changed. null (or the planned exercise) undoes the swap.', request: 'SessionSwap', response: { schema: 'Session' }, params: { position: POSITION_PARAM } },
   { method: 'post', path: '/sessions/:id/discard', summary: 'Throw away the session in progress (1.12.0): abandoned and deleted at once — gone from history and statistics. Soft and undoable: POST /sessions/:id/restore brings it back in progress. Ask the person first.', response: { schema: 'Deleted' } },
   { method: 'post', path: '/sessions/:id/restart', summary: 'Start the session in progress over (1.17.0): a NEW session (new id) of the same workout, for the same plan item, with nothing logged, no swaps and the plan\'s order — from the workout as it is now. The old one is thrown away as by discard. 409 not_in_progress; 409 is_correction for a correction (discard it and correct again). Ask the person first.', response: { schema: 'Session', status: 201 } },
   { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. The correction keeps the original\'s date (1.11.0). Abandoning the correction leaves the original untouched. To change only the note or the effort, PATCH /sessions/:id instead. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
@@ -576,7 +576,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     variant: { type: 'string', enum: [...VARIANTS], description: 'Which number of a pair was used ("60/42.5 kg": men = 60). Without it a paired value is stored empty — ask the person.' },
     splits_s: { type: 'array', items: { type: 'integer', minimum: 0 }, description: 'Seconds each round took, in order.' },
     weights: perSet({ type: 'number', minimum: 0 }, 'Kilos used, by row position, when they differ from the plan: { "2": 40 } or one per set { "2": [60, 65, null] }.'),
-    amounts: perSet({ type: 'integer', minimum: 0 }, 'What a set came to in its own unit (reps, calories, metres), by row position — for `max` sets and missed reps.'),
+    amounts: perSet({ type: 'integer', minimum: 0 }, 'What a set came to in its own unit (reps, calories, metres), by row position — for `max` sets and missed reps. A list is one per set that was done, in order; in an amrap with windows and a finisher also one per planned set of every window, null where it was not reached (1.17.0).'),
     note: str(RESULT_LIMITS.noteMax),
   })
   ;(blockResult as { description?: string }).description = 'The score of a block with a format.'
@@ -798,7 +798,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const sessionCompact = obj({
     id: uuid, status: sessionBase.status, started_at: ts, completed_at: nullable(ts), rpe_session: nullable({ type: 'number' }), athlete_notes: nullable(str()),
     set: { anyOf: [{ $ref: '#/components/schemas/SetLog' }, { type: 'null' }], description: 'The set this call wrote, as stored. null when the call removed a log or wrote no set (complete, abandon).' },
-    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). null = nothing prescribed, or no set was written.' }),
+    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). In a superset, sets of the round right after it that are already answered (skipped, or done before) are passed, with their rest (1.17.0). null = nothing prescribed, or no set was written.' }),
     summary: sessionBase.summary,
     progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
     sets_left: { type: 'integer', description: 'Planned sets not logged yet (0 for a session that is not in progress).' },
@@ -832,7 +832,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     done_count: { type: 'integer' }, skipped_count: { type: 'integer' }, total_required: { type: 'integer' }, next_date: nullable({ type: 'string', format: 'date' }),
   })
   const planReorder = obj({ item_ids: { type: 'array', minItems: 1, maxItems: 500, items: uuid, description: 'Every PLANNED item id, in the new order.' }, plan_version: { type: 'integer', minimum: 1, description: 'The plan_version you read; 409 when the plan changed since.' } }, ['item_ids', 'plan_version'])
-  const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this planned item; omit to add last.' }) }, ['workout_id'])
+  const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this item; omit to add last. A finished item with the same workout is put back as it was: with its label, note and is_optional (1.17.0).' }) }, ['workout_id'])
   const planSkip = obj({ reason: nullable(str(500)) })
   const planMove = obj({ scheduled_date: { type: 'string', format: 'date' } }, ['scheduled_date'])
   const exploreCreator = obj({

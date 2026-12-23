@@ -64,7 +64,7 @@ describe('the writes of a session in progress', () => {
   const ways: Array<[string, () => Promise<unknown>]> = [
     ['"Spara och avsluta"', () => hook(() => useCompleteSession('o1', 's1')).mutateAsync({})],
     ['"Spara det" when another workout is started', () => hook(() => useEndSession('o1')).mutateAsync({ sessionId: 's1', how: 'finish' })],
-    ['"Släng passet" (it can be brought back, with its sets)', () => hook(() => useDiscardSession('o1')).mutateAsync('s1')],
+    ['"Släng passet" (it can be brought back, with its sets)', () => hook(() => useDiscardSession('o1')).mutateAsync({ sessionId: 's1', wanted: () => true })],
   ]
 
   it('one tap on a superset is two ticks: both are shown at once, and without signal they wait and go out in the order they were done', async () => {
@@ -141,6 +141,18 @@ describe('the writes of a session in progress', () => {
     expect(qc.getQueryData<Session>(qk.session('o1', 's1'))!.logs.map((l) => l.id)).toEqual(['pending-0-2', 'db-0-1'])
   })
 
+  it('a set done before a swap stays with the exercise it was done in while its correction is on the way', async () => {
+    const before = session()
+    stored = [{ ...log(0, 1), exercise_id: 'the-old-one' }]
+    qc.setQueryData(qk.session('o1', 's1'), { ...before, logs: stored })
+    latency = () => 60_000
+    const tick = hook(() => useLogSet('o1', 's1'))
+    tick.mutateAsync({ position: 0, setNumber: 1, input: { reps: 4 } }).catch(() => undefined); await pass(1)
+    tick.mutateAsync({ position: 0, setNumber: 2, input: {} }).catch(() => undefined); await pass(1)
+    const shownLogs = qc.getQueryData<Session>(qk.session('o1', 's1'))!.logs
+    expect(shownLogs.map((l) => [l.set_number, l.exercise_id])).toEqual([[1, 'the-old-one'], [2, before.snapshot.rows[0].exercise_id]])
+  })
+
   it('a refused skip or block result takes back only its own sets', async () => {
     fail = (path) => (path.includes('skip-rest') || path.includes('/result') ? new ApiError(400, 'invalid_body') : null)
     latency = (path) => (path.endsWith('/sets/1') ? 60_000 : 10)
@@ -159,12 +171,31 @@ describe('the writes of a session in progress', () => {
     const restart = hook(() => useRestartSession('o1'))
     qc.setQueryData(qk.assignments('o1'), [])
     tick.mutate({ position: 0, setNumber: 1, input: {} }); await pass(1)
-    const started = restart.mutateAsync('s1')
+    const started = restart.mutateAsync({ sessionId: 's1', wanted: () => true })
     await pass(100)
     expect((await started).id).toBe('s2')
     expect(sent).toEqual(['PUT /rows/0/sets/1', 'POST /restart'])
     expect(qc.getQueryData(qk.session('o1', 's1'))).toBeUndefined()
     expect(qc.getQueryData<Session>(qk.session('o1', 's2'))!.logs).toEqual([])
     expect(qc.getQueryState(qk.assignments('o1'))?.isInvalidated).toBe(true)
+  })
+
+  it.each([
+    ['"Starta om passet"', () => hook(() => useRestartSession('o1'))],
+    ['"Släng passet"', () => hook(() => useDiscardSession('o1'))],
+  ])('%s taken back while the ticks before it are still on their way is never sent', async (_name, use) => {
+    latency = (path) => (path.includes('/sets/') ? 3000 : 10)
+    const tick = hook(() => useLogSet('o1', 's1'))
+    const throwAway = use()
+    let wanted = true
+    tick.mutate({ position: 0, setNumber: 1, input: {} }); await pass(1)
+    const ended = throwAway.mutateAsync({ sessionId: 's1', wanted: () => wanted }).then(() => 'gone', () => 'taken back')
+    await pass(500)
+    wanted = false
+    tick.mutate({ position: 0, setNumber: 2, input: {} })
+    await pass(10_000)
+    expect(await ended).toBe('taken back')
+    expect(sent).toEqual(['PUT /rows/0/sets/1', 'PUT /rows/0/sets/2'])
+    expect(shown()).toEqual(['0:1', '0:2'])
   })
 })

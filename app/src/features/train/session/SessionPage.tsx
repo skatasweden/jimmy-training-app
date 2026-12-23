@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { onlineManager } from '@tanstack/react-query'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
@@ -29,7 +30,7 @@ import { DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/sof
 import { ExerciseCard } from './ExerciseCard'
 import { ExerciseDetail } from './ExerciseDetail'
 import { FinishSheet, finishInput, type FinishDraft } from './FinishSheet'
-import type { SetSlot } from './SetFields'
+import { editKey, readValues, type SetSlot, type SetValues } from './SetFields'
 import { SupersetCard, type LoggedSet } from './SupersetCard'
 import { WodCard } from './WodCard'
 import { WodDock, WodScreen, type WodActions } from './WodClockView'
@@ -130,6 +131,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const discard = useDiscardSession(orgId)
   const restart = useRestartSession(orgId)
   const [picked, setPicked] = useState<string | null>(null)
+  /** What is typed for a set and not logged yet, by editKey: the cards show it, and the clock logs it when it starts or ends the set by itself. */
+  const [typed, setTyped] = useState<Record<string, SetValues>>({})
   const [extras, setExtras] = useStored<Extras>('extras', s.id, readExtras)
   /** What is written in the finish sheet so far. */
   const [draft, setDraft] = useStored<FinishDraft>('finish', s.id, (kept) => kept)
@@ -142,6 +145,13 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const cards = useRef<Record<number, HTMLLIElement | null>>({})
   const guard = useMemo(() => createTapGuard(), [])
+  /**
+   * "Släng passet" or "Starta om passet" was said yes to and waits for the sets still being sent. Until
+   * it goes out itself, "Avbryt" takes it back, and so does closing its sheet or leaving the page.
+   */
+  const throwing = useRef<symbol | null>(null)
+  const keep = () => { throwing.current = null }
+  useEffect(() => keep, [overlay])
 
   useEffect(() => {
     if (!toast) return
@@ -216,6 +226,13 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
   const slotsOf = (row: SnapshotRow): SetSlot[] =>
     [...(row.prescription.sets ?? []).map((_, i) => i + 1), ...added.filter((a) => a.position === row.position).map((a) => a.set_number)].map((n) => slotOf(row, n))
+  /** What is typed for a set right now; null = nobody has touched its steppers. */
+  const typedOf = (step: CoachStep): ActualSetInput | null => {
+    const row = rowAt(step.position)
+    const slot = row && slotOf(row, step.set_number)
+    const values = slot && typed[editKey(row, slot, variant)]
+    return values ? readValues(row, slot, values) : null
+  }
   /** What was done the last time — in this very row, when the exercise is in the workout twice. */
   const previousOf = (row: SnapshotRow): PreviousSets | null => {
     const last = s.previous?.[row.exercise_id]
@@ -282,12 +299,14 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
 
   /**
-   * What a set run on the clock is logged with: the time worked and what was on the steppers when it
-   * was started. One the clock started by itself had no steppers: the kilos are the ones its editor
-   * would show (the set before it, when that asked for the same), never the reps — nobody counted.
+   * What a set run on the clock is logged with: the time worked and what is on its steppers — typed
+   * while it ran or before, else what was there when it was started. One nobody has touched, started
+   * by the clock itself: the kilos are the ones its editor shows (the set before it, when that asked
+   * for the same), never the reps — nobody counted.
    */
   function workInput(step: CoachStep, worked: number, values: ActualSetInput | null): SetLogInput {
-    if (values) return { ...values, time_s: worked }
+    const said = typedOf(step) ?? values
+    if (said) return { ...said, time_s: worked }
     const row = rowAt(step.position)
     if (!row || !setFields(row, step.set).includes('weight_kg')) return { time_s: worked }
     const kg = startingValues(row, step.set_number, s.logs, step.guide?.kg ?? null, variant).weight_kg
@@ -326,7 +345,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   /** The clock starts the next set by itself. What is being written for a set that is done stays in hand, with the clock small beside it. */
   function startNext(next: CoachStep) {
     const writing = picked !== null && isDone(picked) ? picked : null
-    startWork(next, next.work_s ?? 0)
+    const said = typedOf(next)
+    startWork(next, said?.time_s || (next.work_s ?? 0), said ?? undefined)
     if (writing) { setPicked(writing); setExpanded(false) }
   }
 
@@ -379,6 +399,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     // a set that was already done is only corrected: no clock is touched
     const { slot, values } = sets[0]
     write(slot.position, slot.setNumber, values)
+    setTyped(({ [editKey(rowAt(slot.position)!, slot, variant)]: _saved, ...others }) => others)
     const at = uncounted.findIndex((st) => keyOf(st) === slot.key)
     const more = at === -1 ? undefined : uncounted[at + 1] // its number is written: the next one that lacks its own
     setPicked(more ? keyOf(more) : null)
@@ -414,11 +435,11 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     if (gone.length > 0) afterSkip(gone)
   })
 
-  /** One more set of an exercise — of every exercise of a superset: one more round. */
+  /** One more set of an exercise — of every exercise of a superset: one more round. It waits for its turn: in hand at once only when nothing is left before it. */
   function onAddSet(...to: SnapshotRow[]) {
     const next = to.map((row) => ({ position: row.position, n: Math.max(0, ...slotsOf(row).map((x) => x.setNumber)) + 1 }))
     setExtras((e) => ({ ...e, ...Object.fromEntries(next.map(({ position, n }) => [position, [...(e[position] ?? []), n]])) }))
-    setPicked(setKey(next[0].position, next[0].n))
+    if (!plan.some((st) => isOpen(st) && to.some((r) => r.position === st.position))) setPicked(setKey(next[0].position, next[0].n))
   }
 
   // ── where the person is, and the ways out ────────────────────────────────────────────────
@@ -633,6 +654,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
   async function onComplete(input: ReturnType<typeof finishInput>) {
     setError(null)
+    keep()
     // the set that was running goes first, with the time done; the session is finished after it
     settleWork()
     clock.stop()
@@ -658,28 +680,42 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     navigate(href('/train'))
   }
 
+  /**
+   * Yes to throwing the session away: answers whether that yes still holds. null = refused, there is no
+   * signal — it would go out by itself long after, over everything done since.
+   */
+  function startThrowing(): (() => boolean) | null {
+    setError(null)
+    if (!onlineManager.isOnline()) { setOverlay(null); setError(t('common:error.network')); return null }
+    const yes = Symbol('yes')
+    throwing.current = yes
+    return () => throwing.current === yes
+  }
+
   /** "Släng passet" (asked first): abandoned and deleted — it can be restored from history. */
   async function onDiscard() {
-    setError(null)
+    const wanted = startThrowing()
+    if (!wanted) return
     try {
-      await discard.mutateAsync(s.id)
+      await discard.mutateAsync({ sessionId: s.id, wanted })
       clock.stop()
       forgetSession(s.id)
       navigate(href('/train'))
-    } catch { setOverlay(null); setError(t('sessions:errors.generic')) }
+    } catch { if (wanted()) { setOverlay(null); setError(t('sessions:errors.generic')) } }
   }
 
   /** "Starta om passet" (asked first): this session is thrown away and the same workout starts again. */
   async function onRestart() {
-    setError(null)
+    const wanted = startThrowing()
+    if (!wanted) return
     clock.pause()
     wod.pause()
     try {
-      const fresh = await restart.mutateAsync(s.id)
+      const fresh = await restart.mutateAsync({ sessionId: s.id, wanted })
       clock.stop()
       forgetSession(s.id)
       navigate(href(`/train/session/${fresh.id}`), { replace: true })
-    } catch { setOverlay(null); setError(t('sessions:errors.generic')) }
+    } catch { if (wanted()) { setOverlay(null); setError(t('sessions:errors.generic')) } }
   }
 
   function toggleSound() {
@@ -690,6 +726,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   }
 
   const onPick = (key: string) => setPicked(key === activeKey && picked ? null : key)
+  const onType = (key: string, values: SetValues) => setTyped((all) => ({ ...all, [key]: values }))
 
   // What the clock is about right now.
   const anchor = cs.mode === 'idle' ? null : stepAt(cs.step)
@@ -711,7 +748,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       rounds: wodOf(of) ? 0 : roundsOf(plan, of),
       nextRound: go.length > 0 ? {
         names: go.map((st) => exName(st.exercise)).join(' + '),
-        asks: go.map((st) => `${exName(st.exercise)} ${comingText(rowAt(st.position)!, st, s.logs, variant, t)}`).join(' + '),
+        asks: go.map((st) => ({ key: keyOf(st), name: exName(st.exercise), ask: comingText(rowAt(st.position)!, st, s.logs, variant, t) })),
       } : null,
       afterLabel: cs.mode === 'work' ? labelFor(after) : null,
       block: wodOf(of) ? [] : plan.filter((st) => sameBlock(st, of)).map((st) => ({ step: st, done: isLogged(st), current: st === of })),
@@ -784,7 +821,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           ) : cardRows.length > 1 ? (
               <SupersetCard
                 key={`superset-${cardRows[0].position}`} cardRef={(el) => { for (const r of cardRows) cards.current[r.position] = el }}
-                number={i + 1} rows={cardRows} logs={s.logs} previousOf={previousOf} activeKey={activeKey} open={activePosition !== null && blocks[i].includes(activePosition)}
+                number={i + 1} rows={cardRows} logs={s.logs} typed={typed} onType={onType} previousOf={previousOf} activeKey={activeKey} open={activePosition !== null && blocks[i].includes(activePosition)}
+                moreAfter={plan.some((st) => isOpen(st) && !blocks[i].includes(st.position))}
                 slots={plan.filter((st) => blocks[i].includes(st.position)).map((step) => ({ ...slotOf(rowAt(step.position)!, step.set_number), step }))}
                 clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => setExpanded(true)}
                 onPick={onPick} onLog={onLog} onSkip={onSkip}
@@ -796,7 +834,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           ) : cardRows.map((row) => (
               <ExerciseCard
                 key={row.position} cardRef={(el) => { cards.current[row.position] = el }}
-                number={i + 1} row={row} slots={slotsOf(row)} rests={rests.get(row.position) ?? []} logs={s.logs} previous={previousOf(row)} activeKey={activeKey} open={activePosition === row.position}
+                number={i + 1} row={row} slots={slotsOf(row)} moreAfter={plan.some((st) => isOpen(st) && st.position !== row.position)} rests={rests.get(row.position) ?? []} logs={s.logs} typed={typed} onType={onType} previous={previousOf(row)} activeKey={activeKey} open={activePosition === row.position}
                 clockStep={cs.mode === 'work' ? cs.step : null} onShowClock={() => setExpanded(true)}
                 onPick={onPick} onLog={(slot, values) => onLog([{ slot, values }])} onSkip={(slot) => onSkip([slot])}
                 onUnlog={(slot) => write(slot.position, slot.setNumber, null)}
@@ -846,7 +884,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
           orgId={orgId} session={s} allDone={allDone} pending={complete.isPending} discarding={discard.isPending} error={error}
           draft={draft} onDraft={(change) => setDraft((d) => ({ ...d, ...change }))}
           uncounted={uncounted.length} onCount={() => { setOverlay(null); setPicked(keyOf(uncounted[0])) }}
-          onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} onLater={onLater} onDiscard={() => void onDiscard()}
+          onClose={() => setOverlay(null)} onComplete={(input) => void onComplete(input)} onLater={onLater} onDiscard={() => void onDiscard()} onKeep={keep}
         />
       ) : null}
       {overlay?.kind === 'result' ? (() => {
@@ -865,8 +903,9 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       {overlay?.kind === 'stale' ? (
         <StaleSheet
           session={s} locale={i18n.language} pending={complete.isPending || discard.isPending}
-          onSave={() => void onComplete(finishInput(s, draft))}
-          onResume={() => setOverlay(null)} onDiscard={() => void onDiscard()}
+          // a block's time that was never saved is asked for first, on the way to the finish sheet
+          onSave={() => { if (formatted.some((b) => wod.runOf(b.group) && !resultOf(b))) openFinish(); else void onComplete(finishInput(s, draft)) }}
+          onResume={() => setOverlay(null)} onDiscard={() => void onDiscard()} onKeep={keep}
         />
       ) : null}
       {overlay?.kind === 'technique' ? (
@@ -946,7 +985,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
  * it stands — dated by its last set, not today (the server does the dating) — go on now, or throw
  * it away (asked once more).
  */
-function StaleSheet({ session: s, locale, pending, onSave, onResume, onDiscard }: { session: Session; locale: string; pending: boolean; onSave: () => void; onResume: () => void; onDiscard: () => void }) {
+function StaleSheet({ session: s, locale, pending, onSave, onResume, onDiscard, onKeep }: { session: Session; locale: string; pending: boolean; onSave: () => void; onResume: () => void; onDiscard: () => void; onKeep: () => void }) {
   const { t } = useTranslation(['sessions', 'common'])
   const [confirm, setConfirm] = useState(false)
   const day = (ms: number) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(ms))
@@ -963,7 +1002,7 @@ function StaleSheet({ session: s, locale, pending, onSave, onResume, onDiscard }
           <div className="rounded-control bg-danger/10 p-4">
             <p className="text-[0.95rem] text-ink">{t('sessions:player.discardConfirm')}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirm(false)} className={QUIET_SMALL}>{t('common:actions.cancel')}</button>
+              <button type="button" onClick={() => { onKeep(); setConfirm(false) }} className={QUIET_SMALL}>{t('common:actions.cancel')}</button>
               <button type="button" onClick={onDiscard} disabled={pending} className={DANGER_SMALL}>{t('sessions:player.discardYes')}</button>
             </div>
           </div>

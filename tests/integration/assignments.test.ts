@@ -290,6 +290,26 @@ describe('assignments', () => {
     for (const id of [a.id, b.id]) expect((await post(`/api/assignments/${orgId}/${id}/cancel`, coach.token)).status).toBe(200)
   })
 
+  it('a weekly program paused when the week\'s sessions are done goes on in the week it is resumed: neither a rest day nor a bonus counts', async () => {
+    const id = async (r: Response) => ((await r.json()) as { id: string }).id
+    const program = await id(await post(`/api/programs/${orgId}`, coach.token, {
+      name: 'Klar vecka', schedule_mode: 'weekly', length_weeks: 2, days: [
+        { workout_id: passB, week_number: 1, weekday: 1 }, { workout_id: passB, week_number: 1, weekday: 6, is_optional: true }, { workout_id: null, label: 'Vila', week_number: 1, weekday: 7 },
+        { workout_id: passB, week_number: 2, weekday: 1 },
+      ],
+    }))
+    const a = (await (await post(`/api/assignments/${orgId}/self?date=2026-12-07`, coach.token, { program_id: program, start_date: '2026-12-07' })).json()) as Dto
+    expect((await post(`/api/assignments/${orgId}/${a.id}/plan/items/${a.plan!.next!.id}/done`, coach.token)).status).toBe(200)
+    const pausedFriday = async (resumed: string) => {
+      expect((await post(`/api/assignments/${orgId}/${a.id}/pause`, coach.token)).status).toBe(200)
+      expect((await admin.from('program_assignments').update({ paused_at: '2026-12-11T18:00:00Z' }).eq('id', a.id)).error).toBeNull()
+      return (await (await post(`/api/assignments/${orgId}/${a.id}/resume?date=${resumed}`, coach.token)).json()) as Dto & { plan: { next_date: string | null } }
+    }
+    expect(await pausedFriday('2026-12-14')).toMatchObject({ start_date: '2026-12-07', plan: { phase: 'active', next_date: '2026-12-14' } })
+    expect(await pausedFriday('2026-12-21')).toMatchObject({ start_date: '2026-12-14', plan: { phase: 'active', next_date: '2026-12-21' } })
+    expect((await post(`/api/assignments/${orgId}/${a.id}/cancel`, coach.token)).status).toBe(200)
+  })
+
   it('a pause is a pause: resuming a weekly program moves what is left, moved days too, by the whole weeks away; what was late stays as late', async () => {
     const start = async () => (await (await post(`/api/assignments/${orgId}/self?date=2026-12-07`, coach.token, { program_id: weeklyProgram, start_date: '2026-12-07' })).json()) as Dto
     const dates = async (id: string) => ((await admin.from('assignment_plan_items').select('scheduled_date').eq('assignment_id', id).order('position')).data ?? []).map((i) => i.scheduled_date as string)

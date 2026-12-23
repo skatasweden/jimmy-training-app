@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BLOCK_FORMATS, BLOCK_LIMITS, WORKOUT_LIMITS, type BlockFormat, type WorkoutBlock, type WorkoutBlocks } from '@/hooks/useWorkouts'
 import { Field } from '@/components/ui/Field'
@@ -12,7 +12,7 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 import { formatNumber } from '@/lib/number'
 import { prescriptionFromDraft, withSetCount, type RowDraft } from '@/lib/prescription'
 import { parseNum } from '@/lib/session'
-import { withoutRest, withStartRests } from '@/lib/superset'
+import { withOwnSets, withoutRest, withRestsOf, withRounds, withStartRests } from '@/lib/superset'
 import { blockLetter, formatLine } from '@/lib/wod'
 import { SectionHead } from '../ui'
 
@@ -39,6 +39,8 @@ export function BlockFormats({ drafts, blocks, onChange }: {
   onChange: (blocks: WorkoutBlocks, drafts?: RowDraft[]) => void
 }) {
   const { t } = useTranslation(['workouts'])
+  /** The rows of a block as they were when they got their clock, by letter: "Vanliga set" gives their rests back. */
+  const before = useRef<Record<string, RowDraft[]>>({})
   if (drafts.length === 0) return null
   const letters = [...new Set(drafts.map((d) => blockLetter(d.superset_group)).filter((l): l is string => !!l))]
 
@@ -50,13 +52,18 @@ export function BlockFormats({ drafts, blocks, onChange }: {
           <p className="text-[0.95rem] leading-[1.6] text-muted">{t('wod.builder.hint')}</p>
           <button
             type="button" className={`${QUIET} mt-4 w-full`} data-testid="block-make"
-            onClick={() => onChange({ ...blocks, A: { format: 'for_time' } }, drafts.map((d) => ({ ...withoutRest(d), superset_group: 'A' })))}
+            onClick={() => {
+              before.current.A = drafts
+              onChange({ ...blocks, A: { format: 'for_time' } }, drafts.map((d) => ({ ...withoutRest(d), superset_group: 'A' })))
+            }}
           >
             <ClockIcon size={18} />{t('wod.builder.make')}
           </button>
         </SoftCard>
       ) : letters.map((letter) => (
-        <BlockCard key={letter} letter={letter} drafts={drafts} block={blocks[letter] ?? null} onChange={(next, rows) => {
+        <BlockCard key={letter} letter={letter} drafts={drafts} block={blocks[letter] ?? null} before={before.current[letter] ?? []} onChange={(next, rows) => {
+          if (!next) delete before.current[letter]
+          else if (!blocks[letter]) before.current[letter] = drafts.filter((d) => blockLetter(d.superset_group) === letter)
           const { [letter]: _old, ...others } = blocks
           onChange(next ? { ...others, [letter]: next } : others, rows)
         }} />
@@ -65,7 +72,7 @@ export function BlockFormats({ drafts, blocks, onChange }: {
   )
 }
 
-function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts: RowDraft[]; block: WorkoutBlock | null; onChange: (block: WorkoutBlock | null, drafts?: RowDraft[]) => void }) {
+function BlockCard({ letter, drafts, block, before, onChange }: { letter: string; drafts: RowDraft[]; block: WorkoutBlock | null; before: RowDraft[]; onChange: (block: WorkoutBlock | null, drafts?: RowDraft[]) => void }) {
   const exName = useExerciseName()
   const { t } = useTranslation(['workouts'])
   const mine = drafts.filter((d) => blockLetter(d.superset_group) === letter)
@@ -77,22 +84,28 @@ function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts
   // an EMOM has no buy-in or finisher: the server refuses one with a row that is done once
   const choices = mine.some((d) => d.once) ? CHOICES.filter((c) => c !== 'emom') : CHOICES
 
-  const withSets = (n: number, rows = drafts) => rows.map((d) => (everyRound.some((r) => r.key === d.key) ? withSetCount(d, n) : d))
+  const withSets = (n: number) => drafts.map((d) => (everyRound.some((r) => r.key === d.key) ? withSetCount(d, n) : d))
   const withMine = (rows: RowDraft[]) => drafts.map((d) => rows.find((r) => r.key === d.key) ?? d)
   function pick(choice: Choice) {
+    // "Lägg en klocka runt övningen", and then not: the letter goes
+    if (choice === 'none' && !block && mine.length === 1) return onChange(null, withMine([{ ...mine[0], superset_group: '' }]))
     if (choice === (block?.format ?? 'none')) return
+    const rows = block?.format === 'amrap' ? mine.map(withOwnSets) : mine
     if (choice === 'none') {
-      // the clock decided the rest: without it the rows need rests of their own to start from
+      // the clock decided the rest: without it the rows have the rests they had before it, unless the
+      // block got one of its own or other exercises — then they need rests to start from
       const between = block && block.format !== 'amrap' ? block.rest_s : undefined
-      const rested = between ? withStartRests(mine.map(withoutRest), String(between)) : withStartRests(mine)
+      const same = !between && before.length === rows.length && before.every((b, i) => b.key === rows[i].key)
+      const rested = same
+        ? rows.map((d, i) => ({ ...withRestsOf(d, before[i]), superset_group: before[i].superset_group }))
+        : between ? withStartRests(rows.map(withoutRest), String(between)) : withStartRests(rows)
       onChange(null, withMine(rested.length > 1 ? rested : rested.map((d) => ({ ...d, superset_group: '' }))))
       return
     }
     // what is not about the clock follows along to the new format
     const kept = { ...(block?.goal ? { goal: block.goal } : {}), ...(block?.goal_translations ? { goal_translations: block.goal_translations } : {}), ...(block?.effort_percent ? { effort_percent: block.effort_percent } : {}), ...(block?.versions ? { versions: block.versions } : {}) }
-    const rows = withMine(mine.map(withoutRest)) // a rest on a row is never played inside a clock
-    // an AMRAP's rows are ONE round — the same set three times over would only be three rounds in a row
-    onChange({ format: choice, ...START[choice], ...kept }, choice === 'amrap' && editable ? withSets(1, rows) : rows)
+    // a rest on a row is never played inside a clock, and an AMRAP's rows are ONE round — the same set three times over would only be three rounds in a row
+    onChange({ format: choice, ...START[choice], ...kept }, withMine(rows.map(withoutRest).map((d) => (choice === 'amrap' ? withRounds(d, editable ? 1 : d.set_count) : d))))
   }
   function set(patch: Partial<WorkoutBlock>) {
     if (!block) return

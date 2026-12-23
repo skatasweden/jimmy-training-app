@@ -77,7 +77,7 @@
     "load": "Load",
     "loadText": "Text",
     "loadValue": "Value",
-    "mixedNote": "This row has sets of different kinds (a different target or load per set), so they cannot be changed here. They are saved exactly as they are. You can change the rest.",
+    "mixedNote": "This row has sets of different kinds (a different target or load per set), so they cannot be changed here. They are saved exactly as they are.",
     "mixedRewrite": "Start the row over from the first set",
     "moveDown": "Move down",
     "moveUp": "Move up",

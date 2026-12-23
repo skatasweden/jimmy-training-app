@@ -16,7 +16,7 @@ import { guidesOfRow } from '../coach/guide.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { isEmptyExtraSet, logForSet, logsForVerdict, type GuideKg, type SetLogWrite } from './derive.js'
 import { readSession, readSessionRow } from './read.js'
-import type { Snapshot, SnapshotRow } from './snapshot.js'
+import { readSnapshot, withoutKilos, type Snapshot, type SnapshotRow } from './snapshot.js'
 import { LOG_COLUMNS, sessionSnapshot, toLogDto, type SessionDto, type SetLogRecord } from './shared.js'
 import { normalizeSetInput, normalizeVerdict, SET_FIELDS, VERDICT_FIELDS } from './validate.js'
 
@@ -97,14 +97,20 @@ export async function logSet(supabase: SupabaseClient, orgId: string, sessionId:
   if (!row) return { ok: false, status: 404, error: 'not_found' }
   if (row.status !== 'in_progress') return { ok: false, status: 409, error: 'not_in_progress' }
   const snapshot = sessionSnapshot(row)
-  const snapshotRow = snapshot.rows.find((r) => r.position === position)
+  let snapshotRow = snapshot.rows.find((r) => r.position === position)
   if (!snapshotRow) return { ok: false, status: 404, error: 'not_found' }
 
   let log: SetLogWrite | null = null
   if (input) {
-    // The row's other logs are read only for the guide (a percent_top_set follows the top set as lifted).
+    // The row's logs: for the guide (a percent_top_set follows the top set as lifted), and for the
+    // exercise this set was done in — a swap before or after it does not move it to another one.
     const existing = await readRowLogs(supabase, sessionId, position)
     if (!existing) return { ok: false, status: 500, error: 'update_failed' }
+    const was = existing.find((l) => l.set_number === setNumber && l.outcome !== 'skipped')
+    if (was && was.exercise_id !== snapshotRow.exercise_id) {
+      const planned = readSnapshot(row.prescription_snapshot).rows.find((r) => r.position === position)
+      snapshotRow = planned?.exercise_id === was.exercise_id ? planned : { ...snapshotRow, exercise_id: was.exercise_id, prescription: withoutKilos(snapshotRow.prescription) }
+    }
     const guideKg = guideKgOf(snapshot, snapshotRow, existing)
     log = logForSet(snapshotRow, setNumber, input, guideKg)
     if (isEmptyExtraSet(log)) return { ok: false, status: 400, error: 'invalid_sets' }

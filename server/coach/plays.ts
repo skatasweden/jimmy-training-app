@@ -51,15 +51,16 @@ function rests(at: ReadonlyArray<{ no: number; rest: number | null }>, word: 'ro
 
 const count = (n: number, word: 'round' | 'set') => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** `once` = the rows of a formatted block done before the rounds or after them (prescription.once). */
+/** `once` = the rows done before the rounds or after them (prescription.once). It counts only in a block with a format, as in the steps. */
 export function playsOf(blocks: readonly CoachBlock[], steps: readonly CoachStep[], once: ReadonlyMap<number, 'start' | 'end'>): CoachPlay[] {
   return blocks.flatMap((block) => {
     const mine = block.steps.map((i) => steps[i])
     const rows = [...new Set(mine.map((s) => s.position))].map((position) => mine.filter((s) => s.position === position))
     if (rows.length === 0) return []
-    const rounds = Math.max(0, ...rows.filter((r) => !once.has(r[0].position)).map((r) => r.length))
+    const onceOf = (row: CoachStep[]) => (block.format ? once.get(row[0].position) : undefined)
+    const rounds = Math.max(0, ...rows.filter((r) => !onceOf(r)).map((r) => r.length))
     const part = (row: CoachStep[]): string => {
-      const when = once.get(row[0].position)
+      const when = onceOf(row)
       const only = when ? ` (once, ${when === 'start' ? 'first' : 'last'})` : row.length < rounds ? ` (${row.length === 1 ? 'round 1' : `rounds 1–${row.length}`})` : ''
       return `${amounts(row)} ${row[0].exercise.name || `row ${row[0].position}`}${only}`
     }

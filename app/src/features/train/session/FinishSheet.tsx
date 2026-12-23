@@ -39,7 +39,7 @@ export function finishInput(s: Session, draft: FinishDraft, published?: string |
   }
 }
 
-export function FinishSheet({ orgId, session: s, allDone, pending, error, draft, onDraft, uncounted, onCount, onClose, onComplete, onLater, onDiscard, discarding = false }: {
+export function FinishSheet({ orgId, session: s, allDone, pending, error, draft, onDraft, uncounted, onCount, onClose, onComplete, onLater, onDiscard, onKeep, discarding = false }: {
   orgId: string
   session: Session
   allDone: boolean
@@ -55,6 +55,8 @@ export function FinishSheet({ orgId, session: s, allDone, pending, error, draft,
   onComplete: (input: ReturnType<typeof finishInput>) => void
   onLater: () => void
   onDiscard: () => void
+  /** "Avbryt" on the question: a discard that has not gone out yet is taken back. */
+  onKeep: () => void
   discarding?: boolean
 }) {
   const { t, i18n } = useTranslation(['sessions', 'workouts', 'common'])
@@ -154,7 +156,7 @@ export function FinishSheet({ orgId, session: s, allDone, pending, error, draft,
               <p className="text-[0.95rem] text-ink">{t('sessions:player.discardConfirm')}</p>
               {(s.media?.length ?? 0) > 0 ? <p className="mt-1 text-[0.95rem] text-ink" data-testid="abandon-media-note">{t('sessions:actions.abandonMedia')}</p> : null}
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setConfirmDiscard(false)} className={QUIET_SMALL}>{t('common:actions.cancel')}</button>
+                <button type="button" onClick={() => { onKeep(); setConfirmDiscard(false) }} className={QUIET_SMALL}>{t('common:actions.cancel')}</button>
                 <button type="button" onClick={onDiscard} disabled={discarding} className={DANGER_SMALL}>{t('sessions:player.discardYes')}</button>
               </div>
             </div>

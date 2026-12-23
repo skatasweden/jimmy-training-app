@@ -1,4 +1,5 @@
 import { refreshContentNames } from '@/hooks/useContentName'
+import { useFocusRefetch } from '@/hooks/useFocusRefetch'
 import type { TextTranslations, Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
@@ -207,13 +208,15 @@ export function useWorkouts(orgId: string | undefined, filters: WorkoutFilters =
 
 /** `fresh`: ask the server every time the page opens or is shown again, however new the answer is — the editor, which must not build on rows an AI has just replaced. */
 export function useWorkout(orgId: string | undefined, workoutId: string | undefined, opts: { fresh?: boolean } = {}) {
-  return useQuery({
+  const query = useQuery({
     queryKey: qk.workout(orgId ?? '', workoutId ?? ''),
     queryFn: () => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}`),
     enabled: !!orgId && !!workoutId,
     retry: false,
     ...(opts.fresh ? { staleTime: 0 } : {}),
   })
+  useFocusRefetch(query.refetch, !!opts.fresh && !!orgId && !!workoutId)
+  return query
 }
 
 export function useCreateWorkout(orgId: string) {

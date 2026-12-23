@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/locales'
 import type { Prescription, SetTarget, WorkoutBlocks, WorkoutRow } from '@/hooks/useWorkouts'
 import { buildCoachScript, type CoachRow } from '../../../server/coach/script'
-import { draftFromRow, prescriptionFromDraft, type RowDraft } from './prescription'
+import { draftFromRow, prescriptionFromDraft, withSetCount, type RowDraft } from './prescription'
 import { canMove, joinRows, moveRow, playedRests, removeRow, reorderRows, splitRows, supersetWords } from './superset'
 
 const t = ((k: string, o?: Record<string, unknown>) => i18n.t(k, o as never)) as never as (k: string, o?: Record<string, unknown>) => string
@@ -110,8 +110,48 @@ describe('building a superset', () => {
   it('split: both halves rest as the round did; one row alone is an ordinary exercise again', () => {
     expect(seen(splitRows(drafts([['front', 'A', 0], ['back', 'A', 120]]), 0))).toEqual([['front', null, 120], ['back', null, 120]])
     expect(seen(splitRows(drafts([['a', 'A', 0], ['b', 'A', 15], ['c', 'A', 20], ['d', 'A', 90]]), 1))).toEqual([['a', 'A', 0], ['b', 'A', 90], ['c', 'B', 20], ['d', 'B', 90]])
-    // out of a block with a clock: the first half keeps it, the others get rests to start from
-    expect(seen(splitRows(drafts([['a', 'A', null], ['b', 'A', null], ['c', 'A', null]]), 0, { A: { format: 'emom', every_s: 60 } }))).toEqual([['a', 'A', null], ['b', 'B', 0], ['c', 'B', 60]])
+    // out of a block with a clock: the larger half keeps it, the others get rests to start from
+    const emom: WorkoutBlocks = { A: { format: 'emom', every_s: 60 } }
+    expect(seen(splitRows(drafts([['a', 'A', null], ['b', 'A', null], ['c', 'A', null]]), 0, emom))).toEqual([['a', null, 60], ['b', 'A', null], ['c', 'A', null]])
+    expect(seen(splitRows(drafts([['a', 'A', null], ['b', 'A', null], ['c', 'A', null], ['d', 'A', null]]), 1, emom))).toEqual([['a', 'A', null], ['b', 'A', null], ['c', 'B', 0], ['d', 'B', 60]])
+  })
+
+  const setsIn = (list: RowDraft[]) => list.map((d) => [d.key, d.superset_group || null, prescriptionFromDraft(d).sets.length])
+  const amrap: WorkoutBlocks = { A: { format: 'amrap', duration_s: 720 } }
+
+  it('split: the clock stays with what is done in rounds, never with only a buy-in or a finisher', () => {
+    const forTime: WorkoutBlocks = { A: { format: 'for_time' } }
+    const once = (list: RowDraft[], key: string, when: 'start' | 'end') => list.map((d) => (d.key === key ? { ...d, once: when } : d))
+    const buyIn = once(drafts([['run', 'A', null, 1], ['row', 'A', null, 1], ['thruster', 'A', null]]), 'run', 'start')
+    expect(setsIn(splitRows(buyIn, 0, forTime))).toEqual([['run', null, 1], ['row', 'A', 1], ['thruster', 'A', 3]])
+    expect(setsIn(splitRows(once(buyIn, 'row', 'start'), 1, forTime))).toEqual([['run', 'B', 1], ['row', 'B', 1], ['thruster', 'A', 3]])
+    const finisher = once(drafts([['thruster', 'A', null], ['row', 'A', null, 1], ['run', 'A', null, 1]]), 'run', 'end')
+    expect(setsIn(splitRows(once(finisher, 'row', 'end'), 0, forTime))).toEqual([['thruster', 'A', 3], ['row', 'B', 1], ['run', 'B', 1]])
+  })
+
+  it('an exercise that comes into a block with a clock is in every round of it: one set in an AMRAP, the rounds of the others otherwise', () => {
+    expect(setsIn(joinRows(drafts([['hopp', 'A', null, 1], ['armh', 'A', null, 1], ['burpees', null, 60]]), 1, amrap))).toEqual([['hopp', 'A', 1], ['armh', 'A', 1], ['burpees', 'A', 1]])
+    expect(setsIn(joinRows(drafts([['thruster', 'A', null, 5], ['burpees', null, 60]]), 0, { A: { format: 'for_time' } }))).toEqual([['thruster', 'A', 5], ['burpees', 'A', 5]])
+    // dragged in; and out of a clock into an ordinary superset
+    const list = drafts([['hopp', 'A', null, 1], ['armh', 'A', null, 1], ['burpees', null, 60], ['front', 'B', 0], ['back', 'B', 90]])
+    const inside = reorderRows(list, ['hopp', 'burpees', 'armh', 'front', 'back'], 'burpees', amrap)
+    expect(setsIn(inside).slice(0, 3)).toEqual([['hopp', 'A', 1], ['burpees', 'A', 1], ['armh', 'A', 1]])
+    expect(seen(inside)[1]).toEqual(['burpees', 'A', null])
+    expect(setsIn(reorderRows(inside, ['hopp', 'armh', 'front', 'burpees', 'back'], 'burpees', amrap))).toEqual([['hopp', 'A', 1], ['armh', 'A', 1], ['front', 'B', 3], ['burpees', 'B', 3], ['back', 'B', 3]])
+    // sets that differ are the writer's own: they are left as they are
+    const varied = drafts([['hopp', 'A', null, 1], ['burpees', null, 60]]).map((d) => (d.key === 'burpees' ? { ...d, uniform: false } : d))
+    expect(setsIn(joinRows(varied, 0, amrap))).toEqual([['hopp', 'A', 1], ['burpees', 'A', 3]])
+  })
+
+  it('a join into an AMRAP is taken back with one tap: the clock stays where it was, and the exercise has its own number of sets again', () => {
+    const list = drafts([['knaboj', null, 120], ['burpees', 'A', null, 1], ['pullups', 'A', null, 1]])
+    const back = (l: RowDraft[]) => setsIn(splitRows(joinRows(l, 0, amrap), 0, amrap))
+    expect(back(list)).toEqual([['knaboj', null, 3], ['burpees', 'A', 1], ['pullups', 'A', 1]])
+    // two sets, though the draft still remembers a third
+    expect(back(list.map((d, i) => (i === 0 ? withSetCount(d, 2) : d)))[0]).toEqual(['knaboj', null, 2])
+    // dragged out instead
+    const joined = joinRows([...list, ...drafts([['bench', null, 60]])], 0, amrap)
+    expect(setsIn(reorderRows(joined, ['burpees', 'pullups', 'bench', 'knaboj'], 'knaboj', amrap))).toEqual([['burpees', 'A', 1], ['pullups', 'A', 1], ['bench', null, 3], ['knaboj', null, 3]])
   })
 
   it('moving an exercise inside its superset leaves the rests where they are', () => {

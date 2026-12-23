@@ -3,7 +3,7 @@ import { buildCoachScript, ESTIMATE, type CoachRow } from '../../server/coach/sc
 import { logsOfResult, normalizeBlockResult, unitsOf } from '../../server/session/block-result'
 import type { BlockResult } from '../../server/session/block-result-shape'
 import { actualsFromPrescribed, deviatesFromPlan, logForSet, targetOfVariant } from '../../server/session/derive'
-import { buildSnapshot, readSnapshot, type SnapshotRow } from '../../server/session/snapshot'
+import { applySwaps, buildSnapshot, readSnapshot, type SnapshotRow } from '../../server/session/snapshot'
 import { keepLiveBlocks, normalizeBlocks, readBlocks, type WorkoutBlock } from '../../server/workout/blocks'
 import { normalizePrescription, type Prescription, type SetTarget } from '../../server/workout/prescription'
 
@@ -159,6 +159,15 @@ describe('coach script: rest written on the rows of a block with a clock', () =>
     expect(s.warnings[0].message).toContain('for_time')
     expect(codes(play(rows({}, times(3, { ...reps(5), rest_s: 90 })), { format: 'amrap', duration_s: 720 }))).toEqual([['rest_ignored', 1]])
   })
+  it('whichever row it is on: once per block, on the first row that has one', () => {
+    const run = rx(2, 'Löpning', [{ distance_m: 400, load: free }], { once: 'end', rest_s: 0 })
+    expect(codes(play([...rows({ rest_s: 60 }), run], { format: 'for_time' }))).toEqual([['rest_ignored', 1]])
+    const buyIn = [rx(0, 'Rodd', [{ distance_m: 1000, load: free }], { once: 'start', rest_s: 120 }), rx(1, 'Burpee', times(2, reps(10)))]
+    expect(codes(play(buyIn, { format: 'for_time' }))).toEqual([['rest_ignored', 0]])
+    const both = [rx(0, 'Front squat', times(3, { ...reps(5), rest_s: 30 })), rx(1, 'Back squat', times(3, reps(5)), { rest_s: 60 })]
+    for (const block of [{ format: 'amrap', duration_s: 720 }, { format: 'emom', every_s: 60 }] as WorkoutBlock[]) expect(codes(play(both, block))).toEqual([['rest_ignored', 0]])
+    expect(codes(play(both, { format: 'for_time', rest_s: 60 }))).toEqual([])
+  })
   it('no warning when the block has its own rest, or the rows say 0 or nothing', () => {
     expect(play(rows({ rest_s: 60 }), { format: 'for_time', rest_s: 60 }).warnings).toEqual([])
     expect(play(rows({ rest_s: 0 }), { format: 'for_time' }).warnings).toEqual([])
@@ -187,6 +196,12 @@ describe('the sets a score means', () => {
     expect(score(fran, { format: 'for_time', time_cap_s: 300 }, { capped: true, rounds: 2, reps: 19 })).toContain('more than what was left')
     const script = play(fran, { format: 'for_time', time_cap_s: 300 })
     expect(normalizeBlockResult({ capped: true, rounds: 1 }, script.blocks[0], script.steps)).toEqual({ ok: true, value: { capped: true, rounds: 1, time_s: 300 } })
+  })
+  it('an exercise swapped in a block with a clock: the planned kilos are not stored on the new one, typed ones are', () => {
+    const swap = { 0: { id: 'wallball', name: 'Wall ball', load_type: 'weight', movement_pattern: 'squat' } }
+    const rows = applySwaps(readSnapshot({ rows: [rx(0, 'Thruster', times(2, reps(10, { kind: 'kg', value: 43 })))] }), swap).rows
+    expect(score(rows, { format: 'for_time' }, { time_s: 245 })).toEqual([[0, 1, 'done', 10, null], [0, 2, 'done', 10, null]])
+    expect(score(rows, { format: 'for_time' }, { time_s: 245, weights: { 0: 9 } })).toEqual([[0, 1, 'done', 10, 9], [0, 2, 'done', 10, 9]])
   })
   it('a capped buy-in: nothing past it was reached', () => {
     const rows = [rx(0, 'Wall ball', [reps(50)], { once: 'start' }), rx(1, 'Burpee', times(2, reps(10)))]
@@ -230,6 +245,16 @@ describe('the sets a score means', () => {
     expect(score(rows, block, { amounts: { 1: [20, 21, 22] } })).toEqual(all)
     expect(score(rows, block, { windows: [{ rounds: 2, reps: 0 }] })).toContain('rounds is at most 1')
     expect(score(rows, { format: 'amrap', duration_s: 180 }, { rounds: 2 })).toContain('rounds is at most 1')
+  })
+  it('an amrap in windows where one never reached the finisher: the amounts of the others are kept, from one box per window or a list of what was done', () => {
+    const rows = [rx(0, 'Burpee', times(2, reps(10))), rx(1, 'Rodd', [{ max: 'calories', load: free }], { once: 'end' })]
+    const block: WorkoutBlock = { format: 'amrap', duration_s: 180, windows: 3, rest_s: 60 }
+    const rowed = (rounds: number[], amounts: Array<number | null>) => (score(rows, block, { windows: rounds.map((r) => ({ rounds: r, reps: 0 })), amounts: { 1: amounts } }) as unknown[][]).filter((l) => l[0] === 1).map((l) => [l[1], l[2], l[3]])
+    expect(rowed([1, 2, 2], [null, 10, 9])).toEqual([[1, 'done', 10], [2, 'done', 9]])
+    expect(rowed([2, 1, 2], [12, null, 9])).toEqual([[1, 'done', 12], [2, 'done', 9]])
+    expect(rowed([2, 2, 2], [12, 10, 9])).toEqual([[1, 'done', 12], [2, 'done', 10], [3, 'done', 9]])
+    expect(rowed([1, 2, 2], [10, 9])).toEqual([[1, 'done', 10], [2, 'done', 9]])
+    expect(rowed([1, 1, 1], [null, null, null])).toEqual([[1, 'skipped', null]])
   })
   it('emom: the rounds done, kilos per set, the missed ones skipped', () => {
     const rows = [rx(0, 'Ryck', times(4, reps(2, { kind: 'free' })))]

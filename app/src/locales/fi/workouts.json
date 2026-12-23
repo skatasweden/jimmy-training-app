@@ -77,7 +77,7 @@
     "load": "Kuorma",
     "loadText": "Teksti",
     "loadValue": "Arvo",
-    "mixedNote": "Rivillä on erilaisia sarjoja (eri tavoite tai kuorma sarjoittain), joten niitä ei voi muuttaa tässä. Ne tallennetaan juuri sellaisina kuin ne ovat. Levon voit muuttaa.",
+    "mixedNote": "Rivillä on erilaisia sarjoja (eri tavoite tai kuorma sarjoittain), joten niitä ei voi muuttaa tässä. Ne tallennetaan juuri sellaisina kuin ne ovat.",
     "mixedRewrite": "Tee rivi uudelleen ensimmäisestä sarjasta",
     "moveDown": "Siirrä alas",
     "moveUp": "Siirrä ylös",

@@ -596,7 +596,7 @@ has the same ways as the phone. The player's states and their ways out are in
 |---|---|---|
 | `POST /sessions/:id/rows/:position/skip-rest` | `server/session/log.ts` `skipRest` | Marks every planned set of the row that is not logged yet as `skipped` (never `done`); what is logged stays. `{ "block": true }` covers the row's whole superset / circuit ("end the circuit after round 3 of 5"). Idempotent. `?view=compact` as on `log-set`. MCP: `skip_rest_of_exercise`. |
 | `PUT /sessions/:id/order` | `server/session/adjust.ts` `reorderSession` | `{ "order": [positions] }` — a permutation of the snapshot's positions, the person's own order for this session ("do this exercise later"); `null` goes back to the plan's. The coach script plays blocks in that order (`buildCoachScript(rows, …, order)`); the session's `row_order` says it. MCP: `reorder_session`. |
-| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise. MCP: `swap_exercise`. |
+| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise; one logged before keeps its own, also when it is changed. The planned kilos do not come along (1.17.0). MCP: `swap_exercise`. |
 | `POST /sessions/:id/discard` | `server/session/status.ts` `discardSession` | Throws an open session away: abandoned and soft-deleted in one statement (its logs kept, restorable with `POST /sessions/:id/restore`); its draft post goes. `→ { data: { id, deleted: true } }`. MCP: `discard_session`. |
 
 Also: completing a session that stood open for hours (more than 4 h from the start to its first set,
@@ -670,14 +670,14 @@ after round 1, 5 min after round 2" is `rest_s: 0` on the first row and, on the 
   squat → rest 60 s (round 2: 300 s)`. On every workout and session that carries `coach`. English;
   exercise names as they are; seconds.
 - **`coach.warnings[].code`**, three more: `superset_alone` (a letter only one row has, e.g. A1 and
-  A2), `superset_split` (rows of one letter with other rows between them), `rest_ignored` (a row's rest
-  inside a block with a format, where the clock decides; send `blocks: { "A": null }` for an ordinary
+  A2), `superset_split` (rows of one letter with other rows between them), `rest_ignored` (a rest on any row
+  of a block with a format, where the clock decides — once per block; send `blocks: { "A": null }` for an ordinary
   superset). A rest between the exercises of a superset is a normal choice and never a warning.
 - **A refused row says where**: `message` = `rows[2].prescription.sets[1].reps: a whole number, 1–999.`
   The codes in `details.reason` are the same.
 - **`hint`** for `invalid_superset_group`, `invalid_day`, `invalid_day_shape`, `invalid_week`,
   `invalid_weekday`, `invalid_length_weeks`, `is_correction`, `session_replaced`; `already_assigned`
-  names resume.
+  and `not_active` name resume.
 
 **New routes** (the engines the app uses, the scopes of their neighbours):
 
@@ -701,7 +701,9 @@ complete. Session: `previous[exercise_id].by_row` when the exercise is in severa
   program pauses the active one in the same transaction. Before, several could be active at once. 409
   `already_assigned` still answers for a program that is active or paused, and then nothing is paused.
 - **Resume moves a weekly plan** forward by the whole weeks the pause lasted; what was late before it
-  is still late. A sequence program never moves. Before, everything from the pause was overdue.
+  is still late. The weeks count from the first required session that was not late when the pause
+  began, so it lands in the week of the resume: pausing after the week's last session loses nothing.
+  A sequence program never moves. Before, everything from the pause was overdue.
 - **`PATCH /assignments/:id { start_date }` moves the planned items** of a weekly program by the whole
   weeks between the two start weeks.
 - **`start_date` left out** is today, or the coming Monday when a weekly program has a required
@@ -716,6 +718,16 @@ complete. Session: `previous[exercise_id].by_row` when the exercise is in severa
 - **Rests in rounds of different length**: when a round ends on an earlier row, because the last row
   has no set in it, the rest after the round is still the last row's (unless the set that ends the
   round has its own `rest_s`).
+- **A swap leaves the planned kilos behind**: on a swapped row every `kg` load reads `{ "kind": "free" }`
+  (and `women.kg` is gone), so `{}` stores no kilos and `weight_unlikely` compares with the new
+  exercise's own max only. Undoing the swap brings them back. A set logged before a swap (or before it
+  was undone) stays in the exercise it was done in when it is changed.
+- **`rest_after_s` of `?view=compact`** passes the sets of the round that are already answered: when the
+  last exercise of a superset was skipped, the rest after the round is still answered.
+- **`amounts` in an amrap with windows and a finisher** may have a place for every window (`null` = not
+  reached). A list of only the sets that were done works as before.
+- **`POST …/plan/items` with a finished item as `after_item_id`** and the same workout puts that item
+  back with its label, note and `is_optional`.
 - A correction keeps the original's `is_test`; a swapped-in exercise gets the person's own kilos; a
   back-off set (`percent_top_set`) has no `guide` until the top set is known; the questions after a
   session never compare with an exercise that was swapped away.

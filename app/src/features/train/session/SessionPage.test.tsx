@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { onlineManager } from '@tanstack/react-query'
 import i18n from '../../../locales'
 import type { CoachStep, Session, SetLog, SetLogInput, StepGuide } from '@/hooks/useSessions'
 
@@ -20,6 +21,9 @@ const adjustments: unknown[] = []
 const discarded: string[] = []
 const restarted: string[] = []
 let refuseRestart = false
+/** The ticks before a restart or a discard are still on their way: it is sent when they are through — unless it was taken back. */
+let slowLine: Promise<void> | null = null
+const throwAway = async (p: { sessionId: string; wanted: () => boolean }) => { await slowLine; if (!p.wanted()) throw new Error('cancelled'); return p.sessionId }
 const completed: unknown[] = []
 /** What reached the server, in order: "set 0:1", "complete". */
 const order: string[] = []
@@ -91,8 +95,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
     useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { if (refuseComplete) throw new Error('no signal'); completed.push(p); order.push('complete'); return session } }),
     useAdjustSession: () => mutation(applyAdjust),
-    useDiscardSession: () => ({ isPending: false, mutateAsync: async (id: string) => { discarded.push(id); return { id, deleted: true } } }),
-    useRestartSession: () => ({ isPending: false, mutateAsync: async (id: string) => { if (refuseRestart) throw new Error('no signal'); restarted.push(id); setSession({ ...session, id: 's2', logs: [], row_order: undefined }); return session } }),
+    useDiscardSession: () => ({ isPending: false, mutateAsync: async (p: Parameters<typeof throwAway>[0]) => { const id = await throwAway(p); discarded.push(id); return { id, deleted: true } } }),
+    useRestartSession: () => ({ isPending: false, mutateAsync: async (p: Parameters<typeof throwAway>[0]) => { const id = await throwAway(p); if (refuseRestart) throw new Error('no signal'); restarted.push(id); setSession({ ...session, id: 's2', logs: [], row_order: undefined }); return session } }),
     useAddSessionMedia: () => ({ isPending: false, mutateAsync: async (p: { kind: string; exerciseId?: string | null }) => { uploads.push(p); return null } }),
     useRemoveSessionMedia: () => ({ isPending: false, mutateAsync: async (id: string) => { removals.push(id) } }),
   }
@@ -258,9 +262,11 @@ describe('SessionPage — the player', () => {
     fireEvent.click(within(screen.getByTestId('set-editor')).getByRole('button', { name: 'Hoppa över' }))
     expect(writes[3]).toEqual({ position: 0, setNumber: 1, input: { skipped: true } })
     fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Lägg till set' }))
+    expect(within(screen.getByTestId('set-editor')).getByText('Set 2 av 3')).toBeTruthy() // the planned one comes first
+    fireEvent.click(klar())
     expect(within(screen.getByTestId('set-editor')).getByText('Extra set 3')).toBeTruthy()
     fireEvent.click(klar())
-    expect(writes[4]).toMatchObject({ position: 0, setNumber: 3, input: { reps: 5, weight_kg: 80 } })
+    expect(writes.slice(4)).toMatchObject([{ position: 0, setNumber: 2 }, { position: 0, setNumber: 3, input: { reps: 5, weight_kg: 80 } }])
   })
 
   it('Hoppa över övningen skips a whole exercise that has nothing ticked; Teknik opens the exercise in a sheet', async () => {
@@ -825,7 +831,7 @@ describe('SessionPage — you never get stuck (the owner\'s list §10)', () => {
   it('scenario 5: more sets than planned survive a reload; fewer — "Nästa" after set 1 of 2 skips the rest', () => {
     const { unmount } = renderPage()
     fireEvent.click(within(screen.getAllByTestId('exercise-card')[0]).getByRole('button', { name: 'Lägg till set' }))
-    expect(within(screen.getByTestId('set-editor')).getByText('Extra set 3')).toBeTruthy()
+    expect(within(screen.getByTestId('set-editor')).getByText('Set 1 av 3')).toBeTruthy()
     unmount() // the page is reloaded
     renderPage()
     fireEvent.click(screen.getAllByTestId('exercise-card')[0].querySelector('button')!)
@@ -1068,6 +1074,55 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     expect(writes.at(-1)!.input).not.toHaveProperty('reps')
   })
 
+  it('what is typed for a set counts whoever starts its clock: kilos changed in the rest, while it runs, or the time itself', () => {
+    session = kettlebell([carry(40, 24), carry(40, 24), carry(40, 24)])
+    const page = renderPage()
+    tap('Starta 0:40'); pass(41); minimise()
+    type('Vikt (kg)', '28')
+    pass(20) // the clock starts set 2 by itself
+    expect(field('Vikt (kg)').value).toBe('28')
+    page.unmount(); renderPage() // also over a reload
+    pass(40)
+    expect(kilos()).toEqual([24, 28])
+    type('Vikt (kg)', '30'); type('Tid (s)', '55')
+    pass(20)
+    expect(within(clockNow()!).getByRole('timer').textContent).toMatch(/^0:5[45]$/)
+    type('Vikt (kg)', '32')
+    pass(56)
+    expect(writes.at(-1)).toEqual({ position: 0, setNumber: 3, input: { weight_kg: 32, time_s: 55 } })
+  })
+
+  it('… also when the set is ended early, or saved because another one is ticked', () => {
+    session = kettlebell([carry(40, 24), carry(40, 24)])
+    renderPage()
+    tap('Starta 0:40'); pass(10); minimise()
+    type('Vikt (kg)', '28')
+    menu('Avsluta setet nu')
+    expect(writes).toEqual([{ position: 0, setNumber: 1, input: { weight_kg: 28, time_s: 10 } }])
+    tap('Starta 0:40'); pass(15); minimise()
+    type('Vikt (kg)', '20')
+    fireEvent.click(cardOf('Row').querySelector('button')!)
+    fireEvent.click(klar())
+    expect(writes[1]).toEqual({ position: 0, setNumber: 2, input: { weight_kg: 20, time_s: 15 } })
+  })
+
+  it('… and in a superset', () => {
+    session = sessionOf([
+      { name: 'Carry', sets: [carry(40, 24), carry(40, 24)], rest_s: 0, group: 'A' },
+      { name: 'Side', sets: [timed(20), timed(20)], rest_s: 60, group: 'A' },
+      { name: 'Bench', sets: [kg(5, 50)], rest_s: 60 },
+    ])
+    session.snapshot.rows[0].exercise.load_type = 'weight'
+    renderPage()
+    tap('Starta 0:40'); pass(61); minimise()
+    expect(inHand()).toBe('Varv 2 av 2: Carry')
+    fireEvent.change(fieldOf('Carry', 'Vikt (kg)'), { target: { value: '28' } })
+    pass(61)
+    expect(clockNow()?.getAttribute('data-mode')).toBe('work')
+    pass(40)
+    expect(writes[2]).toEqual({ position: 0, setNumber: 2, input: { weight_kg: 28, time_s: 40 } })
+  })
+
   it('… and a reload while the clock runs keeps them', () => {
     session = kettlebell([carry(40, 24), carry(40, 24)])
     const page = renderPage()
@@ -1079,8 +1134,9 @@ describe('SessionPage — the clock and the set in hand agree', () => {
   })
 
   it('an added timed set runs on the clock like the others: "Starta" never ticks it off by itself', () => {
-    session = sessionOf([{ name: 'Plank', sets: [timed(40)], rest_s: 60 }, { name: 'Row', sets: [kg(8, 40)], rest_s: 60 }])
+    session = { ...sessionOf([{ name: 'Plank', sets: [timed(40)], rest_s: 60 }, { name: 'Row', sets: [kg(8, 40)], rest_s: 60 }]), logs: [done(0, 1, { time_s: 40 })] }
     renderPage()
+    openCardOf('Plank')
     tap('Lägg till set')
     expect(screen.getByText('Extra set 2')).toBeTruthy()
     tap('Starta 0:40')
@@ -1135,8 +1191,7 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     session = { ...squats(), logs: [done(0, 1, { reps: 5, weight_kg: 60 }), done(1, 1, { reps: 5, weight_kg: 80 })] }
     renderPage()
     tap('Lägg till varv', superset())
-    expect(inHand()).toBe('Varv 3 av 3: Front + Back')
-    fireEvent.click(roundRow(2)) // the last one planned
+    expect(inHand()).toBe('Varv 2 av 3: Front + Back') // the last one planned stays in hand
     fireEvent.click(klar())
     expect(within(dock()).getByText('Sedan: Varv 3 av 3 · Front + Back')).toBeTruthy()
     expect(within(dock()).getByRole('timer').textContent).toBe('2:00')
@@ -1151,6 +1206,8 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     session = sessionOf([{ name: 'Bench', sets: [{ ...kg(5, 50), rest_s: 90 }, { ...kg(5, 50), rest_s: 90 }] }, { name: 'Row', sets: [kg(8, 40)], rest_s: 60 }])
     renderPage()
     tap('Lägg till set')
+    fireEvent.click(cardOf('Bench').querySelectorAll('[data-testid="set-row"]')[1])
+    expect(screen.getByText('Extra set 3')).toBeTruthy()
     fireEvent.click(klar())
     expect(within(dock()).getByRole('timer').textContent).toBe('1:30')
     expect(within(dock()).getByText('Sedan: Set 1 · 5 × 50 kg')).toBeTruthy()
@@ -1162,7 +1219,6 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     session = { ...base(), logs: [done(0, 1), done(0, 2), done(1, 1)] }
     renderPage()
     tap('Lägg till set')
-    fireEvent.click(cardOf('Planka').querySelectorAll('[data-testid="set-row"]')[1])
     tap('Klar utan klocka')
     expect(screen.queryByTestId('complete-sheet')).toBeNull()
     expect(within(dock()).getByRole('timer').textContent).toBe('0:30')
@@ -1171,6 +1227,21 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     tap('Hoppa över', screen.getByTestId('set-editor'))
     expect(screen.getByTestId('complete-sheet')).toBeTruthy()
     expect(clockNow()).toBeNull()
+  })
+
+  it('sets are added one after the other: the one in hand is the one the clock would name, and the added timed round starts by itself', () => {
+    session = { ...circuit(), logs: [done(0, 1, { time_s: 60 })] }
+    renderPage()
+    tap('Lägg till varv', superset())
+    expect(inHand()).toBe('Varv 1 av 3: Side')
+    tap('Starta 1:00'); pass(61); pass(31)
+    expect(clockLine()).toContain('Varv 2 av 3')
+    cleanup(); localStorage.clear()
+    session = { ...base(), logs: [done(0, 1), done(0, 2)] }
+    renderPage()
+    openCardOf('Knäböj')
+    tap('Lägg till set'); tap('Lägg till set')
+    expect(within(screen.getByTestId('set-editor')).getByText('Extra set 3')).toBeTruthy()
   })
 
   const amrapPair = () => sessionOf([
@@ -1218,6 +1289,31 @@ describe('SessionPage — the clock and the set in hand agree', () => {
     type('Reps', '18'); tap('Spara')
     fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
     expect(screen.queryByTestId('finish-uncounted')).toBeNull()
+  })
+
+  it('"max reps" on a clock in a superset asks after every round, and only the kilos come along', () => {
+    session = sessionOf([
+      { name: 'Burpee', sets: Array.from({ length: 3 }, () => ({ ...maxReps(20), load: { kind: 'kg' as const, value: 10 } })), rest_s: 0, group: 'A' },
+      { name: 'Front', sets: [kg(3, 60), kg(3, 60), kg(3, 60)], rest_s: 30, group: 'A' },
+      { name: 'Row', sets: [kg(8, 40)], rest_s: 60 },
+    ])
+    renderPage()
+    tap('Starta 0:20'); pass(21)
+    expect(inHand()).toBe('Varv 1 av 3: Burpee')
+    type('Reps', '12'); type('Vikt (kg)', '12'); tap('Spara')
+    fireEvent.click(klar())
+    tap('Hoppa över vilan', dock())
+    tap('Starta 0:20'); pass(21)
+    expect(writes.at(-1)).toEqual({ position: 0, setNumber: 2, input: { reps: null, weight_kg: 12, time_s: 20 } })
+    expect(inHand()).toBe('Varv 2 av 3: Burpee')
+    expect(field('Reps').value).toBe('')
+    type('Reps', '9'); tap('Spara')
+    fireEvent.click(klar())
+    tap('Hoppa över vilan', dock())
+    tap('Starta 0:20'); pass(21)
+    fireEvent.click(roundRow(1)) // the number of the last round is left for later
+    tap('Avsluta passet')
+    expect(screen.getByTestId('finish-uncounted').textContent).toContain('ett set')
   })
 
   it('reps being typed when the rest runs out stay: the next set starts small, and Spara does not stop it', () => {
@@ -1454,6 +1550,8 @@ describe('SessionPage — the superset card', () => {
   const timer = () => within(dock()).getByRole('timer').textContent
   const then = () => screen.queryByTestId('go-then')?.textContent
   const editor = () => screen.getByTestId('set-editor')
+  /** The coming round on the big clock: a line per exercise, "name|what it asks for". */
+  const asks = () => [...screen.getByTestId('clock-round').children].map((p) => [...p.children].map((e) => e.textContent).join('|'))
 
   it('one card, one tap per go: both sets are ticked in order, the rest starts once, and round 2 is in hand', () => {
     session = pair()
@@ -1477,7 +1575,7 @@ describe('SessionPage — the superset card', () => {
     // the big clock says the round, and what to put on the bar
     fireEvent.click(dock().querySelector('button')!)
     expect(screen.getByTestId('coach-screen').textContent).toContain('Varv 2 av 3')
-    expect(screen.getByTestId('coach-screen').textContent).toContain('Front 3 × 60 kg + Back 3 × 80 kg')
+    expect(asks()).toEqual(['Front|3 × 60 kg', 'Back|3 × 80 kg'])
     minimise()
     fireEvent.click(klar()); fireEvent.click(klar())
     expect(sent()).toEqual(['0:1', '1:1', '0:2', '1:2', '0:3', '1:3'])
@@ -1628,6 +1726,12 @@ describe('SessionPage — the superset card', () => {
     expect(writes.slice(2)).toEqual([{ position: 1, setNumber: 1, input: { reps: 2, weight_kg: 80 } }])
     expect(timer()).toBe('1:50')
     expect(inHand()).toBe('Varv 2 av 3: Front + Back')
+    // what was typed is saved: the numbers are the log's from now on, also when it is changed elsewhere
+    act(() => setSession({ ...session, logs: session.logs.map((l) => (l.position === 1 ? { ...l, reps: 1 } : l)) }))
+    fireEvent.click(roundRow(1))
+    fireEvent.click(within(superset()).getAllByTestId('set-row').find((r) => r.textContent?.includes('Back'))!)
+    expect(fieldOf('Back', 'Reps').value).toBe('1')
+    fireEvent.click(roundRow(2))
     // undone: that one set is open again, and alone in its round
     fireEvent.click(roundRow(1))
     fireEvent.click(within(superset()).getAllByTestId('set-row').find((r) => r.textContent?.includes('Back'))!)
@@ -1746,6 +1850,80 @@ describe('SessionPage — the superset card', () => {
     expect(timer()).toBe('2:00')
   })
 
+  it('the big clock has a line for every exercise of the coming round: a long name gives way, never the numbers', () => {
+    const words = 'så tungt du kan med bra teknik'
+    session = sessionOf([
+      { name: 'Bulgarian split squat med hantlar', sets: [kg(10, 22.5), kg(10, 22.5)], rest_s: 0, group: 'A' },
+      { name: 'Enbens rumänska marklyft', sets: [kg(10, 27.5), kg(10, 27.5)], rest_s: 0, group: 'A' },
+      { name: 'Hängande benlyft', sets: [1, 2].map(() => ({ reps: 12, load: { kind: 'free' as const, text: words } })), rest_s: 60, group: 'A' },
+    ])
+    renderPage()
+    fireEvent.click(klar())
+    fireEvent.click(dock().querySelector('button')!)
+    expect(asks()).toEqual(['Bulgarian split squat med hantlar|10 × 22,5 kg', 'Enbens rumänska marklyft|10 × 27,5 kg', `Hängande benlyft|12 × ${words}`])
+    const [first, , third] = [...screen.getByTestId('clock-round').children].map((p) => [...p.children].map((e) => e.className))
+    expect(first).toEqual(['min-w-0 truncate', 'shrink-0'])
+    expect(third).toEqual(['min-w-0 truncate', 'min-w-0 truncate']) // a load written as words must not push the page wide
+  })
+
+  it('the last round of the workout promises no rest — until something is left after it', () => {
+    session = sessionOf([
+      { name: 'Bench', sets: [kg(5, 50)], rest_s: 90 },
+      { name: 'Front', sets: [kg(3, 60), kg(3, 60)], rest_s: 0, group: 'A' },
+      { name: 'Back', sets: [kg(3, 80), kg(3, 80)], rest_s: 60, group: 'A' },
+    ])
+    session.logs = [done(0, 1)]
+    renderPage()
+    expect(then()).toBe('Sedan vila 1:00')
+    fireEvent.click(klar())
+    expect(inHand()).toBe('Varv 2 av 2: Front + Back')
+    expect(then()).toBeUndefined()
+    tap('Lägg till varv', superset())
+    expect(inHand()).toBe('Varv 2 av 3: Front + Back')
+    expect(then()).toBe('Sedan vila 1:00')
+    fireEvent.click(klar())
+    expect(timer()).toBe('1:00')
+    expect(then()).toBeUndefined()
+    fireEvent.click(klar())
+    expect(screen.getByTestId('complete-sheet')).toBeTruthy()
+    expect(clockNow()).toBeNull()
+    // the same last round with an exercise from before it left to do
+    cleanup(); localStorage.clear()
+    session = { ...session, logs: [done(1, 1), done(2, 1)] }
+    renderPage()
+    fireEvent.click(superset().querySelector('button')!)
+    expect(then()).toBe('Sedan vila 1:00')
+  })
+
+  it('… nor does an added last set of an ordinary exercise', () => {
+    session = sessionOf([{ name: 'Bench', sets: [kg(5, 50)], rest_s: 90 }])
+    session.logs = [done(0, 1)]
+    renderPage()
+    fireEvent.click(screen.getByTestId('exercise-card').querySelector('button')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Lägg till set' }))
+    expect(screen.getByTestId('set-editor').textContent).not.toContain('Sedan vila')
+    fireEvent.click(screen.getByRole('button', { name: 'Lägg till set' }))
+    expect(screen.getByTestId('set-editor').textContent).toContain('Sedan vila 1:30')
+  })
+
+  it('an uneven superset that ends the workout rests before the added rounds too', () => {
+    session = sessionOf([
+      { name: 'Front', sets: [kg(3, 60), kg(3, 60), kg(3, 60)], rest_s: 0, group: 'A' },
+      { name: 'Back', sets: [kg(3, 80), kg(3, 80)], rest_s: 120, group: 'A' },
+    ])
+    renderPage()
+    fireEvent.click(klar()); fireEvent.click(klar())
+    tap('Lägg till varv', superset()); tap('Lägg till varv', superset())
+    expect(inHand()).toBe('Varv 3 av 5: Front')
+    expect(then()).toBe('Sedan vila 2:00')
+    fireEvent.click(klar())
+    expect(timer()).toBe('2:00')
+    expect(inHand()).toBe('Varv 4 av 5: Front + Back')
+    pass(10)
+    fireEvent.click(klar())
+    expect(timer()).toBe('2:00')
+  })
+
   it('kilos nobody has given are asked for: that line is open from the start, the other is not', () => {
     session = pair({ back: { sets: Array.from({ length: 3 }, () => ({ reps: 3, load: { kind: 'percent_rm' as const, value: 80 } })) } })
     renderPage()
@@ -1807,10 +1985,10 @@ describe('SessionPage — start the session over', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
     localStorage.clear()
-    session = base(); original = null; refreshFailed = false; writes.length = 0; completed.length = 0; adjustments.length = 0; discarded.length = 0; restarted.length = 0; refuseRestart = false
+    session = base(); original = null; refreshFailed = false; writes.length = 0; completed.length = 0; adjustments.length = 0; discarded.length = 0; restarted.length = 0; refuseRestart = false; slowLine = null
     tapGuard.ms = 0
   })
-  afterEach(() => { cleanup(); vi.useRealTimers() })
+  afterEach(() => { cleanup(); vi.useRealTimers(); onlineManager.setOnline(true); slowLine = null })
   const sheet = () => screen.getByTestId('restart-sheet')
 
   it('the menu asks one question, then the same workout is there from the start: a new session in the same place, nothing left of the old one on the phone', async () => {
@@ -1858,6 +2036,76 @@ describe('SessionPage — start the session over', () => {
     expect(screen.queryByTestId('restart-sheet')).toBeNull()
     expect(within(screen.getByTestId('set-editor')).getByText('Set 2 av 2')).toBeTruthy()
     expect(screen.getByTestId('coach-dock')).toBeTruthy()
+  })
+
+  it('without signal nothing is thrown away, now or later: it says so at once, and the rest goes on', async () => {
+    renderPage()
+    fireEvent.click(klar())
+    onlineManager.setOnline(false)
+    menu('Starta om passet')
+    tap('Starta om', sheet())
+    expect(screen.getByRole('alert').textContent).toBe('Ingen anslutning — försök igen.')
+    expect(screen.queryByTestId('restart-sheet')).toBeNull()
+    expect(within(screen.getByTestId('coach-dock')).queryByText('Pausad')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    tap('Släng passet', screen.getByTestId('complete-sheet'))
+    tap('Släng', screen.getByTestId('discard-confirm'))
+    expect(screen.queryByTestId('complete-sheet')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('Ingen anslutning — försök igen.')
+    onlineManager.setOnline(true)
+    await act(async () => { await Promise.resolve() })
+    expect([restarted, discarded]).toEqual([[], []])
+  })
+
+  it('"Avbryt" while the last ticks are still being sent takes it back, without an error', async () => {
+    let through = () => {}
+    slowLine = new Promise((r) => { through = r })
+    renderPage()
+    fireEvent.click(klar())
+    menu('Starta om passet')
+    tap('Starta om', sheet())
+    tap('Avbryt', sheet())
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    await act(async () => { through(); await slowLine })
+    expect(restarted).toEqual([])
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('complete-sheet')).toBeTruthy() // what was opened since stays
+    // the same for "Släng passet", whichever way the person goes on
+    for (const back of [() => tap('Avbryt', screen.getByTestId('discard-confirm')), () => tap('Stäng', screen.getAllByRole('dialog').at(-1))]) {
+      slowLine = new Promise((r) => { through = r })
+      if (!screen.queryByTestId('complete-sheet')) fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+      tap('Släng passet', screen.getByTestId('complete-sheet'))
+      tap('Släng', screen.getByTestId('discard-confirm'))
+      back()
+      await act(async () => { through(); await slowLine })
+      expect(discarded).toEqual([])
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+    // a restart taken back is not sent because "Släng" is said yes to while it still waits
+    slowLine = new Promise((r) => { through = r })
+    menu('Starta om passet')
+    tap('Starta om', sheet())
+    tap('Avbryt', sheet())
+    if (!screen.queryByTestId('complete-sheet')) fireEvent.click(screen.getByRole('button', { name: 'Avsluta passet' }))
+    tap('Släng passet', screen.getByTestId('complete-sheet'))
+    tap('Släng', screen.getByTestId('discard-confirm'))
+    await act(async () => { through(); await slowLine })
+    expect([restarted, discarded]).toEqual([[], ['s1']])
+    // the page left while it waits: nothing happens behind the person's back
+    cleanup()
+    slowLine = new Promise((r) => { through = r })
+    const left = renderPage()
+    menu('Starta om passet')
+    tap('Starta om', sheet())
+    left.unmount()
+    await act(async () => { through(); await slowLine })
+    expect(restarted).toEqual([])
+    renderPage()
+    // a real one after it goes through
+    slowLine = null
+    menu('Starta om passet')
+    tap('Starta om', sheet())
+    await waitFor(() => expect(restarted).toEqual(['s1']))
   })
 
   it('a correction has nothing to start over', () => {

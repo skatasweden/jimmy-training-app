@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { ERROR_CODE_DESCRIPTIONS, ERROR_CODE_HINTS, ERROR_CODE_STATUS, errorBody, hintFor, INTERNAL_ERROR_MESSAGE, mapEngineError, REASON_HINTS } from '../../server/api-v1/errors'
+import { parseStatusFilter } from '../../server/assignment/validate'
 
 /** Slice 8 D8 — one envelope, frozen code table, engine codes preserved as details.reason. */
 describe('api-v1 errors', () => {
@@ -49,6 +50,11 @@ describe('api-v1 errors — hints', () => {
   })
   it('already_assigned says how to go on with a paused program', () => {
     expect(REASON_HINTS.already_assigned).toContain('/resume')
+    for (const reason of ['already_assigned', 'one_open_assignment']) {
+      const status = /GET \/assignments\?status=(\S+)/.exec(REASON_HINTS[reason]!)?.[1]
+      expect(parseStatusFilter(status), reason).toMatchObject({ ok: true })
+    }
+    expect(REASON_HINTS.not_active).toContain('POST /assignments/{id}/resume')
   })
   it('the common engine codes all have a hint', () => {
     for (const reason of ['invalid_body', 'invalid_exercise', 'invalid_prescription', 'invalid_load', 'invalid_sets', 'invalid_date', 'invalid_view', 'mode_locked', 'program_in_use', 'already_assigned', 'session_in_progress', 'not_in_progress', 'exercise_exists', 'exercise_in_use', 'not_your_exercise', 'plan_changed', 'invalid_metric', 'invalid_superset_group', 'invalid_day', 'invalid_day_shape', 'invalid_week', 'invalid_weekday', 'invalid_length_weeks', 'is_correction', 'session_replaced']) {

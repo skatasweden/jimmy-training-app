@@ -18,6 +18,8 @@ export interface RowRest {
   played: ReadonlyArray<number | null>
   /** The row's last set ends the workout: nothing rests after it. */
   final: boolean
+  /** The row has a set in every round of its block: its last rest is the one after the block. */
+  everyRound: boolean
 }
 
 /** The field each problem of a set belongs to (lib/prescription.ts draftProblem). */
@@ -55,7 +57,12 @@ export function PrescriptionEditor({ draft, onChange, rest }: { draft: RowDraft;
   const showRir = draft.load_kind !== 'rir' && (!zone || draft.sets.some((s) => s.rir.trim() !== ''))
 
   function setCount(raw: string) {
-    onChange(withSetCount(draft, Math.max(0, Math.min(WORKOUT_LIMITS.setsMax, Math.round(Number(raw) || 0)))))
+    const next = withSetCount(draft, Math.max(0, Math.min(WORKOUT_LIMITS.setsMax, Math.round(Number(raw) || 0))))
+    // the last set had no rest because nothing came after it: now a set does, so it rests as the one before it
+    const old = draft.set_rests ?? []
+    const like = [...old].reverse().find((r) => r.trim())
+    const fill = like && next.set_count > old.length && !old[old.length - 1].trim() && !draft.rest_s.trim() && (rest.place === 'set' || rest.place === 'round')
+    onChange(fill ? { ...next, set_rests: next.set_rests!.map((r, i) => (i >= old.length - 1 ? like : r)) } : next)
   }
   /** Another kind of load: the old number means nothing in it ("80" is no RPE). An RPE or RIR that becomes the load moves there with its number. */
   function setLoadKind(k: LoadKind) {
@@ -183,7 +190,7 @@ export function PrescriptionEditor({ draft, onChange, rest }: { draft: RowDraft;
  * superset per round). A field always shows what the session will play: a set without a rest of its
  * own shows the one it gets, and typing gives it its own.
  */
-function RestFields({ draft, onChange, rest: { place, played, final }, problem }: { draft: RowDraft; onChange: (d: RowDraft) => void; rest: RowRest; problem: DraftProblem | null }) {
+function RestFields({ draft, onChange, rest: { place, played, final, everyRound }, problem }: { draft: RowDraft; onChange: (d: RowDraft) => void; rest: RowRest; problem: DraftProblem | null }) {
   const { t } = useTranslation('workouts')
   if (place === 'clock') return <p className="text-[0.9rem] text-muted">{t('rows.restClock')}</p>
   const id = `row-${draft.key}-rest`
@@ -222,7 +229,7 @@ function RestFields({ draft, onChange, rest: { place, played, final }, problem }
         </div>
       ) : <RestInput id={id} value={sameRest(draft) || String(played[0] ?? '')} onChange={forAll} invalid={wrong} />}
       {wrong ? <p role="alert" className="text-[0.85rem] text-danger">{t('errors.restInvalid')}</p> : null}
-      {varied && !final && place !== 'between' ? <p className="text-[0.85rem] text-muted">{t('rows.restLast')}</p> : null}
+      {varied && !final && everyRound && place !== 'between' ? <p className="text-[0.85rem] text-muted">{t('rows.restLast')}</p> : null}
     </div>
   )
 }

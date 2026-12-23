@@ -43,6 +43,20 @@ describe('flow — where a session goes from a set', () => {
     expect(restAfter(at('2:2'), [row(2, null)])).toBeNull()
   })
 
+  it('restAfter: a superset whose last row has fewer sets ends the workout: what is done after it all the same rests as the round does', () => {
+    const inA = (position: number, rest_s: number | null, sets = [set()]) => ({ position, superset_group: ' a ', prescription: { sets, rest_s } }) as unknown as SnapshotRow
+    const uneven = script([0, 1, 0, 'A'], [1, 1, 120, 'A'], [0, 2, null, 'A'])
+    const last = at('0:2', uneven)
+    expect(restAfter(last, [inA(0, 0), inA(1, 120), row(2, 60)])).toBe(120)
+    expect(restAfter(last, [inA(1, 120), inA(0, 0)])).toBe(120) // whatever order the rows are listed in
+    expect(restAfter(last, [inA(0, 0), inA(1, null, [set({ rest_s: 30 }), set({ rest_s: 90 })])])).toBe(90)
+    expect(restAfter({ ...last, set: set({ rest_s: 45 }) }, [inA(0, 0), inA(1, 120)])).toBe(45)
+    expect(restAfter(last, [inA(0, 15), inA(1, null)])).toBe(15)
+    // the added rounds rest like it
+    const plan = withAdded(uneven, [{ position: 0, set_number: 3 }, { position: 0, set_number: 4 }], [inA(0, 0), inA(1, 120)])
+    expect(plan.slice(3).map((st) => st.rest_after_s)).toEqual([120, 120])
+  })
+
   it('withAdded: nothing added = the script itself', () => {
     expect(withAdded(superset, [], rows)).toBe(superset)
   })

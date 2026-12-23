@@ -77,7 +77,7 @@
     "load": "Belastning",
     "loadText": "Text",
     "loadValue": "Värde",
-    "mixedNote": "Raden har set av olika slag (olika mål eller belastning per set), så de kan inte ändras här. De sparas precis som de är. Vilan kan du ändra.",
+    "mixedNote": "Raden har set av olika slag (olika mål eller belastning per set), så de kan inte ändras här. De sparas precis som de är.",
     "mixedRewrite": "Gör om raden från första setet",
     "moveDown": "Flytta ner",
     "moveUp": "Flytta upp",

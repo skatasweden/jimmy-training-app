@@ -1,4 +1,5 @@
 import { refreshContentNames } from '@/hooks/useContentName'
+import { useFocusRefetch } from '@/hooks/useFocusRefetch'
 import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
@@ -163,13 +164,15 @@ export function usePrograms(orgId: string | undefined, filters: ProgramFilters =
 
 /** `fresh`: ask the server every time the page opens or is shown again, however new the answer is — the editor, which must not build on days an AI has just replaced. */
 export function useProgram(orgId: string | undefined, programId: string | undefined, opts: { fresh?: boolean } = {}) {
-  return useQuery({
+  const query = useQuery({
     queryKey: qk.program(orgId ?? '', programId ?? ''),
     queryFn: () => apiJson<Program>(`/api/programs/${orgId}/${programId}`),
     enabled: !!orgId && !!programId,
     retry: false,
     ...(opts.fresh ? { staleTime: 0 } : {}),
   })
+  useFocusRefetch(query.refetch, !!opts.fresh && !!orgId && !!programId)
+  return query
 }
 
 export function useCreateProgram(orgId: string) {
