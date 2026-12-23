@@ -32,6 +32,11 @@ export interface SetTarget {
   reps_range?: { min: number; max: number }
   time_s?: number
   distance_m?: number
+  calories?: number
+  /** As many as possible: alone, inside `time_s`, or — with `reps` — "5 or more". */
+  max?: 'reps' | 'calories' | 'distance_m'
+  /** The second number of a pair ("60/42,5 kg") — only where the set has a first one. */
+  women?: { reps?: number; time_s?: number; distance_m?: number; calories?: number; kg?: number }
   load: Load
   rpe?: number
   rir?: number
@@ -43,7 +48,34 @@ export interface Prescription {
   rest_s?: number
   tempo?: string
   notes?: string
+  /** Inside a block with a format: done once, before the first round or after the last. */
+  once?: 'start' | 'end'
 }
+
+/** Mirrors server/workout/blocks.ts — how a superset block runs when it is more than sets and rest. */
+export const BLOCK_FORMATS = ['for_time', 'amrap', 'emom'] as const
+export type BlockFormat = (typeof BLOCK_FORMATS)[number]
+export const VERSION_LEVELS = ['elite', 'rx', 'scaled', 'beginner'] as const
+export type VersionLevel = (typeof VERSION_LEVELS)[number]
+export interface WorkoutBlock {
+  format: BlockFormat
+  /** for_time: the clock stops here. */
+  time_cap_s?: number
+  /** amrap: the length of one window. */
+  duration_s?: number
+  windows?: number
+  /** emom: a new start this often. */
+  every_s?: number
+  /** emom: one exercise per interval, in turn. */
+  alternate?: boolean
+  rest_s?: number
+  effort_percent?: number
+  goal?: string
+  versions?: Array<{ level: VersionLevel; text: string }>
+}
+/** By superset letter. */
+export type WorkoutBlocks = Record<string, WorkoutBlock>
+export const BLOCK_LIMITS = { clockSMax: 10_800, windowsMax: 20, goalMax: 120 } as const
 
 /** Server caps (server/workout/prescription.ts PRESCRIPTION_LIMITS + validate.ts) — the UI refuses early with the same numbers. */
 export const WORKOUT_LIMITS = {
@@ -97,6 +129,8 @@ export interface Workout {
   /** Signed URL (1 h) minted by the server at read time — null without a cover. */
   cover_url: string | null
   rows: WorkoutRow[]
+  /** The formats of its superset blocks, by letter; `{}` = ordinary sets. Optional: older cached answers lack it. */
+  blocks?: WorkoutBlocks
   /** How the training page will run the rows: steps with clocks (each with the reader's own numbers in `guide`), totals, warnings (server/coach/script.ts). */
   coach: CoachScript
   created_by: string | null
@@ -141,6 +175,9 @@ export interface WorkoutRowInput {
   superset_group?: string | null
   prescription: Prescription
 }
+
+/** The rows and, when the workout has (or had) any, the formats of its blocks — left out, the server keeps the formats whose letter is still used. */
+export interface WorkoutRowsInput { rows: WorkoutRowInput[]; blocks?: WorkoutBlocks }
 
 export interface WorkoutFilters {
   q?: string
@@ -202,7 +239,7 @@ export function useUpdateWorkout(orgId: string, workoutId: string) {
 export function useReplaceWorkoutRows(orgId: string, workoutId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (rows: WorkoutRowInput[]) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/rows`, { method: 'PUT', body: JSON.stringify({ rows }) }),
+    mutationFn: (input: WorkoutRowsInput) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/rows`, { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess: (w) => {
       refreshContentNames(orgId)
       qc.setQueryData(qk.workout(orgId, workoutId), w)

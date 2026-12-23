@@ -133,6 +133,11 @@ move old files to `_archive/` → `db reset` clean.
                                     Still in DEV MODE at the time of writing (not yet pushed) — edited in
                                     place across its review/fix rounds; append-only starts the moment it
                                     is first pushed
+20261223000001_wod_blocks.sql       a clock around a block (for time / AMRAP / EMOM): workouts.blocks and
+                                    workout_sessions.block_results (jsonb objects, default {}), set_logs.calories;
+                                    workout_replace_rows and program_deep_copy carry blocks, session_write_set_log
+                                    and session_replace_row_logs carry calories; session_write_block_result writes a
+                                    result together with its set logs. Additive only
 ```
 
 **Post-deploy mode** for `0001`–`0014` (`0001`–`0004` pushed 2026-08-18, `0005`–`0007` and

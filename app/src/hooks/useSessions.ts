@@ -4,7 +4,7 @@ import { qk } from '@/lib/query-keys'
 import i18n from '@/locales'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
-import type { Prescription, SetTarget, ZoneLevel } from './useWorkouts'
+import type { Prescription, SetTarget, VersionLevel, WorkoutBlock, WorkoutBlocks, ZoneLevel } from './useWorkouts'
 
 /** Mirrors server/session/validate.ts. */
 export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned'] as const
@@ -36,6 +36,8 @@ export interface SnapshotRow {
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
   rows: SnapshotRow[]
+  /** The block formats as they were at the start, by superset letter. Optional: older cached answers lack it. */
+  blocks?: WorkoutBlocks
   day: { id: string; label: string | null; notes: string | null; sequence_index: number | null; week_number: number | null; weekday: number | null; is_optional: boolean; plan_item_id: string | null; plan_position: number | null } | null
   program: { id: string; name: string; schedule_mode: ScheduleMode } | null
   /** The abilities frozen at start (only what the rows need); null for a session started before abilities existed. */
@@ -53,6 +55,8 @@ export interface SetLog {
   weight_kg: number | null
   time_s: number | null
   distance_m: number | null
+  /** Optional: answers cached before calories existed lack it. */
+  calories?: number | null
   rpe: number | null
   rir: number | null
   adjustment_note: string | null
@@ -88,7 +92,7 @@ export interface PreviousSets {
   session_id: string
   /** That session's completed_at (ISO 8601). */
   date: string
-  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null }>
+  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories?: number | null }>
 }
 
 /** Mirrors server/coach/script.ts — one set of the workout, in the order it is performed, with its clocks. */
@@ -108,7 +112,23 @@ export interface CoachStep {
   /** The set's relative ask in the person's own numbers; null when there is nothing to add. */
   guide: StepGuide | null
 }
+/** One stretch of a formatted block's clock; `seconds` null = open (a round for time: the person says when it is done). */
+export interface CoachPhase { kind: 'work' | 'rest'; seconds: number | null; round: number; steps: number[] }
+/** Mirrors server/coach/script.ts — the workout's blocks in performing order; one with a `format` has ONE clock around it. */
+export interface CoachBlock {
+  index: number
+  group: string | null
+  positions: number[]
+  /** The steps of the block (their `index`). */
+  steps: number[]
+  format: WorkoutBlock | null
+  rounds: number | null
+  phases: CoachPhase[]
+  clock_s: number | null
+}
 export interface CoachScript {
+  /** Optional: answers cached before blocks existed lack it. */
+  blocks?: CoachBlock[]
   steps: CoachStep[]
   totals: { steps: number; timed_steps: number; work_s: number; rest_s: number; estimated_s: number }
   warnings: Array<{ code: string; position: number; exercise: string; message: string }>
@@ -118,6 +138,24 @@ export interface CoachScript {
 export interface RowProgress { position: number; sets_planned: number; sets_logged: number; outcome: Outcome | null }
 
 export interface SessionSummary { rows_total: number; rows_logged: number; done: number; adjusted: number; skipped: number }
+
+/** Which number of a pair ("60/42,5 kg") a person uses. */
+export type Variant = 'men' | 'women'
+
+/** Mirrors server/session/block-result-shape.ts — what a formatted block came to. */
+export interface BlockResult {
+  time_s?: number
+  rounds?: number
+  reps?: number
+  windows?: Array<{ rounds: number; reps: number }>
+  capped?: boolean
+  level?: VersionLevel
+  variant?: Variant
+  splits_s?: number[]
+  weights?: Record<string, number | Array<number | null>>
+  amounts?: Record<string, number | Array<number | null>>
+  note?: string
+}
 
 /** The list shape (history, coach). */
 export interface SessionListItem {
@@ -184,6 +222,8 @@ export interface Session extends SessionListItem {
   /** The row positions in the order they are performed — the plan's, or the person's own (server-computed). */
   row_order?: number[]
   logs: SetLog[]
+  /** The results of the formatted blocks, by superset letter. Optional: older cached answers lack it. */
+  block_results?: Record<string, BlockResult>
   /** Per snapshot row: sets planned / logged and what the row amounts to so far (server-computed). */
   progress: RowProgress[]
   /** The coach script of the snapshot — what the training page plays (server-computed). */
@@ -205,6 +245,7 @@ export interface ActualSetInput {
   weight_kg?: number | null
   time_s?: number | null
   distance_m?: number | null
+  calories?: number | null
   rpe?: number | null
   rir?: number | null
 }
@@ -336,7 +377,7 @@ export function useLogSet(orgId: string, sessionId: string) {
         const optimistic: SetLog | null = p.input === null || !row ? null : {
           id: `pending-${p.position}-${p.setNumber}`, exercise_id: row.exercise_id, workout_exercise_id: row.workout_exercise_id, position: p.position, set_number: p.setNumber,
           outcome: p.input.skipped ? 'skipped' : 'done',
-          reps: p.input.reps ?? null, weight_kg: p.input.weight_kg ?? null, time_s: p.input.time_s ?? null, distance_m: p.input.distance_m ?? null, rpe: p.input.rpe ?? null, rir: p.input.rir ?? null,
+          reps: p.input.reps ?? null, weight_kg: p.input.weight_kg ?? null, time_s: p.input.time_s ?? null, distance_m: p.input.distance_m ?? null, calories: p.input.calories ?? null, rpe: p.input.rpe ?? null, rir: p.input.rir ?? null,
           adjustment_note: null, prescribed: row.prescription.sets?.[p.setNumber - 1] ?? null, logged_at: new Date().toISOString(),
         }
         qc.setQueryData<Session>(key, { ...before, logs: optimistic ? [...others, optimistic] : others })
@@ -348,6 +389,43 @@ export function useLogSet(orgId: string, sessionId: string) {
     },
     onSuccess: (s) => {
       // while later taps are still on their way the cache already holds them — the last answer wins
+      if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
+      void qc.invalidateQueries({ queryKey: qk.mySessions(orgId) })
+    },
+  })
+}
+
+/**
+ * The result of ONE formatted block (`input` null = take it back). The server turns the score into
+ * the sets it stands for, so the card shows the result at once and the sets come with the answer.
+ * In the session's write queue like every tick.
+ */
+export function useBlockResult(orgId: string, sessionId: string) {
+  const qc = useQueryClient()
+  const key = qk.session(orgId, sessionId)
+  return useMutation({
+    mutationKey: ['log-set', sessionId],
+    scope: { id: `session-${sessionId}` },
+    retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
+    mutationFn: (p: { group: string; positions: number[]; input: BlockResult | null }) =>
+      apiJson<Session>(`/api/sessions/${orgId}/${sessionId}/blocks/${encodeURIComponent(p.group)}/result`, p.input === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify(p.input) }),
+    onMutate: async (p) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Session>(key)
+      if (before) {
+        const { [p.group]: _old, ...others } = before.block_results ?? {}
+        qc.setQueryData<Session>(key, {
+          ...before,
+          block_results: p.input === null ? others : { ...others, [p.group]: p.input },
+          logs: p.input === null ? before.logs.filter((l) => !p.positions.includes(l.position)) : before.logs,
+        })
+      }
+      return { before }
+    },
+    onError: (_err, _p, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    },
+    onSuccess: (s) => {
       if (qc.isMutating({ mutationKey: ['log-set', sessionId] }) <= 1) qc.setQueryData(key, s)
       void qc.invalidateQueries({ queryKey: qk.mySessions(orgId) })
     },

@@ -14,8 +14,8 @@ import type { LoadType } from '@/hooks/useExercises'
 import { formatNumber } from '@/lib/number'
 import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
-export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m'
-export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m']
+export type TargetKind = 'reps' | 'reps_range' | 'time_s' | 'distance_m' | 'calories'
+export const TARGET_KINDS: readonly TargetKind[] = ['reps', 'reps_range', 'time_s', 'distance_m', 'calories']
 
 /** Load kinds that carry a typed number in the editor (a `zone` carries one too, but it is picked as a level chip). */
 export const VALUE_LOAD_KINDS: readonly LoadKind[] = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'percent_max_hr', 'watts', 'percent_ftp']
@@ -57,6 +57,8 @@ export interface RowDraft {
   rest_s: string
   tempo: string
   notes: string
+  /** Done once, before the first round or after the last (a block with a format) — written through the API, kept as it is. */
+  once?: 'start' | 'end'
   /**
    * Set when the stored prescription cannot be expressed as ONE target kind and ONE load kind
    * (isExpressible): the prescription as the server gave it. While set, the row is read-only in
@@ -107,6 +109,7 @@ function targetOf(s: SetTarget): { kind: TargetKind; value: string; max: string 
   if (s.reps !== undefined) return { kind: 'reps', value: str(s.reps), max: '' }
   if (s.reps_range) return { kind: 'reps_range', value: str(s.reps_range.min), max: str(s.reps_range.max) }
   if (s.time_s !== undefined) return { kind: 'time_s', value: str(s.time_s), max: '' }
+  if (s.calories !== undefined) return { kind: 'calories', value: str(s.calories), max: '' }
   return { kind: 'distance_m', value: str(s.distance_m), max: '' }
 }
 
@@ -120,13 +123,15 @@ const sameSet = (a: SetDraft, b: SetDraft) => a.value === b.value && a.max === b
 /**
  * Can the builder's row model hold this prescription without changing it? Every set must share the
  * first set's target kind and load kind — and, where the row has ONE field for it, the same
- * `rm_reps` (percent_rm) and the same text (free).
+ * `rm_reps` (percent_rm) and the same text (free). "As many as possible" and a pair ("60/42,5 kg")
+ * have no field in the builder.
  */
 export function isExpressible(p: Prescription): boolean {
   const first = p.sets[0]
   if (!first) return true
   const kind = targetOf(first).kind
   const load = first.load ?? { kind: 'free' as const }
+  if (p.sets.some((s) => s.max || s.women)) return false
   return p.sets.every((s) => {
     const l = s.load ?? { kind: 'free' as const }
     return targetOf(s).kind === kind && l.kind === load.kind && (l.rm_reps ?? 1) === (load.rm_reps ?? 1) && (l.text ?? '') === (load.text ?? '')
@@ -155,6 +160,7 @@ export function draftFromRow(row: WorkoutRow): RowDraft {
     rest_s: str(p.rest_s),
     tempo: p.tempo ?? '',
     notes: p.notes ?? '',
+    ...(p.once ? { once: p.once } : {}),
     ...(isExpressible(p) ? {} : { raw: p }),
   }
 }
@@ -225,6 +231,7 @@ export function prescriptionFromDraft(d: RowDraft): Prescription {
       case 'reps_range': set.reps_range = { min: v, max: int(s.max) ?? v }; break
       case 'time_s': set.time_s = v; break
       case 'distance_m': set.distance_m = v; break
+      case 'calories': set.calories = v; break
     }
     const rpe = num(s.rpe)
     if (rpe !== undefined) set.rpe = rpe
@@ -237,6 +244,7 @@ export function prescriptionFromDraft(d: RowDraft): Prescription {
   if (rest !== undefined) p.rest_s = rest
   if (d.tempo.trim()) p.tempo = d.tempo.trim()
   if (d.notes.trim()) p.notes = d.notes.trim()
+  if (d.once) p.once = d.once
   return p
 }
 
@@ -260,13 +268,35 @@ export function supersetLabels(groups: Array<string | null | undefined>): Array<
 
 type T = (key: string, opts?: Record<string, unknown>) => string
 
+/** Both numbers of a pair ("15/12"), or the one number when there is no pair (or the same number twice). */
+const pair = (men: number, women: number | undefined): string => (women === undefined || women === men ? fmtValue(men) : `${fmtValue(men)}/${fmtValue(women)}`)
+
+/** "max reps", "max kalorier", "max meter". */
+const fmtMax = (kind: NonNullable<SetTarget['max']>, t: T) => t(`workouts:summary.max.${kind}`)
+
 export function fmtTarget(s: SetTarget, t: T): string {
-  if (s.reps !== undefined) return String(s.reps)
+  const w = s.women
+  // "5+": at least this many, then as many as you can
+  if (s.reps !== undefined) return `${pair(s.reps, w?.reps)}${s.max === 'reps' ? '+' : ''}`
   if (s.reps_range) return `${s.reps_range.min}–${s.reps_range.max}`
   // whole minutes read as minutes ("5 min"); anything else stays in seconds ("90 s")
-  if (s.time_s !== undefined) return s.time_s >= 120 && s.time_s % 60 === 0 ? t('workouts:summary.minutes', { n: s.time_s / 60 }) : t('workouts:summary.seconds', { n: s.time_s })
-  if (s.distance_m !== undefined) return t('workouts:summary.meters', { n: s.distance_m })
+  if (s.time_s !== undefined) {
+    const minutes = (n: number | undefined) => n === undefined || (n >= 120 && n % 60 === 0)
+    const time = minutes(s.time_s) && minutes(w?.time_s)
+      ? t('workouts:summary.minutes', { n: pair(s.time_s / 60, w?.time_s === undefined ? undefined : w.time_s / 60) })
+      : t('workouts:summary.seconds', { n: pair(s.time_s, w?.time_s) })
+    return s.max ? `${time} ${fmtMax(s.max, t)}` : time
+  }
+  if (s.distance_m !== undefined) return t('workouts:summary.meters', { n: pair(s.distance_m, w?.distance_m) })
+  if (s.calories !== undefined) return t('workouts:summary.calories', { n: pair(s.calories, w?.calories) })
+  if (s.max) return fmtMax(s.max, t)
   return '?'
+}
+
+/** The load of one set, with both numbers of a pair: "60/42,5 kg". */
+export function fmtSetLoad(s: SetTarget, t: T): string | null {
+  if (s.load?.kind === 'kg' && s.load.value !== undefined && s.women?.kg !== undefined) return `${pair(s.load.value, s.women.kg)} kg`
+  return s.load ? fmtLoad(s.load, t) : null
 }
 
 /** A load value the way the reader writes numbers: "82,5" in Swedish, "82.5" in English — like the guide chips beside it. */
@@ -318,7 +348,7 @@ export function summarizeTargets(p: Prescription, t: T): string {
 export function summarizePrescription(p: Prescription, t: T): string {
   if (!p.sets || p.sets.length === 0) return ''
   const targets = p.sets.map((s) => fmtTarget(s, t))
-  const loads = p.sets.map((s) => fmtLoad(s.load, t))
+  const loads = p.sets.map((s) => fmtSetLoad(s, t))
   const uniformTargets = targets.every((x) => x === targets[0])
   const uniformLoads = loads.every((x) => x === loads[0])
   const parts: string[] = []
@@ -331,7 +361,7 @@ export function summarizePrescription(p: Prescription, t: T): string {
   } else {
     // same kind, different values → print the kind once ("80/80/85 kg", "RIR 2/2/1", "70/75 % av 3RM")
     const first = p.sets[0].load
-    const sameKind = p.sets.every((s) => s.load.kind === first.kind && s.load.rm_reps === first.rm_reps)
+    const sameKind = p.sets.every((s) => s.load.kind === first.kind && s.load.rm_reps === first.rm_reps && s.women?.kg === undefined)
     const values = p.sets.map((s) => (s.load.value !== undefined ? fmtValue(s.load.value) : '–'))
     if (sameKind && VALUE_LOAD_KINDS.includes(first.kind)) {
       const joined = values.join('/')

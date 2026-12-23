@@ -38,11 +38,13 @@ export function formatDate(iso: string, locale: string): string {
 export function prefillFromPrescribed(s: SetTarget | null | undefined): ActualSetInput {
   if (!s) return {}
   const out: ActualSetInput = {}
-  if (s.reps !== undefined) out.reps = s.reps
+  const w = s.women // a pair nobody has chosen from is left empty
+  if (s.reps !== undefined && w?.reps === undefined) out.reps = s.reps
   else if (s.reps_range) out.reps = s.reps_range.min
-  if (s.time_s !== undefined) out.time_s = s.time_s
-  if (s.distance_m !== undefined) out.distance_m = s.distance_m
-  if (s.load?.kind === 'kg' && s.load.value !== undefined) out.weight_kg = s.load.value
+  if (s.time_s !== undefined && w?.time_s === undefined) out.time_s = s.time_s
+  if (s.distance_m !== undefined && w?.distance_m === undefined) out.distance_m = s.distance_m
+  if (s.calories !== undefined && w?.calories === undefined) out.calories = s.calories
+  if (s.load?.kind === 'kg' && s.load.value !== undefined && w?.kg === undefined) out.weight_kg = s.load.value
   if (s.rpe !== undefined) out.rpe = s.rpe
   else if (s.load?.kind === 'rpe' && s.load.value !== undefined) out.rpe = s.load.value
   if (s.rir !== undefined) out.rir = s.rir
@@ -51,12 +53,13 @@ export function prefillFromPrescribed(s: SetTarget | null | undefined): ActualSe
 }
 
 /** One line for a performed set: "8 × 82,5 kg · RPE 9" — only what was logged. */
-export function actualsLabel(l: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m' | 'rpe' | 'rir'>, t: TFunction): string {
+export function actualsLabel(l: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m' | 'calories' | 'rpe' | 'rir'>, t: TFunction): string {
   const parts: string[] = []
   const main: string[] = []
   if (l.reps !== null) main.push(String(l.reps))
   if (l.time_s !== null) main.push(t('workouts:summary.seconds', { n: l.time_s }))
   if (l.distance_m !== null) main.push(t('workouts:summary.meters', { n: l.distance_m }))
+  if (l.calories) main.push(t('workouts:summary.calories', { n: l.calories }))
   if (l.weight_kg !== null) main.push(`${l.weight_kg} kg`)
   if (main.length > 0) parts.push(main.join(' × '))
   if (l.rpe !== null) parts.push(`RPE ${l.rpe}`)

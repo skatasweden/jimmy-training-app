@@ -27,6 +27,12 @@ player → change this table in the same PR.
 - **Skipped is not a failure.** `skipped` sets never feed the estimated max
   (`server/ability/learn.ts`), and the system never suggests a lower ability because something was
   skipped.
+- **A block with a clock around it (for time, AMRAP, EMOM) is ONE exercise** (2026-12-23): one card,
+  one clock (`coach/useWodClock.ts` over the pure `coach/wodTimeline.ts`), one result instead of sets to
+  tick, one step of the progress. Its first set never starts by itself — the person starts the clock,
+  which counts in 10 s. Ending the clock never loses anything: the run (`fs.coach.wod.<sessionId>`) is
+  kept until its result is saved, also when the sheet is closed or the save fails. It never runs
+  together with the other clock: starting one settles or pauses the other.
 - **The clock lives on the wall.** It is stored as timestamps in `localStorage`
   (`fs.coach.clock.<sessionId>`); a locked screen, a call, another app, a crash or a dead battery
   give the right time back on return. Extra sets not yet ticked are kept the same way
@@ -40,6 +46,11 @@ player → change this table in the same PR.
 | **Work running** (timed set, full clock) | Green clock, the time left, the segment row | Klar = end the set now (saved with the time done) · Pausa · **Nästa övning** (saves the time done, skips the rest of the exercise) · minimise (the dock) · menu → end set / pause / previous / later / swap / end session |
 | **Work running, minimised** (the dock) | The ink dock over the list | Pausa · **Nästa** (circle) · tap the dock = full clock · tick another set (the running set is saved with its time first) · start another set's clock (same) · menu in the header |
 | **Work paused** | The clock frozen, "Pausad" | Fortsätt · **Nästa** (saves the time done before the pause) · menu → end the set now / resume / previous / later / swap / end session |
+| **Block with a clock, not started** | Its card: format, movements, goal | Starta klockan · Skriv resultatet utan klocka · Hoppa över · tap a movement = technique (and Byt övning) · **Nästa övning** · menu |
+| **Block clock running** (full screen or dock) | Count-in, then time up (for time) or down (AMRAP, EMOM); round, movements | Varv klart / Klar (Ångra varvet) · Pausa · **Avsluta klockan** (= Nästa: the result sheet) · minimise · menu |
+| **Block clock paused** | The time frozen, "Pausad" | Fortsätt · **Avsluta klockan** · menu |
+| **Block ended, no result yet** | The result sheet, filled in from the clock; closed: the card with "Skriv in resultatet · 12:34" | Spara resultatet · Hoppa över utan resultat (Ångra) · close · Fortsätt klockan · Börja om |
+| **Block with a result** | The card ticked, with the score | Ändra resultatet · Ta bort (the block is open again) |
 | **Rest counting down** | Sand clock, the time left, what comes next | +15 s · Hoppa över vilan · Pausa · **Nästa övning** (ends the exercise if sets are left, else goes to the next) · tick the next set early · menu |
 | **Rest paused** | The rest frozen | Fortsätt · Hoppa över vilan · **Nästa övning** · menu |
 | **Count-up rest** (no rest given) | Time since the last set | Hoppa över vilan · **Nästa övning** · tick the next set · menu |
@@ -67,3 +78,4 @@ player → change this table in the same PR.
 | 10 | Session open for days | `SessionPage.test.tsx` scenario 10; integration scenario 10; unit `finishTimes` |
 | 11 | Nästa on the last exercise → the finish | `SessionPage.test.tsx` scenario 11 (×2) |
 | 12 | A double tap never skips two steps | `SessionPage.test.tsx` scenario 12 |
+| 13 | A block with a clock: every way in, through and out | `SessionWod.test.tsx`; the timeline `coach/wodTimeline.test.ts`; `tests/integration/wod-blocks.test.ts` |

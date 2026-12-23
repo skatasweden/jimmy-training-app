@@ -11,6 +11,8 @@ import { CheckIcon, ClockIcon, PlayIcon, PlusIcon, VideoIcon } from './icons'
 import { FACT, PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
 import { ZoneBars } from '@/components/ui/ZoneBars'
 import { Stepper } from './Stepper'
+import { VariantPicker } from '@/components/workout/VariantPicker'
+import { hasPair, setForVariant, useVariant } from '@/lib/variant'
 import { useExerciseName } from '@/hooks/useExerciseName'
 
 /** One set of a row as the card shows it: planned and / or logged. `step` is its place in the coach script (null for an extra set). */
@@ -26,7 +28,7 @@ export interface SetSlot {
 /** A text action under the big button: quiet words, still a 44px target. */
 const LINK = 'min-h-[44px] whitespace-nowrap px-2 text-[0.92rem] text-muted underline decoration-line underline-offset-4 [touch-action:manipulation]'
 
-const FIELD_MAX: Record<SetField, number> = { reps: 999, weight_kg: 1000, time_s: 36_000, distance_m: 1_000_000 }
+const FIELD_MAX: Record<SetField, number> = { reps: 999, weight_kg: 1000, time_s: 36_000, distance_m: 1_000_000, calories: 9_999 }
 
 /**
  * One exercise of the session as a soft card. Closed it is the overview line (name, what it asks
@@ -65,6 +67,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
   const complete = slots.length > 0 && loggedCount === slots.length && slots.some((sl) => sl.log && sl.log.outcome !== 'skipped')
   const summary = summarizePrescription(row.prescription, t as never)
   const first = slots.find((s) => !s.log) ?? slots[0]
+  const variant = useVariant()
   const before = open ? previousText(previous, t, i18n.language) : null
 
   return (
@@ -101,7 +104,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
                 {slot.key === activeKey ? (
                   // keyed on the guide's kilos too: a top set that was just logged is a new starting weight for the back-off sets
                   <SetEditor
-                    key={`${slot.key}:${slot.log?.id ?? 'new'}:${slot.step?.guide?.kg ?? ''}`}
+                    key={`${slot.key}:${slot.log?.id ?? 'new'}:${slot.step?.guide?.kg ?? ''}:${slot.planned && hasPair(slot.planned) ? variant ?? '' : ''}`}
                     row={row} slot={slot} logs={logs} total={slots.length} clockStep={clockStep} onShowClock={onShowClock}
                     onLog={(v) => onLog(slot, v)} onSkip={() => onSkip(slot)} onUnlog={() => onUnlog(slot)} onStartClock={(s, v) => onStartClock(slot, s, v)}
                   />
@@ -111,7 +114,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
                       {slot.log && slot.log.outcome !== 'skipped' ? <CheckIcon size={18} /> : slot.setNumber}
                     </span>
                     <span className={`min-w-0 flex-1 text-[1.05rem] tabular-nums ${slot.log ? (slot.log.outcome === 'skipped' ? 'text-faint line-through' : 'text-ink') : 'text-muted'}`}>
-                      {slot.log && slot.log.outcome !== 'skipped' ? loggedText(slot.log, t, i18n.language) || targetText(slot.planned, t) : targetText(slot.planned, t) || t('sessions:coach.extraSet')}
+                      {slot.log && slot.log.outcome !== 'skipped' ? loggedText(slot.log, t, i18n.language) || targetText(slot.planned, t) : targetText(slot.planned ? setForVariant(slot.planned, variant) : null, t) || t('sessions:coach.extraSet')}
                       {!slot.log && slot.step?.guide?.kg ? <span className="whitespace-nowrap text-faint"> · {formatNumber(slot.step.guide.kg, i18n.language)} kg</span> : null}
                     </span>
                     {slot.log?.outcome === 'skipped' ? <span className="shrink-0 text-[0.8rem] text-faint">{t('sessions:coach.skipped')}</span> : null}
@@ -160,10 +163,12 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
   onStartClock: (seconds: number, values: ActualSetInput) => void
 }) {
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
+  const variant = useVariant()
+  const planned = slot.planned ? setForVariant(slot.planned, variant) : null
   const fields = setFields(row, slot.planned)
   const [values, setValues] = useState<Record<SetField, string>>(() => {
-    const start = startingValues(row, slot.setNumber, logs, slot.step?.guide?.kg ?? null)
-    return { reps: text(start.reps, i18n.language), weight_kg: text(start.weight_kg, i18n.language), time_s: text(start.time_s, i18n.language), distance_m: text(start.distance_m, i18n.language) }
+    const start = startingValues(row, slot.setNumber, logs, slot.step?.guide?.kg ?? null, variant)
+    return { reps: text(start.reps, i18n.language), weight_kg: text(start.weight_kg, i18n.language), time_s: text(start.time_s, i18n.language), distance_m: text(start.distance_m, i18n.language), calories: text(start.calories, i18n.language) }
   })
   const timed = fields.includes('time_s')
   // a skipped set taken back in hand is done after all (§10: come back to it later) — it starts and ticks like a fresh one
@@ -184,7 +189,7 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
         <span className="whitespace-nowrap text-[0.9rem] font-semibold text-accent">
           {slot.planned ? t('sessions:coach.setOf', { n: slot.setNumber, total }) : t('sessions:coach.extraSetN', { n: slot.setNumber })}
         </span>
-        {slot.planned ? <span className="min-w-0 text-[0.9rem] tabular-nums text-muted" data-testid="set-ask">{level ? targetOnly(slot.planned, t) : targetText(slot.planned, t)}</span> : null}
+        {slot.planned ? <span className="min-w-0 text-[0.9rem] tabular-nums text-muted" data-testid="set-ask">{level ? targetOnly(planned, t) : targetText(planned, t)}</span> : null}
       </div>
       {level || chips.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 tabular-nums" data-testid="set-guide">
@@ -197,6 +202,7 @@ function SetEditor({ row, slot, logs, total, clockStep, onShowClock, onLog, onSk
           {basis ? <span className="text-[0.85rem] text-muted">{basis}</span> : null}
         </div>
       ) : null}
+      {slot.planned && hasPair(slot.planned) ? <VariantPicker className="mb-4" /> : null}
       <div className="space-y-3">
         {fields.map((f) => (
           <Stepper key={f} label={t(`sessions:coach.field.${f}`)} value={values[f]} onChange={(v) => setValues((prev) => ({ ...prev, [f]: v }))} step={f === 'distance_m' && (slot.planned?.distance_m ?? 1000) < 200 ? 10 : FIELD_STEP[f]} max={FIELD_MAX[f]} decimal={f === 'weight_kg'} />

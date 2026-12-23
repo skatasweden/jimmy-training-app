@@ -3,7 +3,9 @@ import { breakAfterSlash } from '@/lib/text'
 import type { Session } from '@/hooks/useSessions'
 import { summarizePrescription, supersetLabels } from '@/lib/prescription'
 import { actualsLabel, formatDate, formatTime, sessionTitle, summaryLabel, verdictLabel } from '@/lib/session'
+import { rowBlocks, resultLine } from '@/lib/wod'
 import { Badge } from '@/components/ui/Badge'
+import { BlockView } from '@/components/workout/BlockView'
 import { SessionMediaGallery } from '@/features/train/session/media/SessionMediaGallery'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
@@ -20,7 +22,8 @@ export function SessionRecord({ session: s }: { session: Session }) {
   const exName = useExerciseName()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
   const names = useContentName()
-  const labels = supersetLabels(s.snapshot.rows.map((r) => r.superset_group))
+  const all = supersetLabels(s.snapshot.rows.map((r) => r.superset_group))
+  const labels = new Map(s.snapshot.rows.map((r, i) => [r.position, all[i]]))
   return (
     <div data-testid="session-record">
       <div className="flex flex-wrap items-center gap-2">
@@ -39,7 +42,23 @@ export function SessionRecord({ session: s }: { session: Session }) {
       <SessionMediaGallery media={s.media ?? []} exerciseNames={Object.fromEntries(s.snapshot.rows.map((r) => [r.exercise_id, exName(r.exercise)]))} />
 
       <ul className="mt-6 border-t border-line list-none p-0 m-0">
-        {s.snapshot.rows.map((row, i) => {
+        {rowBlocks(s.snapshot.rows, s.snapshot.blocks).map(({ group, format, rows: [row, ...others] }) => {
+          if (format) {
+            // a block with a clock is one line of the record: what it was and what it came to
+            const result = s.block_results?.[group!] ?? null
+            const rows = [row, ...others]
+            const skipped = !result && rows.every((r) => s.progress.find((p) => p.position === r.position)?.outcome === 'skipped')
+            return (
+              <li key={row.position} className="border-b border-line py-4" data-testid="record-block">
+                <BlockView format={format} rows={rows} variant={result?.variant ?? null}>
+                  <p className={result ? 'font-display text-[1.5rem] font-semibold leading-[1.2] tabular-nums text-accent' : 'text-[0.95rem] text-faint'} data-testid="record-score">
+                    {result ? resultLine(format, rows, result, t as never) : t(skipped ? 'sessions:verdict.skipped' : 'sessions:record.unanswered')}
+                  </p>
+                  {result?.note ? <p className="text-[0.9rem] text-muted">{result.note}</p> : null}
+                </BlockView>
+              </li>
+            )
+          }
           const verdict = s.progress.find((p) => p.position === row.position)?.outcome ?? null
           const rowLogs = s.logs.filter((l) => l.position === row.position)
           const note = rowLogs.find((l) => l.adjustment_note)?.adjustment_note ?? null
@@ -49,7 +68,7 @@ export function SessionRecord({ session: s }: { session: Session }) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-display text-[1.1rem] leading-[1.2] text-ink">{breakAfterSlash(exName(row.exercise))}</span>
-                    {labels[i] ? <Badge variant="faint">{labels[i]}</Badge> : null}
+                    {labels.get(row.position) ? <Badge variant="faint">{labels.get(row.position)}</Badge> : null}
                   </div>
                   <p className="mt-1 font-mono text-[0.8rem] tracking-[0.02em] text-faint">{summarizePrescription(row.prescription, t as never)}</p>
                 </div>

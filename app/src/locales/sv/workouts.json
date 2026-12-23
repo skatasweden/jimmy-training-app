@@ -95,6 +95,12 @@
     "zoneLevel": "Nivå"
   },
   "summary": {
+    "calories": "{{n}} kcal",
+    "max": {
+      "calories": "max kcal",
+      "distance_m": "max meter",
+      "reps": "max reps"
+    },
     "meters": "{{n}} m",
     "minutes": "{{n}} min",
     "noRest": "utan vila",
@@ -120,12 +126,88 @@
     "överkropp": "Överkropp"
   },
   "target": {
+    "calories": "Kalorier",
     "distance_m": "Distans (m)",
     "max": "Max",
     "min": "Min",
     "reps": "Reps",
     "reps_range": "Repsintervall",
     "time_s": "Tid (s)"
+  },
+  "wod": {
+    "allRounds_one": "Klarade varvet",
+    "allRounds_other": "Klarade alla {{count}} varv",
+    "alternate": "en övning i taget",
+    "amrap": "AMRAP {{time}}",
+    "amrapTimes": "{{n}} × AMRAP {{time}}",
+    "body": "Varje varv",
+    "builder": {
+      "alternate": "En övning i taget",
+      "amrap": "AMRAP",
+      "block": "Block {{letter}}",
+      "cap": "Tidstak (min)",
+      "duration": "Längd (min)",
+      "emom": "EMOM",
+      "every": "Ny start var (s)",
+      "for_time": "På tid",
+      "format": "Så körs blocket",
+      "goal": "Mål",
+      "goalHint": "T.ex. under 10 min. Visas för den som tränar.",
+      "hint": "Vill du ha en klocka runt övningarna? Då körs de som ett block: på tid, så många varv som möjligt (AMRAP) eller ny start varje minut (EMOM).",
+      "make": "Lägg en klocka runt övningarna",
+      "none": "Vanliga set",
+      "rest": "Vila mellan varven (s)",
+      "restBetween": "Vila emellan (s)",
+      "rounds": "Varv",
+      "title": "Klocka",
+      "windows": "Omgångar"
+    },
+    "cap": "tidstak {{time}}",
+    "capped": "Hann inte klart",
+    "effort": "Ansträngning ca {{n}} %",
+    "emom": "EMOM {{time}}",
+    "every120_one": "Varannan minut · {{count}} gång",
+    "every120_other": "Varannan minut · {{count}} gånger",
+    "every180_one": "Var tredje minut · {{count}} gång",
+    "every180_other": "Var tredje minut · {{count}} gånger",
+    "every240_one": "Var fjärde minut · {{count}} gång",
+    "every240_other": "Var fjärde minut · {{count}} gånger",
+    "every300_one": "Var femte minut · {{count}} gång",
+    "every300_other": "Var femte minut · {{count}} gånger",
+    "every_one": "Ny start var {{time}} · {{count}} gång",
+    "every_other": "Ny start var {{time}} · {{count}} gånger",
+    "explain": {
+      "amrap": "Så många varv du hinner innan tiden är slut. Räkna varven med ett tryck.",
+      "emom": "Ny start varje gång klockan slår om. Det som blir över är din vila.",
+      "for_time": "Gör allt så snabbt du kan. Klockan räknar uppåt och din tid är resultatet."
+    },
+    "forTime": "På tid",
+    "goal": "Mål: {{text}}",
+    "level": {
+      "beginner": "Nybörjare",
+      "elite": "Elit",
+      "rx": "Rx",
+      "scaled": "Skalad"
+    },
+    "onceEnd": "Sist, en gång",
+    "onceStart": "Först, en gång",
+    "reps_one": "{{count}} rep",
+    "reps_other": "{{count}} reps",
+    "restBetween": "vila {{time}} emellan",
+    "restRounds": "vila {{time}} mellan varven",
+    "roundsOf": "{{n}} av {{total}} varv",
+    "rounds_one": "{{count}} varv",
+    "rounds_other": "{{count}} varv",
+    "unit": {
+      "calories": "kcal",
+      "distance_m": "m",
+      "reps": "reps"
+    },
+    "variant": {
+      "label": "Vilka siffror kör du?",
+      "men": "Herr",
+      "women": "Dam"
+    }
   },
   "zone": {
     "easy": "Lätt",

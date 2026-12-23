@@ -71,6 +71,7 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
       return { data: current, isLoading: false, isError: refreshFailed, isSuccess: !refreshFailed }
     },
     useLogSet: () => ({ isPending: false, mutate: applyWrite }),
+    useBlockResult: () => ({ isPending: false, mutate: vi.fn() }),
     useRecordVerdict: () => ({ isPending: false, mutateAsync: async (p: unknown) => { verdicts.push(p); return session } }),
     useCompleteSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { completed.push(p); return session } }),
     useAbandonSession: () => ({ isPending: false, mutateAsync: async () => session }),
