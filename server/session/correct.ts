@@ -36,6 +36,8 @@ export async function correctSession(supabase: SupabaseClient, orgId: string, so
       // the order and the swapped exercises the person trained with (2026-12-17)
       row_order: source.row_order ?? null,
       row_swaps: source.row_swaps ?? {},
+      // the blocks' scores: their set logs are copied below
+      block_results: source.block_results ?? {},
       athlete_notes: source.athlete_notes,
       rpe_session: source.rpe_session,
       corrects_session_id: source.id,
@@ -60,7 +62,7 @@ export async function correctSession(supabase: SupabaseClient, orgId: string, so
     for (const position of positions) {
       const rows = logs.filter((l) => l.position === position).map((l) => ({
         exercise_id: l.exercise_id, workout_exercise_id: l.workout_exercise_id, set_number: l.set_number, outcome: l.outcome,
-        reps: l.reps, weight_kg: l.weight_kg, time_s: l.time_s, distance_m: l.distance_m, rpe: l.rpe, rir: l.rir,
+        reps: l.reps, weight_kg: l.weight_kg, time_s: l.time_s, distance_m: l.distance_m, calories: l.calories ?? null, rpe: l.rpe, rir: l.rir,
         adjustment_note: l.adjustment_note, prescribed: l.prescribed,
       }))
       const { error: rErr } = await supabase.rpc('session_replace_row_logs', { p_session_id: newId, p_org_id: orgId, p_position: position, p_logs: rows })

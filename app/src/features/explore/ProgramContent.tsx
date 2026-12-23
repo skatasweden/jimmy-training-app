@@ -9,8 +9,11 @@ import { RatingLine } from '@/components/rating/Stars'
 import { ProgramReviews } from '@/components/rating/ProgramReviews'
 import { summarizePrescription } from '@/lib/prescription'
 import { weekdayKey } from '@/lib/schedule'
+import { rowBlocks } from '@/lib/wod'
+import { useVariant } from '@/lib/variant'
+import { BlockView } from '@/components/workout/BlockView'
 import { programMeta } from '@/hooks/usePrograms'
-import type { ExploreDay, ExploreProgram } from '@/hooks/useExplore'
+import type { ExploreDay, ExploreProgram, ExploreRow } from '@/hooks/useExplore'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
 
@@ -61,6 +64,26 @@ export function ProgramContent({
   )
 }
 
+/** How an exercise is done: its description, its picture or clip, a link to a film elsewhere. */
+function RowMedia({ row }: { row: ExploreRow }) {
+  const { t } = useTranslation('explore')
+  return (
+    <>
+      {row.exercise.description ? <p className="mt-1 max-w-[52ch] text-[0.88rem] text-muted leading-[1.6]">{row.exercise.description}</p> : null}
+      {row.exercise.media.image_url && !row.exercise.media.video_url ? (
+        <img src={row.exercise.media.image_url} alt="" className="mt-2 w-full max-w-[280px] rounded border border-line" decoding="async" loading="lazy" />
+      ) : null}
+      {row.exercise.media.video_url ? (
+        // A whole program lists many exercises: here the clip waits for a tap instead of playing by itself.
+        <video src={row.exercise.media.video_url} poster={row.exercise.media.image_url ?? undefined} controls playsInline preload="none" className="mt-2 w-full max-w-[320px] rounded border border-line bg-ink" />
+      ) : null}
+      {row.exercise.video_url ? (
+        <p className="mt-1"><a href={row.exercise.video_url} target="_blank" rel="noreferrer" className="link-arrow text-[0.85rem]">{t('explore:detail.externalVideo')}</a></p>
+      ) : null}
+    </>
+  )
+}
+
 function dayGutter(d: ExploreDay, index: number, t: (k: string, o?: Record<string, unknown>) => string): string {
   if (d.sequence_index !== null) return t('explore:detail.dayN', { n: d.sequence_index })
   if (d.week_number !== null && d.weekday !== null) return `${t('explore:detail.weekN', { n: d.week_number })} · ${t(`assignments:${weekdayKey(d.weekday)}`)}`
@@ -71,6 +94,7 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
   const names = useContentName()
   const exName = useExerciseName()
   const { t } = useTranslation(['explore', 'programs', 'workouts', 'assignments', 'common'])
+  const variant = useVariant()
   const [open, setOpen] = useState(false)
   const name = (d.workout ? names.workout(d.workout) : null) ?? names.day(d) ?? t('explore:detail.rest')
 
@@ -94,24 +118,16 @@ function DayRow({ day: d, index }: { day: ExploreDay; index: number }) {
       {d.notes ? <p className="mt-1 pl-[108px] text-[0.85rem] text-muted leading-[1.6]">{d.notes}</p> : null}
       {open && d.workout ? (
         <div className="mt-3 space-y-4 border-t border-line-soft pt-3 md:pl-[108px]">
-          {d.workout.rows.map((row) => (
+          {rowBlocks(d.workout.rows, d.workout.blocks).map(({ format, rows: [row, ...others] }) => format ? (
+            <BlockView key={row.position} format={format} rows={[row, ...others]} variant={variant} under={(r) => <RowMedia row={r} />} />
+          ) : (
             <div key={row.position}>
               <p className="flex items-baseline gap-2">
                 <span className="min-w-0 font-display text-[0.98rem] font-semibold">{breakAfterSlash(exName(row.exercise))}</span>
                 {row.superset_group ? <Badge variant="ink">{row.superset_group}</Badge> : null}
               </p>
               <p className="font-mono text-[0.82rem] tracking-[0.04em] text-muted">{summarizePrescription(row.prescription, (k, o) => t(k, o) as string)}</p>
-              {row.exercise.description ? <p className="mt-1 max-w-[52ch] text-[0.88rem] text-muted leading-[1.6]">{row.exercise.description}</p> : null}
-              {row.exercise.media.image_url && !row.exercise.media.video_url ? (
-                <img src={row.exercise.media.image_url} alt="" className="mt-2 w-full max-w-[280px] rounded border border-line" decoding="async" loading="lazy" />
-              ) : null}
-              {row.exercise.media.video_url ? (
-                // A whole program lists many exercises: here the clip waits for a tap instead of playing by itself.
-                <video src={row.exercise.media.video_url} poster={row.exercise.media.image_url ?? undefined} controls playsInline preload="none" className="mt-2 w-full max-w-[320px] rounded border border-line bg-ink" />
-              ) : null}
-              {row.exercise.video_url ? (
-                <p className="mt-1"><a href={row.exercise.video_url} target="_blank" rel="noreferrer" className="link-arrow text-[0.85rem]">{t('explore:detail.externalVideo')}</a></p>
-              ) : null}
+              <RowMedia row={row} />
             </div>
           ))}
           {d.workout.rows.length === 0 ? <p className="text-[0.88rem] text-muted">{t('explore:detail.emptyWorkout')}</p> : null}

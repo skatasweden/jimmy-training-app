@@ -623,6 +623,24 @@ changes (a skipped first max is not asked again within 30 days, like `keep`). `s
 in `options` — it is always allowed. Migration `20261218000004` widens the answer CHECK. MCP:
 `answer_ability_question` says so. `V1_VERSION` is 1.13.0.
 
+### 3.3s 1.15.0 — a clock around a block: for time, AMRAP, EMOM (2026-12-23, additive)
+
+Design: `docs/superpowers/specs/2026-12-23-wod-formats-design.md`. A block is the rows that share a `superset_group` (one row is enough).
+
+- **Write** `blocks` with the workout or with its rows (`POST /workouts`, `PUT /workouts/:id/rows` as
+  `{ rows, blocks }`): `{ "A": { "format": "for_time", "time_cap_s": 1200 } }`,
+  `{ "format": "amrap", "duration_s": 720, "windows"?, "rest_s"? }`, `{ "format": "emom", "every_s": 60, "alternate"? }`;
+  all take `effort_percent`, `goal` (≤ 120) and `versions` (`elite` / `rx` / `scaled` / `beginner`, written out).
+  The rounds are the rows' sets. Rows sent without `blocks` keep the formats whose letter is still used;
+  `{ "A": null }` takes one away. Error: `invalid_blocks`.
+- **Prescription**: `calories`; `max: "reps" | "calories" | "distance_m"` (alone, with `time_s`, or "5+" as
+  `reps` + `max: "reps"`); `women: { kg?, reps?, … }` for "60/42.5 kg"; `once: "start" | "end"` on a row.
+- **Read** `coach.blocks[]` = `{ group, positions, steps, format, rounds, phases[], clock_s }` — play the phases.
+- **Log** one result per block, not its sets: `PUT /sessions/:id/blocks/:group/result` (`time_s`, or `capped: true`
+  + `rounds` / `reps`; AMRAP `rounds` + `reps`, `windows[]` or `amounts`; EMOM `rounds`; optional `weights`, `level`,
+  `variant`, `splits_s`, `note`). The server writes the set logs. `DELETE` takes result and sets away.
+- MCP: `record_block_result`, `remove_block_result`. Migration `20261223000001`.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

@@ -95,6 +95,12 @@
     "zoneLevel": "Level"
   },
   "summary": {
+    "calories": "{{n}} cal",
+    "max": {
+      "calories": "max cals",
+      "distance_m": "max metres",
+      "reps": "max reps"
+    },
     "meters": "{{n}} m",
     "minutes": "{{n}} min",
     "noRest": "no rest",
@@ -120,12 +126,88 @@
     "överkropp": "Upper body"
   },
   "target": {
+    "calories": "Calories",
     "distance_m": "Distance (m)",
     "max": "Max",
     "min": "Min",
     "reps": "Reps",
     "reps_range": "Rep range",
     "time_s": "Time (s)"
+  },
+  "wod": {
+    "allRounds_one": "Made the round",
+    "allRounds_other": "Made all {{count}} rounds",
+    "alternate": "one exercise at a time",
+    "amrap": "AMRAP {{time}}",
+    "amrapTimes": "{{n}} × AMRAP {{time}}",
+    "body": "Every round",
+    "builder": {
+      "alternate": "One exercise at a time",
+      "amrap": "AMRAP",
+      "block": "Block {{letter}}",
+      "cap": "Time cap (min)",
+      "duration": "Length (min)",
+      "emom": "EMOM",
+      "every": "New start every (s)",
+      "for_time": "For time",
+      "format": "How the block runs",
+      "goal": "Goal",
+      "goalHint": "E.g. under 10 min. Shown to the person training.",
+      "hint": "Want a clock around the exercises? They then run as one block: for time, as many rounds as possible (AMRAP) or a new start every minute (EMOM).",
+      "make": "Put a clock around the exercises",
+      "none": "Ordinary sets",
+      "rest": "Rest between rounds (s)",
+      "restBetween": "Rest between (s)",
+      "rounds": "Rounds",
+      "title": "Clock",
+      "windows": "Windows"
+    },
+    "cap": "time cap {{time}}",
+    "capped": "Did not finish",
+    "effort": "Effort about {{n}} %",
+    "emom": "EMOM {{time}}",
+    "every120_one": "Every 2 minutes · {{count}} time",
+    "every120_other": "Every 2 minutes · {{count}} times",
+    "every180_one": "Every 3 minutes · {{count}} time",
+    "every180_other": "Every 3 minutes · {{count}} times",
+    "every240_one": "Every 4 minutes · {{count}} time",
+    "every240_other": "Every 4 minutes · {{count}} times",
+    "every300_one": "Every 5 minutes · {{count}} time",
+    "every300_other": "Every 5 minutes · {{count}} times",
+    "every_one": "Every {{time}} · {{count}} time",
+    "every_other": "Every {{time}} · {{count}} times",
+    "explain": {
+      "amrap": "As many rounds as you can before the time is up. Count the rounds with a tap.",
+      "emom": "A new start every time the clock turns. What is left over is your rest.",
+      "for_time": "Do all of it as fast as you can. The clock counts up and your time is the result."
+    },
+    "forTime": "For time",
+    "goal": "Goal: {{text}}",
+    "level": {
+      "beginner": "Beginner",
+      "elite": "Elite",
+      "rx": "Rx",
+      "scaled": "Scaled"
+    },
+    "onceEnd": "Last, once",
+    "onceStart": "First, once",
+    "reps_one": "{{count}} rep",
+    "reps_other": "{{count}} reps",
+    "restBetween": "rest {{time}} between",
+    "restRounds": "rest {{time}} between rounds",
+    "roundsOf": "{{n}} of {{total}} rounds",
+    "rounds_one": "{{count}} round",
+    "rounds_other": "{{count}} rounds",
+    "unit": {
+      "calories": "cal",
+      "distance_m": "m",
+      "reps": "reps"
+    },
+    "variant": {
+      "label": "Which numbers do you use?",
+      "men": "Men",
+      "women": "Women"
+    }
   },
   "zone": {
     "easy": "Easy",

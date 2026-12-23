@@ -6,7 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/prescription'
 import { apiErrorText } from '@/lib/api-errors'
-import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout, type WorkoutInput, type WorkoutRowInput } from '@/hooks/useWorkouts'
+import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout, type WorkoutBlocks, type WorkoutInput, type WorkoutRowsInput } from '@/hooks/useWorkouts'
 import { combineStatus, useAutosave } from '@/hooks/useAutosave'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
 import { Sheet } from '@/components/ui/Sheet'
@@ -16,6 +16,7 @@ import { BuildTop, MoreIcon, SectionHead } from '../ui'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { toWorkoutInput, validateWorkoutValues, valuesFromWorkout, WorkoutMetaFields, type WorkoutFieldError, type WorkoutFormValues } from './WorkoutForm'
 import { WorkoutRowsBuilder } from './WorkoutRowsBuilder'
+import { BlockFormats, blocksInUse } from './BlockFormats'
 
 /**
  * `/train/build/workouts/new` (name → POST → lands on the editor) and `/train/build/workouts/:workoutId`
@@ -102,6 +103,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
 
   const [values, setValues] = useState<WorkoutFormValues>(() => valuesFromWorkout(workout))
   const [drafts, setDrafts] = useState<RowDraft[]>(() => workout.rows.map(draftFromRow))
+  const [blocks, setBlocks] = useState<WorkoutBlocks>(workout.blocks ?? {})
   const [error, setError] = useState<WorkoutFieldError | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
@@ -121,17 +123,21 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   })
 
   const draftsRef = useRef<RowDraft[]>(drafts)
+  const blocksRef = useRef<WorkoutBlocks>(blocks)
+  // the formats go with the rows (one atomic call) as soon as the workout has, or has had, any
+  const hasBlocksRef = useRef(Object.keys(blocks).length > 0)
+  const rowsInput = (ds: RowDraft[]): WorkoutRowsInput => ({ rows: ds.map(rowFromDraft), ...(hasBlocksRef.current ? { blocks: blocksInUse(blocksRef.current, ds) } : {}) })
   const sentKeysRef = useRef<string[]>([])
-  const rowsSave = useAutosave<WorkoutRowInput[]>({
+  const rowsSave = useAutosave<WorkoutRowsInput>({
     serialize: () => {
       if (suspendedRef.current) return null
       const ds = draftsRef.current
       for (const d of ds) if (validateDraft(d)) return null
       sentKeysRef.current = ds.map((d) => d.key)
-      return ds.map(rowFromDraft)
+      return rowsInput(ds)
     },
-    save: async (rows) => {
-      const w = await replaceRows.mutateAsync(rows)
+    save: async (input) => {
+      const w = await replaceRows.mutateAsync(input)
       const keys = sentKeysRef.current
       const adopt = (d: RowDraft): RowDraft => {
         const i = keys.indexOf(d.key)
@@ -140,10 +146,10 @@ export function EditLoaded({ workout }: { workout: Workout }) {
       }
       draftsRef.current = draftsRef.current.map(adopt)
       setDrafts((prev) => prev.map(adopt))
-      if (draftsRef.current.every((d) => !validateDraft(d))) rowsSave.reseed(draftsRef.current.map(rowFromDraft))
+      if (draftsRef.current.every((d) => !validateDraft(d))) rowsSave.reseed(rowsInput(draftsRef.current))
     },
     delayMs: 2000,
-    initial: workout.rows.map(draftFromRow).map(rowFromDraft),
+    initial: rowsInput(workout.rows.map(draftFromRow)),
   })
   const status = combineStatus(metaSave.status, rowsSave.status)
 
@@ -165,6 +171,13 @@ export function EditLoaded({ workout }: { workout: Workout }) {
     setRowErrors(errs)
     if (opts?.structural) void rowsSave.flush()
     else rowsSave.schedule()
+  }
+  /** A format was chosen or changed; "Varv" and "lägg en klocka runt" change the rows too. */
+  function onBlocks(next: WorkoutBlocks, rows?: RowDraft[]) {
+    setBlocks(next)
+    blocksRef.current = next
+    hasBlocksRef.current = true
+    onDrafts(rows ?? draftsRef.current)
   }
   function flushAll() {
     void metaSave.flush()
@@ -215,6 +228,7 @@ export function EditLoaded({ workout }: { workout: Workout }) {
           exerciseHref={(exerciseId) => href(`/train/build/exercises/${exerciseId}`)}
           linkState={{ from: { label: workout.name, to: `/train/build/workouts/${workout.id}` } }}
         />
+        <BlockFormats drafts={drafts} blocks={blocks} onChange={onBlocks} />
         <section className="space-y-3" aria-labelledby="woAbout">
           <SectionHead id="woAbout" title={t('build:about.workout')} />
           <SoftCard className="space-y-8">

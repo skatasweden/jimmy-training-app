@@ -66,3 +66,8 @@ exact terms so both languages stay consistent. Extend the table when a new domai
 | förfrågan skickad / följer / följare | request sent / following / followers | pyyntö lähetetty / seuraat / seuraajat | the three states on a profile's follow button and its stats |
 | notiser | notifications | ilmoitukset | the bell and its page (`/train/notifications`); "Acceptera / Avböj" ↔ "Accept / Decline" |
 | om dig / profilbild | about you / profile picture | tietoa sinusta / profiilikuva | the bio (≤ 160) and avatar on Kontoinställningar |
+| på tid | for time | aikaa vastaan | a block done as fast as possible; the time is the score (`for_time`) |
+| AMRAP / EMOM | AMRAP / EMOM | AMRAP / EMOM | kept in every language — the words on every gym's whiteboard; one plain sentence always explains them |
+| tidstak | time cap | aikaraja | the time a race ends at; "hann inte klart" ↔ "did not finish", never "misslyckades" |
+| varv | round | kierros | one time through a block's movements |
+| herr / dam | men / women | miehet / naiset | the two numbers of a pair (60/42,5 kg); the person picks one, nothing about them is stored |

@@ -70,7 +70,7 @@ async function readRowLogs(supabase: SupabaseClient, sessionId: string, position
     const l = toLogDto(r)
     return {
       exercise_id: l.exercise_id, workout_exercise_id: l.workout_exercise_id, set_number: l.set_number, outcome: l.outcome,
-      reps: l.reps, weight_kg: l.weight_kg, time_s: l.time_s, distance_m: l.distance_m, rpe: l.rpe, rir: l.rir,
+      reps: l.reps, weight_kg: l.weight_kg, time_s: l.time_s, distance_m: l.distance_m, calories: l.calories, rpe: l.rpe, rir: l.rir,
       adjustment_note: l.adjustment_note, prescribed: l.prescribed,
     }
   })
@@ -78,7 +78,7 @@ async function readRowLogs(supabase: SupabaseClient, sessionId: string, position
 
 /**
  * Log ONE set of a snapshot row (`body` null = remove that set's log). `{}` = done as prescribed;
- * any of reps / weight_kg / time_s / distance_m / rpe / rir replaces the prescribed value;
+ * any of reps / weight_kg / time_s / distance_m / calories / rpe / rir replaces the prescribed value;
  * `{ skipped: true }` skips the set. A set number beyond the plan is an extra set: it has no
  * prescription to copy, so it must carry what was done (400 `invalid_sets` otherwise).
  */

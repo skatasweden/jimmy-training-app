@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { POST_LIMITS, SESSION_LIMITS, useSession, type Session } from '@/hooks/useSessions'
 import { formatClock, formatNumber } from '@/lib/coach'
+import { formatTitle, resultLine, rowBlocks } from '@/lib/wod'
 import { Sheet } from '@/components/ui/Sheet'
 import { Textarea } from '@/components/ui/Textarea'
 import { DANGER_SMALL, PRIMARY, QUIET, QUIET_SMALL } from '@/components/soft/soft'
@@ -34,7 +35,11 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
   onDiscard: () => void
   discarding?: boolean
 }) {
-  const { t, i18n } = useTranslation(['sessions', 'common'])
+  const { t, i18n } = useTranslation(['sessions', 'workouts', 'common'])
+  const results = rowBlocks(s.snapshot.rows, s.snapshot.blocks).flatMap(({ group, format, rows }) => {
+    const r = format ? s.block_results?.[group!] : undefined
+    return format && r ? [{ group, title: formatTitle(format, rows, t as never), score: resultLine(format, rows, r, t as never) }] : []
+  })
   const [rpe, setRpe] = useState<number | null>(s.rpe_session ?? null)
   const [notes, setNotes] = useState(s.athlete_notes ?? '')
   // A correction's post is still the original's: read it to show what is already published.
@@ -70,6 +75,16 @@ export function FinishSheet({ orgId, session: s, allDone, pending, onClose, onCo
             </div>
           ))}
         </dl>
+        {results.length > 0 ? (
+          <ul className="m-0 list-none space-y-2 rounded-control bg-surface p-4 shadow-card" data-testid="finish-results">
+            {results.map((r) => (
+              <li key={r.group} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="text-[0.95rem] text-muted">{r.title}</span>
+                <span className="font-display text-[1.15rem] font-semibold tabular-nums text-ink">{r.score}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div>
           <p className="mb-2 text-[0.95rem] font-medium text-ink">{t('sessions:complete.rpe')}</p>
           <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label={t('sessions:complete.rpe')}>

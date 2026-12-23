@@ -18,12 +18,18 @@
  *              missing rest between the exercises means "go straight on" (0); the rest after the
  *              round is the LAST exercise's. `null` = nothing prescribed → the player counts up.
  *              The very last step of the workout has no rest.
+ *   blocks     every block in the same order, each with its steps. A superset with a FORMAT
+ *              (server/workout/blocks.ts: for_time, amrap, emom) also carries `phases` — what its
+ *              clock plays — because the clock is around the whole block, not after each set.
+ *              Inside it nothing rests by itself, a buy-in (`once: start`) comes before the first
+ *              round and a finisher (`once: end`) after the last.
  *   guide      a relative ask (zone, % of FTP, % of max heart rate, % of 1RM, % of the top set)
  *              in the person's own numbers — when `abilities` are given and hold what the ask
  *              needs (guide.ts). Without them the step has no guide and the relative ask stands.
  */
 import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { Prescription, SetTarget } from '../workout/prescription.js'
+import { blockKey, type WorkoutBlock, type WorkoutBlocks } from '../workout/blocks.js'
 import { guidesOfRow, type LoggedSet, type StepGuide } from './guide.js'
 
 export type { StepGuide } from './guide.js'
@@ -79,7 +85,41 @@ export interface CoachTotals {
   estimated_s: number
 }
 
+/**
+ * One stretch of a formatted block's clock. `seconds` null = open: the person says when it is done
+ * (a round for time). A counted phase hands over to the next by itself.
+ */
+export interface CoachPhase {
+  kind: 'work' | 'rest'
+  seconds: number | null
+  /** 1-based: the round (for_time, emom) or the window (amrap) the phase belongs to. */
+  round: number
+  /** The steps (their `index`) done in this phase, in order; [] for a rest. */
+  steps: number[]
+}
+
+export interface CoachBlock {
+  /** 0-based place in performing order. */
+  index: number
+  /** The superset letter; null for a straight row. */
+  group: string | null
+  /** The rows of the block (their `position`), in order. */
+  positions: number[]
+  /** The steps of the block (their `index`), in order. */
+  steps: number[]
+  /** The block's format and settings; null = ordinary sets, played step by step. */
+  format: WorkoutBlock | null
+  /** Rounds as planned; null when nobody knows beforehand (an open amrap). */
+  rounds: number | null
+  /** What the clock plays; [] without a format. */
+  phases: CoachPhase[]
+  /** The clock's whole length in seconds when it is known (amrap, emom; for_time: the cap), else null. */
+  clock_s: number | null
+}
+
 export interface CoachScript {
+  /** The blocks in performing order — every row is in exactly one. */
+  blocks: CoachBlock[]
   steps: CoachStep[]
   totals: CoachTotals
   warnings: CoachWarning[]
@@ -101,8 +141,7 @@ function restAfter(row: CoachRow, set: SetTarget): number | null {
 }
 
 function groupKey(row: CoachRow): string | null {
-  const k = (row.superset_group ?? '').trim().toUpperCase()
-  return k ? k : null
+  return blockKey(row.superset_group)
 }
 
 /**
@@ -147,11 +186,20 @@ export function rowsInOrder(rows: CoachRow[], order?: readonly number[] | null):
  *                    loggedSetsByRow) — a percent_top_set is a share of the row's top set as lifted.
  * @param order       a session's `row_order`: the order the person chose during the session
  *                    (blocks move whole). Omitted → the plan's order.
+ * @param formats     the workout's block formats by superset letter (server/workout/blocks.ts).
  */
-export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, logged?: ReadonlyMap<number, readonly LoggedSet[]>, order?: readonly number[] | null): CoachScript {
+export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilities | null, logged?: ReadonlyMap<number, readonly LoggedSet[]>, order?: readonly number[] | null, formats: WorkoutBlocks = {}): CoachScript {
   const steps: CoachStep[] = []
+  const blocks: CoachBlock[] = []
   const guides = new Map(rows.map((r) => [r.position, guidesOfRow(r, abilities, logged?.get(r.position))]))
   for (const block of blocksOf(rows, order)) {
+    const key = groupKey(block[0])
+    const format = key ? formats[key] ?? null : null
+    if (format) {
+      blocks.push(formattedBlock(block, key!, format, steps, blocks.length, guides))
+      continue
+    }
+    const from = steps.length
     const superset = block.length > 1
     const rounds = Math.max(0, ...block.map((r) => setsOf(r.prescription).length))
     for (let round = 1; round <= rounds; round++) {
@@ -176,24 +224,101 @@ export function buildCoachScript(rows: CoachRow[], abilities?: EffectiveAbilitie
         })
       })
     }
+    blocks.push({ index: blocks.length, group: superset ? key : null, positions: block.map((r) => r.position), steps: steps.slice(from).map((s) => s.index), format: null, rounds: superset ? rounds : null, phases: [], clock_s: null })
   }
   if (steps.length > 0) steps[steps.length - 1].rest_after_s = null
 
   let workS = 0, restS = 0, estimated = 0, timed = 0
+  // a formatted block is timed by its clock; only a race without a cap has to be guessed from its steps
+  const byClock = new Set<number>()
+  for (const b of blocks) {
+    if (!b.format) continue
+    for (const i of b.steps) byClock.add(i)
+    const rest = b.phases.reduce((sum, p) => sum + (p.kind === 'rest' ? p.seconds ?? 0 : 0), 0)
+    const guess = b.steps.reduce((sum, i) => sum + (steps[i].work_s ?? ESTIMATE.untimedSetS), 0) + rest
+    const total = b.format.format === 'for_time' ? (b.clock_s === null ? guess : Math.min(b.clock_s, guess)) : b.clock_s ?? 0
+    estimated += total
+    restS += rest
+    if (b.format.format !== 'for_time') workS += total - rest
+  }
   steps.forEach((s, i) => {
+    if (byClock.has(i)) return
     const last = i === steps.length - 1
     if (s.work_s !== null) { workS += s.work_s; estimated += s.work_s; timed++ } else estimated += ESTIMATE.untimedSetS
     if (s.rest_after_s !== null) { restS += s.rest_after_s; estimated += s.rest_after_s } else if (!last) estimated += ESTIMATE.unprescribedRestS
   })
 
   return {
+    blocks,
     steps,
     totals: { steps: steps.length, timed_steps: timed, work_s: workS, rest_s: restS, estimated_s: estimated },
-    warnings: warningsOf(rows, steps),
+    warnings: warningsOf(rows, steps, byClock),
   }
 }
 
-function warningsOf(rows: CoachRow[], steps: CoachStep[]): CoachWarning[] {
+/**
+ * A block with a format: its steps (appended to `steps`) and the phases its clock plays. The steps
+ * are the plan — an amrap's are the one round (or ladder) that is repeated until time runs out;
+ * the rounds actually done are the block's result (server/session/block-result.ts).
+ */
+function formattedBlock(block: CoachRow[], group: string, format: WorkoutBlock, steps: CoachStep[], index: number, guides: ReadonlyMap<number, Array<StepGuide | null>>): CoachBlock {
+  const start = block.filter((r) => r.prescription?.once === 'start')
+  const end = block.filter((r) => r.prescription?.once === 'end')
+  const body = block.filter((r) => !r.prescription?.once)
+  const rounds = Math.max(0, ...body.map((r) => setsOf(r.prescription).length))
+  const add = (row: CoachRow, setNumber: number, round: number): number => {
+    const sets = setsOf(row.prescription)
+    const set = sets[setNumber - 1]
+    steps.push({
+      index: steps.length, position: row.position, set_number: setNumber, set_count: sets.length, group, round,
+      exercise: { id: row.exercise_id, name: row.exercise?.name ?? '' }, set,
+      work_s: typeof set.time_s === 'number' ? set.time_s : null, rest_after_s: 0,
+      guide: guides.get(row.position)?.[setNumber - 1] ?? null,
+    })
+    return steps.length - 1
+  }
+  const all = (row: CoachRow, round: number) => setsOf(row.prescription).map((_, i) => add(row, i + 1, round))
+
+  const before = start.flatMap((r) => all(r, 1))
+  const perRound = Array.from({ length: rounds }, (_, i) => {
+    const members = body.filter((r) => setsOf(r.prescription).length > i)
+    return { members, steps: members.map((r) => add(r, i + 1, i + 1)) }
+  })
+  const after = end.flatMap((r) => all(r, Math.max(1, rounds)))
+  const mine = [...before, ...perRound.flatMap((r) => r.steps), ...after]
+  const rest = format.rest_s ?? 0
+
+  const phases: CoachPhase[] = []
+  if (format.format === 'amrap') {
+    for (let w = 1; w <= (format.windows ?? 1); w++) {
+      if (w > 1 && rest > 0) phases.push({ kind: 'rest', seconds: rest, round: w, steps: [] })
+      phases.push({ kind: 'work', seconds: format.duration_s ?? 0, round: w, steps: mine })
+    }
+  } else {
+    perRound.forEach((r, i) => {
+      const round = i + 1
+      if (i > 0 && rest > 0) phases.push({ kind: 'rest', seconds: rest, round, steps: [] })
+      if (format.format === 'emom') {
+        const every = format.every_s ?? 60
+        if (format.alternate) for (const s of r.steps) phases.push({ kind: 'work', seconds: every, round, steps: [s] })
+        else phases.push({ kind: 'work', seconds: every, round, steps: r.steps })
+      } else {
+        phases.push({ kind: 'work', seconds: null, round, steps: [...(i === 0 ? before : []), ...r.steps, ...(i === perRound.length - 1 ? after : [])] })
+      }
+    })
+  }
+  const counted = phases.reduce((sum, p) => sum + (p.seconds ?? 0), 0)
+  return {
+    index, group, positions: block.map((r) => r.position), steps: mine, format,
+    // an amrap with a finisher has a fixed number of rounds before it; otherwise nobody knows
+    rounds: format.format === 'amrap' && end.length === 0 ? null : rounds,
+    phases,
+    clock_s: format.format === 'for_time' ? format.time_cap_s ?? null : counted,
+  }
+}
+
+/** `byClock` = the steps of formatted blocks: the block's clock says when to rest and how hard to go on, so only its own gaps are worth a warning. */
+function warningsOf(rows: CoachRow[], steps: CoachStep[], byClock: ReadonlySet<number>): CoachWarning[] {
   const out: CoachWarning[] = []
   const lastIndex = steps.length - 1
   for (const row of [...rows].sort((a, b) => a.position - b.position)) {
@@ -202,11 +327,15 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[]): CoachWarning[] {
     const mine = steps.filter((s) => s.position === row.position)
     const add = (code: CoachWarningCode, message: string) => out.push({ code, position: row.position, exercise: name, message })
 
+    if (mine.some((s) => byClock.has(s.index))) continue
+
     if (mine.some((s) => s.index !== lastIndex && s.rest_after_s === null)) {
       add('rest_missing', 'No rest is prescribed after this exercise, so the coach cannot count the rest down (it counts up instead). Set prescription.rest_s (seconds), or rest_s on a set; use 0 for "go straight on".')
     }
     const timedSets = sets.some((s) => typeof s.time_s === 'number')
-    if (row.exercise?.load_type === 'time' && sets.length > 0 && !timedSets) {
+    // a run or a row can be asked for in metres or calories instead: the person says when it is done
+    const measured = sets.some((s) => typeof s.distance_m === 'number' || typeof s.calories === 'number' || !!s.max)
+    if (row.exercise?.load_type === 'time' && sets.length > 0 && !timedSets && !measured) {
       add('timed_exercise_without_time', 'This exercise is measured in time but its sets have no time_s, so the coach cannot run a clock for it. Give each set time_s (seconds) instead of reps.')
     }
     const notes = row.prescription?.notes ?? ''

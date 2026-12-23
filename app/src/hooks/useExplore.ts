@@ -2,7 +2,7 @@ import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
-import type { Prescription } from '@/hooks/useWorkouts'
+import type { Prescription, WorkoutBlocks } from '@/hooks/useWorkouts'
 import type { ScheduleMode } from '@/hooks/usePrograms'
 import { localToday } from '@/hooks/useAssignments'
 
@@ -40,7 +40,7 @@ export interface ExploreExercise {
   media: { image_url: string | null; video_url: string | null }
 }
 export interface ExploreRow { position: number; superset_group: string | null; prescription: Prescription; exercise: ExploreExercise }
-export interface ExploreWorkout { name: string; translations?: Translations; est_duration_min: number | null; cover_url: string | null; rows: ExploreRow[] }
+export interface ExploreWorkout { name: string; translations?: Translations; est_duration_min: number | null; cover_url: string | null; rows: ExploreRow[]; blocks?: WorkoutBlocks }
 export interface ExploreDay {
   sequence_index: number | null
   week_number: number | null

@@ -124,8 +124,8 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
   // ── workouts ──
   { name: 'list_workouts', title: 'List workouts', route: 'get /workouts', description: 'The workouts in the person\'s space (summaries). Read one with get_workout.' },
   { name: 'get_workout', title: 'Read a workout', route: 'get /workouts/:id', path: id('workout_id', 'The workout.'), description: 'One workout with its rows and `coach`: every set in the order the app plays it, with the clocks and — in `guide` — the person\'s own kilos, watts, heart rate and pace.' },
-  { name: 'create_workout', title: 'Create a workout', route: 'post /workouts', description: 'Create a workout, with its rows inline. Each row is an exercise_id and a structured prescription: one set per bout, exactly one of reps | reps_range | time_s | distance_m per set, a load (prefer the relative kinds: percent_rm, zone with level easy|moderate|hard, percent_ftp), and rest_s. After the call read `coach.warnings` in the answer: [] means the app has every clock it needs; otherwise fix the rows with replace_workout_rows. The name and description are the original (Swedish); other languages go in `translations`: { "fi": { "name": "…", "description": "…" } }.' },
-  { name: 'replace_workout_rows', title: 'Replace the rows of a workout', route: 'put /workouts/:id/rows', path: id('workout_id', 'The workout to rewrite.'), description: 'Replace the whole ordered row list of a workout (keep a row\'s id to keep its history). Read `coach.warnings` in the answer and write again until it is [].' },
+  { name: 'create_workout', title: 'Create a workout', route: 'post /workouts', description: 'Create a workout, with its rows inline. Each row is an exercise_id and a structured prescription: one set per bout, exactly one of reps | reps_range | time_s | distance_m | calories per set, a load (prefer the relative kinds: percent_rm, zone with level easy|moderate|hard, percent_ftp), and rest_s. A CrossFit block (for time, AMRAP, EMOM) is rows sharing a superset_group plus `blocks`: { "A": { "format": "amrap", "duration_s": 720 } } — get_guide has the rules. After the call read `coach.warnings` in the answer: [] means the app has every clock it needs; otherwise fix the rows with replace_workout_rows. The name and description are the original (Swedish); other languages go in `translations`: { "fi": { "name": "…", "description": "…" } }.' },
+  { name: 'replace_workout_rows', title: 'Replace the rows of a workout', route: 'put /workouts/:id/rows', path: id('workout_id', 'The workout to rewrite.'), description: 'Replace the whole ordered row list of a workout (keep a row\'s id to keep its history). `blocks` (for time, AMRAP, EMOM) left out keeps the ones whose letter is still there. Read `coach.warnings` in the answer and write again until it is [].' },
 
   // ── programs ──
   { name: 'list_programs', title: 'List programs', route: 'get /programs', description: 'The programs in the person\'s space: the ones they built and their own copies of programs they follow.' },
@@ -161,7 +161,7 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
     name: 'log_set', title: 'Log a set', route: 'put /sessions/:id/rows/:position/sets/:setNumber',
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' }, setNumber: { arg: 'set_number', description: 'The set inside the row: `set_number` of the coach step.' } },
     fixedQuery: COMPACT,
-    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, rpe, rir) or skipped: true. A weight far from the plan and the max is refused once with weight_unlikely: ask the person ("Is 900 kg right?") and send it again with confirmed: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
+    description: 'Log ONE set of the session in progress as the person reports it. With no other argument the set is logged as prescribed (a percentage load logs their resolved kilos); otherwise give only what differed (weight_kg, reps, time_s, distance_m, calories, rpe, rir) or skipped: true. A weight far from the plan and the max is refused once with weight_unlikely: ask the person ("Is 900 kg right?") and send it again with confirmed: true. Logging the same set again replaces it. The answer is short: `set` (what was stored), `rest_after_s`, `progress` per row, `sets_left` and `next` — the next set to do with the person\'s own numbers. Read the whole record with get_session.',
   },
   {
     name: 'remove_set_log', title: 'Un-log a set', route: 'delete /sessions/:id/rows/:position/sets/:setNumber',
@@ -176,6 +176,18 @@ const ROUTE_TOOLS: readonly RouteTool[] = [
     path: { id: { arg: 'session_id', description: 'The session in progress.' }, position: { arg: 'position', description: 'The row: `position` of the coach step.' } },
     fixedQuery: COMPACT,
     description: 'The person goes on to the next exercise before this one is finished (tired, the equipment is taken, it hurts). What is logged stays; every planned set of the row not logged yet is marked skipped — never done. block: true does it for the whole superset / circuit (end the circuit after round 3 of 5). Log an interrupted timed set first with log_set and the actual time_s (40 of 60 s). remove_set_log on a skipped set takes it back. Answers the short form with `next`.',
+  },
+  {
+    name: 'record_block_result', title: 'Write the score of a block', route: 'put /sessions/:id/blocks/:group/result',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, group: { arg: 'group', description: 'The block: `group` of a coach.blocks entry that has a format.' } },
+    fixedQuery: COMPACT,
+    description: 'The score of a for time / AMRAP / EMOM block, once, when the person has done it — the sets are logged from it, so never use log_set for these. for_time: time_s (or capped true with rounds and reps when the time ran out). amrap: rounds and reps. emom: rounds done (all when left out). Ask which number of a pair they used (variant men/women) when the loads are written "60/42.5", and the kilos when they changed them (weights by row position). Writing it again replaces it.',
+  },
+  {
+    name: 'remove_block_result', title: 'Remove the score of a block', route: 'delete /sessions/:id/blocks/:group/result',
+    path: { id: { arg: 'session_id', description: 'The session in progress.' }, group: { arg: 'group', description: 'The block: its superset letter.' } },
+    fixedQuery: COMPACT,
+    description: 'Take back the score of a block and the sets it stood for (it was written by mistake).',
   },
   { name: 'reorder_session', title: 'Change the order of the exercises', route: 'put /sessions/:id/order', path: id('session_id', 'The session in progress.'), description: 'The person does the exercises in another order (this one later — the rack is taken). order = every row position of the session once, in the new order; a superset moves as one block. coach.steps follows it. order null = the plan\'s order again.' },
   {

@@ -26,6 +26,32 @@ const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 } as Session)
 
+describe('SessionRecord — a block with a clock', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  const base = session()
+  const ex = (position: number, name: string, superset_group: string | null) => ({ ...base.snapshot.rows[0]!, position, workout_exercise_id: `we${position}`, exercise_id: `ex${position}`, exercise: { ...base.snapshot.rows[0]!.exercise, id: `ex${position}`, name }, superset_group })
+  const wod = (over: Partial<Session> = {}) => session({
+    snapshot: { ...base.snapshot, rows: [ex(0, 'Knäböj', null), ex(1, 'Marklyft', 'A'), ex(2, 'Boxhopp', 'A')], blocks: { A: { format: 'for_time', time_cap_s: 600 } } },
+    progress: [0, 1, 2].map((position) => ({ position, sets_planned: 1, sets_logged: 1, outcome: 'done' as const })),
+    ...over,
+  })
+
+  it('is one entry with its score; the straight rows stay as they were', () => {
+    render(<SessionRecord session={wod({ block_results: { A: { time_s: 452, level: 'rx', note: 'Obrutet' } } })} />)
+    const block = screen.getByTestId('record-block')
+    expect(within(block).getByText('På tid · tidstak 10 min')).toBeTruthy()
+    expect(within(block).getByTestId('record-score').textContent).toBe('7:32 · Rx')
+    expect(within(block).getByText('Obrutet')).toBeTruthy()
+    expect(within(block).queryByText('Knäböj')).toBeNull()
+    expect(screen.getByText('Knäböj')).toBeTruthy()
+  })
+
+  it('without a result it says so — never a time of zero', () => {
+    render(<SessionRecord session={wod({ progress: [0, 1, 2].map((position) => ({ position, sets_planned: 1, sets_logged: 0, outcome: 'skipped' as const })) })} />)
+    expect(screen.getByTestId('record-score').textContent).toBe(i18n.t('sessions:verdict.skipped'))
+  })
+})
+
 /** The record in Historik (social 2026-11-26 §5.4): the post's description and the session's media. */
 describe('SessionRecord — the post and its media', () => {
   beforeEach(async () => { await i18n.changeLanguage('sv') })

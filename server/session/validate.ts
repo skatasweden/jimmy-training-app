@@ -21,6 +21,7 @@ export const SESSION_LIMITS = {
   kgMax: PRESCRIPTION_LIMITS.kgMax,
   timeSMax: PRESCRIPTION_LIMITS.timeSMax,
   distanceMMax: PRESCRIPTION_LIMITS.distanceMMax,
+  caloriesMax: PRESCRIPTION_LIMITS.caloriesMax,
   rpeMin: 1,
   rpeMax: 10,
   rirMax: PRESCRIPTION_LIMITS.rirMax,
@@ -33,7 +34,7 @@ export const START_FIELDS = ['assignment_id', 'plan_item_id', 'workout_id'] as c
 /** Client-writable on PUT …/rows/:position (G5). */
 export const VERDICT_FIELDS = ['outcome', 'sets', 'adjustment_note'] as const
 /** Client-writable on PUT …/rows/:position/sets/:setNumber (G5). */
-export const SET_FIELDS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir', 'skipped'] as const
+export const SET_FIELDS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'calories', 'rpe', 'rir', 'skipped'] as const
 /** Client-writable on POST …/complete (G5). completed_at / status are server-owned. */
 /** `description` (social 2026-11-26) is the post's text — shown to followers; `athlete_notes` stays secret. */
 export const COMPLETE_FIELDS = ['athlete_notes', 'rpe_session', 'description'] as const
@@ -98,6 +99,7 @@ export interface ActualSet {
   weight_kg: number | null
   time_s: number | null
   distance_m: number | null
+  calories: number | null
   rpe: number | null
   rir: number | null
 }
@@ -134,12 +136,14 @@ function normalizeActualSet(raw: unknown): Validation<ActualSet> {
   if (!time.ok) return time
   const distance = intIn(s.distance_m, SESSION_LIMITS.distanceMMax)
   if (!distance.ok) return distance
+  const calories = intIn(s.calories, SESSION_LIMITS.caloriesMax)
+  if (!calories.ok) return calories
   const rpe = decIn(s.rpe, SESSION_LIMITS.rpeMin, SESSION_LIMITS.rpeMax)
   if (!rpe.ok) return rpe
   if (rpe.value !== null && Math.round(rpe.value * 2) !== rpe.value * 2) return { ok: false, error: 'invalid_sets' } // 0.5 steps
   const rir = intIn(s.rir, SESSION_LIMITS.rirMax)
   if (!rir.ok) return rir
-  return { ok: true, value: { reps: reps.value, weight_kg: weight.value, time_s: time.value, distance_m: distance.value, rpe: rpe.value, rir: rir.value } }
+  return { ok: true, value: { reps: reps.value, weight_kg: weight.value, time_s: time.value, distance_m: distance.value, calories: calories.value, rpe: rpe.value, rir: rir.value } }
 }
 
 /** Body already copied through VERDICT_FIELDS. */
@@ -162,7 +166,7 @@ export function normalizeVerdict(body: Record<string, unknown>): Validation<Verd
 
 // ── one set ────────────────────────────────────────────────────────────────────────────────
 
-const ACTUAL_KEYS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'rpe', 'rir'] as const
+const ACTUAL_KEYS = ['reps', 'weight_kg', 'time_s', 'distance_m', 'calories', 'rpe', 'rir'] as const
 
 /** One set as the athlete logs it: skipped, or the values that differ from the plan (a key that is absent keeps the prescribed value). */
 export interface SetInput {

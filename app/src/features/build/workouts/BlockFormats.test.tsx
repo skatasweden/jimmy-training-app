@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import i18n from '../../../locales'
+import type { WorkoutBlocks } from '@/hooks/useWorkouts'
+import { newDraft, prescriptionFromDraft, type RowDraft } from '@/lib/prescription'
+import { BlockFormats, blocksInUse } from './BlockFormats'
+
+vi.mock('@/hooks/useExerciseName', () => ({ useExerciseName: () => (e: { name: string } | null | undefined) => e?.name ?? '' }))
+
+const draft = (name: string, group = ''): RowDraft => {
+  const d = newDraft({ id: name, name, load_type: 'bodyweight' })
+  return { ...d, superset_group: group, sets: d.sets.map((s) => ({ ...s, value: '10' })) }
+}
+let saved: { drafts: RowDraft[]; blocks: WorkoutBlocks }
+function Host({ drafts, blocks = {} }: { drafts: RowDraft[]; blocks?: WorkoutBlocks }) {
+  const [state, setState] = useState({ drafts, blocks })
+  saved = state
+  return <BlockFormats drafts={state.drafts} blocks={state.blocks} onChange={(b, d) => setState((s) => ({ blocks: b, drafts: d ?? s.drafts }))} />
+}
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } })
+const pick = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const setsOf = () => saved.drafts.map((d) => prescriptionFromDraft(d).sets.length)
+
+describe('BlockFormats — a clock around the exercises', () => {
+  beforeEach(async () => { await i18n.changeLanguage('sv') })
+  afterEach(cleanup)
+
+  it('one tap makes the whole workout a block for time; rounds are the sets of every row, the cap is minutes', () => {
+    render(<Host drafts={[draft('Boxhopp'), draft('Löpning')]} />)
+    fireEvent.click(screen.getByTestId('block-make'))
+    expect(saved.drafts.map((d) => d.superset_group)).toEqual(['A', 'A'])
+    expect(saved.blocks).toEqual({ A: { format: 'for_time' } })
+    type('Varv', '5')
+    type('Tidstak (min)', '12,5')
+    expect(setsOf()).toEqual([5, 5])
+    expect(saved.blocks.A).toEqual({ format: 'for_time', time_cap_s: 750 })
+    expect(screen.getByTestId('block-line-A').textContent).toBe('På tid · 5 varv · tidstak 12:30 min')
+    type('Tidstak (min)', '')
+    expect(saved.blocks.A).toEqual({ format: 'for_time' })
+  })
+
+  it('AMRAP: the rows become one round; windows bring the rest between them; the goal follows along to another format', () => {
+    render(<Host drafts={[draft('Boxhopp', 'A'), draft('Löpning', 'a')]} />)
+    pick('AMRAP')
+    expect(setsOf()).toEqual([1, 1])
+    expect(saved.blocks.A).toEqual({ format: 'amrap', duration_s: 720 })
+    type('Längd (min)', '4')
+    type('Omgångar', '3')
+    type('Vila emellan (s)', '90')
+    type('Mål', '3 varv per omgång')
+    expect(saved.blocks.A).toEqual({ format: 'amrap', duration_s: 240, windows: 3, rest_s: 90, goal: '3 varv per omgång' })
+    type('Omgångar', '1')
+    expect(saved.blocks.A).toEqual({ format: 'amrap', duration_s: 240, goal: '3 varv per omgång' })
+    pick('EMOM')
+    expect(saved.blocks.A).toEqual({ format: 'emom', every_s: 60, goal: '3 varv per omgång' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'En övning i taget' }))
+    expect(saved.blocks.A.alternate).toBe(true)
+    pick('Vanliga set')
+    expect(saved.blocks).toEqual({})
+  })
+
+  it('a length that is being typed never empties a required setting, and a letter nobody uses is not saved', () => {
+    render(<Host drafts={[draft('Boxhopp', 'A')]} blocks={{ A: { format: 'amrap', duration_s: 600 } }} />)
+    type('Längd (min)', '')
+    expect(saved.blocks.A.duration_s).toBe(600)
+    expect(blocksInUse({ A: { format: 'for_time' }, B: { format: 'for_time' } }, [draft('x', 'a')])).toEqual({ A: { format: 'for_time' } })
+  })
+})

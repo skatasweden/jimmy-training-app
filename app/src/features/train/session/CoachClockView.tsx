@@ -11,11 +11,14 @@ import { useExerciseName } from '@/hooks/useExerciseName'
 export interface ClockScene {
   /** The step being worked, or — during a rest — the step that comes next (null when the workout is over). */
   focus: CoachStep | null
+  /** Its name when it is a whole block with a clock ("AMRAP 12 min"); null = the exercise's own name. */
+  focusLabel: string | null
   /** The steps of the block the clock is in, with which are done — the row of segments. */
   block: Array<{ step: CoachStep; done: boolean; current: boolean }>
   /** During work: the rest that follows (seconds; null = none prescribed), and the step after it. */
   restAfter: number | null
   after: CoachStep | null
+  afterLabel: string | null
   /** During a rest: the next set is of the exercise that was just done (so its name need not be repeated). */
   sameExercise: boolean
 }
@@ -71,7 +74,7 @@ export function CoachDock({ clock, scene, onExpand, actions }: { clock: CoachClo
             <span className="mt-1 line-clamp-2 text-[0.85rem] leading-[1.3] text-paper/70">
               {work
                 ? exName(scene.focus?.exercise)
-                : scene.focus ? `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
+                : scene.focus ? scene.focusLabel ? `${t('sessions:coach.then')}: ${scene.focusLabel}` : `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
             </span>
           </span>
         </button>
@@ -165,9 +168,9 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
         {scene.focus ? (
           <div className={`${GAP} min-w-0 max-w-full`}>
             {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
-            <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{exName(scene.focus.exercise)}</p>
+            <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focusLabel ?? exName(scene.focus.exercise)}</p>
             {/* the load is left out only while the level word is on screen above the ring — paused, the line says it */}
-            <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level && !clock.paused)}</p>
+            {scene.focusLabel ? null : <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level && !clock.paused)}</p>}
             {!work ? chipRow : null}
           </div>
         ) : <p className={`${GAP} text-[1.05rem] opacity-80`}>{t('sessions:coach.last')}</p>}
@@ -183,7 +186,7 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
         {work ? (
           <p className="mt-[min(1.25rem,2.4dvh)] text-[1rem] opacity-80">
             {scene.after
-              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.focus && scene.after.exercise.id === scene.focus.exercise.id ? targetText(scene.after.set, t) : exName(scene.after.exercise)}`
+              ? `${t('sessions:coach.then')}: ${scene.restAfter ? t('sessions:coach.thenRest', { time: formatClock(scene.restAfter) }) : scene.focus && scene.after.exercise.id === scene.focus.exercise.id ? targetText(scene.after.set, t) : scene.afterLabel ?? exName(scene.after.exercise)}`
               : t('sessions:coach.last')}
           </p>
         ) : null}

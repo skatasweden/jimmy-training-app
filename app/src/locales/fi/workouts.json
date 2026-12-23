@@ -95,6 +95,12 @@
     "zoneLevel": "Taso"
   },
   "summary": {
+    "calories": "{{n}} kcal",
+    "max": {
+      "calories": "max kcal",
+      "distance_m": "max metrit",
+      "reps": "max toistot"
+    },
     "meters": "{{n}} m",
     "minutes": "{{n}} min",
     "noRest": "ilman lepoa",
@@ -120,12 +126,88 @@
     "överkropp": "Ylävartalo"
   },
   "target": {
+    "calories": "Kalorit",
     "distance_m": "Matka (m)",
     "max": "Maks.",
     "min": "Min.",
     "reps": "Toistot",
     "reps_range": "Toistoväli",
     "time_s": "Aika (s)"
+  },
+  "wod": {
+    "allRounds_one": "Kierros tehty",
+    "allRounds_other": "Kaikki {{count}} kierrosta tehty",
+    "alternate": "yksi liike kerrallaan",
+    "amrap": "AMRAP {{time}}",
+    "amrapTimes": "{{n}} × AMRAP {{time}}",
+    "body": "Joka kierros",
+    "builder": {
+      "alternate": "Yksi liike kerrallaan",
+      "amrap": "AMRAP",
+      "block": "Lohko {{letter}}",
+      "cap": "Aikaraja (min)",
+      "duration": "Kesto (min)",
+      "emom": "EMOM",
+      "every": "Uusi lähtö (s välein)",
+      "for_time": "Aikaa vastaan",
+      "format": "Näin lohko tehdään",
+      "goal": "Tavoite",
+      "goalHint": "Esim. alle 10 min. Näytetään treenaajalle.",
+      "hint": "Haluatko kellon liikkeiden ympärille? Silloin ne tehdään yhtenä lohkona: aikaa vastaan, mahdollisimman monta kierrosta (AMRAP) tai uusi lähtö joka minuutti (EMOM).",
+      "make": "Lisää kello liikkeiden ympärille",
+      "none": "Tavalliset sarjat",
+      "rest": "Lepo kierrosten välissä (s)",
+      "restBetween": "Lepo välissä (s)",
+      "rounds": "Kierrokset",
+      "title": "Kello",
+      "windows": "Jaksot"
+    },
+    "cap": "aikaraja {{time}}",
+    "capped": "Jäi kesken",
+    "effort": "Rasitus noin {{n}} %",
+    "emom": "EMOM {{time}}",
+    "every120_one": "Joka toinen minuutti · {{count}} kerta",
+    "every120_other": "Joka toinen minuutti · {{count}} kertaa",
+    "every180_one": "Joka kolmas minuutti · {{count}} kerta",
+    "every180_other": "Joka kolmas minuutti · {{count}} kertaa",
+    "every240_one": "Joka neljäs minuutti · {{count}} kerta",
+    "every240_other": "Joka neljäs minuutti · {{count}} kertaa",
+    "every300_one": "Joka viides minuutti · {{count}} kerta",
+    "every300_other": "Joka viides minuutti · {{count}} kertaa",
+    "every_one": "Uusi lähtö {{time}} välein · {{count}} kerta",
+    "every_other": "Uusi lähtö {{time}} välein · {{count}} kertaa",
+    "explain": {
+      "amrap": "Niin monta kierrosta kuin ehdit ennen kuin aika loppuu. Laske kierrokset napauttamalla.",
+      "emom": "Uusi lähtö aina, kun kello vaihtuu. Yli jäävä aika on lepoa.",
+      "for_time": "Tee kaikki niin nopeasti kuin pystyt. Kello laskee ylöspäin ja aikasi on tulos."
+    },
+    "forTime": "Aikaa vastaan",
+    "goal": "Tavoite: {{text}}",
+    "level": {
+      "beginner": "Aloittelija",
+      "elite": "Elite",
+      "rx": "Rx",
+      "scaled": "Kevennetty"
+    },
+    "onceEnd": "Lopuksi, kerran",
+    "onceStart": "Ensin, kerran",
+    "reps_one": "{{count}} toisto",
+    "reps_other": "{{count}} toistoa",
+    "restBetween": "lepo {{time}} välissä",
+    "restRounds": "lepo {{time}} kierrosten välissä",
+    "roundsOf": "{{n}}/{{total}} kierrosta",
+    "rounds_one": "{{count}} kierros",
+    "rounds_other": "{{count}} kierrosta",
+    "unit": {
+      "calories": "kcal",
+      "distance_m": "m",
+      "reps": "toistoa"
+    },
+    "variant": {
+      "label": "Kumpia lukuja käytät?",
+      "men": "Miehet",
+      "women": "Naiset"
+    }
   },
   "zone": {
     "easy": "Kevyt",

@@ -13,6 +13,7 @@ import { useAbandonSession, useMySessions, useStartSession, type SessionListItem
 import { useStartFlow } from '@/features/train/session/useStartFlow'
 import { useWorkout, type Prescription } from '@/hooks/useWorkouts'
 import { summarizeTargets } from '@/lib/prescription'
+import { formatDetails, formatTitle, rowBlocks } from '@/lib/wod'
 import { Sheet } from '@/components/ui/Sheet'
 import { CARD, FACT, PRIMARY, PRIMARY_ON_GREEN, QUIET, QUIET_ICON, QUIET_TIGHT } from '@/components/soft/soft'
 import { PlanItemPanel } from '../plan/PlanItemPanel'
@@ -150,16 +151,27 @@ function WorkoutPeek({ orgId, workoutId }: { orgId: string; workoutId: string })
   const q = useWorkout(orgId, workoutId)
   const rows = q.data?.rows ?? []
   if (rows.length === 0) return null
-  const shown = rows.slice(0, 5)
+  const blocks = rowBlocks(rows, q.data?.blocks)
+  const shown = blocks.slice(0, 5)
+  const hidden = blocks.slice(5).reduce((sum, b) => sum + b.rows.length, 0)
   return (
     <ul className="m-0 mt-4 list-none space-y-2.5 rounded-control bg-paper p-4" data-testid="workout-peek">
-      {shown.map((r) => (
+      {shown.map(({ format, rows: [r, ...others] }) => format ? (
+        // a block with a clock: what kind it is, then its exercises on one line
+        <li key={r.id} data-testid="peek-block">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{formatTitle(format, [r, ...others], t as never)}</span>
+            <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{formatDetails(format, [r, ...others], t as never).split(' · ')[0]}</span>
+          </span>
+          <span className="mt-0.5 line-clamp-2 text-[0.88rem] leading-[1.4] text-muted">{[r, ...others].map((x) => exName(x.exercise)).join(' · ')}</span>
+        </li>
+      ) : (
         <li key={r.id} className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[0.98rem] font-medium text-ink">{exName(r.exercise)}</span>
           <span className="shrink-0 text-[0.88rem] tabular-nums text-muted">{summarizeTargets(r.prescription, t as never)}</span>
         </li>
       ))}
-      {rows.length > shown.length ? <li className="text-[0.88rem] text-muted">{t('assignments:today.more', { count: rows.length - shown.length })}</li> : null}
+      {hidden > 0 ? <li className="text-[0.88rem] text-muted">{t('assignments:today.more', { count: hidden })}</li> : null}
     </ul>
   )
 }

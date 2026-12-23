@@ -11,6 +11,7 @@
 import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { ProgramDayDto } from '../program/shared.js'
 import type { ScheduleMode } from '../program/validate.js'
+import { readBlocks, type WorkoutBlocks } from '../workout/blocks.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { WorkoutDto } from '../workout/shared.js'
 
@@ -36,6 +37,8 @@ export interface SwappedExercise { id: string; name: string; load_type: string; 
 export interface Snapshot {
   workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
   rows: SnapshotRow[]
+  /** How each superset block runs (server/workout/blocks.ts), as it was at start. {} = ordinary sets. */
+  blocks: WorkoutBlocks
   day: {
     id: string
     label: string | null
@@ -72,6 +75,7 @@ export function buildSnapshot(
       superset_group: r.superset_group ?? null,
       prescription: r.prescription,
     })),
+    blocks: workout.blocks ?? {},
     day: day
       ? { id: day.id, label: planItem?.label ?? day.label, notes: planItem?.notes ?? day.notes, sequence_index: day.sequence_index, week_number: day.week_number, weekday: day.weekday, is_optional: planItem?.is_optional ?? day.is_optional, plan_item_id: planItem?.id ?? null, plan_position: planItem?.position ?? null }
       : planItem
@@ -89,6 +93,7 @@ export function readSnapshot(raw: unknown): Snapshot {
   return {
     workout: s.workout ?? { id: '', name: '', slug: '', description: null, est_duration_min: null },
     rows,
+    blocks: readBlocks(s.blocks),
     day: s.day ?? null,
     program: s.program ?? null,
     abilities: s.abilities && typeof s.abilities === 'object' && !Array.isArray(s.abilities) ? s.abilities : null,

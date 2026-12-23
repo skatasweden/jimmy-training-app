@@ -5,15 +5,18 @@
  *   1. every exercise_id must be a LIVE exercise of the shared list (one query, count must match)
  *   2. every row id sent must be a row of THIS workout (unknown / foreign → 400 invalid_row_id)
  * then `workout_replace_rows` deletes the missing, upserts by id, inserts the new — one transaction.
+ * The blocks (how each superset runs — blocks.ts) are written in the same call: they mean nothing
+ * without their rows. Rows sent without blocks keep the ones whose letter is still there.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { keepLiveBlocks, normalizeBlocks, readBlocks, type WorkoutBlocks } from './blocks.js'
 import { normalizeRows, type RowInput } from './validate.js'
 import { readWorkout } from './read.js'
 import type { WorkoutDto } from './shared.js'
 
 export type ReplaceRowsResult =
   | { ok: true; workout: WorkoutDto }
-  | { ok: false; status: 400 | 404 | 500; error: string }
+  | { ok: false; status: 400 | 404 | 500; error: string; message?: string }
 
 /** True iff every id is a live exercise of the shared list. Empty list is true (a workout may have no rows). */
 export async function assertLiveExercises(supabase: SupabaseClient, exerciseIds: string[]): Promise<boolean> {
@@ -39,26 +42,41 @@ async function assertRowsOfWorkout(supabase: SupabaseClient, workoutId: string, 
 }
 
 /**
- * Validate + bind + write. `rowsBody` is the raw `rows` array from the client. Returns the fresh
- * workout (rows re-read, ordered). `allowIds=false` (create/duplicate) refuses any client id.
+ * Validate + bind + write. `rowsBody` is the raw `rows` array from the client, `blocksBody` the raw
+ * `blocks` object (undefined = keep what is there). Returns the fresh workout (rows re-read,
+ * ordered). `allowIds=false` (create/duplicate) refuses any client id.
  */
 export async function replaceWorkoutRows(
   supabase: SupabaseClient,
   orgId: string,
   workoutId: string,
   rowsBody: unknown,
+  blocksBody: unknown = undefined,
   opts: { allowIds: boolean } = { allowIds: true },
 ): Promise<ReplaceRowsResult> {
   const v = normalizeRows(rowsBody)
   if (!v.ok) return { ok: false, status: 400, error: v.error }
   const rows: RowInput[] = v.value
+  let blocks: WorkoutBlocks
+  if (blocksBody === undefined) {
+    const { data: current, error: bErr } = await supabase.from('workouts').select('blocks').eq('id', workoutId).eq('org_id', orgId).maybeSingle()
+    if (bErr) {
+      console.error('[workout] blocks read failed', bErr.message)
+      return { ok: false, status: 500, error: 'rows_failed' }
+    }
+    blocks = keepLiveBlocks(readBlocks((current as { blocks?: unknown } | null)?.blocks), rows)
+  } else {
+    const b = normalizeBlocks(blocksBody, rows)
+    if (!b.ok) return { ok: false, status: 400, error: b.error, message: b.message }
+    blocks = b.value
+  }
 
   const ids = rows.flatMap((r) => (r.id ? [r.id] : []))
   if (!opts.allowIds && ids.length > 0) return { ok: false, status: 400, error: 'invalid_row_id' }
   if (!(await assertLiveExercises(supabase, rows.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
   if (!(await assertRowsOfWorkout(supabase, workoutId, ids))) return { ok: false, status: 400, error: 'invalid_row_id' }
 
-  const { data, error } = await supabase.rpc('workout_replace_rows', { p_workout_id: workoutId, p_org_id: orgId, p_rows: rows })
+  const { data, error } = await supabase.rpc('workout_replace_rows', { p_workout_id: workoutId, p_org_id: orgId, p_rows: rows, p_blocks: blocks })
   if (error) {
     console.error('[workout] replace rows failed', error.message)
     return { ok: false, status: 500, error: 'rows_failed' }

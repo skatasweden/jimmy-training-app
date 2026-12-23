@@ -2,8 +2,9 @@ import type { TFunction } from 'i18next'
 import type { ActualSetInput, CoachStep, PreviousSets, Range, SetLog, SnapshotRow, StepGuide } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
 import { formatNumber } from '@/lib/number'
-import { fmtLoad, fmtTarget } from '@/lib/prescription'
+import { fmtSetLoad, fmtTarget } from '@/lib/prescription'
 import { prefillFromPrescribed } from '@/lib/session'
+import { setForVariant, type Variant } from '@/lib/variant'
 
 /**
  * Presentation helpers for the coach script (server/coach/script.ts). The server decides the
@@ -35,24 +36,27 @@ export { formatNumber }
 /** The target of one set without its load: "8", "6–8", "4 min", "400 m". */
 export function targetOnly(set: SetTarget | null, t: TFunction): string {
   if (!set) return ''
-  return set.time_s !== undefined ? formatDuration(set.time_s, t) : fmtTarget(set, t as never)
+  const plain = set.time_s !== undefined && !set.max && set.women?.time_s === undefined
+  return plain ? formatDuration(set.time_s!, t) : fmtTarget(set, t as never)
 }
 
 /** What one set asks for, in one line: "8 × 60 kg", "6–8 × 75 % av 1RM", "4 min", "5 min · Lätt", "400 m". */
 export function targetText(set: SetTarget | null, t: TFunction): string {
   if (!set) return ''
   const target = targetOnly(set, t)
-  const load = fmtLoad(set.load ?? { kind: 'free' }, t as never)
+  const load = fmtSetLoad(set, t as never)
   if (!load) return target
-  return set.time_s !== undefined || set.distance_m !== undefined ? `${target} · ${load}` : `${target} × ${load}`
+  const counted = set.reps !== undefined || !!set.reps_range
+  return !counted ? `${target} · ${load}` : `${target} × ${load}`
 }
 
 /** What was actually done in one logged set: "8 × 62,5 kg", "3:20", "400 m". */
-export function loggedText(log: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m'>, t: TFunction, locale: string): string {
+export function loggedText(log: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m' | 'calories'>, t: TFunction, locale: string): string {
   const parts: string[] = []
   if (log.reps !== null) parts.push(String(log.reps))
   if (log.time_s !== null) parts.push(formatDuration(log.time_s, t))
   if (log.distance_m !== null) parts.push(t('workouts:summary.meters', { n: log.distance_m }))
+  if (log.calories) parts.push(t('workouts:summary.calories', { n: log.calories }))
   if (log.weight_kg !== null) parts.push(`${formatNumber(log.weight_kg, locale)} kg`)
   return parts.join(' × ')
 }
@@ -108,21 +112,23 @@ export function previousText(prev: PreviousSets | null | undefined, t: TFunction
   if (lines.length === 0) return null
   const same = lines.every((l) => l === lines[0])
   if (same) return lines.length === 1 ? lines[0] : t('sessions:coach.previousSame', { set: lines[0], count: lines.length })
-  if (sets.every((s) => s.reps === null && s.weight_kg === null && s.distance_m === null)) return null
+  if (sets.every((s) => s.reps === null && s.weight_kg === null && s.distance_m === null && !s.calories)) return null
   return lines.length > 4 ? `${lines.slice(0, 4).join(', ')} …` : lines.join(', ')
 }
 
 /** The values a set is logged with, and how each is stepped. */
-export type SetField = 'reps' | 'weight_kg' | 'time_s' | 'distance_m'
-export const FIELD_STEP: Record<SetField, number> = { reps: 1, weight_kg: 2.5, time_s: 5, distance_m: 50 }
+export type SetField = 'reps' | 'weight_kg' | 'time_s' | 'distance_m' | 'calories'
+export const FIELD_STEP: Record<SetField, number> = { reps: 1, weight_kg: 2.5, time_s: 5, distance_m: 50, calories: 1 }
 
-/** Which values the athlete fills in for a set of this row: the target (reps, time or distance) and kilos when the exercise is loaded. */
+/** Which values the athlete fills in for a set of this row: the target (reps, time, distance or calories), what "as many as possible" came to, and kilos when the exercise is loaded. */
 export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
   const like = set ?? row.prescription.sets?.[0] ?? null
   const fields: SetField[] = []
   if (like?.time_s !== undefined) fields.push('time_s')
   else if (like?.distance_m !== undefined) fields.push('distance_m')
-  else fields.push('reps')
+  else if (like?.calories !== undefined) fields.push('calories')
+  else if (!like?.max) fields.push('reps')
+  if (like?.max && !fields.includes(like.max)) fields.push(like.max)
   const kind = like?.load?.kind
   // a share of a max or of the top set is kilos too, whatever the exercise says it is loaded with
   if (kind === 'kg' || kind === 'percent_rm' || kind === 'percent_top_set' || row.exercise.load_type === 'weight') fields.push('weight_kg')
@@ -135,25 +141,27 @@ export function setFields(row: SnapshotRow, set: SetTarget | null): SetField[] {
  * on for the next set, and kilos typed against a % load come along); else the plan — where a share
  * of a max starts on the kilos the server worked out for this person (`guideKg`), so nobody has to
  * do the sum at the bar. An extra set (beyond the plan) starts like the last set that was done.
+ * A pair ("60/42,5 kg") starts on the person's number once they have said which (`variant`), else
+ * empty: the app never guesses.
  */
-export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[], guideKg: number | null = null): ActualSetInput {
+export function startingValues(row: SnapshotRow, setNumber: number, logs: SetLog[], guideKg: number | null = null, variant: Variant | null = null): ActualSetInput {
   const mine = logs.filter((l) => l.position === row.position)
   const own = mine.find((l) => l.set_number === setNumber)
-  if (own && own.outcome !== 'skipped') return { reps: own.reps, weight_kg: own.weight_kg, time_s: own.time_s, distance_m: own.distance_m }
-  const sets = row.prescription.sets ?? []
+  if (own && own.outcome !== 'skipped') return { reps: own.reps, weight_kg: own.weight_kg, time_s: own.time_s, distance_m: own.distance_m, calories: own.calories }
+  const sets = (row.prescription.sets ?? []).map((s) => setForVariant(s, variant))
   const planned = sets[setNumber - 1] ?? null
   if (!planned) {
     // an extra set: like the last set that was done, else like the last planned one
     const last = [...mine].filter((l) => l.outcome !== 'skipped').sort((a, b) => b.set_number - a.set_number)[0]
     const like = prefillFromPrescribed(sets[sets.length - 1])
-    return last ? { reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m } : like
+    return last ? { reps: last.reps ?? like.reps, weight_kg: last.weight_kg ?? like.weight_kg, time_s: like.time_s ?? last.time_s, distance_m: last.distance_m ?? like.distance_m, calories: last.calories ?? like.calories } : like
   }
   const plan = prefillFromPrescribed(planned)
   if (plan.weight_kg === undefined && guideKg !== null) plan.weight_kg = guideKg
   const before = mine.find((l) => l.set_number === setNumber - 1)
   const sameAsk = JSON.stringify(planned) === JSON.stringify(sets[setNumber - 2] ?? null)
   if (!before || before.outcome === 'skipped' || !sameAsk) return plan
-  return { reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m }
+  return { reps: before.reps ?? plan.reps, weight_kg: before.weight_kg ?? plan.weight_kg, time_s: plan.time_s ?? before.time_s, distance_m: before.distance_m ?? plan.distance_m, calories: before.calories ?? plan.calories }
 }
 
 /**

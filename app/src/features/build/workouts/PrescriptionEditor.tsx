@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LOAD_KINDS, WORKOUT_LIMITS, ZONE_LEVELS, levelOfZone, type LoadKind, type ZoneLevel } from '@/hooks/useWorkouts'
-import { TARGET_KINDS, VALUE_LOAD_KINDS, fmtLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
+import { TARGET_KINDS, VALUE_LOAD_KINDS, fmtSetLoad, fmtTarget, rewriteDraft, zoneOfDraft, type RowDraft, type SetDraft, type TargetKind } from '@/lib/prescription'
 import { Button } from '@/components/ui/Button'
 import { Pills } from '@/components/ui/Pills'
 import { Field } from '@/components/ui/Field'
@@ -162,7 +162,7 @@ function StoredPrescription({ draft, onChange }: { draft: RowDraft; onChange: (d
       <p className="max-w-[560px] text-[0.9rem] text-muted">{t('rows.mixedNote')}</p>
       <ol className="space-y-1.5" data-testid={`stored-sets-${draft.key}`}>
         {(draft.raw?.sets ?? []).map((s, i) => {
-          const load = fmtLoad(s.load, tt)
+          const load = fmtSetLoad(s, tt)
           return (
             <li key={i} className="flex flex-wrap items-baseline gap-x-3 font-mono text-[0.85rem] tracking-[0.02em] text-ink">
               <span className="w-[52px] text-[0.75rem] uppercase tracking-[0.12em] text-faint">{t('rows.setN', { n: i + 1 })}</span>
