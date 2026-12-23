@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickDescription, pickName } from './content-name'
+import { pickDescription, pickName, pickText } from './content-name'
 import { cleanTranslationInput } from '@/components/language/TranslationFields'
 import { languageNameIn } from '@/locales/languages'
 import { categoryName } from '@/hooks/usePrograms'
@@ -17,6 +17,10 @@ describe('names in the chosen language', () => {
     expect(pickDescription('Text', tr, 'fi')).toBe('Kuvaus')
     expect(pickDescription('Text', tr, 'en')).toBe('Text')
     expect(pickDescription(null, tr, 'fi')).toBeNull()
+    expect(pickText('tungt', { en: 'heavy', fi: 'raskas' }, 'fi')).toBe('raskas')
+    expect(pickText('tungt', { en: 'heavy' }, 'fi')).toBe('heavy')
+    expect(pickText('tungt', { en: 'heavy' }, 'sv')).toBe('tungt')
+    expect(pickText('tungt', undefined, 'en')).toBe('tungt')
   })
 
   it('the editor sends only languages with a name, trimmed', () => {

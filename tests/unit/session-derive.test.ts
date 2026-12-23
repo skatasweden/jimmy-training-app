@@ -67,7 +67,7 @@ describe('session derive', () => {
     }
     const day: ProgramDayDto = { id: D1, workout_id: 'w1', sequence_index: 2, week_number: null, weekday: null, slot: 1, label: 'Dag 2 — Ben', notes: 'Lugnt', is_optional: false, translations: {}, workout: null }
     const s = buildSnapshot(workout, day, { id: 'p1', name: 'Grund', schedule_mode: 'sequence' })
-    expect(s.workout).toEqual({ id: 'w1', name: 'Pass A', slug: 'pass-a', description: 'Ben', est_duration_min: 45 })
+    expect(s.workout).toEqual({ id: 'w1', name: 'Pass A', slug: 'pass-a', description: 'Ben', translations: {}, est_duration_min: 45 })
     expect(s.rows.map((r) => [r.position, r.workout_exercise_id, r.exercise.name, r.superset_group])).toEqual([[1, 'r2', 'Utfall', 'A'], [0, 'r1', '', null]])
     expect(s.day).toEqual({ id: D1, label: 'Dag 2 — Ben', notes: 'Lugnt', sequence_index: 2, week_number: null, weekday: null, is_optional: false, plan_item_id: null, plan_position: null })
     expect(s.program).toEqual({ id: 'p1', name: 'Grund', schedule_mode: 'sequence' })

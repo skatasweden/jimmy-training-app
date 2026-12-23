@@ -6,6 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { apiErrorText } from '@/lib/api-errors'
 import { EQUIPMENT, LOAD_TYPES, MOVEMENT_PATTERNS, useCreateExercise, useExerciseImages, useExerciseMediaUrls, useExercises, type Exercise, type LoadType, type MovementPattern } from '@/hooks/useExercises'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { useOwnText } from '@/hooks/useOwnText'
 import { CheckIcon, PlayIcon, PlusIcon } from '@/features/train/session/icons'
 import { DemoVideo } from '@/components/media/DemoVideo'
 import { Input } from '@/components/ui/Input'
@@ -210,13 +211,14 @@ function FilterSheet({ f, onChange, onClose, count }: { f: GalleryFilter; onChan
 /** The movement before you choose it: the clip, how it is done, and Välj. One signed call, only when opened. */
 function PreviewSheet({ orgId, ex, chosen, onClose, onPick }: { orgId: string; ex: Exercise; chosen: boolean; onClose: () => void; onPick?: () => void }) {
   const exName = useExerciseName()
+  const own = useOwnText()
   const { t } = useTranslation(['build', 'common'])
   const urls = useExerciseMediaUrls(orgId, ex.id, true)
   return (
     <Sheet label={exName(ex)} closeLabel={t('common:actions.close')} onClose={onClose}>
       <div className="mt-4 space-y-4">
         {urls.data?.video ? <DemoVideo src={urls.data.video} poster={urls.data.image} className="mx-auto max-w-[320px]" /> : <p className="text-[0.9rem] text-muted">{t('common:loading')}</p>}
-        {ex.description ? <p className="whitespace-pre-line text-[0.95rem] leading-[1.6] text-muted">{ex.description}</p> : null}
+        {ex.description ? <p className="whitespace-pre-line text-[0.95rem] leading-[1.6] text-muted">{own.description(ex.description, ex.translations)}</p> : null}
         {onPick ? <button type="button" onClick={onPick} className={chosen ? `${QUIET} w-full` : PRIMARY}>{chosen ? t('build:gallery.unchoose') : t('build:gallery.choose')}</button> : null}
       </div>
     </Sheet>

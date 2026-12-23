@@ -15,6 +15,7 @@
  *
  * A letter without a block is an ordinary superset. normalizeBlocks() is the ONE validator.
  */
+import { normalizeTextTranslations, type TextTranslations } from '../lib/translations.js'
 import type { Prescription } from './prescription.js'
 
 export const BLOCK_FORMATS = ['for_time', 'amrap', 'emom'] as const
@@ -37,6 +38,8 @@ export interface BlockVersion {
   level: VersionLevel
   /** What to change, in words ("40/30 kg, ring rows instead of pull-ups"). */
   text: string
+  /** The same words in other languages. */
+  text_translations?: TextTranslations
 }
 
 export interface WorkoutBlock {
@@ -51,6 +54,7 @@ export interface WorkoutBlock {
   effort_percent?: number
   /** What to aim for ("Under 10 min"). */
   goal?: string
+  goal_translations?: TextTranslations
   versions?: BlockVersion[]
 }
 
@@ -88,6 +92,8 @@ function text(v: unknown, max: number): string | null {
   const t = v.trim()
   return t.length <= max ? t : null
 }
+
+const translationsAre = (max: number) => `{ "en": "…", "fi": "…" } — languages other than Swedish, each at most ${max} characters.`
 
 /** The key a row's superset letter makes: trimmed, upper case; null for a straight row. */
 export function blockKey(group: string | null | undefined): string | null {
@@ -151,6 +157,12 @@ export function normalizeBlocks(v: unknown, rows: readonly BlockRow[]): BlocksRe
       if (t === null) return bad(`blocks.${key}.goal is a text of at most ${BLOCK_LIMITS.goalMax} characters.`)
       if (t) block.goal = t
     }
+    if (present(raw.goal_translations)) {
+      const tr = normalizeTextTranslations(raw.goal_translations, BLOCK_LIMITS.goalMax)
+      if (!tr.ok) return bad(`blocks.${key}.goal_translations is ${translationsAre(BLOCK_LIMITS.goalMax)}`)
+      if (tr.value && !block.goal) return bad(`blocks.${key}.goal_translations needs a goal: that field is the original (Swedish).`)
+      if (tr.value) block.goal_translations = tr.value
+    }
     if (present(raw.versions)) {
       if (!Array.isArray(raw.versions)) return bad(`blocks.${key}.versions is a list of { level, text }.`)
       const versions: BlockVersion[] = []
@@ -161,7 +173,9 @@ export function normalizeBlocks(v: unknown, rows: readonly BlockRow[]): BlocksRe
           return bad(`blocks.${key}.versions: each is { "level": ${VERSION_LEVELS.join(' | ')}, "text": what to change (at most ${BLOCK_LIMITS.versionTextMax} characters) }.`)
         }
         if (versions.some((x) => x.level === level)) return bad(`blocks.${key}.versions has "${level}" twice.`)
-        versions.push({ level: level as VersionLevel, text: t })
+        const tr = normalizeTextTranslations((item as Record<string, unknown>).text_translations, BLOCK_LIMITS.versionTextMax)
+        if (!tr.ok) return bad(`blocks.${key}.versions: text_translations is ${translationsAre(BLOCK_LIMITS.versionTextMax)}`)
+        versions.push({ level: level as VersionLevel, text: t, ...(tr.value ? { text_translations: tr.value } : {}) })
       }
       if (versions.length > 0) block.versions = versions.sort((a, b) => VERSION_LEVELS.indexOf(a.level) - VERSION_LEVELS.indexOf(b.level))
     }

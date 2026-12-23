@@ -11,6 +11,7 @@
 import type { EffectiveAbilities } from '../ability/metrics.js'
 import type { ProgramDayDto } from '../program/shared.js'
 import type { ScheduleMode } from '../program/validate.js'
+import type { Translations } from '../lib/translations.js'
 import { readBlocks, type WorkoutBlocks } from '../workout/blocks.js'
 import type { Prescription } from '../workout/prescription.js'
 import type { WorkoutDto } from '../workout/shared.js'
@@ -35,7 +36,8 @@ export interface SnapshotRow {
 export interface SwappedExercise { id: string; name: string; load_type: string; movement_pattern: string }
 
 export interface Snapshot {
-  workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
+  /** `translations`: the name/description in other languages (absent in a session started before 2026-12-23). */
+  workout: { id: string; name: string; slug: string; description: string | null; translations?: Translations; est_duration_min: number | null }
   rows: SnapshotRow[]
   /** How each superset block runs (server/workout/blocks.ts), as it was at start. {} = ordinary sets. */
   blocks: WorkoutBlocks
@@ -64,7 +66,7 @@ export function buildSnapshot(
   abilities: EffectiveAbilities | null = null,
 ): Snapshot {
   return {
-    workout: { id: workout.id, name: workout.name, slug: workout.slug, description: workout.description ?? null, est_duration_min: workout.est_duration_min ?? null },
+    workout: { id: workout.id, name: workout.name, slug: workout.slug, description: workout.description ?? null, translations: workout.translations ?? {}, est_duration_min: workout.est_duration_min ?? null },
     rows: workout.rows.map((r) => ({
       position: r.position,
       workout_exercise_id: r.id,

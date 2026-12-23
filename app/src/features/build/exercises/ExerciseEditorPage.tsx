@@ -18,6 +18,8 @@ import { BuildTop } from '../ui'
 import { ExerciseForm, toExerciseInput, valuesFromExercise } from './ExerciseForm'
 import { MediaSlot } from '@/components/media/MediaSlot'
 import { DemoVideo } from '@/components/media/DemoVideo'
+import { useExerciseName } from '@/hooks/useExerciseName'
+import { useOwnText } from '@/hooks/useOwnText'
 
 /**
  * `/train/build/exercises/new` and `/train/build/exercises/:exerciseId` — ONE editor, in soft cards (2026-12-17), over the shared exercise
@@ -85,6 +87,8 @@ function ExerciseLoaded({ exercise }: { exercise: Exercise }) {
 
 /** Somebody else's exercise: what it is and how it looks — nothing to change. */
 function ReadOnlyExercise({ exercise }: { exercise: Exercise }) {
+  const exName = useExerciseName()
+  const own = useOwnText()
   const { t } = useTranslation(['exercises', 'common'])
   const { orgId } = useActiveOrg()
   const hasMedia = !!(exercise.media.image || exercise.media.video)
@@ -92,7 +96,7 @@ function ReadOnlyExercise({ exercise }: { exercise: Exercise }) {
   const facts = [t(`exercises:movement.${exercise.movement_pattern}`), t(`exercises:loadType.${exercise.load_type}`), ...exercise.equipment.map((e) => t(`exercises:equipment.${e}`))]
   return (
     <div className="mx-auto max-w-[640px]">
-      <BuildTop back="/train/build/exercises" title={exercise.name} />
+      <BuildTop back="/train/build/exercises" title={exName(exercise)} />
       <SoftCard className="space-y-5 overflow-hidden">
         {urls.data?.video ? (
           <DemoVideo src={urls.data.video} poster={urls.data.image} className="mx-auto max-w-[360px]" />
@@ -100,7 +104,7 @@ function ReadOnlyExercise({ exercise }: { exercise: Exercise }) {
           <img src={urls.data.image} alt="" className="mx-auto w-full max-w-[360px] rounded-control" decoding="async" />
         ) : null}
         <div className="flex flex-wrap gap-1.5">{facts.map((f) => <span key={f} className={FACT}>{f}</span>)}</div>
-        {exercise.description ? <p className="whitespace-pre-line text-[0.95rem] leading-[1.65] text-ink">{exercise.description}</p> : null}
+        {exercise.description ? <p className="whitespace-pre-line text-[0.95rem] leading-[1.65] text-ink">{own.description(exercise.description, exercise.translations)}</p> : null}
         {exercise.video_url ? <p><a href={exercise.video_url} target="_blank" rel="noreferrer" className="break-all text-[0.9rem] font-medium text-accent underline underline-offset-4">{exercise.video_url}</a></p> : null}
       </SoftCard>
       <p className="mt-4 text-[0.9rem] leading-[1.6] text-muted" data-testid="shared-note">{t('exercises:editor.sharedNote')}</p>

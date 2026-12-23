@@ -1,5 +1,5 @@
 import { refreshContentNames } from '@/hooks/useContentName'
-import type { Translations } from '@/lib/content-name'
+import type { TextTranslations, Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
@@ -25,6 +25,7 @@ export interface Load {
   value?: number
   rm_reps?: number
   text?: string
+  text_translations?: TextTranslations
 }
 
 export interface SetTarget {
@@ -48,6 +49,7 @@ export interface Prescription {
   rest_s?: number
   tempo?: string
   notes?: string
+  notes_translations?: TextTranslations
   /** Inside a block with a format: done once, before the first round or after the last. */
   once?: 'start' | 'end'
 }
@@ -71,7 +73,8 @@ export interface WorkoutBlock {
   rest_s?: number
   effort_percent?: number
   goal?: string
-  versions?: Array<{ level: VersionLevel; text: string }>
+  goal_translations?: TextTranslations
+  versions?: Array<{ level: VersionLevel; text: string; text_translations?: TextTranslations }>
 }
 /** By superset letter. */
 export type WorkoutBlocks = Record<string, WorkoutBlock>

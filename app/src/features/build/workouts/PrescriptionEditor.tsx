@@ -19,6 +19,9 @@ import { Textarea } from '@/components/ui/Textarea'
  * A row whose sets do not share one target kind and one load kind (`draft.raw`, e.g. written
  * through the API) has no editor: it shows its sets as they are stored and is saved untouched,
  * until the coach starts it over from its first set.
+ *
+ * A note and a load in words may carry translations (written through the API): they stay while the
+ * text does, and go when it is changed — a translation of the old words would be wrong.
  */
 export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft; onChange: (d: RowDraft) => void; error?: string | null }) {
   const { t } = useTranslation('workouts')
@@ -69,7 +72,7 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
         {draft.load_kind === 'free' ? (
           <div className="pt-2 max-w-[360px]">
             <Field label={t('rows.loadText')} htmlFor={id('free')}>
-              <Input id={id('free')} maxLength={80} value={draft.load_text} onChange={(e) => set('load_text', e.target.value)} />
+              <Input id={id('free')} maxLength={80} value={draft.load_text} onChange={(e) => onChange({ ...draft, load_text: e.target.value, load_text_translations: undefined })} />
             </Field>
           </div>
         ) : null}
@@ -145,7 +148,7 @@ export function PrescriptionEditor({ draft, onChange, error }: { draft: RowDraft
           <Input id={id('tempo')} maxLength={WORKOUT_LIMITS.tempoMax} value={draft.tempo} onChange={(e) => set('tempo', e.target.value)} className="font-mono" />
         </Field>
         <Field label={t('rows.notes')} htmlFor={id('notes')} hint={t('rows.notesHint')}>
-          <Textarea id={id('notes')} rows={2} maxLength={WORKOUT_LIMITS.notesMax} value={draft.notes} onChange={(e) => set('notes', e.target.value)} />
+          <Textarea id={id('notes')} rows={2} maxLength={WORKOUT_LIMITS.notesMax} value={draft.notes} onChange={(e) => onChange({ ...draft, notes: e.target.value, notes_translations: undefined })} />
         </Field>
       </div>
       {error ? <p role="alert" className="text-[0.85rem] text-danger">{error}</p> : null}

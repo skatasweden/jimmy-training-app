@@ -5,10 +5,10 @@
  * shipped with the generic UI: per-set targets, eleven load kinds, RPE/RIR per set, rep ranges,
  * time and distance sets. Free text lives ONLY in `notes`.
  *
- *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes?, once? }
+ *   Prescription = { sets: SetTarget[1..50], rest_s?, tempo?, notes?, notes_translations?, once? }
  *   SetTarget    = { reps | reps_range{min,max} | time_s | distance_m | calories   (exactly one)
  *                    max?: reps | calories | distance_m   (2026-12-23, see below)
- *                    load: { kind, value?, rm_reps? (percent_rm), text? (free) }
+ *                    load: { kind, value?, rm_reps? (percent_rm), text?, text_translations? (free) }
  *                    women?: { reps?, time_s?, distance_m?, calories?, kg? }
  *                    rpe?, rir?, rest_s? }
  *
@@ -30,6 +30,7 @@
  */
 
 import { isZone, zoneOfLevel } from '../ability/zones.js'
+import { normalizeTextTranslations, type TextTranslations } from '../lib/translations.js'
 
 export const LOAD_KINDS = ['kg', 'percent_rm', 'percent_top_set', 'rpe', 'rir', 'bodyweight', 'percent_max_hr', 'zone', 'watts', 'percent_ftp', 'free'] as const
 export type LoadKind = (typeof LOAD_KINDS)[number]
@@ -65,6 +66,8 @@ export interface Load {
   rm_reps?: number
   /** free only: what the athlete reads ("tungt", "valfri vikt"). */
   text?: string
+  /** free only: `text` in other languages. */
+  text_translations?: TextTranslations
 }
 
 export const MAX_KINDS = ['reps', 'calories', 'distance_m'] as const
@@ -102,6 +105,8 @@ export interface Prescription {
   rest_s?: number
   tempo?: string
   notes?: string
+  /** `notes` in other languages — `notes` itself is the original (Swedish). */
+  notes_translations?: TextTranslations
   /** In a formatted block: done once, before the first round or after the last. */
   once?: OnceKind
 }
@@ -205,6 +210,9 @@ function normalizeLoad(v: unknown): { ok: true; value: Load } | { ok: false; err
         if (t.length > PRESCRIPTION_LIMITS.freeTextMax) return { ok: false, error: 'invalid_load' }
         if (t.length > 0) out.text = t
       }
+      const tr = normalizeTextTranslations(v.text_translations, PRESCRIPTION_LIMITS.freeTextMax)
+      if (!tr.ok || (tr.value && !out.text)) return { ok: false, error: 'invalid_text_translations' }
+      if (tr.value) out.text_translations = tr.value
       break
     }
   }
@@ -335,6 +343,9 @@ export function normalizePrescription(v: unknown): PrescriptionResult {
     if (t.length > PRESCRIPTION_LIMITS.notesMax) return { ok: false, error: 'invalid_notes' }
     if (t.length > 0) out.notes = t
   }
+  const tr = normalizeTextTranslations(v.notes_translations, PRESCRIPTION_LIMITS.notesMax)
+  if (!tr.ok || (tr.value && !out.notes)) return { ok: false, error: 'invalid_text_translations' }
+  if (tr.value) out.notes_translations = tr.value
   if (v.once !== undefined && v.once !== null) {
     if (!(ONCE_KINDS as readonly unknown[]).includes(v.once)) return { ok: false, error: 'invalid_once' }
     out.once = v.once as OnceKind

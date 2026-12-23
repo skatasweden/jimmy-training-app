@@ -1,4 +1,5 @@
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { useOwnText } from '@/hooks/useOwnText'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useExerciseMediaUrls, useExercises, type Exercise } from '@/hooks/useExercises'
@@ -56,6 +57,7 @@ export function ExercisePicker({ orgId, onPick, onClose, autoFocus = true }: { o
  */
 function PickerRow({ orgId, ex, open, onToggle, onPick }: { orgId: string; ex: Exercise; open: boolean; onToggle: () => void; onPick: () => void }) {
   const exName = useExerciseName()
+  const own = useOwnText()
   const { t } = useTranslation(['workouts', 'exercises'])
   const hasMedia = !!(ex.media?.image || ex.media?.video)
   const urls = useExerciseMediaUrls(orgId, ex.id, hasMedia)
@@ -108,7 +110,7 @@ function PickerRow({ orgId, ex, open, onToggle, onPick }: { orgId: string; ex: E
         <div className="mb-3 grid gap-4 rounded bg-paper-2 p-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start sm:gap-5 sm:p-4" data-testid="picker-preview">
           <DemoVideo src={video} poster={thumb} className="max-w-[260px] sm:max-w-none" />
           <div className="min-w-0 space-y-4">
-            {ex.description ? <p className="whitespace-pre-line text-[0.9rem] leading-[1.6] text-muted">{ex.description}</p> : null}
+            {ex.description ? <p className="whitespace-pre-line text-[0.9rem] leading-[1.6] text-muted">{own.description(ex.description, ex.translations)}</p> : null}
             <Button type="button" variant="ghost" onClick={onPick}>{t('workouts:rows.addToWorkout')}</Button>
           </div>
         </div>
