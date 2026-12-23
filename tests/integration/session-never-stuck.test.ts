@@ -298,4 +298,37 @@ describe('sessions: the player never stops you', () => {
 
     expect((await v1('POST', `/sessions/${id}/discard`)).status).toBe(200)
   })
+
+  it('the exercises of a workout can be replaced after it was trained and while it is being trained: what is logged stays, and the open session goes on', async () => {
+    const sets = (n: number) => ({ sets: Array.from({ length: n }, () => ({ reps: 5, load: { kind: 'kg', value: 50 } })), rest_s: 60 })
+    const w = await json<{ id: string }>(await api('POST', `/api/workouts/${space}`, me.token, { name: 'Byts ut', rows: [{ exercise_id: benchId, prescription: sets(2) }, { exercise_id: rowId, prescription: sets(2) }] }))
+    const v1 = (rows: unknown) => SELF.fetch(`https://app.test/api/v1/workouts/${w.id}/rows`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ rows }) })
+    const done = await start(w.id)
+    expect((await api('PUT', `${base()}/${done.id}/rows/0/sets/1`, me.token, {})).status).toBe(200)
+    expect((await api('POST', `${base()}/${done.id}/complete`, me.token, {})).status).toBe(200)
+    const before = await json<S>(await api('GET', `${base()}/${done.id}`, me.token))
+
+    // an AI sends the whole list anew, without row ids
+    const replaced = await v1([{ exercise_id: swapId, prescription: sets(3) }, { exercise_id: benchId, prescription: sets(2) }])
+    expect(replaced.status, await replaced.clone().text()).toBe(200)
+    const after = await json<S>(await api('GET', `${base()}/${done.id}`, me.token))
+    const facts = (s: S) => s.logs.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.exercise_id])
+    expect(facts(after)).toEqual(facts(before))
+    expect(after.snapshot).toEqual(before.snapshot)
+
+    // … and once more in the middle of a session: ticking, skipping and finishing still work
+    const open = await start(w.id)
+    expect((await api('PUT', `${base()}/${open.id}/rows/0/sets/1`, me.token, {})).status).toBe(200)
+    expect((await v1([{ exercise_id: rowId, prescription: sets(1) }])).status).toBe(200)
+    expect((await api('PUT', `${base()}/${open.id}/rows/0/sets/2`, me.token, {})).status).toBe(200)
+    expect((await api('POST', `${base()}/${open.id}/rows/0/skip-rest`, me.token)).status).toBe(200)
+    const end = await json<S>(await api('POST', `${base()}/${open.id}/complete`, me.token, {}))
+    expect(end.status).toBe('completed')
+    expect(logged(end, 0).map((l) => [l.outcome, l.exercise_id])).toEqual([['done', swapId], ['done', swapId], ['skipped', swapId]])
+
+    // the finished one can still be corrected
+    const fix = await json<S>(await api('POST', `${base()}/${end.id}/correct`, me.token))
+    expect((await api('PUT', `${base()}/${fix.id}/rows/1/sets/1`, me.token, { reps: 4 })).status).toBe(200)
+    expect((await api('POST', `${base()}/${fix.id}/complete`, me.token, {})).status).toBe(200)
+  })
 })

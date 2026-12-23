@@ -141,6 +141,8 @@ Eight agents looked, eight others tried to refute every finding by running the c
   week 1 has a required workout on a weekday that has passed, starts it next Monday. It can be begun early.
 - **A rest day never stands in the way (21)** and never keeps a program open.
 - **Editing a program never finishes it (19).**
+- **A trained workout can still be changed** (found while testing, migration `20261224000005`): replacing its
+  rows without ids, or removing an exercise, was refused once a completed session had logged them.
 - **"Sluta följa" asks once and offers Pausa (18)**: your place is lost when you stop.
 - **A session thrown away by mistake can be continued (27):** restore brings an unfinished one back
   as in progress.

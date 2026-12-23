@@ -269,7 +269,7 @@ Built in slice 7 (2026-08-19, spec `docs/superpowers/specs/2026-08-19-slice-7-se
 | column | notes |
 |---|---|
 | `session_id`, `exercise_id` | FKs — `exercise_id` NOT NULL always (→ exercises NO ACTION DEFERRABLE: a logged exercise is never hard-deleted) |
-| `workout_exercise_id` | the template row id (stable across saves, SET NULL if the row is removed) — the §6 session-indexed progression counts performances of it later |
+| `workout_exercise_id` | the template row id as it was when the session started (stable across saves; not a foreign key since `20261224000005`, so the row may be gone and the workout can always be changed) — the §6 session-indexed progression counts performances of it later |
 | `position`, `set_number` | ordering; UNIQUE `(session_id, position, set_number)`; `position` = the snapshot row |
 | `reps`, `weight_kg`, `time_s`, `distance_m`, `rpe`, `rir` | typed actuals (range CHECKs); which are used follows the prescription / `exercises.load_type` |
 | `outcome` | text NOT NULL CHECK IN (`done`, `adjusted`, `skipped`) — **the athlete's verdict per exercise** (Erik 2026-08-17: "markera att den har gjort, justera om annat utförande, eller inte gjorde den"). All sets of a row share the outcome. `adjusted` = performed but not as prescribed — the actual values live in the typed columns, the plan in `prescribed`; `adjustment_note` (≤ 280) carries "what I did instead" / the skip reason |
