@@ -1,6 +1,6 @@
 # CrossFit workout formats — design
 
-**Date:** 2026-12-23 · **Status:** being built on `work/wod-formats` — nothing merged or deployed.
+**Date:** 2026-12-23 · **Status:** live in production 2026-12-23 (PRs #131, #132, tag `5f9c7dd`).
 Choices marked **ERIK** are his; every other choice is Claude's call and can be overruled.
 
 ## 1. What Erik asked for
