@@ -63,7 +63,10 @@ export function formatDetails(f: WorkoutBlock, rows: readonly FormatRow[], t: T)
     if (rounds > 1) parts.push(t('workouts:wod.rounds', { count: rounds }))
     if (f.time_cap_s) parts.push(t('workouts:wod.cap', { time: fmtLength(f.time_cap_s, t) }))
   }
-  if (f.format === 'emom' && f.alternate) parts.push(t('workouts:wod.alternate'))
+  if (f.format === 'emom' && f.alternate) {
+    if (rounds > 1) parts.push(t('workouts:wod.rounds', { count: rounds }))
+    parts.push(t('workouts:wod.alternate'))
+  }
   if (f.rest_s) parts.push(t(f.format === 'amrap' ? 'workouts:wod.restBetween' : 'workouts:wod.restRounds', { time: fmtLength(f.rest_s, t) }))
   return parts.join(' · ')
 }
@@ -79,7 +82,8 @@ export function formatTitle(f: WorkoutBlock, rows: readonly FormatRow[], t: T): 
   }
   const every = f.every_s ?? 60
   const starts = startsOf(f, rows)
-  if (every === 60) return t('workouts:wod.emom', { time: fmtLength(60 * starts, t) })
+  // the resting minutes count: three stations and a minute of rest, six times, is "EMOM 24"
+  if (every === 60) return t('workouts:wod.emom', { time: fmtLength(60 * starts + (f.rest_s ?? 0) * plannedRounds(rows), t) })
   // "varannan minut" has its own words up to five minutes; anything else is said with its length
   return WORDED.includes(every) ? t(`workouts:wod.every${every}`, { count: starts }) : t('workouts:wod.every', { time: fmtLength(every, t), count: starts })
 }
