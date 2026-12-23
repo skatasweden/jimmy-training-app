@@ -21,7 +21,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { SessionRecord } from '@/features/sessions/SessionRecord'
 import { FavoriteStar } from '@/features/train/favorites/FavoriteStar'
 import { primeCues, setSoundOn, soundOn } from './coach/cues'
-import { goEndingWith, goInHand, keyOf, lacksCount, nextOpen, restBeforeNext, roundEndedBy, roundsOf, sameBlock, withAdded } from './coach/flow'
+import { goEndingWith, goInHand, keyOf, lacksCount, nextOpen, restAfter, restBeforeNext, roundEndedBy, roundsOf, sameBlock, withAdded } from './coach/flow'
 import { forgetSession, useStored } from './coach/stored'
 import { LATE_MS, useCoachClock, useWakeLock } from './coach/useCoachClock'
 import { useWodClock } from './coach/useWodClock'
@@ -35,6 +35,7 @@ import { BlockSheet, ExerciseFilm, ExerciseSheet, MENU_ITEM, type MenuAction } f
 import { FinishSheet, finishInput, type FinishDraft } from './FinishSheet'
 import { IntervalCard, IntervalResult, intervalText, isIntervals } from './IntervalCard'
 import { LIST_MIN, ListCard } from './ListCard'
+import type { Rests } from './RestRow'
 import { editKey, readValues, startValues, type SetSlot, type SetValues } from './SetFields'
 import { SetModule, type LoggedSet, type ModuleSet } from './SetModule'
 import { SupersetCard } from './SupersetCard'
@@ -45,6 +46,7 @@ import { UNDO_MS } from './media/SessionMediaPicker'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, MoreIcon, NextIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { createTapGuard } from './coach/tapGuard'
 import { STALE_MS, isStale, lastActivity } from './stale'
+import { useBackLayers } from './useBackLayers'
 import { ExercisePicker } from '@/features/build/workouts/ExercisePicker'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
@@ -111,9 +113,12 @@ const groupOf = (r: SnapshotRow) => blockLetter(r.superset_group)
  * card per exercise with its film, what to do and a row per set. Nothing opens, closes or moves by
  * itself. A row is tapped to log that set alone, in a module over the whole page (`picked`, SetModule);
  * saving it writes that set at once, closes the module and leaves the page where it was. The rest the
- * script gives it starts in the dock. A timed set runs on the clock, which ticks it off when it runs
+ * script gives it starts in the dock; it stands under the set's row too, where one tap starts it (RestRow). A timed set runs on the clock, which ticks it off when it runs
  * out; timed sets hand over to each other without a tap, so an interval workout plays by itself. The
  * session is ended from the button at the very bottom, never by itself.
+ *
+ * "Back" on the phone closes what lies over the page, one layer at a time (useBackLayers); only from the
+ * exercises themselves it goes to Idag.
  *
  * Every set can be reached from every state by scrolling. What a clock adds has its ways out on the
  * dock, on the full clock and in the session's menu (docs/SESSION-PLAYER-STATES.md): pause, end the set
@@ -150,6 +155,11 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   /** What is typed for a set and not logged yet, by editKey: the cards show it, and the clock logs it when it starts or ends the set by itself. */
   const [typed, setTyped] = useState<Record<string, SetValues>>({})
   const [extras, setExtras] = useStored<Extras>('extras', s.id, readExtras)
+  /**
+   * The set whose rest the person started themselves. It counts as taken: saving that set, or one before
+   * it, starts no new one. Over once another clock starts.
+   */
+  const [rested, setRested] = useStored<{ step?: string }>('rested', s.id, (kept) => (typeof kept.step === 'string' && !isStale(s) ? { step: kept.step } : {}))
   /** What is written in the finish sheet so far. */
   const [draft, setDraft] = useStored<FinishDraft>('finish', s.id, (kept) => kept)
   const [expanded, setExpanded] = useState(false)
@@ -235,6 +245,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   const stepAt = (key: string | null): CoachStep | null => (key ? plan.find((st) => keyOf(st) === key) ?? null : null)
   /** What comes once `done` is ticked (`ticked`: the sets written with it, which the logs do not hold yet). */
   const nextAfter = (done: CoachStep, ticked: CoachStep[] = [done]) => nextOpen(plan, done, (st) => isOpen(st) && !ticked.includes(st))
+  /** What comes after the rest that runs. One the person started goes on from its own set: the ones before it may be done and not written down. */
+  const nextAfterRest = (done: CoachStep) => (rested.step === keyOf(done) ? nextOpen(plan, done, (st) => isOpen(st) && plan.indexOf(st) > plan.indexOf(done)) : null) ?? nextAfter(done)
 
   const slotOf = (row: SnapshotRow, n: number): SetSlot => {
     const key = setKey(row.position, n)
@@ -344,6 +356,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     settleWork() // another set's clock may still run: it is saved with the time done (a no-op when none runs)
     wod.pause()
     setPicked(null)
+    setRested({})
     setExpanded(true)
     clock.startWork(keyOf(step), seconds, values)
   }
@@ -366,7 +379,11 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   function proceed(ticked: CoachStep[], endedAt = Date.now()): boolean {
     const done = ticked[ticked.length - 1]
     const next = nextAfter(done, ticked)
+    // the person started the rest themselves and writes the set down afterwards: that rest is the one
+    const own = stepAt(rested.step ?? null)
+    if (next && own && plan.indexOf(done) <= plan.indexOf(own) && (cs.mode === 'rest' || sameBlock(done, own))) return false
     setLast(keyOf(done))
+    setRested({})
     if (!next) {
       clock.stop()
       setExpanded(false)
@@ -394,11 +411,26 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   /** A rest is over (or skipped): after timed work the next timed set starts by itself — not over another set the person has taken in hand. */
   function handOver(key: string) {
     const done = stepAt(key)
-    const next = done ? nextAfter(done) : null
+    const next = done ? nextAfterRest(done) : null
     const busy = picked !== null && !isDone(picked) && (!next || picked !== keyOf(next))
-    if (done && next && !busy && startsItself(done, next)) startNext(next)
+    // a rest the person started after a set they have not written down: they go on themselves too
+    const alone = rested.step === key && !!done && isOpen(done)
+    if (done && next && !busy && !alone && startsItself(done, next)) startNext(next)
     else { clock.stop(); setExpanded(false) }
   }
+
+  /** The rest under a row is tapped: it starts, whatever is written down. The one that runs is shown large. */
+  const onRest = guard((step: CoachStep, seconds: number) => {
+    const key = keyOf(step)
+    if (restingAt === key) { setExpanded(true); return }
+    primeCues()
+    settleWork()
+    wod.pause()
+    setExpanded(false)
+    setLast(key)
+    setRested({ step: key })
+    clock.startRest(key, seconds)
+  })
 
   /** A row is tapped. Behind the guard: the second tap of a double tap on "Spara" lands on the page, and must not open what is under it. */
   const onOpen = guard((key: string) => setPicked(key))
@@ -471,6 +503,10 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
 
   // ── where the person is, and the ways out ────────────────────────────────────────────────
   const resting = cs.mode === 'rest' ? stepAt(cs.step) : null
+  /** The row whose rest is being counted down: the last set of what was done in one go. */
+  const restingAt = resting && cs.mode === 'rest' && cs.endsAt !== null ? keyOf(goInHand(plan, resting, () => true).at(-1)!) : null
+  /** A rest the person started: the sets before it may be done and not written down, so nothing is skipped after it. */
+  const ownRest = !!resting && rested.step === keyOf(resting)
   /** Resting after a finished exercise: the set the clock names, not begun yet. undefined = no rest, or something is left of the exercise. */
   const coming = resting && !plan.some((st) => isOpen(st) && sameBlock(st, resting)) ? nextAfter(resting) : undefined
   /** The exercise the clock is on: the one being worked, or resting between its sets. null = no clock runs. */
@@ -485,7 +521,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   /** Several exercises that share a letter, without a clock around them. */
   const isSuperset = (bi: number) => (blocks[bi]?.length ?? 0) > 1 && !wodAt(bi)
   /** "Nästa" would skip sets of a superset: the button says so. */
-  const skipsSuperset = !coming && isSuperset(currentBlock) && plan.some((st) => isOpen(st) && blockIndexOf(st.position) === currentBlock)
+  const skipsSuperset = !coming && !ownRest && isSuperset(currentBlock) && plan.some((st) => isOpen(st) && blockIndexOf(st.position) === currentBlock)
   const nextLabel = skipsSuperset ? t('sessions:player.skipSuperset') : coming || openOutside(currentBlock) ? t('sessions:player.next') : t('sessions:player.toFinish')
   const nameOfBlock = (bi: number) => (blocks[bi] ?? []).map((p) => exName(rowAt(p)?.exercise)).join(' + ')
 
@@ -527,7 +563,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     // resting after a finished exercise: on to the one that comes — it has not begun, so nothing is skipped
     if (coming) { clock.stop(); setExpanded(false); goTo(coming.position); return }
     if (currentPosition === null) return
-    const target = skipBlock(currentBlock, settleWork())
+    if (ownRest) { clock.stop(); setExpanded(false) }
+    const target = ownRest ? openOutsideBlock(currentBlock, new Set()) : skipBlock(currentBlock, settleWork())
     if (target) goTo(target.position)
     else setOverlay({ kind: 'finish' })
   })
@@ -666,7 +703,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       await complete.mutateAsync(input)
       forgetSession(s.id)
       // Idag says so when that was the last workout of a program — not when an old session was corrected
-      navigate(href('/train'), s.assignment_id && !s.corrects_session_id ? { state: { finishedAssignmentId: s.assignment_id } } : undefined)
+      leave(() => navigate(href('/train'), s.assignment_id && !s.corrects_session_id ? { state: { finishedAssignmentId: s.assignment_id } } : undefined))
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'generic'
       // the finish sheet stays, with what is written in it
@@ -680,7 +717,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     settleWork()
     clock.stop()
     wod.pause()
-    navigate(href('/train'))
+    leave(() => navigate(href('/train')))
   }
 
   /**
@@ -703,7 +740,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       await discard.mutateAsync({ sessionId: s.id, wanted })
       clock.stop()
       forgetSession(s.id)
-      navigate(href('/train'))
+      leave(() => navigate(href('/train')))
     } catch { if (wanted()) { setOverlay(null); setError(t('sessions:errors.generic')) } }
   }
 
@@ -717,7 +754,7 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
       const fresh = await restart.mutateAsync({ sessionId: s.id, wanted })
       clock.stop()
       forgetSession(s.id)
-      navigate(href(`/train/session/${fresh.id}`), { replace: true })
+      leave(() => navigate(href(`/train/session/${fresh.id}`), { replace: true }))
     } catch { if (wanted()) { setOverlay(null); setError(t('sessions:errors.generic')) } }
   }
 
@@ -737,15 +774,16 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     const b = st ? wodOf(st) : null
     return b ? formatTitle(b.format!, rows.filter((r) => b.positions.includes(r.position)), t as never) : null
   }
-  let scene: ClockScene = { focus: null, focusLabel: null, rounds: 0, nextRound: null, block: [], restAfter: null, after: null, afterLabel: null, sameExercise: false }
+  let scene: ClockScene = { focus: null, focusAsk: '', focusLabel: null, rounds: 0, nextRound: null, block: [], restAfter: null, after: null, afterLabel: null, sameExercise: false }
   if (cs.mode !== 'idle' && anchor) {
-    const after = nextAfter(anchor)
+    const after = cs.mode === 'rest' ? nextAfterRest(anchor) : nextAfter(anchor)
     const focus = cs.mode === 'work' ? anchor : after
     const of = focus ?? anchor
     /** A rest that leads into a round of a superset: what is done in one go there. */
     const go = cs.mode === 'rest' && after?.round && !wodOf(after) && !(sameBlock(after, anchor) && after.round === anchor.round) ? goInHand(plan, after, isOpen) : []
     scene = {
       focus,
+      focusAsk: cs.mode === 'rest' && focus ? comingText(rowAt(focus.position)!, focus, s.logs, variant, t) : '',
       focusLabel: labelFor(focus),
       rounds: wodOf(of) ? 0 : roundsOf(plan, of),
       nextRound: go.length > 0 ? {
@@ -765,6 +803,8 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
   // the length the workout's maker gave it, else the script's estimate — the same number Idag shows
   const minutes = s.workout.est_duration_min ?? (s.coach.totals.estimated_s > 0 ? Math.max(1, Math.round(s.coach.totals.estimated_s / 60)) : null)
   const countDownRest = cs.mode === 'rest' && cs.endsAt !== null
+  /** The rests as the rows show them; after the last set of the session there is none. */
+  const breaks: Rests = { after: (st) => (st === plan.at(-1) ? null : restAfter(st, rows)), running: restingAt, left: clock.seconds, onTap: onRest }
 
   // ── the cards ────────────────────────────────────────────────────────────────────────────
   const cardList = ((): Card[] => {
@@ -869,6 +909,16 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
     setPicked(null)
   }
   const layerOpen = !!module || overlay?.kind === 'film' || overlay?.kind === 'intervals'
+  /** What lies over the page right now and how each is closed, the lowest first (their z-order below): "back" on the phone takes the top one. */
+  const closeOverlay = () => setOverlay(null)
+  const sheetOpen = overlay !== null && overlay.kind !== 'film' && overlay.kind !== 'intervals'
+  const leave = useBackLayers([
+    ...(module ? [closeModule] : []),
+    ...(overlay && !sheetOpen ? [closeOverlay] : []),
+    ...(clockOn && expanded ? [() => setExpanded(false)] : []),
+    ...(wodOn && wodExpanded ? [() => setWodExpanded(false)] : []),
+    ...(sheetOpen ? [closeOverlay] : []),
+  ])
   const covered = layerOpen || overlay !== null || (clockOn && expanded) || (wodOn && wodExpanded)
   const docked = (clockOn && !expanded) || (wodOn && !wodExpanded)
 
@@ -926,14 +976,14 @@ function Player({ orgId, session: s }: { orgId: string; session: Session }) {
                   />
                 )
               }
-              if (c.kind === 'superset') return <SupersetCard key={`superset-${row.position}`} {...card} {...several} rows={c.rows} logs={s.logs} last={!restOf(c) && index === cardList.length - 1} slots={slotsIn(c)} />
+              if (c.kind === 'superset') return <SupersetCard key={`superset-${row.position}`} {...card} {...several} rows={c.rows} logs={s.logs} last={!restOf(c) && index === cardList.length - 1} slots={slotsIn(c)} breaks={breaks} />
               if (c.kind === 'list') {
                 const items = c.rows.map((r) => ({ row: r, slot: slotsOf(r)[0] }))
                 const left = items.filter((x) => !x.slot.log)
-                return <ListCard key={`list-${row.position}`} {...card} title={titleOf(c)} items={items} onAll={guard(() => logPlanned(left, [], t('sessions:view.toastAll', { count: left.length })))} onMenu={several.onMenu} />
+                return <ListCard key={`list-${row.position}`} {...card} title={titleOf(c)} items={items} breaks={breaks} onAll={guard(() => logPlanned(left, [], t('sessions:view.toastAll', { count: left.length })))} onMenu={several.onMenu} />
               }
               const single = { ...card, row, slots: slotsOf(row), rests: rests.get(row.position) ?? [], previous: previousOf(row), onMenu: () => setOverlay({ kind: 'exercise', row }) }
-              if (c.kind === 'exercise') return <ExerciseCard key={row.position} {...single} logs={s.logs} />
+              if (c.kind === 'exercise') return <ExerciseCard key={row.position} {...single} logs={s.logs} breaks={breaks} />
               const next = openIn(c)[0]
               const { clockStep: _clock, onOpen: _open, ...intervals } = single
               return (

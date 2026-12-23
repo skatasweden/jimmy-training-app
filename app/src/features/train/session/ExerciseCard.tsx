@@ -8,20 +8,23 @@ import { cardAsk } from './ask'
 import { ASK, CardHead, SESSION_CARD } from './CardHead'
 import { ExerciseClip } from './Clip'
 import { PreviousLine, type SetSlot } from './SetFields'
+import { RestRow, type Rests } from './RestRow'
 import { ROWS, SetRow } from './SetRow'
 
 /**
  * One exercise of the session. It is always open and never changes shape: the name, the film, what to
- * do, what the maker wrote, the last time, and one row per set. A row is tapped to log that set alone
- * (SetModule); everything rare about the exercise is in the menu at the top right.
+ * do, what the maker wrote, the last time, and one row per set with the rest after it. A row is tapped to
+ * log that set alone (SetModule), a rest to start it (RestRow); everything rare about the exercise is in the menu at the top right.
  */
-export function ExerciseCard({ cardRef, orgId, row, slots, rests, logs, previous, clockStep, onOpen, onMenu }: {
+export function ExerciseCard({ cardRef, orgId, row, slots, rests, breaks, logs, previous, clockStep, onOpen, onMenu }: {
   cardRef?: (el: HTMLLIElement | null) => void
   orgId: string
   row: SnapshotRow
   slots: SetSlot[]
   /** The rest that is played after each planned set (lib/superset.ts playedRests), for the ask. */
   rests: Array<number | null>
+  /** The rests under the rows. */
+  breaks: Rests
   logs: SetLog[]
   /** The sets of the latest completed session that logged this exercise (null = never logged before). */
   previous: PreviousSets | null
@@ -50,7 +53,8 @@ export function ExerciseCard({ cardRef, orgId, row, slots, rests, logs, previous
         note={row.swapped_from ? <span data-testid="swapped-from">{t('sessions:player.swappedFrom', { name: exName(row.swapped_from) })}</span> : null}
       />
       <ExerciseClip orgId={orgId} exerciseId={row.exercise_id} />
-      <CardAsk row={row} rests={rests} previous={previous} />
+      {/* a rest stands under its set, where it is started — the ask says it only when there is none ("utan vila") */}
+      <CardAsk row={row} rests={rests.some((r) => r) ? [] : rests} previous={previous} />
       <ul className={ROWS}>
         {slots.map((s) => (
           <li key={s.key}>
@@ -59,6 +63,7 @@ export function ExerciseCard({ cardRef, orgId, row, slots, rests, logs, previous
               state={s.log ? (s.log.outcome === 'skipped' ? 'skipped' : 'done') : s.key === clockStep ? 'running' : 'open'}
               parts={[{ key: s.key, text: words(s) }]}
             />
+            <RestRow step={s.step} rests={breaks} />
           </li>
         ))}
       </ul>

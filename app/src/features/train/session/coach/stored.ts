@@ -1,8 +1,8 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
 /** What the phone keeps of a session in progress, so a reload or a dead battery loses nothing. */
-export type StoredPart = 'clock' | 'extras' | 'wod' | 'finish'
-const PARTS: StoredPart[] = ['clock', 'extras', 'wod', 'finish']
+export type StoredPart = 'clock' | 'rested' | 'extras' | 'wod' | 'finish'
+const PARTS: StoredPart[] = ['clock', 'rested', 'extras', 'wod', 'finish']
 const keyFor = (part: StoredPart, sessionId: string) => `fs.coach.${part}.${sessionId}`
 
 /** null when nothing is kept, or it cannot be read. */

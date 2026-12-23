@@ -194,6 +194,9 @@ const rowsIn = (name?: string) => within(name ? cardOf(name) : screen.getByTestI
 /** "Set 1 | 5 × 80 kg", with "✓" when it is logged. */
 const say = (row: Element) => `${row.children[0].textContent} | ${row.children[1].textContent}${row.getAttribute('data-state') === 'done' ? ' ✓' : ''}`
 const rows = (name?: string) => rowsIn(name).map(say)
+/** The rests under the rows, as they are counted: "2:00"; "1:42 …" for the one that runs. */
+const restRows = (name: string) => within(cardOf(name)).queryAllByTestId('rest-row')
+const breaks = (name: string) => restRows(name).map((r) => `${r.children[1].textContent}${r.getAttribute('data-running') === 'true' ? ' …' : ''}`)
 /** Tap a row: number `n` of the card, else the first one that is not answered (of the whole page, or of one card). */
 const open = (name?: string, n?: number) => fireEvent.click(n ? rowsIn(name)[n - 1] : rowsIn(name).find((r) => r.getAttribute('data-logged') === 'false')!)
 const save = () => tap(/^Spara/, layer())
@@ -231,11 +234,13 @@ describe('SessionPage — the player', () => {
     expect(screen.getByText(/0 av 4 set/)).toBeTruthy()
     expect(screen.getByText('Lugnt tempo.')).toBeTruthy()
     expect(cards().map(nameOf)).toEqual(['Knäböj', 'Planka'])
-    expect(within(cardOf('Knäböj')).getByTestId('card-ask').textContent).toBe('2 set × 5 reps80 kg · vila 120 sKnäna ut.')
+    expect(within(cardOf('Knäböj')).getByTestId('card-ask').textContent).toBe('2 set × 5 reps80 kgKnäna ut.')
     expect(rows('Knäböj')).toEqual(['Set 1 | 5 × 80 kg', 'Set 2 | 5 × 80 kg'])
     expect(rows('Planka')).toEqual(['Set 1 | 45 s', 'Set 2 | 45 s'])
-    // a card is its rows and the dots: no steppers, no "Lägg till set", no "Teknik", no "Hoppa över"
-    expect(within(cardOf('Knäböj')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.getAttribute('data-testid'))).toEqual(['Mer om Knäböj', 'set-row', 'set-row'])
+    // a card is its rows, the rest after each and the dots: no steppers, no "Lägg till set", no "Teknik", no "Hoppa över"
+    expect(within(cardOf('Knäböj')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.getAttribute('data-testid'))).toEqual(['Mer om Knäböj', 'set-row', 'Starta vilan, 2:00', 'set-row', 'Starta vilan, 2:00'])
+    // nothing comes after the last set of the session: no rest
+    expect(breaks('Planka')).toEqual(['0:30'])
     expect(screen.queryAllByRole('textbox')).toEqual([])
     noLayer()
     expect(screen.queryByTestId('coach-dock')).toBeNull()
@@ -1613,7 +1618,8 @@ describe('SessionPage — the superset card', () => {
     renderPage()
     expect(cards().map(nameOf)).toEqual(['Superset', 'Bench'])
     expect(within(cardOf('Superset')).getAllByTestId('superset-exercise').map((e) => e.textContent)).toEqual(['Front3 × 60 kg', 'Back3 × 80 kg'])
-    expect(ask()).toBe('3 varvGör dem direkt efter varandra · vila 120 s efter varvet')
+    expect(ask()).toBe('3 varvGör dem direkt efter varandra')
+    expect(breaks('Superset')).toEqual(['2:00', '2:00', '2:00'])
     expect(rounds()).toEqual([1, 2, 3].map((n) => `Varv ${n} | 3 × 60 kg + 3 × 80 kg`))
     open('Superset')
     expect(inHand()).toBe('Superset, Varv 1 av 3')
@@ -1658,7 +1664,8 @@ describe('SessionPage — the superset card', () => {
   it('a rest between the exercises: a row per exercise, with the clock between them', () => {
     session = pair({ front: { rest_s: 30 } })
     renderPage()
-    expect(ask()).toBe('3 varvvila 30 s mellan övningarna · vila 120 s efter varvet')
+    expect(ask()).toBe('3 varv')
+    expect(breaks('Superset').slice(0, 2)).toEqual(['0:30', '2:00'])
     expect(rounds().slice(0, 2)).toEqual(['Varv 1 | Front 3 × 60 kg', 'Varv 1 | Back 3 × 80 kg'])
     open('Superset')
     expect(inHand()).toBe('Front, Varv 1 av 3')
@@ -2259,5 +2266,121 @@ describe('SessionPage — start the session over', () => {
     tap('Mer')
     expect(within(screen.getByTestId('session-menu')).queryByRole('button', { name: 'Starta om passet' })).toBeNull()
     expect(within(screen.getByTestId('session-menu')).getByRole('button', { name: 'Klar med passet' })).toBeTruthy()
+  })
+})
+
+describe('SessionPage — the rest is started by the person, and "back" closes what is open', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('sv')
+    localStorage.clear()
+    window.history.replaceState(null, '')
+    session = base(); original = null; refreshFailed = false; writes.length = 0; completed.length = 0; order.length = 0; refuseComplete = false; failing.clear(); adjustments.length = 0; discarded.length = 0; wentTo.length = 0
+    tapGuard.ms = 0
+  })
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+  const frozen = () => vi.useFakeTimers({ now: new Date('2026-12-23T18:00:00Z') })
+  const wait = (s: number) => act(() => { vi.advanceTimersByTime(s * 1000) })
+  const rest = (name: string, n: number) => fireEvent.click(restRows(name)[n - 1])
+  const dockTime = () => within(screen.getByTestId('coach-dock')).getByRole('timer').textContent
+
+  it('one tap on the rest under a set starts it, whether the set is saved or not; it counts down there too, and a tap on it shows the clock large', () => {
+    frozen()
+    renderPage()
+    rest('Knäböj', 1)
+    expect(writes).toEqual([])
+    expect(breaks('Knäböj')).toEqual(['2:00 …', '2:00'])
+    wait(18)
+    expect([breaks('Knäböj')[0], dockTime()]).toEqual(['1:42 …', '1:42'])
+    expect(within(screen.getByTestId('coach-dock')).getByText('Sedan: Set 2 · 5 × 80 kg')).toBeTruthy()
+    rest('Knäböj', 1)
+    expect(screen.getByTestId('coach-screen').getAttribute('data-mode')).toBe('rest')
+    expect(within(screen.getByTestId('coach-screen')).getByRole('timer').textContent).toBe('1:42')
+  })
+
+  it('the rest that saving a set starts is the same one: it counts down under that set', () => {
+    frozen()
+    renderPage()
+    klar('Knäböj', 1)
+    wait(5)
+    expect(breaks('Knäböj')).toEqual(['1:55 …', '2:00'])
+  })
+
+  it('a set saved during the rest the person started, or after it, does not start it over; the next set rests as ever', () => {
+    frozen()
+    renderPage()
+    rest('Knäböj', 1)
+    wait(30)
+    klar('Knäböj', 1)
+    expect(breaks('Knäböj')).toEqual(['1:30 …', '2:00'])
+    wait(91)
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
+    klar('Knäböj', 2)
+    expect(breaks('Knäböj')).toEqual(['2:00', '2:00 …'])
+    cleanup()
+
+    localStorage.clear(); session = base()
+    renderPage()
+    rest('Knäböj', 2)
+    wait(121)
+    klar('Knäböj', 1); klar('Knäböj', 2)
+    expect(writes.map((x) => x.setNumber)).toEqual([1, 2, 1, 2])
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
+  })
+
+  it('after a rest the person started nothing begins by itself while the set before it is not written down', () => {
+    frozen()
+    renderPage()
+    rest('Planka', 1)
+    wait(31)
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
+    expect(screen.queryByTestId('coach-screen')).toBeNull()
+  })
+
+  it('"Nästa" in a rest the person started skips nothing: the sets before it may be done and not written down', () => {
+    renderPage()
+    rest('Knäböj', 2)
+    expect(within(screen.getByTestId('coach-dock')).getByText('Sedan: Planka · 45 s')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('dock-next'))
+    expect(adjustments).toEqual([])
+    expect(wentTo).toEqual(['Planka'])
+    expect(screen.queryByTestId('coach-dock')).toBeNull()
+  })
+
+  const swipeBack = async () => {
+    const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    await act(async () => { window.history.back(); await popped })
+  }
+
+  it('back from a set, the large clock or a menu is back among the exercises: the page is still there and nothing is saved', async () => {
+    renderPage()
+    open('Knäböj', 1)
+    await swipeBack()
+    noLayer()
+    expect(rows('Knäböj')).toHaveLength(2)
+    expect(writes).toEqual([])
+    rest('Knäböj', 1); rest('Knäböj', 1)
+    fireEvent.click(screen.getByTestId('clock-menu'))
+    // two layers: one at a time
+    await swipeBack()
+    expect(screen.queryByTestId('session-menu')).toBeNull()
+    expect(screen.getByTestId('coach-screen')).toBeTruthy()
+    await swipeBack()
+    expect(screen.queryByTestId('coach-screen')).toBeNull()
+    expect(screen.getByTestId('coach-dock')).toBeTruthy()
+    expect(screen.queryByTestId('today')).toBeNull()
+  })
+
+  it('a set closed on the page takes its step out of the history again, and leaving from a sheet leaves none behind', async () => {
+    renderPage()
+    const level = () => (window.history.state as { layer?: number } | null)?.layer ?? 0
+    open('Knäböj', 1)
+    expect(level()).toBe(1)
+    save()
+    await waitFor(() => expect(level()).toBe(0))
+    end()
+    expect(level()).toBe(1)
+    tap('Fortsätt senare', screen.getByTestId('complete-sheet'))
+    await waitFor(() => expect(screen.getByTestId('today')).toBeTruthy())
+    expect(level()).toBe(0)
   })
 })

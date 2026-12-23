@@ -25,7 +25,7 @@ export function SetRow({ label, repeats = false, parts, state, onOpen, testId = 
       type="button" onClick={onOpen} aria-haspopup="dialog" data-testid={testId} data-logged={done || state === 'skipped'} data-state={state}
       className={`flex min-h-[60px] w-full items-center gap-3 rounded-control py-2 pl-4 pr-3 text-left transition-transform duration-150 active:scale-[0.985] [touch-action:manipulation] ${done ? 'bg-accent-tint' : 'bg-paper'}`}
     >
-      <span className={`min-w-[2.75rem] shrink-0 text-[0.95rem] tabular-nums text-muted ${repeats ? 'opacity-0' : ''}`}>{label}</span>
+      <span className={`min-w-[3rem] shrink-0 text-[0.95rem] tabular-nums text-muted ${repeats ? 'opacity-0' : ''}`}>{label}</span>
       <span className={`min-w-0 flex-1 font-display leading-[1.25] tabular-nums ${parts.length > 1 ? 'text-[1.08rem]' : 'text-[1.22rem]'} ${done ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>
         {state === 'skipped' ? <span className="font-body text-[0.95rem] font-normal text-muted">{t('coach.skipped')}</span> : parts.map((p, i) => (
           <Fragment key={p.key}>
