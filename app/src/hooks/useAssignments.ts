@@ -129,9 +129,12 @@ export function useAssignment(orgId: string | undefined, assignmentId: string | 
   })
 }
 
-/** Every assignment query of the org (list, mine, one) — the schedule of ONE row changes what the others show. */
+/**
+ * Every assignment query of the org (list, mine, one) — the schedule of ONE row changes what the others show.
+ * A follow, a resume and a stop wait for it (`return`): until then "Följ" would stand there again.
+ */
 function invalidateAll(qc: ReturnType<typeof useQueryClient>, orgId: string) {
-  void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
+  return qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
 }
 
 export interface CreateAssignmentInput {
@@ -148,7 +151,7 @@ export function useCreateAssignment(orgId: string) {
     mutationFn: (input: CreateAssignmentInput) => apiJson<Assignment>(`/api/assignments/${orgId}?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      void invalidateAll(qc, orgId)
     },
   })
 }
@@ -160,7 +163,7 @@ export function useSelfAssign(orgId: string) {
     mutationFn: (input: { program_id: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/self?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      return invalidateAll(qc, orgId)
     },
   })
 }
@@ -171,7 +174,7 @@ export function useUpdateAssignment(orgId: string, assignmentId: string) {
     mutationFn: (patch: { start_date?: string; notes?: string | null }) => apiJson<Assignment>(`/api/assignments/${orgId}/${assignmentId}?date=${localToday()}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, assignmentId), a)
-      invalidateAll(qc, orgId)
+      void invalidateAll(qc, orgId)
     },
   })
 }
@@ -183,7 +186,7 @@ export function useAssignmentTransition(orgId: string) {
     mutationFn: (p: { assignmentId: string; transition: Transition }) => apiJson<Assignment>(`/api/assignments/${orgId}/${p.assignmentId}/${p.transition}?date=${localToday()}`, { method: 'POST' }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      return invalidateAll(qc, orgId)
     },
   })
 }

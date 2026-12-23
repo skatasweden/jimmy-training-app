@@ -211,7 +211,7 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
             {/* three in a row at 320px: the side pills are tighter and the icon steps aside, so "Hoppa över" is never cut */}
             {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
             <button type="button" onClick={actions.skip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-2 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] min-[360px]:px-4 [touch-action:manipulation]">
-              <ForwardIcon size={20} className={countUp ? '' : 'hidden min-[360px]:block'} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
+              <ForwardIcon size={20} className={`shrink-0 ${countUp ? '' : 'hidden min-[360px]:block'}`} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
             </button>
             {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
           </>

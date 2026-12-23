@@ -100,9 +100,9 @@ export function useFollowProgram() {
   return useMutation({
     mutationFn: (programId: string) => apiJson<FollowResponse>(`/api/explore/programs/${programId}/follow?date=${localToday()}`, { method: 'POST' }),
     onSuccess: (r) => {
-      void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(r.org_id) })
-      void qc.invalidateQueries({ queryKey: qk.programs(r.org_id) })
       void qc.invalidateQueries({ queryKey: qk.orgs() })
+      // pending until both are here, so that "Följ" turns into "Följer" and never stands there again in between
+      return Promise.all([qc.invalidateQueries({ queryKey: qk.assignmentsRoot(r.org_id) }), qc.invalidateQueries({ queryKey: qk.programs(r.org_id) })])
     },
   })
 }
