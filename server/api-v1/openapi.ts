@@ -42,7 +42,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.15.0'
+export const V1_VERSION = '1.16.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -500,12 +500,15 @@ const obj = (properties: Record<string, Schema>, required?: string[]): Schema =>
 
 export function buildComponentSchemas(): Record<string, Schema> {
   const P = PRESCRIPTION_LIMITS
+  // 1.16.0 — a text without a name of its own, in other languages (server/lib/translations.ts)
+  const textIn = (field: string, max: number): Schema => ({ type: 'object', additionalProperties: str(max), description: `\`${field}\` in other languages (1.16.0): { "en": "…", "fi": "…" }; \`${field}\` itself is the original (Swedish). The app shows the reader's language, then English, then the original.` })
   const load = obj({
     kind: { type: 'string', enum: [...LOAD_KINDS] },
     value: { type: 'number', minimum: 0, description: `kg / % / RPE / RIR / zone (1–5) / watts (≤ ${P.wattsMax}) value — absent for bodyweight and free. percent_ftp goes to ${P.percentFtpMax}. A zone always has one.` },
     level: { type: 'string', enum: [...ZONE_LEVELS], description: 'zone only, WRITE-ONLY alias for value: very_easy = 1 … max = 5. Stored and read back as value.' },
     rm_reps: { type: 'integer', minimum: 1, maximum: P.rmRepsMax, description: 'percent_rm only: which RM the percentage refers to (1 = 1RM). Default 1.' },
     text: str(P.freeTextMax),
+    text_translations: textIn('text', P.freeTextMax),
   }, ['kind'])
   const setTarget = obj({
     reps: { type: 'integer', minimum: 1, maximum: P.repsMax },
@@ -526,6 +529,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax },
     tempo: { type: 'string', maxLength: P.tempoMax, pattern: '^[0-9xX-]{1,12}$' },
     notes: str(P.notesMax),
+    notes_translations: textIn('notes', P.notesMax),
     once: { type: 'string', enum: [...ONCE_KINDS], description: 'Only in a block with a format (for_time, amrap) (1.15.0): the row is done once — start = before the first round (a buy-in), end = after the last (a finisher).' },
   }, ['sets'])
 
@@ -542,7 +546,8 @@ export function buildComponentSchemas(): Record<string, Schema> {
     rest_s: { type: 'integer', minimum: 0, maximum: B.restSMax, description: 'for_time: rest between rounds. amrap: rest between windows. emom: an extra rest after each round.' },
     effort_percent: { type: 'integer', minimum: 1, maximum: 100, description: 'How hard it is meant to be; shown only.' },
     goal: { ...str(B.goalMax), description: 'What to aim for ("Under 10 min"); shown only.' },
-    versions: { type: 'array', items: obj({ level: { type: 'string', enum: [...VERSION_LEVELS] }, text: str(B.versionTextMax) }, ['level', 'text']), description: 'Other levels of the same block in words; the rows are the workout as prescribed.' },
+    goal_translations: textIn('goal', B.goalMax),
+    versions: { type: 'array', items: obj({ level: { type: 'string', enum: [...VERSION_LEVELS] }, text: str(B.versionTextMax), text_translations: textIn('text', B.versionTextMax) }, ['level', 'text']), description: 'Other levels of the same block in words; the rows are the workout as prescribed.' },
   }, ['format'])
   ;(workoutBlock as { description?: string }).description = 'How ONE superset block runs. The rounds and rep schemes are the rows\' sets: 5 rounds = five sets on each row, 21-15-9 = three, a chipper = one; an amrap lists ONE round (or the first rounds of a ladder).'
   const workoutBlocks: Schema = { type: 'object', additionalProperties: { $ref: '#/components/schemas/WorkoutBlock' }, description: 'By superset letter (1.15.0): { "A": { "format": "amrap", "duration_s": 720 } }. A letter without a block is an ordinary superset. One row alone can be a block: give it a letter.' }

@@ -13,6 +13,19 @@ const row = (over: Partial<WorkoutRow>): WorkoutRow => ({
 })
 
 describe('prescription helpers (slice 4)', () => {
+  it('a note and a load in words keep their translations through the builder, and are said in the chosen language', async () => {
+    const prescription = { sets: [{ reps: 5, load: { kind: 'free' as const, text: 'tungt', text_translations: { fi: 'raskas' } } }], notes: 'Varannan arm.', notes_translations: { en: 'Alternate arms.' } }
+    const d = draftFromRow(row({ prescription }))
+    expect(d.raw).toBeUndefined()
+    expect(prescriptionFromDraft(d)).toEqual(prescription)
+    // the editor clears a translation together with a changed original
+    expect(prescriptionFromDraft({ ...d, notes: 'Byt arm.', notes_translations: undefined })).toEqual({ sets: prescription.sets, notes: 'Byt arm.' })
+    const before = i18n.language
+    await i18n.changeLanguage('fi')
+    expect(summarizePrescription(prescription, (k) => k)).toContain('raskas')
+    await i18n.changeLanguage(before)
+  })
+
   beforeEach(async () => { await i18n.changeLanguage('sv') })
 
   it('summarises uniform and varied prescriptions', () => {

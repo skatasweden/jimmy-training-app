@@ -641,6 +641,18 @@ Design: `docs/superpowers/specs/2026-12-23-wod-formats-design.md`. A block is th
   `variant`, `splits_s`, `note`). The server writes the set logs. `DELETE` takes result and sets away.
 - MCP: `record_block_result`, `remove_block_result`. Migration `20261223000001`.
 
+### 3.3t 1.16.0 — every text of a workout in every language (2026-12-23, additive)
+
+Names and descriptions have had `translations` since 1.11.0. The texts without a name of their own
+now have a field beside them, `{ "en": "…", "fi": "…" }` (Swedish is the original and is refused as
+a key; an empty text removes that language; needs the original): `goal_translations` on a block,
+`text_translations` on each of its `versions` and on a `free` load, `notes_translations` on a
+prescription. Errors: `invalid_blocks`, `invalid_text_translations`. They live inside `blocks` and
+`prescription`, so following a program copies them and a session freezes them; a session's
+`snapshot.workout` also carries the workout's `translations`. Reading order everywhere: the reader's
+language → English → the original (`pickText`, `app/src/lib/content-name.ts`). The builder keeps a
+translation as long as its original is unchanged and drops it when the words change. No migration.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All

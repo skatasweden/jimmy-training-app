@@ -14,6 +14,7 @@ import { Stepper } from './Stepper'
 import { VariantPicker } from '@/components/workout/VariantPicker'
 import { hasPair, setForVariant, useVariant } from '@/lib/variant'
 import { useExerciseName } from '@/hooks/useExerciseName'
+import { useOwnText } from '@/hooks/useOwnText'
 
 /** One set of a row as the card shows it: planned and / or logged. `step` is its place in the coach script (null for an extra set). */
 export interface SetSlot {
@@ -61,6 +62,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
   onTechnique: () => void
 }) {
   const exName = useExerciseName()
+  const own = useOwnText()
   const { t, i18n } = useTranslation(['sessions', 'workouts'])
   const loggedCount = slots.filter((s) => s.log).length
   // every set answered and something actually done — an exercise skipped as a whole never shows the done check (§10)
@@ -91,7 +93,7 @@ export function ExerciseCard({ cardRef, number, row, label, slots, logs, previou
 
       {open ? (
         <div className="animate-rise px-4 pb-4">
-          {row.prescription.notes ? <p className="mb-3 rounded-control bg-paper px-4 py-3 text-[0.95rem] leading-[1.5] text-ink whitespace-pre-line">{row.prescription.notes}</p> : null}
+          {row.prescription.notes ? <p className="mb-3 rounded-control bg-paper px-4 py-3 text-[0.95rem] leading-[1.5] text-ink whitespace-pre-line">{own.text(row.prescription.notes, row.prescription.notes_translations)}</p> : null}
           {before && previous ? (
             <p className="mb-2 px-2 text-[0.88rem] leading-[1.4] tabular-nums text-muted" data-testid="previous-line">
               {/* the Swedish short month ends in a full stop ("23 nov.") — not before the colon */}

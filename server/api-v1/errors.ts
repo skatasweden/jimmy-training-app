@@ -107,6 +107,7 @@ export const REASON_HINTS: Readonly<Record<string, string>> = {
   invalid_rpe: 'RPE is a number from 1 to 10.',
   invalid_tempo: 'Write tempo as up to 12 digits, X or -, e.g. "31X1".',
   invalid_movement_pattern: 'Use one of the movement_pattern values listed in GET /openapi.json?path=/exercises.',
+  invalid_text_translations: 'notes_translations (on the prescription) and load.text_translations are { "en": "…", "fi": "…" }: languages other than Swedish, beside the Swedish original in notes / load.text, no longer than it may be.',
   invalid_load_type: 'Use one of the load_type values listed in GET /openapi.json?path=/exercises.',
   invalid_equipment: 'Use equipment values from the list in GET /openapi.json?path=/exercises.',
   invalid_video_url: 'video_url must be an https:// link of at most 500 characters, or null.',

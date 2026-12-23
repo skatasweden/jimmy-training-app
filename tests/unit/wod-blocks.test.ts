@@ -48,6 +48,24 @@ describe('prescription: the CrossFit additions', () => {
   })
 })
 
+describe('texts in every language (1.16.0)', () => {
+  const rows = [rx(0, 'Thruster', [reps(10)])]
+  const goal = { format: 'for_time', goal: 'under 10 min' }
+  it('a goal, a version, a note and a load in words carry their translations, trimmed; an empty one is left out', () => {
+    const block = { ...goal, goal_translations: { en: ' under 10 min ', fi: 'alle 10 min', de: ' ' }, versions: [{ level: 'scaled', text: 'Ringrodd', text_translations: { fi: 'Rengassoutu' } }] }
+    expect(normalizeBlocks({ A: block }, rows)).toEqual({ ok: true, value: { A: { ...goal, goal_translations: { en: 'under 10 min', fi: 'alle 10 min' }, versions: [{ level: 'scaled', text: 'Ringrodd', text_translations: { fi: 'Rengassoutu' } }] } } })
+    const p = { sets: [{ reps: 5, load: { kind: 'free', text: 'tungt', text_translations: { en: 'heavy' } } }], notes: 'Varannan arm.', notes_translations: { en: 'Alternate arms.' } }
+    expect(normalizePrescription(p)).toEqual({ ok: true, value: p })
+    expect(normalizePrescription({ ...p, notes_translations: {} })).toMatchObject({ ok: true, value: { notes: 'Varannan arm.' } })
+  })
+  it('refuses Swedish (it is the original), a text of the wrong kind or length, and a translation of nothing', () => {
+    for (const tr of [{ sv: 'x' }, { english: 'x' }, { en: 5 }, { en: 'x'.repeat(200) }, 'x']) expect(normalizeBlocks({ A: { ...goal, goal_translations: tr } }, rows).ok).toBe(false)
+    expect(normalizeBlocks({ A: { format: 'for_time', goal_translations: { en: 'x' } } }, rows).ok).toBe(false)
+    expect(normalizePrescription({ sets: [reps(5)], notes_translations: { en: 'x' } })).toEqual({ ok: false, error: 'invalid_text_translations' })
+    expect(normalizePrescription({ sets: [{ reps: 5, load: { kind: 'free', text_translations: { en: 'x' } } }] })).toEqual({ ok: false, error: 'invalid_text_translations' })
+  })
+})
+
 describe('normalizeBlocks', () => {
   const rows = [rx(0, 'Thruster', [reps(10)]), rx(1, 'Pull-up', [reps(10)])]
   const ok = (block: unknown) => normalizeBlocks({ A: block }, rows)

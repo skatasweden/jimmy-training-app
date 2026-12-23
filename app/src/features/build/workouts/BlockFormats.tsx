@@ -78,7 +78,7 @@ function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts
     if (choice === (block?.format ?? 'none')) return
     if (choice === 'none') { onChange(null); return }
     // what is not about the clock follows along to the new format
-    const kept = { ...(block?.goal ? { goal: block.goal } : {}), ...(block?.effort_percent ? { effort_percent: block.effort_percent } : {}), ...(block?.versions ? { versions: block.versions } : {}) }
+    const kept = { ...(block?.goal ? { goal: block.goal } : {}), ...(block?.goal_translations ? { goal_translations: block.goal_translations } : {}), ...(block?.effort_percent ? { effort_percent: block.effort_percent } : {}), ...(block?.versions ? { versions: block.versions } : {}) }
     // an AMRAP's rows are ONE round — the same set three times over would only be three rounds in a row
     onChange({ format: choice, ...START[choice], ...kept }, choice === 'amrap' && editable ? withSets(1) : undefined)
   }
@@ -135,7 +135,7 @@ function BlockCard({ letter, drafts, block, onChange }: { letter: string; drafts
             </label>
           ) : null}
           <Field label={t('wod.builder.goal')} htmlFor={id('goal')} hint={t('wod.builder.goalHint')}>
-            <Input id={id('goal')} maxLength={BLOCK_LIMITS.goalMax} value={block.goal ?? ''} onChange={(e) => set({ goal: e.target.value || undefined })} />
+            <Input id={id('goal')} maxLength={BLOCK_LIMITS.goalMax} value={block.goal ?? ''} onChange={(e) => set({ goal: e.target.value || undefined, goal_translations: undefined })} />
           </Field>
         </>
       ) : null}

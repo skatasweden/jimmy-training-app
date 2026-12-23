@@ -60,6 +60,14 @@ describe('BlockFormats — a clock around the exercises', () => {
     expect(saved.blocks).toEqual({})
   })
 
+  it('the goal keeps its translations until its words change', () => {
+    render(<Host drafts={[draft('Boxhopp', 'A')]} blocks={{ A: { format: 'for_time', goal: 'under 10 min', goal_translations: { en: 'under 10 min' } } }} />)
+    pick('AMRAP')
+    expect(saved.blocks.A).toMatchObject({ goal: 'under 10 min', goal_translations: { en: 'under 10 min' } })
+    type('Mål', '5 varv')
+    expect(saved.blocks.A).toEqual({ format: 'amrap', duration_s: 720, goal: '5 varv' })
+  })
+
   it('a length that is being typed never empties a required setting, and a letter nobody uses is not saved', () => {
     render(<Host drafts={[draft('Boxhopp', 'A')]} blocks={{ A: { format: 'amrap', duration_s: 600 } }} />)
     type('Längd (min)', '')

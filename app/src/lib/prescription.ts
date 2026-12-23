@@ -11,6 +11,7 @@
  */
 import i18n from '@/locales'
 import type { LoadType } from '@/hooks/useExercises'
+import { pickText, type TextTranslations } from '@/lib/content-name'
 import { formatNumber } from '@/lib/number'
 import { levelOfZone, type LoadKind, type Prescription, type SetTarget, type WorkoutRow, type WorkoutRowInput } from '@/hooks/useWorkouts'
 
@@ -50,6 +51,8 @@ export interface RowDraft {
   load_kind: LoadKind
   rm_reps: string
   load_text: string
+  /** `load_text` in other languages (written through the API) — kept as long as the text is. */
+  load_text_translations?: TextTranslations
   set_count: number
   uniform: boolean
   /** Always `set_count` long; when `uniform`, index 0 is the template. */
@@ -57,6 +60,8 @@ export interface RowDraft {
   rest_s: string
   tempo: string
   notes: string
+  /** `notes` in other languages (written through the API) — kept as long as the note is. */
+  notes_translations?: TextTranslations
   /** Done once, before the first round or after the last (a block with a format) — written through the API, kept as it is. */
   once?: 'start' | 'end'
   /**
@@ -134,7 +139,7 @@ export function isExpressible(p: Prescription): boolean {
   if (p.sets.some((s) => s.max || s.women)) return false
   return p.sets.every((s) => {
     const l = s.load ?? { kind: 'free' as const }
-    return targetOf(s).kind === kind && l.kind === load.kind && (l.rm_reps ?? 1) === (load.rm_reps ?? 1) && (l.text ?? '') === (load.text ?? '')
+    return targetOf(s).kind === kind && l.kind === load.kind && (l.rm_reps ?? 1) === (load.rm_reps ?? 1) && (l.text ?? '') === (load.text ?? '') && JSON.stringify(l.text_translations) === JSON.stringify(load.text_translations)
   })
 }
 
@@ -154,12 +159,14 @@ export function draftFromRow(row: WorkoutRow): RowDraft {
     load_kind: first.load?.kind ?? 'free',
     rm_reps: str(first.load?.rm_reps ?? (first.load?.kind === 'percent_rm' ? 1 : undefined)) || '1',
     load_text: first.load?.text ?? '',
+    ...(first.load?.text_translations ? { load_text_translations: first.load.text_translations } : {}),
     set_count: sets.length,
     uniform,
     sets,
     rest_s: str(p.rest_s),
     tempo: p.tempo ?? '',
     notes: p.notes ?? '',
+    ...(p.notes_translations ? { notes_translations: p.notes_translations } : {}),
     ...(p.once ? { once: p.once } : {}),
     ...(isExpressible(p) ? {} : { raw: p }),
   }
@@ -217,7 +224,10 @@ function loadOf(d: RowDraft, s: SetDraft): SetTarget['load'] {
     if (v !== undefined) load.value = v
   }
   if (d.load_kind === 'percent_rm') load.rm_reps = int(d.rm_reps) ?? 1
-  if (d.load_kind === 'free' && d.load_text.trim()) load.text = d.load_text.trim()
+  if (d.load_kind === 'free' && d.load_text.trim()) {
+    load.text = d.load_text.trim()
+    if (d.load_text_translations) load.text_translations = d.load_text_translations
+  }
   return load
 }
 
@@ -243,7 +253,10 @@ export function prescriptionFromDraft(d: RowDraft): Prescription {
   const rest = int(d.rest_s)
   if (rest !== undefined) p.rest_s = rest
   if (d.tempo.trim()) p.tempo = d.tempo.trim()
-  if (d.notes.trim()) p.notes = d.notes.trim()
+  if (d.notes.trim()) {
+    p.notes = d.notes.trim()
+    if (d.notes_translations) p.notes_translations = d.notes_translations
+  }
   if (d.once) p.once = d.once
   return p
 }
@@ -316,7 +329,7 @@ export function fmtLoad(l: SetTarget['load'], t: T): string | null {
     case 'zone': { const level = levelOfZone(l.value); return level ? t(`workouts:zone.${level}`) : null }
     case 'watts': return n !== undefined ? t('workouts:summary.watts', { n }) : null
     case 'percent_ftp': return n !== undefined ? t('workouts:summary.percentFtp', { n }) : null
-    case 'free': return l.text ?? null
+    case 'free': return l.text ? pickText(l.text, l.text_translations, i18n.resolvedLanguage ?? i18n.language) : null
   }
 }
 

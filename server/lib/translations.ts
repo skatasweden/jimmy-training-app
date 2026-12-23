@@ -8,6 +8,11 @@
  */
 export type Translation = { name: string; description?: string }
 export type Translations = Record<string, Translation>
+/**
+ * One text in other languages, `{ "en": "…", "fi": "…" }`: the `<field>_translations` beside a text
+ * that has no name of its own — a block's goal, a version, a row's note, a load in words.
+ */
+export type TextTranslations = Record<string, string>
 
 /** The language of the row's own text. */
 export const ORIGINAL_LANGUAGE = 'sv'
@@ -84,4 +89,20 @@ export function normalizeTranslationMap(raw: unknown, limits: TranslationLimits)
   }
   if (Object.keys(out).length > MAX_TRANSLATIONS) return { ok: false, error: 'too_many_translations', message: `At most ${MAX_TRANSLATIONS} languages per ${limits.what}.` }
   return { ok: true, value: out }
+}
+
+/** `<field>_translations` as it is stored: trimmed, an empty text = that language removed, undefined when nothing is left. */
+export function normalizeTextTranslations(raw: unknown, max: number): { ok: true; value: TextTranslations | undefined } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, value: undefined }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false }
+  const out: TextTranslations = {}
+  for (const [lang, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isLanguageCode(lang) || lang === ORIGINAL_LANGUAGE || typeof v !== 'string') return { ok: false }
+    const t = v.trim()
+    if (t.length > max) return { ok: false }
+    if (t) out[lang] = t
+  }
+  const n = Object.keys(out).length
+  if (n > MAX_TRANSLATIONS) return { ok: false }
+  return { ok: true, value: n > 0 ? out : undefined }
 }

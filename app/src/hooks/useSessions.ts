@@ -5,6 +5,7 @@ import i18n from '@/locales'
 import { localToday } from './useAssignments'
 import type { ScheduleMode } from './usePrograms'
 import type { Prescription, SetTarget, VersionLevel, WorkoutBlock, WorkoutBlocks, ZoneLevel } from './useWorkouts'
+import type { Translations } from '@/lib/content-name'
 
 /** Mirrors server/session/validate.ts. */
 export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned'] as const
@@ -34,7 +35,7 @@ export interface SnapshotRow {
   swapped_from?: { id: string; name: string; load_type: string; movement_pattern: string } | null
 }
 export interface Snapshot {
-  workout: { id: string; name: string; slug: string; description: string | null; est_duration_min: number | null }
+  workout: { id: string; name: string; slug: string; description: string | null; /** Absent in a session started before 2026-12-23. */ translations?: Translations; est_duration_min: number | null }
   rows: SnapshotRow[]
   /** The block formats as they were at the start, by superset letter. Optional: older cached answers lack it. */
   blocks?: WorkoutBlocks

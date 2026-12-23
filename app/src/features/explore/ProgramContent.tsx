@@ -16,6 +16,7 @@ import { programMeta } from '@/hooks/usePrograms'
 import type { ExploreDay, ExploreProgram, ExploreRow } from '@/hooks/useExplore'
 import { useExerciseName } from '@/hooks/useExerciseName'
 import { useContentName } from '@/hooks/useContentName'
+import { useOwnText } from '@/hooks/useOwnText'
 
 /**
  * Everything in one program, read-only — "Visa innehåll" (spec 2026-11-27 §5.3). ONE view for a
@@ -66,10 +67,11 @@ export function ProgramContent({
 
 /** How an exercise is done: its description, its picture or clip, a link to a film elsewhere. */
 function RowMedia({ row }: { row: ExploreRow }) {
+  const own = useOwnText()
   const { t } = useTranslation('explore')
   return (
     <>
-      {row.exercise.description ? <p className="mt-1 max-w-[52ch] text-[0.88rem] text-muted leading-[1.6]">{row.exercise.description}</p> : null}
+      {row.exercise.description ? <p className="mt-1 max-w-[52ch] text-[0.88rem] text-muted leading-[1.6]">{own.description(row.exercise.description, row.exercise.translations)}</p> : null}
       {row.exercise.media.image_url && !row.exercise.media.video_url ? (
         <img src={row.exercise.media.image_url} alt="" className="mt-2 w-full max-w-[280px] rounded border border-line" decoding="async" loading="lazy" />
       ) : null}

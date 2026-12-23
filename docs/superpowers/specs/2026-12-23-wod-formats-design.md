@@ -132,7 +132,8 @@ loads (a row it cannot express is already kept untouched).
 
 ## 7. Known limits
 
-- The words in `goal` and `versions` are shown as written, in every language.
+- The words in `goal` and `versions` have the original (Swedish) and `<field>_translations` beside
+  them (1.16.0, same day); without a translation the reader gets English, then the original.
 - A station holding several movements in an alternating EMOM needs its own exercise or a note.
 - A ladder without an end ("2-4-6-8 …") is written as the rounds somebody could reach; past the
   last one the list starts over.

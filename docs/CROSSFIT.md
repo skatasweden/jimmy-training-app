@@ -175,4 +175,6 @@ In the sources "KB swing" is the American swing (overhead); the Russian one is `
 4. A choice of machine, a box height, "every other arm": a note on the row. Times and weights never
    go in a note.
 5. `coach.warnings` must be empty.
-6. English and Finnish names in `translations`.
+6. Every text in Swedish, English and Finnish: `translations` for the name and the description,
+   `goal_translations`, `text_translations` (versions, a load in words) and `notes_translations` for
+   the rest.
