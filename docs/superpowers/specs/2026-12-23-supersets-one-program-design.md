@@ -131,14 +131,92 @@ exercises, and nothing says "go straight on".
 
 ## G. Confirmed bugs from the hunt
 
-Listed in §G of this file once the hunt has reported; each has one owner.
+Eight agents looked, eight others tried to refute every finding by running the code. 64 findings,
+57 different bugs. Decisions that belong to them **(call)**:
+
+- **A pause is a pause (17).** `paused_at` is kept by the database. Resuming a weekly program moves
+  what is left (and `start_date`) by the whole weeks between the Monday of the pause and the Monday
+  of today. What was late before the pause stays as late. A changed `start_date` moves the plan too.
+- **A program never starts behind (20).** Following a weekly program without a `start_date`, when
+  week 1 has a required workout on a weekday that has passed, starts it next Monday. It can be begun early.
+- **A rest day never stands in the way (21)** and never keeps a program open.
+- **Editing a program never finishes it (19).**
+- **"Sluta följa" asks once and offers Pausa (18)**: your place is lost when you stop.
+- **A session thrown away by mistake can be continued (27):** restore brings an unfinished one back
+  as in progress.
+- **The plan's next workout started from a list counts in the plan (24).** Every other workout stays
+  outside the plan, as before.
+- A deleted session leaves its workout ticked in the plan, but without a dead link, and with one tap
+  to put it back (23).
+
+| # | Severity | What happens | Owner |
+|---|---|---|---|
+| 1 | high | "Nästa övning" while resting after a finished superset skips the whole next exercise | player-clock |
+| 2 | medium | "Hoppa över övningen" on another card throws away the timed set that is running | player-clock |
+| 3 | high | In a timed circuit, kilos you changed are only saved for the first set | player-clock |
+| 4 | medium | "Starta 0:40" on an added timed set logs it as done without running the clock | player-clock |
+| 5 | medium | The rest between rounds disappears when the last exercise of the superset has fewer sets or is skipped | server-session |
+| 6 | medium | If you do an exercise out of order, the clock names one set and the page opens another | player-clock |
+| 7 | medium | Added sets are forgotten, and logging one makes the clock point at or start the wrong set | player-clock |
+| 8 | medium | Correcting a ticked set stops the timed set that is running, and circuits with max reps force you to do that | player-clock |
+| 9 | high | "Spara och avsluta" overtakes sets still waiting to be sent, and those sets are lost | player-clock |
+| 10 | high | The finish sheet does not stop the clock: intervals keep being ticked as done while you write, and a running set or an unsaved block time is dropped on save | player-clock |
+| 11 | medium | Reopening a session you left with a clock running starts or ticks sets by itself and gives an old session today's date | player-clock |
+| 12 | medium | When two ticks fail, the first is still shown as done although it was never saved, and a single failed tick can vanish without a message | player-clock |
+| 13 | medium | The running clock follows a place in the list, so "Gör övningen senare", its "Ångra" or an AI reorder makes it log another exercise | player-clock |
+| 14 | medium | An AMRAP in windows that ends in a finisher cannot be saved with the right result, and without a "Varv klart" tap the typed calories are recorded as skipped | player-clock, server-session |
+| 15 | medium | The end of a rest ignores what you have in hand: typed reps disappear, another exercise's clock takes over, and correcting a set stops the running one | player-clock |
+| 17 | high | Pausing a weekly program does not pause it: on resume, everything from the break is overdue | server-plan |
+| 18 | medium | 'Sluta följa' is one tap and throws away your place in the program; 'Följ' starts from day 1 | today-follow |
+| 19 | medium | Removing the last remaining day in the program editor silently ends the program you are following | server-plan |
+| 20 | medium | Following a weekly program mid-week starts you behind, with no start date to choose | server-plan, today-follow, api |
+| 21 | medium | In a weekly program, yesterday's rest day or a missed workout stands in front of today's workout | server-plan, today-follow |
+| 22 | medium | Finishing a program by training its last workout ends with 'Inget program än' | player-clock, today-follow |
+| 23 | low | Deleting a finished session leaves its workout ticked in the plan, so it cannot be done again there | server-plan, today-follow |
+| 24 | low | The plan's own workout started from Favoriter or 'Alla pass' is not ticked off in the plan | today-follow, api |
+| 26 | medium | After "Rätta" is thrown away, the original session can never be restored once it is deleted | server-session, history-record |
+| 27 | medium | A session that was thrown away or stopped by mistake can never be continued, saved or counted | server-session, today-follow, history-record, api |
+| 28 | medium | Correcting a session marked as a test makes it count again and puts it in the followers' feed | server-session |
+| 29 | medium | What you wrote in the finish sheet disappears if the save fails or the sheet is closed | player-clock |
+| 30 | medium | Historik shows "0 av 6 klara" for finished sessions once there are more than 1000 logged sets | server-session |
+| 33 | medium | Letters "A1" and "A2" are accepted as a superset but play as two separate exercises, with no warning | server-session, workout-editor, api |
+| 34 | low | A superset letter used twice in one workout merges two supersets into one, and the rows between them move | server-session |
+| 36 | low | Rest written on the rows of a for time / AMRAP / EMOM block is thrown away silently, and an old format sticks to a new superset | server-session, workout-editor |
+| 37 | medium | A rest day written the way the guide says is refused with "invalid_day" and no explanation | server-plan, api |
+| 38 | medium | The create_workout tool never says how to write a superset, asks for rest on every row, and its blocks schema points to nothing | api |
+| 39 | low | A refused workout does not say which row, set or exercise is wrong | server-plan, api |
+| 40 | low | The tool says everybody following a program gets the change, but followers of a public program never do | api |
+| 41 | high | Weekly program: adding a day anywhere but last gives it another day's id. After that nothing saves, and removing one day removes two | program-editor |
+| 42 | high | An open or recently opened workout or program ignores what the AI changed, and the next edit overwrites it or can never be saved | program-editor |
+| 43 | high | Changing anything in a workout deletes the per-set rest an AI wrote | workout-editor |
+| 44 | medium | One value the server refuses stops the whole workout from saving, with no word about which field | workout-editor, program-editor |
+| 45 | medium | Changing the number of sets erases the values of a pyramid | workout-editor |
+| 46 | medium | Moving or removing an exercise in a superset puts the rest in the wrong place | workout-editor |
+| 47 | medium | Deleting a workout that a program uses locks that program's day editor | server-plan, program-editor |
+| 48 | low | An edit made while the previous save is still running can be lost although the chip says "Sparad" | program-editor |
+| 49 | high | Historik never shows the kilos or reps you did when the set counts as 'Klar' | history-record |
+| 50 | high | Rest written per set is shown wrong or not at all, and the builder deletes it | workout-editor |
+| 52 | medium | The record of a timed block (for time, AMRAP, EMOM) hides the weight you used and shows the planned one | history-record |
+| 53 | low | The preview on Idag does not show that exercises are a superset | today-follow |
+| 54 | medium | The coach's note on an exercise is missing in Visa innehåll and in Historik | history-record |
+| 55 | medium | RPE or RIR on one set is written as if it applied to all sets, and disappears in timed blocks | workout-editor |
+| 56 | low | Historik stops at the latest 100 sessions, with no way to see older ones | server-session, history-record |
+| 58 | medium | After swapping an exercise mid-way, the next set starts on the old exercise's kilos | player-clock, server-ability |
+| 59 | medium | A swapped-in exercise never gets the person's own kilos, although their max is saved | server-session |
+| 60 | medium | The question after the session compares with the wrong plan: the men's weight of a pair, or the exercise that was swapped away | server-ability |
+| 61 | low | Back-off sets are worked out from the warm-up when the top set has no planned kilos | server-ability |
+| 62 | low | 'Förra gången' mixes the sets when the same exercise is in the workout twice | server-session |
+| 63 | low | 'Lättare start' keeps cutting 10 % for two weeks even after a new max is saved, and calls the lowered number 'Ditt max' | server-ability |
+| 64 | medium | The computer page and the AI texts say an estimated max is in use, but it never gives any kilos | server-ability, api |
 
 ## Rules for everybody who builds
 
 - Work only in `/Users/erikwennberg/Desktop/jt-superset`. Never touch the main folder. No `git`
   command that changes anything (no commit, stash, checkout, reset): the lead commits.
-- Edit only the files you own. Need a change elsewhere: say so in your report.
-- Migrations are done. Do not add or edit one. Never `supabase db reset`; the local database is
+- Edit only the files you own. Shared files (locales, `app/src/hooks/useSessions.ts`,
+  `server/session/shared.ts`) take small exact edits: re-read right before, never rewrite them whole.
+  Need a change elsewhere: say so in your report.
+- Migrations are done (`20261224000001`–`0004`). Do not add or edit one. Never `supabase db reset`; the local database is
   shared with other sessions.
 - Tests: write the failing test first for a bug. Server tests run in workerd
   (`npx vitest run <file>`), app tests `npm run test:app -- <file>`. Never a bare `npx tsc`.

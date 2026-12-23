@@ -3,18 +3,48 @@
 -- a person has at most ONE active assignment in their space (the same scope as the one-open-session
 -- rule, workout_sessions_one_open_idx). Following or resuming a program pauses the one that
 -- was active, so its place in the plan is kept.
+--   0. paused_at: when the pause began (a trigger keeps it with the status). A paused weekly program
+--      stands still: resuming moves what is left by the length of the pause.
 --   1. Existing data: of several active assignments the one trained last stays active (else the
 --      one followed last); the others are paused.
 --   2. Partial UNIQUE (org_id, athlete_user_id) WHERE status = 'active'.
 --   3. assignment_create_with_plan pauses the active one first, in the same transaction (also used
 --      by program_deep_copy). Following the program that is already active still raises 23505 on
 --      program_assignments_one_open_idx → 409 already_assigned.
---   4. assignment_resume: pause the active one + resume this one, atomically.
+--   4. assignment_resume: pause the active one + resume this one, atomically; p_shift_days (worked
+--      out in server/assignment/status.ts, whole weeks) moves start_date and every planned date.
+--      assignment_move_start: a new start date moves the planned dates with it.
 --   5. plan_autocomplete also completes a PAUSED assignment (its last session may be finished after
---      another program was followed).
+--      another program was followed), and untapped rest days no longer hold a program open.
 -- Orchestration only: who may follow or resume is decided in server/assignment/*.
--- Down (by hand): drop the index and assignment_resume; restore the two functions from
+-- Down (by hand): drop the index, assignment_resume, assignment_move_start, the paused_at trigger and
+-- column; restore the two functions from
 -- 20260824000015_athlete_plan_queue.sql.
+
+-- ── 0. when the pause began ─────────────────────────────────────────────────────────────────
+ALTER TABLE public.program_assignments ADD COLUMN paused_at timestamptz;
+COMMENT ON COLUMN public.program_assignments.paused_at IS
+  'when the current pause began; NULL unless status = paused. Set by trg_program_assignments_paused_at.';
+UPDATE public.program_assignments SET paused_at = updated_at WHERE status = 'paused';
+
+CREATE OR REPLACE FUNCTION public.program_assignments_paused_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.status <> 'paused' THEN
+    NEW.paused_at := NULL;
+  ELSIF TG_OP = 'INSERT' OR OLD.status <> 'paused' THEN
+    NEW.paused_at := now();
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_program_assignments_paused_at
+  BEFORE INSERT OR UPDATE OF status ON public.program_assignments
+  FOR EACH ROW EXECUTE FUNCTION public.program_assignments_paused_at();
+REVOKE EXECUTE ON FUNCTION public.program_assignments_paused_at() FROM PUBLIC, anon, authenticated;
 
 -- ── 1. existing data ────────────────────────────────────────────────────────────────────────
 WITH last_used AS (
@@ -85,7 +115,7 @@ GRANT  EXECUTE ON FUNCTION public.assignment_create_with_plan(uuid, uuid, uuid, 
 
 -- ── 4. resume ───────────────────────────────────────────────────────────────────────────────
 -- false = the assignment is not paused any more (TS answers 409 invalid_transition).
-CREATE OR REPLACE FUNCTION public.assignment_resume(p_assignment_id uuid, p_org_id uuid)
+CREATE OR REPLACE FUNCTION public.assignment_resume(p_assignment_id uuid, p_org_id uuid, p_shift_days integer DEFAULT 0)
 RETURNS boolean
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
@@ -107,12 +137,42 @@ BEGIN
   UPDATE public.program_assignments
      SET status = 'paused'
    WHERE org_id = p_org_id AND athlete_user_id = v_athlete AND status = 'active';
-  UPDATE public.program_assignments SET status = 'active' WHERE id = p_assignment_id;
+  UPDATE public.program_assignments
+     SET status = 'active', start_date = start_date + p_shift_days
+   WHERE id = p_assignment_id;
+  IF p_shift_days <> 0 THEN
+    UPDATE public.assignment_plan_items
+       SET scheduled_date = scheduled_date + p_shift_days
+     WHERE assignment_id = p_assignment_id AND status = 'planned' AND scheduled_date IS NOT NULL;
+  END IF;
   RETURN true;
 END;
 $$;
-REVOKE EXECUTE ON FUNCTION public.assignment_resume(uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT  EXECUTE ON FUNCTION public.assignment_resume(uuid, uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.assignment_resume(uuid, uuid, integer) FROM PUBLIC, anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.assignment_resume(uuid, uuid, integer) TO service_role;
+
+-- false = no such assignment.
+CREATE OR REPLACE FUNCTION public.assignment_move_start(p_assignment_id uuid, p_org_id uuid, p_start_date date, p_shift_days integer)
+RETURNS boolean
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  UPDATE public.program_assignments SET start_date = p_start_date
+   WHERE id = p_assignment_id AND org_id = p_org_id;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  IF p_shift_days <> 0 THEN
+    UPDATE public.assignment_plan_items
+       SET scheduled_date = scheduled_date + p_shift_days
+     WHERE assignment_id = p_assignment_id AND status = 'planned' AND scheduled_date IS NOT NULL;
+  END IF;
+  RETURN true;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.assignment_move_start(uuid, uuid, date, integer) FROM PUBLIC, anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.assignment_move_start(uuid, uuid, date, integer) TO service_role;
 
 -- ── 5. a paused program can be finished too ─────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.plan_autocomplete(p_assignment_id uuid, p_org_id uuid)
@@ -123,7 +183,7 @@ AS $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.assignment_plan_items
-     WHERE assignment_id = p_assignment_id AND status = 'planned' AND is_optional = false
+     WHERE assignment_id = p_assignment_id AND status = 'planned' AND is_optional = false AND workout_id IS NOT NULL
   ) THEN
     UPDATE public.program_assignments
        SET status = 'completed', ended_at = now()
