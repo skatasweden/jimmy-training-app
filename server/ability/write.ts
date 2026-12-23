@@ -72,7 +72,7 @@ export async function setExerciseMax(supabase: SupabaseClient, orgId: string, us
   return answer(supabase, orgId, userId)
 }
 
-/** Remove the entered max of one exercise — the estimate from the logs (if any) takes over. */
+/** Remove the entered max of one exercise — percentages of it have no kilos until a new one is saved (an estimate from the logs is only suggested). */
 export async function deleteExerciseMax(supabase: SupabaseClient, orgId: string, userId: string, exerciseId: string): Promise<AbilityResult> {
   if (!(await remove(supabase, orgId, userId, 'one_rm_kg', exerciseId))) return { ok: false, status: 500, error: 'delete_failed' }
   return answer(supabase, orgId, userId)

@@ -16,8 +16,9 @@
 > for symmetry; rate limiting is not built (D20, tracked in `PENDING-SECURITY-REVIEW.md`). The
 > retirement procedure lives in `server/api-v1/VERSION-LIFECYCLE.md`.
 >
-> **Current version: 1.11.0** (2026-12-16) — 1.12.0 pending (§3.3m: the compact exercise list, the
-> exercises without a video, the API description in parts, `hint` on every error): exercise names in every language, deleting and
+> **Current version: 1.17.0** (2026-12-23): supersets with any rests and the workout in words, start
+> a session over, one program at a time, favourite programs (§3.3u). 1.16.0 texts in every language
+> (§3.3t), 1.15.0 for time / AMRAP / EMOM (§3.3s), 1.12.0–1.14.0 (§3.3n–§3.3r). 1.11.0: exercise names in every language, deleting and
 > restoring a session, changing its note and effort directly, a correction keeps its date
 > (§3.3l). 1.10.0: the image and the video of an exercise you added (§3.3k). 1.9.0: program reviews, the rating on every public program, the
 > friends scope, the rating sort, categories and the content of your own programs (§3.3j). 1.8.0:
@@ -25,7 +26,7 @@
 > beside a session and its images/videos, people, follow requests, notifications, your profile,
 > the feed, likes and comments (§3.3h). 1.6.0: `optional_now` on the plan (§3.3g). 1.5.0:
 > correcting a finished session (§3.3f). 1.4.0: abilities, onboarding, the live session (§3.3e)
-> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3k.
+> and the MCP endpoint `/api/v1/mcp` (§3.6). Version history: §3.3b–§3.3u.
 
 ---
 
@@ -472,7 +473,7 @@ The owner's list of 2026-12-16 (§1 languages, §2 logged sessions).
 | `DELETE /exercises/:id/translations/:lang` | `removeExerciseTranslation` | Removes one language. |
 | `PATCH /sessions/:id` | `server/session/notes.ts` `updateSessionNotes` | `{ athlete_notes?, rpe_session? }` changed directly on your session — no correction; the sets and the date stay. MCP: `update_session_notes`. |
 | `DELETE /sessions/:id` | `server/session/remove.ts` `deleteSession` | Soft-deletes a finished or abandoned session: it stops counting in statistics, the feed and the estimated max at once. A session in progress → `resource_conflict` `session_in_progress` (abandon it). MCP: `delete_session`. |
-| `POST /sessions/:id/restore` | `restoreSession` | Undoes the delete. A session a correction replaced → `resource_conflict` `session_replaced`. MCP: `restore_session`. |
+| `POST /sessions/:id/restore` | `restoreSession` | Undoes the delete. Since 1.17.0 a session that was never finished comes back in progress (§3.3u). A session a correction replaced → `resource_conflict` `session_replaced`. MCP: `restore_session`. |
 | `GET /sessions/deleted` | `listDeletedSessions` | Your deleted sessions, newest first. MCP: `list_deleted_sessions`. |
 
 Also: `Exercise.translations` (read and write; `name_en` stays, now the English entry of
@@ -595,7 +596,7 @@ has the same ways as the phone. The player's states and their ways out are in
 |---|---|---|
 | `POST /sessions/:id/rows/:position/skip-rest` | `server/session/log.ts` `skipRest` | Marks every planned set of the row that is not logged yet as `skipped` (never `done`); what is logged stays. `{ "block": true }` covers the row's whole superset / circuit ("end the circuit after round 3 of 5"). Idempotent. `?view=compact` as on `log-set`. MCP: `skip_rest_of_exercise`. |
 | `PUT /sessions/:id/order` | `server/session/adjust.ts` `reorderSession` | `{ "order": [positions] }` — a permutation of the snapshot's positions, the person's own order for this session ("do this exercise later"); `null` goes back to the plan's. The coach script plays blocks in that order (`buildCoachScript(rows, …, order)`); the session's `row_order` says it. MCP: `reorder_session`. |
-| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise. MCP: `swap_exercise`. |
+| `PUT /sessions/:id/rows/:position/exercise` | `swapExercise` | `{ "exercise_id": "<shared exercise>" }` swaps the row's exercise for this session only (the machine is taken); the row says `swapped_from` (the planned one). `null` or the planned id undoes it. Sets logged after the swap are logged against the new exercise; one logged before keeps its own, also when it is changed. The planned kilos do not come along (1.17.0). MCP: `swap_exercise`. |
 | `POST /sessions/:id/discard` | `server/session/status.ts` `discardSession` | Throws an open session away: abandoned and soft-deleted in one statement (its logs kept, restorable with `POST /sessions/:id/restore`); its draft post goes. `→ { data: { id, deleted: true } }`. MCP: `discard_session`. |
 
 Also: completing a session that stood open for hours (more than 4 h from the start to its first set,
@@ -653,6 +654,89 @@ prescription. Errors: `invalid_blocks`, `invalid_text_translations`. They live i
 language → English → the original (`pickText`, `app/src/lib/content-name.ts`). The builder keeps a
 translation as long as its original is unchanged and drops it when the words change. No migration.
 
+### 3.3u 1.17.0 — supersets in words, start over, one program at a time (2026-12-23, additive)
+
+Design: `docs/superpowers/specs/2026-12-23-supersets-one-program-design.md`. No route is removed or
+renamed and no field goes away; what behaves differently is listed under "Changed behaviour".
+
+**Supersets.** The rows of a superset stand one after another with exactly the same `superset_group`.
+`rest_s` on a row is the rest before the next exercise (`0` = straight on), on the LAST row the rest
+after each round, and `rest_s` on one set (0–1800) counts for that set only. So "straight on, 60 s
+after round 1, 5 min after round 2" is `rest_s: 0` on the first row and, on the last,
+`rest_s: 60` with `rest_s: 300` on set 2.
+
+- **`coach.plays`** — `[{ positions: number[], text: string }]`, one per block in order, built from
+  the coach steps (`server/coach/plays.ts`): `3 rounds: 3 reps Front squat → straight on → 3 reps Back
+  squat → rest 60 s (round 2: 300 s)`. On every workout and session that carries `coach`. English;
+  exercise names as they are; seconds.
+- **`coach.warnings[].code`**, three more: `superset_alone` (a letter only one row has, e.g. A1 and
+  A2), `superset_split` (rows of one letter with other rows between them), `rest_ignored` (a rest on any row
+  of a block with a format, where the clock decides — once per block; send `blocks: { "A": null }` for an ordinary
+  superset). A rest between the exercises of a superset is a normal choice and never a warning.
+- **A refused row says where**: `message` = `rows[2].prescription.sets[1].reps: a whole number, 1–999.`
+  The codes in `details.reason` are the same.
+- **`hint`** for `invalid_superset_group`, `invalid_day`, `invalid_day_shape`, `invalid_week`,
+  `invalid_weekday`, `invalid_length_weeks`, `is_correction`, `session_replaced`; `already_assigned`
+  and `not_active` name resume.
+
+**New routes** (the engines the app uses, the scopes of their neighbours):
+
+| Route | Engine | What |
+|---|---|---|
+| `POST /sessions/:id/restart` | `server/session/restart.ts` `restartSession` | Starts the session in progress over: 201 + a NEW session (new id, no logs, no swaps, the plan's order) for the same plan item, with the snapshot built from the workout as it is now. The old one is thrown away as by discard. 409 `not_in_progress`, `is_correction`; a second call with the old id is 404. MCP: `restart_session`. |
+| `GET /favorites/programs` | `server/favorites/programs.ts` `listMyProgramFavorites` | `{ program_id, created_at, own, program }` (the program as in `/explore/programs`), by name, paged. One that is no longer public, or was deleted, drops out. MCP: `list_favorite_programs`. |
+| `PUT`/`DELETE /favorites/programs/:id` | `addProgramFavorite` / `removeProgramFavorite` | Your own program or a public one, without following it. Idempotent; `→ { data: { program_id, favorite } }`. `PUT` on anything else: 404. Scope `workouts:write`, like the workout favourites. MCP: `favorite_program`, `unfavorite_program`. |
+
+**New fields.** Assignment: `paused_at`; `paused_assignments: [{ id, program_id, program_name }]` in the
+answer of create and resume (`[]` = nothing was paused), and in the answer of
+`POST /explore/programs/:id/follow`; `open_session_id` (uuid or null) in the answer of cancel and
+complete. Session: `previous[exercise_id].by_row` when the exercise is in several rows.
+`coach.steps[].guide.from.one_rm_kg.lighter_start`. The schema now also has
+`exercises[].in_use_one_rm_kg` and the reason `no_max_yet` (sent since 1.12.0), and `blocks` takes
+`null` per letter on write (accepted since 1.15.0).
+
+**Changed behaviour:**
+
+- **A person follows one program at a time.** Beginning (`POST /assignments`, follow) or resuming a
+  program pauses the active one in the same transaction. Before, several could be active at once. 409
+  `already_assigned` still answers for a program that is active or paused, and then nothing is paused.
+- **Resume moves a weekly plan** forward by the whole weeks the pause lasted; what was late before it
+  is still late. The weeks count from the first required session that was not late when the pause
+  began, so it lands in the week of the resume: pausing after the week's last session loses nothing.
+  A sequence program never moves. Before, everything from the pause was overdue.
+- **`PATCH /assignments/:id { start_date }` moves the planned items** of a weekly program by the whole
+  weeks between the two start weeks.
+- **`start_date` left out** is today, or the coming Monday when a weekly program has a required
+  workout in week 1 on a weekday that has passed. `?date=` on follow is the caller's today, not the start.
+- **`POST /sessions/:id/restore` of a session that was never finished** (discarded or abandoned) brings it
+  back `in_progress`; before, it came back abandoned and could not be continued. 409
+  `session_in_progress` with `details.session_id` while another session is open.
+- **`GET …/plan`**: an old rest day no longer stands as `next` (it stays in `upcoming`); an item's
+  `session_id` is null while its session is deleted; editing a program never finishes the plan.
+- **A rest day** may be just `{ "workout_id": null }`: it is stored with the label "Vila". `{}` is
+  still 400 `invalid_day`.
+- **Rests in rounds of different length**: when a round ends on an earlier row, because the last row
+  has no set in it, the rest after the round is still the last row's (unless the set that ends the
+  round has its own `rest_s`).
+- **A swap leaves the planned kilos behind**: on a swapped row every `kg` load reads `{ "kind": "free" }`
+  (and `women.kg` is gone), so `{}` stores no kilos and `weight_unlikely` compares with the new
+  exercise's own max only. Undoing the swap brings them back. A set logged before a swap (or before it
+  was undone) stays in the exercise it was done in when it is changed.
+- **`rest_after_s` of `?view=compact`** passes the sets of the round that are already answered: when the
+  last exercise of a superset was skipped, the rest after the round is still answered.
+- **`amounts` in an amrap with windows and a finisher** may have a place for every window (`null` = not
+  reached). A list of only the sets that were done works as before.
+- **`POST …/plan/items` with a finished item as `after_item_id`** and the same workout puts that item
+  back with its label, note and `is_optional`.
+- A correction keeps the original's `is_test`; a swapped-in exercise gets the person's own kilos; a
+  back-off set (`percent_top_set`) has no `guide` until the top set is known; the questions after a
+  session never compare with an exercise that was swapped away.
+
+**MCP.** No tool schema contains a `$ref` any more (the fields of `blocks` were invisible to a client).
+`create_workout` and `replace_workout_rows` show the superset above; `replace_program_days`,
+`remove_exercise_max`, `restore_session`, `start_session` and `follow_program` say what really happens.
+Migrations `20261224000001`–`0004`.
+
 ### 3.4 Lifecycle — MANDATORY once the first key exists
 
 `/api/v1` is a frozen external contract. Never delete/rename/replace a route by removing it. All
@@ -700,7 +784,7 @@ where it cannot hurt a conforming client: the mirrored headers (`MCP-Protocol-Ve
 wrong is refused. `Origin` is not checked (the calls come from Anthropic's servers, and a browser
 would need the key anyway).
 
-**Tools** (74 incl. `api_request`; the program-review tools are in §3.3j): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
+**Tools** (100 incl. `api_request`; the list below is not complete, the later ones are named in the section of their version, §3.3j–§3.3u): `whoami`, `get_guide`, `get_onboarding`, `get_abilities`, `get_ability_history`, `set_ability`,
 `set_exercise_max`, `remove_ability`, `remove_exercise_max`, `search_exercises`, `add_exercise`,
 `list_workouts`, `get_workout`, `create_workout`, `replace_workout_rows`, `list_programs`,
 `get_program`, `create_program`, `replace_program_days`, `set_program_visibility`,
@@ -817,6 +901,11 @@ documented anywhere.
   estimated 1RM, abilities without notes, the sessions as posts), cursor pages of 20 with a tie on
   `created_at`, a correction keeping likes and comments, the same over `/api/v1` with a key and
   scope enforcement, and the GDPR export.
+- 1.17.0 (`tests/integration/mcp.test.ts`, `tests/integration/api-v1-open.test.ts`,
+  `tests/unit/mcp.test.ts`, `tests/unit/api-v1-prompt.test.ts`): a superset through MCP with rests
+  0 / 60 / 0 / 300 read back as `plays` and steps; the guide's examples are accepted as written and
+  play as the guide says; restart, restore with another session open, one program at a time,
+  favourite programs; no tool schema has a `$ref`.
 - MCP (`tests/unit/mcp.test.ts`, `tests/integration/mcp.test.ts`): real JSON-RPC messages through
   the Worker entry — initialize → tools/list → a read tool, a write tool, the generic tool; both
   eras; a wrong key (401 on the header, 404 in the URL); an unknown method; a notification; scopes

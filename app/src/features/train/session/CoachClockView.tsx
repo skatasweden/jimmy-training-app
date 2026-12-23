@@ -3,6 +3,7 @@ import type { CoachStep } from '@/hooks/useSessions'
 import { formatClock, guideChips, levelWord, targetOnly, targetText } from '@/lib/coach'
 import { ZoneBars } from '@/components/ui/ZoneBars'
 import type { CoachClock } from './coach/useCoachClock'
+import { keyOf } from './coach/flow'
 import { ChevronDownIcon, CloseIcon, ForwardIcon, MoreIcon, NextIcon, PauseIcon, PlayIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { Ring } from './Ring'
 import { useExerciseName } from '@/hooks/useExerciseName'
@@ -13,6 +14,10 @@ export interface ClockScene {
   focus: CoachStep | null
   /** Its name when it is a whole block with a clock ("AMRAP 12 min"); null = the exercise's own name. */
   focusLabel: string | null
+  /** The rounds of the superset it is in, added ones included; 0 for a straight exercise. */
+  rounds: number
+  /** A rest that leads into a round of a superset: what is done there in one go — the names, and each with what it asks for. */
+  nextRound: { names: string; asks: Array<{ key: string; name: string; ask: string }> } | null
   /** The steps of the block the clock is in, with which are done — the row of segments. */
   block: Array<{ step: CoachStep; done: boolean; current: boolean }>
   /** During work: the rest that follows (seconds; null = none prescribed), and the step after it. */
@@ -24,8 +29,8 @@ export interface ClockScene {
 }
 
 /** "Set 3 av 12 · 30 s · Hårt" — `bare` leaves the load out (the clock already says the level word above the ring). */
-function stepLine(step: CoachStep, t: ReturnType<typeof useTranslation>['t'], bare = false): string {
-  const where = step.round !== null ? t('sessions:coach.roundOf', { n: step.round, total: step.set_count }) : t('sessions:coach.setOf', { n: step.set_number, total: step.set_count })
+function stepLine(step: CoachStep, rounds: number, t: ReturnType<typeof useTranslation>['t'], bare = false): string {
+  const where = step.round !== null ? t('sessions:coach.roundOf', { n: step.round, total: rounds }) : t('sessions:coach.setOf', { n: step.set_number, total: step.set_count })
   return `${where} · ${bare ? targetOnly(step.set, t) : targetText(step.set, t)}`
 }
 
@@ -44,7 +49,7 @@ export interface ClockActions {
   next: () => void
   /** The one menu with every other way out. */
   menu: () => void
-  /** "Nästa övning", or "Till avslutet" on the last one. */
+  /** "Nästa övning", "Hoppa över resten av supersetet", or "Till avslutet" on the last one. */
   nextLabel: string
 }
 
@@ -74,13 +79,13 @@ export function CoachDock({ clock, scene, onExpand, actions }: { clock: CoachClo
             <span className="mt-1 line-clamp-2 text-[0.85rem] leading-[1.3] text-paper/70">
               {work
                 ? exName(scene.focus?.exercise)
-                : scene.focus ? scene.focusLabel ? `${t('sessions:coach.then')}: ${scene.focusLabel}` : `${t('sessions:coach.then')}: ${scene.sameExercise ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
+                : scene.focus ? scene.focusLabel ? `${t('sessions:coach.then')}: ${scene.focusLabel}` : scene.nextRound ? `${t('sessions:coach.then')}: ${t('sessions:coach.roundOf', { n: scene.focus.round, total: scene.rounds })} · ${scene.nextRound.names}` : `${t('sessions:coach.then')}: ${scene.sameExercise && scene.focus.round === null ? t('sessions:coach.setN', { n: scene.focus.set_number }) : exName(scene.focus.exercise)} · ${targetText(scene.focus.set, t)}` : t('sessions:coach.last')}
             </span>
           </span>
         </button>
         {/* below 360px there is no room for it beside the time and "Vila" — +15 s is one tap away on the full clock */}
         {!work && !countUp ? (
-          <button type="button" onClick={() => clock.add(15)} className="hidden h-12 shrink-0 items-center rounded-full bg-paper/10 px-3 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 min-[360px]:flex [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
+          <button type="button" onClick={() => clock.add(15)} className="hidden h-12 shrink-0 items-center rounded-full bg-paper/10 px-2 text-[0.9rem] font-medium tabular-nums active:bg-paper/20 min-[360px]:flex [touch-action:manipulation]">{t('sessions:coach.plus15')}</button>
         ) : null}
         {work ? (
           <button type="button" onClick={actions.togglePause} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/10 active:bg-paper/20 [touch-action:manipulation]" aria-label={clock.paused ? t('sessions:coach.resume') : t('sessions:coach.pause')}>
@@ -168,17 +173,27 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
         {scene.focus ? (
           <div className={`${GAP} min-w-0 max-w-full`}>
             {!work ? <p className="text-[0.95rem] opacity-70">{t('sessions:coach.then')}</p> : null}
-            <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focusLabel ?? exName(scene.focus.exercise)}</p>
+            <p className="truncate font-display text-[1.7rem] font-semibold leading-[1.15]">{scene.focusLabel ?? (scene.nextRound ? t('sessions:coach.roundOf', { n: scene.focus.round, total: scene.rounds }) : exName(scene.focus.exercise))}</p>
             {/* the load is left out only while the level word is on screen above the ring — paused, the line says it */}
-            {scene.focusLabel ? null : <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, t, !!level && !clock.paused)}</p>}
-            {!work ? chipRow : null}
+            {scene.focusLabel ? null : scene.nextRound ? (
+              // a line per exercise: the name gives way, never the numbers (only a load written as words may be too long to keep)
+              <div className={`mt-1 tabular-nums opacity-80 ${scene.nextRound.asks.length > 3 ? 'text-[0.9rem] leading-[1.25]' : 'text-[1.05rem] leading-[1.35]'}`} data-testid="clock-round">
+                {scene.nextRound.asks.map((a) => (
+                  <p key={a.key} className="flex justify-center gap-1.5">
+                    <span className="min-w-0 truncate">{a.name}</span><span className={a.ask.length <= 24 ? 'shrink-0' : 'min-w-0 truncate'}>{a.ask}</span>
+                  </p>
+                ))}
+              </div>
+            ) : <p className="mt-1 text-[1.05rem] tabular-nums opacity-80">{stepLine(scene.focus, scene.rounds, t, !!level && !clock.paused)}</p>}
+            {/* a round of several exercises says each one's kilos in its lines above */}
+            {!work && !scene.nextRound ? chipRow : null}
           </div>
         ) : <p className={`${GAP} text-[1.05rem] opacity-80`}>{t('sessions:coach.last')}</p>}
 
         {scene.block.length > 1 ? (
           <div className={`${GAP} flex w-full max-w-[320px] gap-1.5 [@media(max-height:600px)]:hidden`} aria-hidden="true">
             {scene.block.map((b) => (
-              <span key={b.step.index} className={`h-2 flex-1 rounded-full ${b.done ? 'bg-current' : b.current ? 'bg-current opacity-60' : 'bg-current opacity-20'}`} />
+              <span key={keyOf(b.step)} className={`h-2 flex-1 rounded-full ${b.done ? 'bg-current' : b.current ? 'bg-current opacity-60' : 'bg-current opacity-20'}`} />
             ))}
           </div>
         ) : null}
@@ -205,7 +220,7 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
             {/* three in a row at 320px: the side pills are tighter and the icon steps aside, so "Hoppa över" is never cut */}
             {!countUp ? <button type="button" onClick={() => clock.add(-15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.minus15')}</button> : null}
             <button type="button" onClick={actions.skip} className="flex h-[60px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rest-ink px-2 text-[1.05rem] font-semibold text-rest transition-transform active:scale-[0.98] min-[360px]:px-4 [touch-action:manipulation]">
-              <ForwardIcon size={20} className={countUp ? '' : 'hidden min-[360px]:block'} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
+              <ForwardIcon size={20} className={`shrink-0 ${countUp ? '' : 'hidden min-[360px]:block'}`} />{countUp ? t('sessions:coach.ready') : t('sessions:coach.skipSet')}
             </button>
             {!countUp ? <button type="button" onClick={() => clock.add(15)} className={`flex h-14 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[1rem] font-medium tabular-nums min-[360px]:px-5 ${soft} [touch-action:manipulation]`}>{t('sessions:coach.plus15')}</button> : null}
           </>
@@ -214,7 +229,7 @@ export function CoachScreen({ clock, scene, sound, onToggleSound, onCollapse, ac
       {/* "Nästa" is always on the clock: the rest of this exercise is skipped, what is done is kept */}
       <div className="mx-auto mt-2 flex w-full max-w-[520px] justify-center">
         <button type="button" onClick={actions.next} className="flex min-h-[48px] min-w-0 max-w-full items-center gap-2 rounded-full px-4 text-[1rem] font-medium underline decoration-current/40 underline-offset-4 [touch-action:manipulation]" data-testid="clock-next">
-          <span className="truncate">{actions.nextLabel}</span><NextIcon size={18} className="shrink-0" />
+          <span className="min-w-0 leading-[1.2]">{actions.nextLabel}</span><NextIcon size={18} className="shrink-0" />
         </button>
       </div>
     </div>

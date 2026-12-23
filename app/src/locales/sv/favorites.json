@@ -8,6 +8,7 @@
     "exercises_other": "{{count}} övningar",
     "minutes": "{{count}} min"
   },
+  "programsEmpty": "Inga favoritprogram än. Tryck på stjärnan på ett program så hamnar det här.",
   "resume": "Du har ett pågående pass.",
   "resumeLink": "Fortsätt passet",
   "search": "Sök pass",
@@ -18,10 +19,11 @@
     "remove": "Ta bort favorit"
   },
   "start": "Starta passet",
-  "title": "Favoritpass",
+  "title": "Favoriter",
   "views": {
     "all": "Alla pass",
-    "favorites": "Favoriter",
-    "label": "Visa"
+    "favorites": "Favoritpass",
+    "label": "Visa",
+    "programs": "Favoritprogram"
   }
 }

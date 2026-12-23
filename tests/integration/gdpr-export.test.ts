@@ -16,6 +16,7 @@ interface ExportBody {
   sessions: Array<{ id: string; org_id: string; org_name: string | null; status: string; deleted_at: string | null; prescription_snapshot: unknown }>
   set_logs: Array<{ id: string; session_id: string; outcome: string; reps: number | null }>
   favorites: Array<{ org_id: string; org_name: string | null; workout_id: string; workout_name: string | null; created_at: string }>
+  program_favorites: Array<{ program_id: string; program_name: string | null; created_at: string }>
 }
 
 /**
@@ -46,6 +47,7 @@ describe('GDPR export completeness (JT-F007)', () => {
     correctedId = (await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}/${sessionId}/correct`, alva.token))).id
     expect((await api('POST', `/api/sessions/${orgId}/${correctedId}/complete`, alva.token, {})).status).toBe(200)
     expect((await api('PUT', `/api/favorites/${orgId}/${workoutId}`, alva.token)).status).toBe(200)
+    expect((await api('PUT', `/api/favorites/${orgId}/programs/${programId}`, alva.token)).status).toBe(200)
     // The engine copies the plan queue on assignment create (Task 3) — skip one item so the
     // export's skip_note (personal data: the athlete's reason) is exercised.
     const items = (await admin.from('assignment_plan_items').select('id').eq('assignment_id', assignmentId).order('position')).data as Array<{ id: string }>
@@ -91,10 +93,11 @@ describe('GDPR export completeness (JT-F007)', () => {
 
     expect(body.favorites).toHaveLength(1)
     expect(body.favorites[0]).toMatchObject({ org_id: orgId, org_name: 'GDPR Org', workout_id: workoutId, workout_name: 'GDPR pass' })
+    expect(body.program_favorites).toEqual([{ program_id: programId, program_name: 'GDPR program', created_at: expect.any(String) }])
 
     // the export event carries the counts
     const ev = await admin.from('user_events').select('details').eq('user_id', alva.id).eq('event_type', 'gdpr_data_exported').order('occurred_at', { ascending: false }).limit(1).maybeSingle()
-    expect(ev.data?.details).toMatchObject({ assignments_count: 1, plan_items_count: 2, sessions_count: 2, set_logs_count: 2, favorites_count: 1 })
+    expect(ev.data?.details).toMatchObject({ assignments_count: 1, plan_items_count: 2, sessions_count: 2, set_logs_count: 2, favorites_count: 1, program_favorites_count: 1 })
   })
 
   it('a member with no training data gets empty arrays, never someone else\'s rows', async () => {
@@ -104,5 +107,6 @@ describe('GDPR export completeness (JT-F007)', () => {
     expect(body.sessions).toEqual([])
     expect(body.set_logs).toEqual([])
     expect(body.favorites).toEqual([])
+    expect(body.program_favorites).toEqual([])
   })
 })

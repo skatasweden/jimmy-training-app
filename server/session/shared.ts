@@ -132,12 +132,19 @@ export interface SessionSummaryDto {
   updated_at: string
 }
 
+export interface PreviousSet { reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories: number | null }
+
 /** What the person did last time with one exercise: the sets of the latest completed session that logged it. */
 export interface PreviousSets {
   session_id: string
   /** That session's completed_at (ISO 8601). */
   date: string
-  sets: Array<{ reps: number | null; weight_kg: number | null; time_s: number | null; distance_m: number | null; calories: number | null }>
+  sets: PreviousSet[]
+  /**
+   * The exercise is in more than one row (a warm-up row and the main one): the same sets per row,
+   * by today's row position. Absent when it is in one row, or was in another number of rows then.
+   */
+  by_row?: Record<string, PreviousSet[]>
 }
 
 /** The full record: summary + the snapshot rows + every log. */
@@ -271,7 +278,7 @@ export function toSessionSummaryDto(row: SessionRowRecord, extras: { displayName
  * The coach script of a session: the snapshot rows resolved with the abilities frozen at start;
  * a percent_top_set follows its row's top set as lifted (as planned until it is).
  */
-export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'set_number' | 'outcome' | 'weight_kg'>>, order: readonly number[] | null = null): CoachScript {
+export function sessionCoachScript(snapshot: Snapshot, logs: Array<Pick<SetLogDto, 'position' | 'exercise_id' | 'set_number' | 'outcome' | 'weight_kg'>>, order: readonly number[] | null = null): CoachScript {
   return buildCoachScript(snapshot.rows, snapshot.abilities, loggedSetsByRow(logs), order, snapshot.blocks)
 }
 

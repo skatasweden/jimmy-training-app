@@ -6,6 +6,7 @@ import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { useOwnProgramContent } from '@/hooks/useExplore'
 import { ProgramContent } from '@/features/explore/ProgramContent'
+import { ProgramStar } from '../favorites/FavoriteStar'
 import { FollowControl } from './FollowControl'
 import { useContentName } from '@/hooks/useContentName'
 
@@ -41,7 +42,12 @@ export function OwnProgramPage() {
       back={{ to: back, label: t('explore:detail.back') }}
       reviewsProgramId={reviewsProgramId}
       badge={badge}
-      actions={<FollowControl spaceId={orgId} target={{ kind: 'own', programId: p.id }} name={names.program(p)} wide />}
+      actions={(
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1"><FollowControl spaceId={orgId} target={{ kind: 'own', programId: p.id }} name={names.program(p)} wide /></div>
+          <span className="-mr-2.5 pt-1"><ProgramStar orgId={orgId} programId={p.id} /></span>
+        </div>
+      )}
     />
   )
 }

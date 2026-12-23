@@ -15,7 +15,7 @@
     "addToCell": "Lisää: {{cell}}",
     "collapse": "Valmis",
     "dayN": "Päivä {{n}}",
-    "deletedWorkout": "Treeni on poistettu",
+    "deletedWorkout": "Treeni on poistettu, joten päivää ei voi aloittaa.",
     "drag": "Vedä järjestääksesi",
     "edit": "Muokkaa",
     "empty": "Ei vielä päiviä. Lisää ensimmäinen treeni tai lepopäivä.",
@@ -40,6 +40,7 @@
     "weekday": "Viikonpäivä"
   },
   "editor": {
+    "changedElsewhere": "Ohjelmaa on muutettu muualla. Näet uuden version. Viimeisintä muutostasi ei tallennettu.",
     "createHint": "Ensin nimi ja rakenne — sitten lisäät treenit.",
     "delete": "Poista",
     "deleteConfirm": "Poistetaanko {{name}}? Ohjelma katoaa listalta, mutta siihen viittaavat tehtävät ja historia säilyvät.",
@@ -56,7 +57,7 @@
     "dayNeedsContent": "Päivä tarvitsee treenin tai otsikon.",
     "invalidLengthWeeks": "Viikkoja pitää olla 1–52, ja kaikkien suunniteltujen päivien pitää mahtua niihin.",
     "invalidName": "Anna ohjelmalle nimi (enintään 120 merkkiä).",
-    "invalidWorkout": "Ohjelman treeniä ei ole enää olemassa.",
+    "invalidWorkout": "Ohjelman treeniä ei ole enää olemassa. Poista se päivä.",
     "modeLocked": "Rakennetta ei voi muuttaa, kun ohjelmassa on päiviä tai se on annettu jollekulle.",
     "notFound": "Ohjelmaa ei ole, tai se on poistettu.",
     "programInUse": "Joku seuraa tätä ohjelmaa juuri nyt. Päätä tai peru tehtävät ensin kohdassa Urheilijat."

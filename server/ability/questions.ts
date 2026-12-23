@@ -20,6 +20,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { guidesOfRow, type GuideRow } from '../coach/guide.js'
+import { pairedKeys, targetOfVariant } from '../session/derive.js'
+import { readSwaps } from '../session/snapshot.js'
 import { estimateOneRm, ONE_RM_REPS_MAX, roundToHalf } from './formulas.js'
 import type { EffectiveAbilities } from './metrics.js'
 import { readAbilityRows } from './read.js'
@@ -82,6 +84,8 @@ interface SessionRow {
   deleted_at: string | null
   completed_at: string | null
   prescription_snapshot: { rows?: Array<GuideRow & { exercise?: { name?: string } }>; abilities?: EffectiveAbilities } | null
+  /** Exercises swapped during the session. The snapshot keeps the plan's own exercises. */
+  row_swaps?: unknown
 }
 
 interface LogRow {
@@ -98,42 +102,49 @@ type Failure = { ok: false; status: 400 | 404 | 409 | 500; error: string; messag
 async function readSession(supabase: SupabaseClient, orgId: string, userId: string, sessionId: string): Promise<SessionRow | null | undefined> {
   const { data, error } = await supabase
     .from('workout_sessions')
-    .select('id, org_id, athlete_user_id, status, is_test, deleted_at, completed_at, prescription_snapshot')
+    .select('id, org_id, athlete_user_id, status, is_test, deleted_at, completed_at, prescription_snapshot, row_swaps')
     .eq('id', sessionId).eq('org_id', orgId).eq('athlete_user_id', userId)
     .maybeSingle()
   if (error) return undefined
   return (data as SessionRow | null) ?? null
 }
 
+type Planned = { weight_kg: number; reps: number | null }
+
+/**
+ * What the plan asked for in a logged set, or null when it set no kilos for it. Of a pair
+ * ("60/42.5 kg") the number closest to what was lifted is the person's. A set done in another
+ * exercise than the plan's (a swap) has no plan: those kilos were meant for the other exercise.
+ */
+function plansOf(session: SessionRow): (log: LogRow) => Planned | null {
+  const rows = new Map((session.prescription_snapshot?.rows ?? []).map((row) => [row.position, { row, guides: guidesOfRow(row, session.prescription_snapshot?.abilities) }]))
+  return (log) => {
+    const planned = rows.get(log.position)
+    const set = planned?.row.prescription?.sets?.[log.set_number - 1]
+    if (!planned || !set || planned.row.exercise_id !== log.exercise_id) return null
+    const asks = (pairedKeys(set).includes('kg') ? [targetOfVariant(set, 'men'), targetOfVariant(set, 'women')] : [set]).flatMap((one) => {
+      const kg = one.load?.kind === 'kg' && typeof one.load.value === 'number' ? one.load.value : planned.guides[log.set_number - 1]?.kg
+      return typeof kg === 'number' ? [{ weight_kg: kg, reps: one.reps ?? one.reps_range?.min ?? null }] : []
+    })
+    const off = (ask: Planned) => Math.abs(ask.weight_kg - Number(log.weight_kg))
+    return asks.sort((a, b) => off(a) - off(b))[0] ?? null
+  }
+}
+
 /** The best (heaviest-estimate) logged set per exercise of a session, with what the plan asked for in it. */
 function bestSets(session: SessionRow, logs: LogRow[]) {
-  const rows = session.prescription_snapshot?.rows ?? []
-  const abilities = session.prescription_snapshot?.abilities ?? {}
-  const plannedKg = new Map<string, number | null>() // `${position}:${set}` → kg
-  for (const row of rows) {
-    const guides = guidesOfRow(row, abilities)
-    row.prescription?.sets?.forEach((set, i) => {
-      const load = set.load
-      const kg = load?.kind === 'kg' && typeof load.value === 'number' ? load.value : guides[i]?.kg ?? null
-      plannedKg.set(`${row.position}:${i + 1}`, kg)
-    })
-  }
-  const plannedReps = (position: number, setNumber: number): number | null => {
-    const set = rows.find((r) => r.position === position)?.prescription?.sets?.[setNumber - 1]
-    return typeof set?.reps === 'number' ? set.reps : typeof set?.reps_range?.min === 'number' ? set.reps_range.min : null
-  }
-
-  const out = new Map<string, { log: LogRow & { weight: number; reps: number }; estimate: number; planned: { weight_kg: number; reps: number | null } | null; underPlan: boolean }>()
+  const planOf = plansOf(session)
+  const out = new Map<string, { log: LogRow & { weight: number; reps: number }; estimate: number; planned: Planned | null; underPlan: boolean }>()
   // under the plan: EVERY logged set that had planned kilos is under it (one light set is no signal)
   const planned = new Map<string, number>()
   const underCount = new Map<string, number>()
   for (const l of logs) {
     const weight = Number(l.weight_kg)
     if (l.outcome === 'skipped' || !Number.isFinite(weight) || weight <= 0 || !l.reps || l.reps < 1) continue
-    const plan = plannedKg.get(`${l.position}:${l.set_number}`) ?? null
-    if (plan !== null) {
+    const plan = planOf(l)
+    if (plan) {
       planned.set(l.exercise_id, (planned.get(l.exercise_id) ?? 0) + 1)
-      if (weight < plan * (1 - UNDER_PLAN)) underCount.set(l.exercise_id, (underCount.get(l.exercise_id) ?? 0) + 1)
+      if (weight < plan.weight_kg * (1 - UNDER_PLAN)) underCount.set(l.exercise_id, (underCount.get(l.exercise_id) ?? 0) + 1)
     }
     if (l.reps > ONE_RM_REPS_MAX) continue
     const est = estimateOneRm(weight, l.reps)
@@ -143,7 +154,7 @@ function bestSets(session: SessionRow, logs: LogRow[]) {
       out.set(l.exercise_id, {
         log: { ...l, weight, reps: l.reps },
         estimate: est,
-        planned: plan === null ? null : { weight_kg: plan, reps: plannedReps(l.position, l.set_number) },
+        planned: plan,
         underPlan: false,
       })
     }
@@ -153,8 +164,7 @@ function bestSets(session: SessionRow, logs: LogRow[]) {
     v.underPlan = n > 0 && underCount.get(id) === n
     // the planned set to compare with, for the "under" wording: the heaviest planned set of the exercise
     if (v.underPlan && !v.planned) {
-      const first = logs.find((l) => l.exercise_id === id && plannedKg.get(`${l.position}:${l.set_number}`) != null)
-      if (first) v.planned = { weight_kg: plannedKg.get(`${first.position}:${first.set_number}`) as number, reps: plannedReps(first.position, first.set_number) }
+      v.planned = logs.filter((l) => l.exercise_id === id).map(planOf).find((p) => p !== null) ?? null
     }
   }
   return out
@@ -207,7 +217,10 @@ export async function readSessionQuestions(supabase: SupabaseClient, orgId: stri
   const answers = (answeredRes.data ?? []) as Array<{ exercise_id: string; kind: QuestionKind; answer: Answer; answered_at: string; session_id: string }>
   const answeredHere = new Set(answers.filter((a) => a.session_id === sessionId).map((a) => a.exercise_id))
   const approved = new Map(abilityRows.filter((r) => r.metric === 'one_rm_kg' && r.exercise_id).map((r) => [r.exercise_id as string, Number(r.value)]))
-  const names = new Map((session.prescription_snapshot?.rows ?? []).map((r) => [r.exercise_id, r.exercise?.name ?? '']))
+  const names = new Map([
+    ...(session.prescription_snapshot?.rows ?? []).map((r) => [r.exercise_id, r.exercise?.name ?? ''] as const),
+    ...[...readSwaps(session.row_swaps).values()].map((e) => [e.id, e.name] as const),
+  ])
 
   const out: QuestionDto[] = []
   for (const [exerciseId, best] of bestSets(session, logs)) {
@@ -321,12 +334,12 @@ export async function answerQuestion(
   return { ok: true, value: { answer: answer as Answer, one_rm_kg: value, advice: answer === 'pain' ? 'see_care' : null } }
 }
 
-/** Exercises with a "lighter start" answer in the last LIGHTER_START_DAYS days (the coach lowers their kilos). */
-export async function lighterStartExercises(supabase: SupabaseClient, orgId: string, userId: string): Promise<Set<string> | null> {
+/** Exercises with a "lighter start" answer in the last LIGHTER_START_DAYS days, and when the latest one was given (the coach lowers their kilos until a max is saved after it). */
+export async function lighterStartExercises(supabase: SupabaseClient, orgId: string, userId: string): Promise<Map<string, string> | null> {
   const since = new Date(Date.now() - LIGHTER_START_DAYS * 86_400_000).toISOString()
-  const { data, error } = await supabase.from('ability_questions').select('exercise_id').eq('org_id', orgId).eq('user_id', userId).eq('answer', 'lighter_start').gte('answered_at', since)
+  const { data, error } = await supabase.from('ability_questions').select('exercise_id, answered_at').eq('org_id', orgId).eq('user_id', userId).eq('answer', 'lighter_start').gte('answered_at', since).order('answered_at')
   if (error) return null
-  return new Set(((data ?? []) as Array<{ exercise_id: string }>).map((r) => r.exercise_id))
+  return new Map(((data ?? []) as Array<{ exercise_id: string; answered_at: string }>).map((r) => [r.exercise_id, r.answered_at]))
 }
 
 /**

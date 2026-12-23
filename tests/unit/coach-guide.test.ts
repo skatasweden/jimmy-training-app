@@ -13,7 +13,7 @@ const pct = (reps: number, value: number, rm_reps?: number) => ({ reps, load: { 
 const zone = (time_s: number, value: number) => ({ time_s, load: { kind: 'zone', value } })
 const ALL: EffectiveAbilities = { max_hr_bpm: 190, ftp_w: 250, threshold_pace_s_per_km: 250, one_rm_kg: { [SQUAT]: { value: 120, source: 'entered' } } }
 const NONE = { zone: null, level: null, kg: null, watts: null, bpm: null, pace_s_per_km: null, rpe: null }
-const done = (set_number: number, weight_kg: number) => ({ set_number, outcome: 'done', weight_kg })
+const done = (set_number: number, weight_kg: number, exercise_id = SQUAT) => ({ exercise_id, set_number, outcome: 'done', weight_kg })
 
 /** server/coach/guide.ts — a relative ask in the person's own numbers. */
 describe('coach guide', () => {
@@ -62,8 +62,8 @@ describe('coach guide', () => {
     expect(kgs([done(1, 60)])).toEqual([null, null, 80, 80])
     expect(guidesOfRow(r, {}, [done(1, 60)])[2]?.from).toEqual({ top_set_kg: { value: 100, source: 'prescribed' } })
     // the top set skipped, or logged without kilos → still the plan
-    expect(kgs([done(1, 60), { set_number: 2, outcome: 'skipped', weight_kg: null }])).toEqual([null, null, 80, 80])
-    expect(kgs([done(1, 60), { set_number: 2, outcome: 'adjusted', weight_kg: null }])).toEqual([null, null, 80, 80])
+    expect(kgs([done(1, 60), { exercise_id: SQUAT, set_number: 2, outcome: 'skipped', weight_kg: null }])).toEqual([null, null, 80, 80])
+    expect(kgs([done(1, 60), { exercise_id: SQUAT, set_number: 2, outcome: 'adjusted', weight_kg: null }])).toEqual([null, null, 80, 80])
     // the top set lifted lighter or heavier than planned → the back-off follows what was lifted
     expect(kgs([done(1, 60), done(2, 90)])).toEqual([null, null, 72.5, 72.5]) // 72 → 72.5
     expect(guidesOfRow(r, {}, [done(1, 60), done(2, 90)])[3]?.from).toEqual({ top_set_kg: { value: 90, source: 'logged' } })
@@ -76,8 +76,49 @@ describe('coach guide', () => {
     expect(guidesOfRow(viaRm, ALL, [done(1, 60)])[2]).toEqual({ ...NONE, kg: 92.5, from: { top_set_kg: { value: 107.5, source: 'prescribed' }, one_rm_kg: { value: 120, source: 'entered' } } })
   })
 
+  it('a warm-up never stands in for a top set without kilos: the back-off waits until the top set is lifted', () => {
+    const kg = (reps: number, value: number) => ({ reps, load: { kind: 'kg', value } })
+    const rpe = { reps: 3, load: { kind: 'rpe', value: 8 } }
+    const backoff = (value: number) => ({ reps: 5, load: { kind: 'percent_top_set', value } })
+    const unticked = (set_number: number, outcome: string) => ({ exercise_id: SQUAT, set_number, outcome, weight_kg: null })
+    const kgs = (sets: unknown[], logged: Parameters<typeof guidesOfRow>[2] = [], a: EffectiveAbilities = {}) => guidesOfRow(row(0, SQUAT, sets), a, logged).map((g) => g?.kg ?? null)
+    const topped = [kg(5, 60), rpe, backoff(85)]
+    expect(kgs(topped)).toEqual([null, null, null])
+    expect(kgs(topped, [done(1, 60)])).toEqual([null, null, null])
+    // ticked without kilos, or skipped: nobody knows what the top set was
+    expect(kgs(topped, [done(1, 60), unticked(2, 'done')])).toEqual([null, null, null])
+    expect(kgs(topped, [done(1, 60), unticked(2, 'skipped')])).toEqual([null, null, null])
+    expect(kgs(topped, [done(1, 60), done(2, 100)])).toEqual([null, null, 85])
+    // 50 % / 85 % of 1RM without a saved max, the warm-up logged; with the max the plan stands
+    const ofMax = [pct(5, 50), pct(3, 85), backoff(85)]
+    expect(kgs(ofMax, [done(1, 60)])).toEqual([null, null, null])
+    expect(kgs(ofMax, [done(1, 60)], ALL)).toEqual([60, 102.5, 87.5])
+    // a set without kilos BEFORE the heaviest known one, after the back-off, or with the body alone takes nothing away
+    expect(kgs([{ reps: 10, load: { kind: 'free', text: 'lätt' } }, kg(3, 100), backoff(80)])).toEqual([null, null, 80])
+    expect(kgs([kg(3, 100), backoff(80), rpe])).toEqual([null, 80, null])
+    expect(kgs([kg(3, 100), { reps: 10, load: { kind: 'bodyweight' } }, backoff(80), backoff(70)])).toEqual([null, null, 80, 70])
+  })
+
+  it('a swapped exercise: what was lifted, or planned in kilos, in the old one is no top set for the new one', () => {
+    const backoff = { reps: 8, load: { kind: 'percent_top_set', value: 85 } }
+    const GOBLET = 'ex-goblet'
+    const swapped = (sets: unknown[]) => ({ ...row(0, GOBLET, sets), swapped_from: { id: SQUAT, name: 'Knäböj', load_type: 'weight', movement_pattern: 'squat' } })
+    const top = swapped([{ reps: 3, load: { kind: 'rpe', value: 8 } }, backoff])
+    expect(guidesOfRow(top, {}, [done(1, 100)])).toEqual([null, null]) // 100 kg was the back squat
+    expect(guidesOfRow(top, {}, [done(1, 30, GOBLET)])[1]).toMatchObject({ kg: 25, from: { top_set_kg: { value: 30, source: 'logged' } } })
+    const planned = swapped([{ reps: 3, load: { kind: 'kg', value: 100 } }, backoff])
+    expect(guidesOfRow(planned, {})).toEqual([null, null])
+    expect(guidesOfRow(planned, {}, [done(1, 30, GOBLET)])[1]?.kg).toBe(25)
+  })
+
+  it('a lighter start says so on every guide worked out from the lowered max', () => {
+    const lowered: EffectiveAbilities = { one_rm_kg: { [SQUAT]: { value: 100, source: 'entered', lighter_start: true } } }
+    const guides = guidesOfRow(row(0, SQUAT, [pct(3, 80), { reps: 8, load: { kind: 'percent_top_set', value: 90 } }]), lowered)
+    expect(guides.map((g) => [g?.kg, g?.from.one_rm_kg])).toEqual([[80, { value: 100, source: 'entered', lighter_start: true }], [72.5, { value: 100, source: 'entered', lighter_start: true }]])
+  })
+
   it('loggedSetsByRow: the logs of a session grouped per row position', () => {
-    const log = (position: number, set_number: number, weight_kg: number | null) => ({ position, set_number, outcome: 'done', weight_kg })
+    const log = (position: number, set_number: number, weight_kg: number | null) => ({ position, exercise_id: SQUAT, set_number, outcome: 'done', weight_kg })
     const by = loggedSetsByRow([log(0, 1, 100), log(1, 1, null), log(0, 2, 90)])
     expect(by.get(0)?.map((l) => l.set_number)).toEqual([1, 2])
     expect(by.get(1)?.length).toBe(1)

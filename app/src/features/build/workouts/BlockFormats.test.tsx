@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import i18n from '../../../locales'
 import type { WorkoutBlocks } from '@/hooks/useWorkouts'
-import { newDraft, prescriptionFromDraft, type RowDraft } from '@/lib/prescription'
+import { newDraft, prescriptionFromDraft, withSetCount, type RowDraft } from '@/lib/prescription'
 import { BlockFormats, blocksInUse } from './BlockFormats'
 
 vi.mock('@/hooks/useExerciseName', () => ({ useExerciseName: () => (e: { name: string } | null | undefined) => e?.name ?? '' }))
@@ -58,6 +58,73 @@ describe('BlockFormats — a clock around the exercises', () => {
     expect(saved.blocks.A.alternate).toBe(true)
     pick('Vanliga set')
     expect(saved.blocks).toEqual({})
+  })
+
+  it('the clock decides the rest: a format clears the rests of its rows, and back to ordinary sets they get rests to start from', () => {
+    const rested = (name: string, group: string, rest_s: string) => ({ ...draft(name, group), rest_s })
+    render(<Host drafts={[rested('Frontböj', 'A', '0'), { ...rested('Knäböj', 'A', '60'), set_rests: ['', '300', ''], rests_varied: true }, rested('Bänkpress', '', '90')]} />)
+    const rests = () => saved.drafts.map((d) => { const p = prescriptionFromDraft(d); return [p.rest_s, ...p.sets.map((s) => s.rest_s).filter((r) => r !== undefined)] })
+    pick('På tid')
+    expect(rests()).toEqual([[undefined], [undefined], [90]])
+    type('Vila mellan varven (s)', '45')
+    pick('Vanliga set')
+    expect(rests()).toEqual([[0], [45], [90]])
+  })
+
+  /** Letter, the row's rest, how many sets, and the sets' own rests when there are any. */
+  const seen = () => saved.drafts.map((d) => { const p = prescriptionFromDraft(d); const own = p.sets.map((s) => s.rest_s ?? null); return [d.superset_group || null, p.rest_s ?? null, p.sets.length, ...(own.some((r) => r !== null) ? [own] : [])] })
+
+  it('a clock that is only tried gives everything back: the rests, also those that differ, the number of sets and the letters', () => {
+    const superset = () => [
+      { ...draft('Frontböj', 'A'), rest_s: '30' }, { ...draft('Knäböj', 'A'), set_rests: ['60', '300', '60'], rests_varied: true }, { ...draft('Bänkpress'), rest_s: '90' },
+    ]
+    for (const tried of [['På tid'], ['AMRAP'], ['EMOM'], ['AMRAP', 'EMOM', 'På tid']]) {
+      render(<Host drafts={superset()} />)
+      const before = seen()
+      tried.forEach(pick)
+      expect(seen()[0], tried.join()).toEqual(['A', null, tried.at(-1) === 'AMRAP' ? 1 : 3])
+      pick('Vanliga set')
+      expect([seen(), saved.blocks], tried.join()).toEqual([before, {}])
+      expect(saved.drafts[1].rests_varied).toBe(true)
+      cleanup()
+    }
+    // two sets, though the draft still remembers a third
+    render(<Host drafts={superset().map((d) => withSetCount(d, 2))} />)
+    pick('AMRAP')
+    pick('Vanliga set')
+    expect(seen().map((r) => r[2])).toEqual([2, 2, 2])
+  })
+
+  it('the clock around the whole workout is taken back the same way: ordinary exercises again, each with its own rests', () => {
+    render(<Host drafts={[{ ...draft('Bänkpress'), set_rests: ['180', '300', '180'], rests_varied: true }, { ...draft('Rodd'), rest_s: '120' }, { ...draft('Curl'), rest_s: '90' }]} />)
+    const before = seen()
+    fireEvent.click(screen.getByTestId('block-make'))
+    expect(seen()).toEqual([['A', null, 3], ['A', null, 3], ['A', null, 3]])
+    type('Varv', '4')
+    pick('Vanliga set')
+    expect(seen()).toEqual([[null, null, 4, [180, 300, 180, 180]], [null, 120, 4], [null, 90, 4]])
+    expect(before[1]).toEqual([null, 120, 3])
+    expect(screen.getByTestId('block-make')).toBeTruthy()
+  })
+
+  it('a letter without a clock around one exercise goes away with "Vanliga set", and its rest is left alone', () => {
+    render(<Host drafts={[{ ...draft('Rodd', 'A'), rest_s: '75' }, draft('Bänkpress')]} />)
+    pick('Vanliga set')
+    expect([seen()[0], saved.blocks, screen.queryByTestId('block-card-A')]).toEqual([[null, 75, 3], {}, null])
+    expect(screen.getByTestId('block-make')).toBeTruthy()
+  })
+
+  it('one exercise alone in a block is an ordinary exercise again without the clock', () => {
+    render(<Host drafts={[draft('Rodd', 'A'), draft('Bänkpress')]} blocks={{ A: { format: 'emom', every_s: 60 } }} />)
+    pick('Vanliga set')
+    expect([saved.blocks, saved.drafts.map((d) => [d.superset_group, prescriptionFromDraft(d).rest_s])]).toEqual([{}, [['', 60], ['', undefined]]])
+    expect(screen.queryByTestId('block-card-A')).toBeNull()
+  })
+
+  it('EMOM is not offered to a block with something done once: the server refuses it', () => {
+    render(<Host drafts={[{ ...draft('Rodd', 'A'), once: 'start' }, draft('Boxhopp', 'A')]} blocks={{ A: { format: 'for_time' } }} />)
+    expect(screen.queryByRole('button', { name: 'EMOM' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'AMRAP' })).toBeTruthy()
   })
 
   it('the goal keeps its translations until its words change', () => {

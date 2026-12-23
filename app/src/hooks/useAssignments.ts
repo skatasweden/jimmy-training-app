@@ -67,7 +67,14 @@ export interface Assignment {
   athlete: { user_id: string; display_name: string }
   plan_version: number
   plan: Plan | null
+  /** When the current pause began; null unless it is paused. */
+  paused_at?: string | null
+  /** On the answer of follow / resume: the programs that were paused to make room (one program at a time). */
+  paused_assignments?: PausedAssignment[]
+  /** On the answer of cancel / complete: a session of the program that is still in progress. */
+  open_session_id?: string | null
 }
+export interface PausedAssignment { id: string; program_id: string; program_name: string }
 
 export interface AssignmentFilters {
   athlete_user_id?: string
@@ -122,9 +129,12 @@ export function useAssignment(orgId: string | undefined, assignmentId: string | 
   })
 }
 
-/** Every assignment query of the org (list, mine, one) — the schedule of ONE row changes what the others show. */
+/**
+ * Every assignment query of the org (list, mine, one) — the schedule of ONE row changes what the others show.
+ * A follow, a resume and a stop wait for it (`return`): until then "Följ" would stand there again.
+ */
 function invalidateAll(qc: ReturnType<typeof useQueryClient>, orgId: string) {
-  void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
+  return qc.invalidateQueries({ queryKey: qk.assignmentsRoot(orgId) })
 }
 
 export interface CreateAssignmentInput {
@@ -141,19 +151,19 @@ export function useCreateAssignment(orgId: string) {
     mutationFn: (input: CreateAssignmentInput) => apiJson<Assignment>(`/api/assignments/${orgId}?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      void invalidateAll(qc, orgId)
     },
   })
 }
 
-/** Any member follows a program themselves ("Följ program"). */
+/** Follow a program of your own space. The server picks the start day and pauses the program that was active. */
 export function useSelfAssign(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: { program_id: string; start_date?: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/self?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
+    mutationFn: (input: { program_id: string }) => apiJson<Assignment>(`/api/assignments/${orgId}/self?date=${localToday()}`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      return invalidateAll(qc, orgId)
     },
   })
 }
@@ -164,7 +174,7 @@ export function useUpdateAssignment(orgId: string, assignmentId: string) {
     mutationFn: (patch: { start_date?: string; notes?: string | null }) => apiJson<Assignment>(`/api/assignments/${orgId}/${assignmentId}?date=${localToday()}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, assignmentId), a)
-      invalidateAll(qc, orgId)
+      void invalidateAll(qc, orgId)
     },
   })
 }
@@ -176,7 +186,7 @@ export function useAssignmentTransition(orgId: string) {
     mutationFn: (p: { assignmentId: string; transition: Transition }) => apiJson<Assignment>(`/api/assignments/${orgId}/${p.assignmentId}/${p.transition}?date=${localToday()}`, { method: 'POST' }),
     onSuccess: (a) => {
       qc.setQueryData(qk.assignment(orgId, a.id), a)
-      invalidateAll(qc, orgId)
+      return invalidateAll(qc, orgId)
     },
   })
 }

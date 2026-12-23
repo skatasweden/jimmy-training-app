@@ -51,16 +51,32 @@ describe('workout validation', () => {
       expect(r.value[0]).toEqual({ exercise_id: EX_A, position: 0, superset_group: 'A', prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] } })
       expect(r.value[1]).toEqual({ id: ROW_1, exercise_id: EX_B, position: 1, superset_group: null, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }] } })
     }
-    expect(normalizeRows('nope')).toEqual({ ok: false, error: 'invalid_rows' })
-    expect(normalizeRows([{ exercise_id: 'not-a-uuid', prescription: P }])).toEqual({ ok: false, error: 'invalid_exercise' })
-    expect(normalizeRows([{ id: 'x', exercise_id: EX_A, prescription: P }])).toEqual({ ok: false, error: 'invalid_row_id' })
-    expect(normalizeRows([{ id: ROW_1, exercise_id: EX_A, prescription: P }, { id: ROW_1, exercise_id: EX_B, prescription: P }])).toEqual({ ok: false, error: 'invalid_row_id' })
-    expect(normalizeRows([{ exercise_id: EX_A, superset_group: 'A-1', prescription: P }])).toEqual({ ok: false, error: 'invalid_superset_group' })
-    expect(normalizeRows([{ exercise_id: EX_A, superset_group: 'ABCDEFGHI', prescription: P }])).toEqual({ ok: false, error: 'invalid_superset_group' })
-    expect(normalizeRows([{ exercise_id: EX_A }])).toEqual({ ok: false, error: 'invalid_sets' })
-    expect(normalizeRows([{ exercise_id: EX_A, prescription: { sets: [{ reps: 5, load: { kind: 'lbs' } }] } }])).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizeRows(Array.from({ length: ROWS_MAX + 1 }, () => ({ exercise_id: EX_A, prescription: P })))).toEqual({ ok: false, error: 'invalid_rows' })
+    expect(normalizeRows('nope')).toMatchObject({ ok: false, error: 'invalid_rows' })
+    expect(normalizeRows([{ exercise_id: 'not-a-uuid', prescription: P }])).toMatchObject({ ok: false, error: 'invalid_exercise' })
+    expect(normalizeRows([{ id: 'x', exercise_id: EX_A, prescription: P }])).toMatchObject({ ok: false, error: 'invalid_row_id' })
+    expect(normalizeRows([{ id: ROW_1, exercise_id: EX_A, prescription: P }, { id: ROW_1, exercise_id: EX_B, prescription: P }])).toMatchObject({ ok: false, error: 'invalid_row_id' })
+    expect(normalizeRows([{ exercise_id: EX_A, superset_group: 'A-1', prescription: P }])).toMatchObject({ ok: false, error: 'invalid_superset_group' })
+    expect(normalizeRows([{ exercise_id: EX_A, superset_group: 'ABCDEFGHI', prescription: P }])).toMatchObject({ ok: false, error: 'invalid_superset_group' })
+    expect(normalizeRows([{ exercise_id: EX_A }])).toMatchObject({ ok: false, error: 'invalid_sets' })
+    expect(normalizeRows([{ exercise_id: EX_A, prescription: { sets: [{ reps: 5, load: { kind: 'lbs' } }] } }])).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizeRows(Array.from({ length: ROWS_MAX + 1 }, () => ({ exercise_id: EX_A, prescription: P })))).toMatchObject({ ok: false, error: 'invalid_rows' })
     expect(normalizeRows([])).toEqual({ ok: true, value: [] })
+  })
+
+  it('a refused row list says which row, set and field is wrong', () => {
+    const at = (rows: unknown) => {
+      const r = normalizeRows(rows)
+      return r.ok ? 'ok' : r.message
+    }
+    const good = { exercise_id: EX_A, prescription: P }
+    expect(at([good, good, { exercise_id: EX_B, prescription: { sets: [P.sets[0], { reps: '5' }] } }])).toBe('rows[2].prescription.sets[1].reps: a whole number, 1–999.')
+    for (const superset_group of ['Superset A', 1]) {
+      expect(at([good, { ...good, superset_group }])).toBe('rows[1].superset_group: 1–8 letters or digits, the same on every row of the superset, e.g. "A".')
+    }
+    expect(at([good, { ...good, exercise_id: 'front squat' }])).toBe('rows[1].exercise_id: the id of an exercise.')
+    expect(at([{ ...good, id: 'x' }])).toBe('rows[0].id: the id of a row of this workout, once; leave it out for a new row.')
+    expect(at([good, 'x'])).toBe('rows[1]: an object with exercise_id and prescription.')
+    expect(at('nope')).toBe('rows: a list of at most 60 rows.')
   })
 
   it('copyName appends " (kopia)" and never exceeds 120 chars', () => {

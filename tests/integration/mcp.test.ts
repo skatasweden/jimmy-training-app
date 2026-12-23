@@ -253,6 +253,69 @@ describe('/api/v1/mcp — Claude as a connector', () => {
     expect(history.body.data.map((s) => s.id)).toContain(sessionId)
   })
 
+  // ── 1.17.0: an AI builds a superset from the tool's own text ──
+  it('a superset through MCP: rest_s 0 / 60 / 0 / 300 is played as written, and the answer says so in words', async () => {
+    const add = async (name: string) => (await call<{ data: { id: string } }>(key, 'add_exercise', { name: `${name} ${stamp}`, movement_pattern: 'squat' })).body.data.id
+    const front = await add('Front squat')
+    const back = await add('Back squat')
+    const load = { kind: 'percent_rm', value: 80 }
+    const set = { reps: 3, load }
+    interface Coach { plays: Array<{ positions: number[]; text: string }>; warnings: Array<{ code: string }>; steps: Array<{ position: number; set_number: number; rest_after_s: number | null }> }
+    interface W { data: { id: string; rows: Array<{ id: string; superset_group: string | null }>; coach: Coach } }
+
+    // the free rests: straight on to the back squat, 60 s after round 1, 5 min after round 2
+    const free = await call<W>(key, 'create_workout', {
+      name: `Superset ${stamp}`,
+      rows: [
+        { exercise_id: front, superset_group: 'A', prescription: { sets: [set, set, set], rest_s: 0 } },
+        { exercise_id: back, superset_group: 'A', prescription: { sets: [{ ...set, rest_s: 60 }, { ...set, rest_s: 300 }, set], rest_s: 60 } },
+      ],
+    })
+    expect(free.isError, free.raw).toBe(false)
+    const w = free.body.data
+    expect(w.coach.warnings).toEqual([])
+    expect(w.coach.plays).toEqual([{ positions: [0, 1], text: `3 rounds: 3 reps Front squat ${stamp} → straight on → 3 reps Back squat ${stamp} → rest 60 s (round 2: 300 s)` }])
+    expect(w.coach.steps.map((s) => [s.position, s.set_number, s.rest_after_s])).toEqual([[0, 1, 0], [1, 1, 60], [0, 2, 0], [1, 2, 300], [0, 3, 0], [1, 3, null]])
+
+    // read back by another tool: the same words
+    const read = await call<W>(key, 'get_workout', { workout_id: w.id })
+    expect(read.body.data.coach.plays).toEqual(w.coach.plays)
+
+    // the ordinary mistake (A1 / A2 instead of one letter) is told in the answer, and the same tool family mends it
+    const wrong = await call<W>(key, 'replace_workout_rows', { workout_id: w.id, rows: [front, back].map((exercise_id, i) => ({ exercise_id, superset_group: `A${i + 1}`, prescription: { sets: [set, set, set], rest_s: 60 } })) })
+    expect(wrong.body.data.coach.warnings.map((x) => x.code)).toContain('superset_alone')
+    const right = await call<W>(key, 'replace_workout_rows', { workout_id: w.id, rows: [front, back].map((exercise_id, i) => ({ exercise_id, superset_group: 'A', prescription: { sets: [set, set, set], rest_s: i === 0 ? 0 : 60 } })) })
+    expect(right.body.data.coach.warnings).toEqual([])
+    expect(right.body.data.coach.plays[0]!.text).toBe(`3 rounds: 3 reps Front squat ${stamp} → straight on → 3 reps Back squat ${stamp} → rest 60 s`)
+  })
+
+  it('a row that is refused says where and what belongs there', async () => {
+    const res = await call<{ code: string; message: string; hint: string; details: { reason: string } }>(key, 'create_workout', { name: 'Fel', rows: [{ exercise_id: exerciseId ?? crypto.randomUUID(), superset_group: 'A-1', prescription: { sets: [{ reps: 5 }], rest_s: 60 } }] })
+    expect(res.isError).toBe(true)
+    expect(res.body.details.reason).toBe('invalid_superset_group')
+    expect(res.body.message).toContain('rows[0].superset_group')
+    expect(res.body.hint).toContain('same')
+  })
+
+  it('restart_session and the favourite programs, by tool; a rest day needs no label', async () => {
+    const w = (await call<{ data: { id: string } }>(key, 'create_workout', { name: `Omstart ${stamp}`, rows: [{ exercise_id: (await call<{ data: { id: string } }>(key, 'add_exercise', { name: `Omstart ${stamp}`, movement_pattern: 'squat' })).body.data.id, prescription: { sets: [{ reps: 5, load: { kind: 'bodyweight' } }], rest_s: 60 } }] })).body.data.id
+    const old = (await call<{ data: { id: string } }>(key, 'start_session', { workout_id: w })).body.data.id
+    await call(key, 'log_set', { session_id: old, position: 0, set_number: 1 })
+    const fresh = await call<{ data: { id: string; status: string; logs: unknown[] } }>(key, 'restart_session', { session_id: old })
+    expect(fresh.isError, fresh.raw).toBe(false)
+    expect(fresh.body.data).toMatchObject({ status: 'in_progress', logs: [] })
+    expect(fresh.body.data.id).not.toBe(old)
+    await call(key, 'discard_session', { session_id: fresh.body.data.id })
+
+    const program = await call<{ data: { id: string; days: Array<{ workout_id: string | null; label: string | null; translations: Record<string, unknown> }> } }>(key, 'create_program', { name: `Vila ${stamp}`, schedule_mode: 'sequence', days: [{ workout_id: w }, { workout_id: null }] })
+    expect(program.isError, program.raw).toBe(false)
+    expect(program.body.data.days[1]).toMatchObject({ workout_id: null, label: 'Vila' })
+    const id = program.body.data.id
+    expect((await call<{ data: unknown }>(key, 'favorite_program', { program_id: id })).body.data).toEqual({ program_id: id, favorite: true })
+    expect((await call<{ data: Array<{ program_id: string; own: boolean }> }>(key, 'list_favorite_programs')).body.data.map((f) => [f.program_id, f.own])).toEqual([[id, true]])
+    expect((await call<{ data: unknown }>(key, 'unfavorite_program', { program_id: id })).body.data).toEqual({ program_id: id, favorite: false })
+  })
+
   it('every write a tool makes is audited as the /api/v1 request it was — never as the MCP endpoint, never with the key', async () => {
     const { data: rows } = await admin.from('api_key_audit').select('method, path, status').eq('api_key_id', keyId)
     const paths = (rows ?? []).map((r) => `${r.method} ${r.path}`)

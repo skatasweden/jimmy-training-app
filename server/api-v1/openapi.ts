@@ -24,7 +24,7 @@ import { ONE_RM_FORMULAS, ONE_RM_REPS_MAX, SYSTEM_FORMULA } from '../ability/for
 import { LEARN_WINDOW_DAYS } from '../ability/learn.js'
 import { ABILITY_METRICS, ABILITY_NOTE_MAX, ABILITY_SOURCES, METRIC_SPECS, PERSON_METRICS } from '../ability/metrics.js'
 import { DAYS_MAX, LENGTH_WEEKS_MAX, LENGTH_WEEKS_MIN, PROGRAM_DESCRIPTION_MAX, PROGRAM_NAME_MAX, SCHEDULE_MODES } from '../program/validate.js'
-import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS } from '../assignment/validate.js'
+import { ASSIGNMENT_STATUSES, NOTES_MAX, TRANSITIONS, type Transition } from '../assignment/validate.js'
 import { RESULT_LIMITS, VARIANTS } from '../session/block-result.js'
 import { SESSION_VIEWS } from '../session/compact.js'
 import { OUTCOMES, SESSION_LIMITS, SESSION_STATUSES } from '../session/validate.js'
@@ -42,7 +42,7 @@ import { RESOURCE_BY_SEGMENT, SCOPE_ORDER, SCOPE_RESOURCES } from './scopes.js'
 
 /** Bump on every contract change (additive → minor, fix → patch). Breaking changes never happen
  *  in place — they are a deprecation on V1_ROUTES and a successor route/version. */
-export const V1_VERSION = '1.16.0'
+export const V1_VERSION = '1.17.0'
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────
 export type RouteStatus = 'active' | 'deprecated' | 'sunset' | 'retired'
@@ -122,6 +122,13 @@ const ZONE_PARAM = { schema: { type: 'integer', minimum: 1, maximum: 5 }, descri
 const VIEW_PARAM: V1QueryParam = { name: 'view', schema: { type: 'string', enum: [...SESSION_VIEWS], default: 'full' }, description: 'compact = a short answer (`SessionCompact`): the set just written, the progress and `next`, the next set to do with the person\'s own numbers — instead of the whole session (20–30 000 characters). For logging set by set from a chat; the MCP tools use it. Read the whole record with GET /sessions/{id}.' }
 const DATE_PARAM: V1QueryParam = { name: 'date', schema: { type: 'string', format: 'date' }, description: "The caller's local day (YYYY-MM-DD) for schedule maths. Defaults to today (UTC)." }
 
+const TRANSITION_SUMMARIES: Record<Transition, string> = {
+  pause: 'Pause the program (409 when it is not active). The plan stays where it is.',
+  resume: 'Go on with a paused program. It becomes the active one: the program that was active is paused and named in `paused_assignments`, and a weekly plan moves forward by the whole weeks the pause lasted (1.17.0), counted from the first required session that was not late when the pause began.',
+  complete: 'Finish the program for good. A session of it that is still in progress is left alone and named in `open_session_id` (1.17.0).',
+  cancel: 'Stop following the program for good; what was logged stays. A session of it that is still in progress is left alone and named in `open_session_id` (1.17.0).',
+}
+
 export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/me', summary: 'Introspect the credential: organization, owner, role, scopes.', response: { schema: 'Me' } },
   { method: 'get', path: '/openapi.json', summary: 'This document — or a part of it (1.12.0): the whole document is larger than one MCP answer.', response: { schema: 'OpenApiDocument' }, query: [
@@ -189,13 +196,13 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
     DATE_PARAM,
     ...PAGINATION,
   ] },
-  { method: 'post', path: '/assignments', summary: 'Assign a program to an athlete (coach) — one open assignment per athlete and program.', request: 'AssignmentInput', response: { schema: 'Assignment', status: 201 }, coachOnly: true, query: [DATE_PARAM] },
+  { method: 'post', path: '/assignments', summary: 'Follow a program of your space: athlete_user_id = your own user id. One program at a time (1.17.0): the one that was active is paused, and `paused_assignments` says which. 409 already_assigned when this program is already followed — a paused one goes on with POST /assignments/:id/resume.', request: 'AssignmentInput', response: { schema: 'Assignment', status: 201 }, coachOnly: true, query: [DATE_PARAM] },
   { method: 'get', path: '/assignments/:id', summary: 'Read one assignment with its computed schedule and the program days.', response: { schema: 'Assignment' }, query: [DATE_PARAM] },
-  { method: 'patch', path: '/assignments/:id', summary: 'Update start_date / notes.', request: 'AssignmentPatch', response: { schema: 'Assignment' }, coachOnly: true, query: [DATE_PARAM] },
+  { method: 'patch', path: '/assignments/:id', summary: 'Change start_date / notes. A new start_date moves the planned sessions of a weekly program by the whole weeks between the two start weeks (1.17.0); done and skipped ones stay.', request: 'AssignmentPatch', response: { schema: 'Assignment' }, coachOnly: true, query: [DATE_PARAM] },
   ...TRANSITIONS.map<V1RouteEntry>((t) => ({
     method: 'post',
     path: `/assignments/:id/${t}`,
-    summary: `${t[0].toUpperCase()}${t.slice(1)} the assignment (status machine; 409 on an illegal transition).`,
+    summary: TRANSITION_SUMMARIES[t],
     response: { schema: 'Assignment' },
     query: [DATE_PARAM],
   })),
@@ -223,12 +230,17 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'put', path: '/explore/programs/:id/reviews/mine', summary: 'Write or change your review of a public program (1.9.0): rating 1–5 and an optional text. Only for a program you follow or have followed, never your own (forbidden, details.reason own_program | not_followed). Reviews are public.', request: 'ReviewInput', response: { schema: 'ReviewWritten', status: 201 } },
   { method: 'delete', path: '/explore/programs/:id/reviews/mine', summary: 'Remove your review of a program (1.9.0). Idempotent.', response: { schema: 'ReviewRemoved' } },
   { method: 'get', path: '/explore/programs/:id', summary: 'Read one public program in full: days, workouts, prescriptions, exercises.', response: { schema: 'ExploreProgram' } },
-  { method: 'post', path: '/explore/programs/:id/follow', summary: 'Follow a public program: copies it into YOUR space (your own editable program + workouts) and starts it for you.', response: { schema: 'Followed', status: 201 }, query: [DATE_PARAM] },
+  { method: 'post', path: '/explore/programs/:id/follow', summary: 'Follow a public program: copies it into YOUR space (your own editable program + workouts) and starts it for you — today, or the coming Monday when a weekly program would start behind. One program at a time (1.17.0): the one that was active is paused (`paused_assignments`).', response: { schema: 'Followed', status: 201 }, query: [DATE_PARAM] },
 
   // ── favourite workouts (1.2.0) ──
   { method: 'get', path: '/favorites', summary: 'List your favourite workouts.', response: { schema: 'Favorite', list: true }, query: [...PAGINATION] },
   { method: 'put', path: '/favorites/:id', summary: 'Mark a workout (id = workout id) as a favourite. Idempotent.', response: { schema: 'FavoriteMark' } },
   { method: 'delete', path: '/favorites/:id', summary: 'Remove the favourite mark from a workout (id = workout id). Idempotent.', response: { schema: 'FavoriteMark' } },
+
+  // ── favourite programs (1.17.0) ──
+  { method: 'get', path: '/favorites/programs', summary: 'List your favourite programs (1.17.0), by name: your own and public ones you want to find again. A program that is no longer public drops out.', response: { schema: 'ProgramFavorite', list: true }, query: [...PAGINATION] },
+  { method: 'put', path: '/favorites/programs/:id', summary: 'Mark a program as a favourite (1.17.0): one of your own or a public one — without following it. Idempotent.', response: { schema: 'ProgramFavoriteMark' } },
+  { method: 'delete', path: '/favorites/programs/:id', summary: 'Remove the favourite mark from a program (1.17.0). Idempotent.', response: { schema: 'ProgramFavoriteMark' } },
 
   // ── sessions ──
   { method: 'get', path: '/sessions', summary: 'List logged sessions (coach: whole org; athlete key: own only). Newest first.', response: { schema: 'SessionSummary', list: true }, query: [
@@ -243,7 +255,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'get', path: '/sessions/:id', summary: 'Read one session: the prescription snapshot and every set log.', response: { schema: 'Session' } },
   { method: 'patch', path: '/sessions/:id', summary: 'Change the note (athlete_notes), how hard it felt (rpe_session) and whether it was a test run (is_test, 1.12.0) of your session directly (1.11.0) — no correction needed; the sets and the date stay as they are. A key left out keeps its value, null clears it.', request: 'SessionNotes', response: { schema: 'Session' } },
   { method: 'delete', path: '/sessions/:id', summary: 'Delete a finished or abandoned session from your history (1.11.0). Soft and undoable (POST /sessions/:id/restore): it stops counting in statistics, the feed and the estimated max at once. A session still in progress: abandon it instead.', response: { schema: 'Deleted' } },
-  { method: 'post', path: '/sessions/:id/restore', summary: 'Undo a delete (1.11.0): the session counts again everywhere. A session that a correction replaced cannot be restored — restore the correction.', response: { schema: 'Session' } },
+  { method: 'post', path: '/sessions/:id/restore', summary: 'Undo a delete, a discard or an abandon. A finished session counts again everywhere; one that was never finished comes back in progress (1.17.0) — 409 session_in_progress with details.session_id while another session is open. A session that a correction replaced cannot be restored (session_replaced) — restore the correction.', response: { schema: 'Session' } },
   // 1.7.0 — the post beside a session and its images / videos (social)
   { method: 'post', path: '/sessions/:id/media', summary: `Attach ONE image or video to your session (in progress or completed) — the raw file bytes as the body, \`?kind=image|video\`, optionally \`?exercise_id=\` (an exercise of the session) to put it on that exercise. JPEG/PNG/WebP ≤ ${MEDIA_LIMITS.image / 1048576} MB, MP4/MOV/WebM ≤ ${MEDIA_LIMITS.video / 1048576} MB (identified by its bytes); at most ${POST_MEDIA_MAX} per session (409 media_limit_reached).`, rawBody: 'media', response: { schema: 'PostMedia', status: 201 }, query: [
     { name: 'kind', schema: { type: 'string', enum: ['image', 'video'] }, description: 'What the bytes are (required).' },
@@ -264,8 +276,9 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'put', path: '/sessions/:id/blocks/:group/result', summary: 'Write the score of a block with a format in the session in progress (1.15.0): for_time → { "time_s": 754 } (or { "capped": true, "rounds": 4, "reps": 11 } when the time ran out), amrap → { "rounds": 7, "reps": 12 }, emom → { "rounds": 10 } (all of them when left out). The sets the score stands for are logged for you — never log them one by one. Idempotent: writing it again replaces the score and its sets.', request: 'BlockResult', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { group: GROUP_PARAM } },
   { method: 'delete', path: '/sessions/:id/blocks/:group/result', summary: 'Remove the score of a block, and the sets it stood for (1.15.0).', response: { schema: 'Session', compact: 'SessionCompact' }, query: [VIEW_PARAM], params: { group: GROUP_PARAM } },
   { method: 'put', path: '/sessions/:id/order', summary: 'Do the exercises of the session in progress in another order (1.12.0): `order` = every row position of the snapshot once, in the order the person does them; a superset moves as one block. `coach.steps` and `row_order` follow it. null = the plan\'s order again.', request: 'SessionOrder', response: { schema: 'Session' } },
-  { method: 'put', path: '/sessions/:id/rows/:position/exercise', summary: 'Swap the exercise of one row of the session in progress for another of the shared list (1.12.0) — the machine is taken, something hurts. The prescription stays; sets logged from now on carry the new exercise (the row says `swapped_from`). null (or the planned exercise) undoes the swap.', request: 'SessionSwap', response: { schema: 'Session' }, params: { position: POSITION_PARAM } },
-  { method: 'post', path: '/sessions/:id/discard', summary: 'Throw away the session in progress (1.12.0): abandoned and deleted at once — gone from history and statistics. Soft and undoable: POST /sessions/:id/restore brings it back as an abandoned session. Ask the person first.', response: { schema: 'Deleted' } },
+  { method: 'put', path: '/sessions/:id/rows/:position/exercise', summary: 'Swap the exercise of one row of the session in progress for another of the shared list (1.12.0) — the machine is taken, something hurts. The prescription stays, except its kilos: they were meant for the planned exercise, so ask the person what they lift (1.17.0). Sets logged from now on carry the new exercise (the row says `swapped_from`); a set already logged keeps the one it was done in, also when it is changed. null (or the planned exercise) undoes the swap.', request: 'SessionSwap', response: { schema: 'Session' }, params: { position: POSITION_PARAM } },
+  { method: 'post', path: '/sessions/:id/discard', summary: 'Throw away the session in progress (1.12.0): abandoned and deleted at once — gone from history and statistics. Soft and undoable: POST /sessions/:id/restore brings it back in progress. Ask the person first.', response: { schema: 'Deleted' } },
+  { method: 'post', path: '/sessions/:id/restart', summary: 'Start the session in progress over (1.17.0): a NEW session (new id) of the same workout, for the same plan item, with nothing logged, no swaps and the plan\'s order — from the workout as it is now. The old one is thrown away as by discard. 409 not_in_progress; 409 is_correction for a correction (discard it and correct again). Ask the person first.', response: { schema: 'Session', status: 201 } },
   { method: 'post', path: '/sessions/:id/correct', summary: 'Correct a COMPLETED session (1.5.0): opens a new session in progress that replaces it — the same prescription, the logs, athlete_notes and rpe_session copied. Change what was wrong (log or un-log sets), then complete it: the original is replaced in the same transaction. The correction keeps the original\'s date (1.11.0). Abandoning the correction leaves the original untouched. To change only the note or the effort, PATCH /sessions/:id instead. One session at a time (resource_conflict, details.session_id).', response: { schema: 'Session', status: 201 } },
 
   // ── abilities: what the key owner can do (1.4.0) ──
@@ -299,7 +312,7 @@ export const V1_ROUTES: ReadonlyArray<V1RouteEntry> = [
   { method: 'put', path: '/abilities/zones/:zone', summary: 'Set your own ranges for one zone (1.14.0) — e.g. zone 2 = 135–148 bpm from a lab test. Each of bpm, watts, pace_s_per_km is { min, max } (your own range, used instead of the one worked out from max heart rate / FTP / threshold pace, in GET /abilities and in every workout\'s guide from the next session on) or null (back to the worked-out range); a measure left out is unchanged. Pace in seconds per km, min = the fast end.', request: 'OwnZoneInput', response: { schema: 'Abilities' }, params: { zone: ZONE_PARAM } },
   { method: 'delete', path: '/abilities/zones/:zone', summary: 'Back to the worked-out ranges for one zone, all measures (1.14.0). Idempotent.', response: { schema: 'Abilities' }, params: { zone: ZONE_PARAM } },
   { method: 'put', path: '/abilities/exercises/:id', summary: 'Set your max (1RM) in one exercise (id = exercise id): the number itself, or a heavy set the server works the max out from.', request: 'AbilityExerciseMaxInput', response: { schema: 'Abilities' } },
-  { method: 'delete', path: '/abilities/exercises/:id', summary: 'Remove your entered max in one exercise (id = exercise id) — the estimate from the logs, if any, takes over. Idempotent.', response: { schema: 'Abilities' } },
+  { method: 'delete', path: '/abilities/exercises/:id', summary: 'Remove your entered max in one exercise (id = exercise id) — percent_rm sets in that lift have no kilos until a new max is saved; an estimate from the logs is only a suggestion. Idempotent.', response: { schema: 'Abilities' } },
 
   // ── onboarding (1.4.0) ──
   { method: 'get', path: '/onboarding', summary: 'The questions to ask a new person about what they can do, with how to save each answer — generated from what is already set.', response: { schema: 'Onboarding' } },
@@ -521,12 +534,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     load,
     rpe: { type: 'number', minimum: P.rpeMin, maximum: P.rpeMax },
     rir: { type: 'integer', minimum: 0, maximum: P.rirMax },
-    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax },
+    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax, description: 'The rest after THIS set, instead of the row\'s rest_s. 0 = straight on.' },
   }, ['load'])
   ;(setTarget as { description?: string }).description = 'Exactly ONE of reps | reps_range | time_s | distance_m | calories — or `max` alone — plus a load.'
   const prescription = obj({
     sets: { type: 'array', minItems: 1, maxItems: P.setsMax, items: setTarget },
-    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax },
+    rest_s: { type: 'integer', minimum: 0, maximum: P.restSMax, description: 'Seconds of rest after each set of the row; 0 = straight on. In a superset: the pause before the next exercise (0 = none), and on the LAST row the rest after each round.' },
     tempo: { type: 'string', maxLength: P.tempoMax, pattern: '^[0-9xX-]{1,12}$' },
     notes: str(P.notesMax),
     notes_translations: textIn('notes', P.notesMax),
@@ -551,6 +564,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   }, ['format'])
   ;(workoutBlock as { description?: string }).description = 'How ONE superset block runs. The rounds and rep schemes are the rows\' sets: 5 rounds = five sets on each row, 21-15-9 = three, a chipper = one; an amrap lists ONE round (or the first rounds of a ladder).'
   const workoutBlocks: Schema = { type: 'object', additionalProperties: { $ref: '#/components/schemas/WorkoutBlock' }, description: 'By superset letter (1.15.0): { "A": { "format": "amrap", "duration_s": 720 } }. A letter without a block is an ordinary superset. One row alone can be a block: give it a letter.' }
+  const workoutBlocksInput: Schema = { ...workoutBlocks, additionalProperties: nullable({ $ref: '#/components/schemas/WorkoutBlock' }), description: `${workoutBlocks.description} { "A": null } makes A an ordinary superset again. Left out when the rows are replaced: the blocks whose letter is still there are kept.` }
   const perSet = (what: Schema, description: string): Schema => ({ type: 'object', additionalProperties: { anyOf: [what, { type: 'array', items: nullable(what) }] }, description })
   const blockResult = obj({
     time_s: { type: 'integer', minimum: 1, maximum: RESULT_LIMITS.timeSMax, description: 'for_time: start to finish.' },
@@ -562,7 +576,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     variant: { type: 'string', enum: [...VARIANTS], description: 'Which number of a pair was used ("60/42.5 kg": men = 60). Without it a paired value is stored empty — ask the person.' },
     splits_s: { type: 'array', items: { type: 'integer', minimum: 0 }, description: 'Seconds each round took, in order.' },
     weights: perSet({ type: 'number', minimum: 0 }, 'Kilos used, by row position, when they differ from the plan: { "2": 40 } or one per set { "2": [60, 65, null] }.'),
-    amounts: perSet({ type: 'integer', minimum: 0 }, 'What a set came to in its own unit (reps, calories, metres), by row position — for `max` sets and missed reps.'),
+    amounts: perSet({ type: 'integer', minimum: 0 }, 'What a set came to in its own unit (reps, calories, metres), by row position — for `max` sets and missed reps. A list is one per set that was done, in order; in an amrap with windows and a finisher also one per planned set of every window, null where it was not reached (1.17.0).'),
     note: str(RESULT_LIMITS.noteMax),
   })
   ;(blockResult as { description?: string }).description = 'The score of a block with a format.'
@@ -601,7 +615,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const workoutRowInput = obj({
     id: { ...uuid, description: 'Existing row id to keep (PUT …/rows); omit for new rows.' },
     exercise_id: uuid,
-    superset_group: nullable({ type: 'string', pattern: '^[A-Z0-9]{1,8}$' }),
+    superset_group: nullable({ type: 'string', pattern: '^[A-Z0-9]{1,8}$', description: 'The superset: exactly the same letter on every row in it, one after another ("A" and "A", never "A1" and "A2"). null = on its own.' }),
     prescription,
   }, ['exercise_id', 'prescription'])
   const workoutRow = obj({
@@ -624,7 +638,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     watts: nullable(range), bpm: nullable(range),
     pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }),
     rpe: nullable(range),
-    from: { type: 'object', additionalProperties: true, description: 'Which of the person\'s numbers were used: one_rm_kg { value, source: entered|estimated }, ftp_w, max_hr_bpm, threshold_pace_s_per_km, top_set_kg { value, source: logged|prescribed }.' },
+    from: { type: 'object', additionalProperties: true, description: 'Which of the person\'s numbers were used: one_rm_kg { value, source: entered|estimated, lighter_start? (true = lowered 10 % for up to two weeks, because the person asked for a lighter start) }, ftp_w, max_hr_bpm, threshold_pace_s_per_km, top_set_kg { value, source: logged|prescribed }.' },
   })
   ;(stepGuide as { description?: string }).description = 'Read-only. The set\'s relative load in the numbers of the person the key belongs to. null when the load is already absolute, or when the person has not got the ability it needs.'
   // 1.3.0 — the coach script: how the training page runs a workout, computed from its rows (server/coach/script.ts)
@@ -654,7 +668,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
     phases: { type: 'array', items: obj({ kind: { type: 'string', enum: ['work', 'rest'] }, seconds: nullable({ type: 'integer' }), round: { type: 'integer' }, steps: { type: 'array', items: { type: 'integer' } } }), description: 'What the block\'s clock plays, in order; seconds null = until the person is done (a round for time).' },
     clock_s: nullable({ type: 'integer', description: 'The whole clock in seconds (for_time: the cap); null = no end.' }),
   })
+  const coachPlay = obj({
+    positions: { type: 'array', items: { type: 'integer' }, description: 'The rows of the block.' },
+    text: { type: 'string', description: 'How the app plays them, e.g. "3 rounds: 3 reps Front squat → straight on → 3 reps Back squat → rest 60 s (round 2: 300 s)".' },
+  }, ['positions', 'text'])
   const coachScript = obj({
+    plays: { type: 'array', items: coachPlay, description: 'One line per block, in order (1.17.0): the workout in words, exactly as the clocks will run it. Read it after every write — is it what was asked for?' },
     blocks: { type: 'array', items: coachBlock, description: 'Every block in order (1.15.0). One with a `format` is played as a whole and gets ONE result (PUT /sessions/{id}/blocks/{group}/result), not a log per set.' },
     steps: { type: 'array', items: coachStep },
     totals: obj({
@@ -668,12 +687,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const workout = obj({ ...workoutBase, rows: { type: 'array', items: workoutRow }, blocks: workoutBlocks, coach: coachScript })
   const workoutSummary = obj({ ...workoutBase, exercise_count: { type: 'integer' } })
   const workoutMetaInput = obj(workoutMeta)
-  const workoutInput = obj({ ...workoutMeta, rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput }, blocks: workoutBlocks }, ['name'])
-  const workoutRowsInput = obj({ rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput }, blocks: workoutBlocks }, ['rows'])
+  const workoutInput = obj({ ...workoutMeta, rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput }, blocks: workoutBlocksInput }, ['name'])
+  const workoutRowsInput = obj({ rows: { type: 'array', maxItems: ROWS_MAX, items: workoutRowInput }, blocks: workoutBlocksInput }, ['rows'])
 
   const dayInput = obj({
     id: { ...uuid, description: 'Existing day id to keep (PUT …/days); omit for new days.' },
-    workout_id: nullable({ ...uuid, description: 'null = rest day.' }),
+    workout_id: nullable({ ...uuid, description: 'null = rest day (it is called "Vila" when no label is sent, 1.17.0).' }),
     week_number: { type: 'integer', minimum: 1, maximum: LENGTH_WEEKS_MAX, description: 'weekly mode only.' },
     weekday: { type: 'integer', minimum: 1, maximum: 7, description: 'weekly mode only (1 = Monday … 7 = Sunday).' },
     label: nullable(str(80)), notes: nullable(str(1000)), is_optional: { type: 'boolean', default: false },
@@ -688,7 +707,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const programMeta = {
     name: str(PROGRAM_NAME_MAX), description: nullable(str(PROGRAM_DESCRIPTION_MAX)),
     schedule_mode: { type: 'string', enum: [...SCHEDULE_MODES], description: 'sequence = ordered days at the athlete\'s pace; weekly = week N × weekday. Never mixed; locked once days/assignments exist.' },
-    length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX }), is_template: { type: 'boolean' },
+    length_weeks: nullable({ type: 'integer', minimum: LENGTH_WEEKS_MIN, maximum: LENGTH_WEEKS_MAX, description: 'weekly only: how many weeks the program has. Left out = 4, so send it for a longer one. Never with sequence.' }), is_template: { type: 'boolean' },
     category: nullable(str(60)),
     translations: textTranslations('program name and description'),
   }
@@ -706,21 +725,25 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const schedule = obj({}, undefined)
   ;(schedule as { description?: string }).description = 'Server-computed "today / next" for the assignment (the app\'s own schedule DTO). Deprecated shape derived from the plan since 1.1.0.'
   ;(schedule as { additionalProperties?: boolean }).additionalProperties = true
+  const pausedAssignments: Schema = { type: 'array', items: obj({ id: uuid, program_id: uuid, program_name: str() }), description: 'In the answer when a program is begun or resumed (1.17.0): what was paused, because a person follows one program at a time. [] = nothing. Tell the person; POST /assignments/{id}/resume goes back to it.' }
   const assignment = obj({
     id: uuid, org_id: uuid, program_id: uuid, athlete_user_id: uuid, assigned_by: nullable(uuid),
     status: { type: 'string', enum: [...ASSIGNMENT_STATUSES] }, start_date: { type: 'string', format: 'date' },
+    paused_at: nullable({ ...ts, description: 'When the pause began; null unless status is paused (1.17.0).' }),
     cursor_sequence_index: { type: 'integer', deprecated: true, description: 'DERIVED since 1.1.0 (the plan queue replaced the cursor): sequence = number of done required plan items; weekly = 0 — derived from the plan; read plan instead.' },
     plan_version: { type: 'integer', description: 'Optimistic-concurrency token of the athlete plan queue (1.1.0).' },
     plan: nullable({ type: 'object', additionalProperties: true, description: 'The athlete plan queue, server-computed (next/upcoming/optional/finished) — additive since 1.1.0.' }),
     notes: nullable(str()), ended_at: nullable(ts), created_at: ts, updated_at: ts,
     program: nullable({ type: 'object', additionalProperties: true }), athlete: obj({ user_id: uuid, display_name: str() }),
     schedule: nullable(schedule), days: { type: 'array', items: day, description: 'Single read only.' },
+    paused_assignments: pausedAssignments,
+    open_session_id: nullable({ ...uuid, description: 'In the answer of cancel and complete (1.17.0): a session of this program still in progress — ask the person whether to finish or discard it. null = none.' }),
   })
   const assignmentInput = obj({
     program_id: uuid, athlete_user_id: { ...uuid, description: 'Must be a member of the organization.' },
-    start_date: { type: 'string', format: 'date', description: 'Defaults to the request date.' }, notes: nullable(str(NOTES_MAX)),
+    start_date: { type: 'string', format: 'date', description: 'Left out: today — or the coming Monday when a weekly program has a session in week 1 on a weekday that has already passed (1.17.0).' }, notes: nullable(str(NOTES_MAX)),
   }, ['program_id', 'athlete_user_id'])
-  const assignmentPatch = obj({ start_date: { type: 'string', format: 'date' }, notes: nullable(str(NOTES_MAX)) })
+  const assignmentPatch = obj({ start_date: { type: 'string', format: 'date', description: 'Moves the planned sessions of a weekly program along (1.17.0).' }, notes: nullable(str(NOTES_MAX)) })
 
   const S = SESSION_LIMITS
   const actualSet = obj({
@@ -746,9 +769,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
     athlete: obj({ user_id: uuid, display_name: str() }), created_at: ts, updated_at: ts,
   }
   const sessionSummary = obj(sessionBase)
+  const previousSetList: Schema = { type: 'array', items: obj({ reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }), time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }), calories: nullable({ type: 'integer' }) }) }
   const previousSets = obj({
     session_id: uuid, date: { ...ts, description: 'When that session was completed.' },
-    sets: { type: 'array', items: obj({ reps: nullable({ type: 'integer' }), weight_kg: nullable({ type: 'number' }), time_s: nullable({ type: 'integer' }), distance_m: nullable({ type: 'integer' }), calories: nullable({ type: 'integer' }) }) },
+    sets: previousSetList,
+    by_row: { type: 'object', additionalProperties: previousSetList, description: 'Only when the exercise is in several rows (a warm-up row and the main one) (1.17.0): the same sets per row, by today\'s row position.' },
   })
   const rowProgress = obj({ position: { type: 'integer' }, sets_planned: { type: 'integer' }, sets_logged: { type: 'integer' }, outcome: nullable({ type: 'string', enum: [...OUTCOMES] }) })
   // 1.7.0 — the post beside a session and its media
@@ -773,7 +798,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   const sessionCompact = obj({
     id: uuid, status: sessionBase.status, started_at: ts, completed_at: nullable(ts), rpe_session: nullable({ type: 'number' }), athlete_notes: nullable(str()),
     set: { anyOf: [{ $ref: '#/components/schemas/SetLog' }, { type: 'null' }], description: 'The set this call wrote, as stored. null when the call removed a log or wrote no set (complete, abandon).' },
-    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). null = nothing prescribed, or no set was written.' }),
+    rest_after_s: nullable({ type: 'integer', description: 'The rest the coach script prescribes after that set (0 = go straight on). In a superset, sets of the round right after it that are already answered (skipped, or done before) are passed, with their rest (1.17.0). null = nothing prescribed, or no set was written.' }),
     summary: sessionBase.summary,
     progress: { type: 'array', items: rowProgress, description: 'Per snapshot row: sets planned / logged and what the row amounts to so far.' },
     sets_left: { type: 'integer', description: 'Planned sets not logged yet (0 for a session that is not in progress).' },
@@ -797,7 +822,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
   })
 
   // 1.2.0 — plan queue writes, explore, favourites
-  const planItem = { type: 'object', additionalProperties: true, description: 'A plan item: { id, status: planned|done|skipped, source: program|athlete|coach, workout, program_day, scheduled_date, … }.' }
+  const planItem = { type: 'object', additionalProperties: true, description: 'A plan item: { id, status: planned|done|skipped, source: program|athlete|coach, workout, program_day, scheduled_date, session_id, … }. session_id is null while the session that did it is deleted (1.17.0).' }
   const plan = obj({
     mode: { type: 'string', enum: [...SCHEDULE_MODES] }, phase: str(), plan_version: { type: 'integer' },
     next: nullable(planItem), today: { type: 'array', items: planItem }, upcoming: { type: 'array', items: planItem },
@@ -807,7 +832,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     done_count: { type: 'integer' }, skipped_count: { type: 'integer' }, total_required: { type: 'integer' }, next_date: nullable({ type: 'string', format: 'date' }),
   })
   const planReorder = obj({ item_ids: { type: 'array', minItems: 1, maxItems: 500, items: uuid, description: 'Every PLANNED item id, in the new order.' }, plan_version: { type: 'integer', minimum: 1, description: 'The plan_version you read; 409 when the plan changed since.' } }, ['item_ids', 'plan_version'])
-  const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this planned item; omit to add last.' }) }, ['workout_id'])
+  const planAdd = obj({ workout_id: { ...uuid, description: 'A workout of your space.' }, after_item_id: nullable({ ...uuid, description: 'Insert after this item; omit to add last. A finished item with the same workout is put back as it was: with its label, note and is_optional (1.17.0).' }) }, ['workout_id'])
   const planSkip = obj({ reason: nullable(str(500)) })
   const planMove = obj({ scheduled_date: { type: 'string', format: 'date' } }, ['scheduled_date'])
   const exploreCreator = obj({
@@ -854,9 +879,11 @@ export function buildComponentSchemas(): Record<string, Schema> {
     source_program_id: nullable({ ...uuid, description: 'The public program this is your copy of; its rating is the one shown.' }),
     source_creator: nullable({ ...exploreCreator, description: 'Who made the program your copy came from (while it is live).' }),
   })
-  const followed = obj({ program_id: { ...uuid, description: 'YOUR copy of the program (in your space) — edit it like any program of yours.' }, assignment_id: { ...uuid, description: 'Your assignment on the copy — its plan is what Idag shows.' } }, ['program_id', 'assignment_id'])
+  const followed = obj({ program_id: { ...uuid, description: 'YOUR copy of the program (in your space) — edit it like any program of yours.' }, assignment_id: { ...uuid, description: 'Your assignment on the copy — its plan is what Idag shows.' }, paused_assignments: pausedAssignments }, ['program_id', 'assignment_id'])
   const favorite = obj({ workout_id: uuid, created_at: ts, workout: workoutSummary })
   const favoriteMark = obj({ workout_id: uuid, favorite: { type: 'boolean' } }, ['workout_id', 'favorite'])
+  const programFavorite = obj({ program_id: uuid, created_at: ts, own: { type: 'boolean', description: 'true = a program in your own space (read it with GET /programs/{id}); false = somebody else\'s public one (GET /explore/programs/{id}).' }, program: exploreProgramSummary })
+  const programFavoriteMark = obj({ program_id: uuid, favorite: { type: 'boolean' } }, ['program_id', 'favorite'])
 
   // 1.4.0 — the live session, abilities, onboarding
   const sessionStart = obj({
@@ -901,11 +928,12 @@ export function buildComponentSchemas(): Record<string, Schema> {
       from: obj({ weight_kg: { type: 'number' }, reps: { type: 'integer' }, session_id: uuid, date: ts }),
       alternatives: obj(Object.fromEntries(ONE_RM_FORMULAS.filter((f) => f !== SYSTEM_FORMULA).map((f) => [f, { type: 'number' }]))),
     })),
-    effective_one_rm_kg: { type: 'number', description: 'entered ?? estimated — the max percent_rm loads are turned into kilos with.' },
-    suggestion: nullable(obj({ one_rm_kg: { type: 'number' }, reason: { type: 'string', enum: ['logged_more'] } })),
+    effective_one_rm_kg: { type: 'number', description: 'entered ?? estimated: a number to show. Kilos are worked out from in_use_one_rm_kg.' },
+    in_use_one_rm_kg: nullable({ type: 'number', description: 'The max percent_rm loads become kilos with. null = none saved yet: those sets have no kilos until the person approves one.' }),
+    suggestion: nullable(obj({ one_rm_kg: { type: 'number' }, reason: { type: 'string', enum: ['logged_more', 'no_max_yet'] } })),
   })
   ;(abilityExercise.properties as Record<string, Schema>).estimated.description = `What the logs say: the best set of the last ${LEARN_WINDOW_DAYS} days through the system formula, with the other formulas for the same set. null without a usable logged set.`
-  ;(abilityExercise.properties as Record<string, Schema>).suggestion.description = 'Set when the logs point to a higher max than the entered one. The system never changes an entered value itself: tell the person, then PUT the value.'
+  ;(abilityExercise.properties as Record<string, Schema>).suggestion.description = 'Set when the logs point to a higher max than the entered one (logged_more), or when none is saved yet (no_max_yet). The system never changes or saves a max itself: tell the person, then PUT the value.'
   const zoneRow = obj({
     zone: { type: 'integer', minimum: 1, maximum: 5 }, level: { type: 'string', enum: [...ZONE_LEVELS] },
     bpm: nullable(range), watts: nullable(range), pace_s_per_km: nullable({ ...range, description: 'Seconds per km; min is the fastest end.' }), rpe: range,
@@ -1157,7 +1185,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     Load: load, SetTarget: setTarget, Prescription: prescription,
     Exercise: exercise, ExerciseInput: exerciseInput, ExercisePatch: exercisePatch,
     ExerciseTranslationInput: exerciseTranslation, ExerciseNames: exerciseNames, ExerciseCompact: exerciseCompact,
-    CoachStep: coachStep, CoachWarning: coachWarning, CoachScript: coachScript,
+    CoachStep: coachStep, CoachWarning: coachWarning, CoachPlay: coachPlay, CoachScript: coachScript,
     WorkoutRow: workoutRow, WorkoutRowInput: workoutRowInput, Workout: workout, WorkoutSummary: workoutSummary, WorkoutBlock: workoutBlock, BlockResult: blockResult,
     WorkoutInput: workoutInput, WorkoutMetaInput: workoutMetaInput, WorkoutRowsInput: workoutRowsInput,
     ProgramDay: day, ProgramDayInput: dayInput, Program: program, ProgramSummary: programSummary,
@@ -1170,7 +1198,7 @@ export function buildComponentSchemas(): Record<string, Schema> {
     Plan: plan, PlanReorder: planReorder, PlanAdd: planAdd, PlanSkip: planSkip, PlanMove: planMove,
     ExploreProgramSummary: exploreProgramSummary, ExploreProgram: exploreProgram, Followed: followed,
     ExploreCategory: exploreCategory, ProgramReviews: programReviews, ReviewInput: reviewInput, ReviewWritten: reviewWritten, ReviewRemoved: reviewRemoved, OwnProgramContent: ownProgramContent,
-    Favorite: favorite, FavoriteMark: favoriteMark,
+    Favorite: favorite, FavoriteMark: favoriteMark, ProgramFavorite: programFavorite, ProgramFavoriteMark: programFavoriteMark,
     Person: person, PersonResult: personResult, PersonProfile: personProfile, OwnProfile: ownProfile, OwnProfilePatch: ownProfilePatch,
     Follow: follow, FollowState: followState, FollowerState: followerState, Notification: notification, Notifications: notifications, UnreadCount: unreadCountSchema, MarkedRead: markedRead,
     Post: post, PostPage: postPage, FreePostInput: freePostInput, FreePostPatch: freePostPatch, FreePostPublish: freePostPublish, LikeState: likeState, Comment: comment, CommentInput: commentInput,
@@ -1243,7 +1271,7 @@ export function buildOpenApiDocument(baseUrl: string): Record<string, unknown> {
         'Exercises are ONE shared list for every account (org_id is always null): names are unique, everybody reads and uses them, only the account that added one may change it.',
         'Prescriptions are structured (sets/reps/load/tempo/rest/RPE) and validated by the same schema as the app.',
         'A program has exactly one schedule mode (sequence | weekly), locked once it has days or assignments.',
-        'Exactly one open (active|paused) assignment per athlete and program; "next workout" is computed by the server.',
+        'A person follows ONE program at a time: beginning or resuming one pauses the active one. A program has at most one open (active|paused) assignment per person; "next workout" is computed by the server.',
         'A completed session is immutable; corrections are new sessions, deletes are soft.',
         'A workout says the relative thing (zone, % of 1RM, % of FTP); the account holds the personal thing (abilities). The server resolves one into the other per person (coach.steps[].guide) and freezes it into a session when it starts.',
       ],

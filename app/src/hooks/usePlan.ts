@@ -90,9 +90,13 @@ function applyOrder(plan: Plan, itemIds: string[]): Plan {
   const required = plan.mode === 'weekly'
     ? ordered.filter((i) => !i.is_optional).sort((a, b) => (a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? ''))
     : ordered.filter((i) => !i.is_optional)
-  const next = required[0] ?? null
+  // weekly: a rest day that has passed never stands in front of a workout (server/assignment-plan/next.ts)
+  const day = localToday()
+  const next = (plan.mode === 'weekly'
+    ? required.find((i) => (i.scheduled_date ?? '') <= day && (i.workout || i.scheduled_date === day)) ?? required.find((i) => (i.scheduled_date ?? '') > day)
+    : undefined) ?? required[0] ?? null
   const today = plan.mode === 'weekly'
-    ? ordered.filter((i) => i.scheduled_date === localToday())
+    ? ordered.filter((i) => i.scheduled_date === day)
     : next ? [next] : []
   const optional = ordered.filter((i) => i.is_optional)
   return { ...plan, next, today, upcoming: required.filter((i) => i !== next), optional, optional_now: plan.mode === 'weekly' ? plan.optional_now : optional }

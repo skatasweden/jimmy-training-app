@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  COMPLETE_FIELDS, normalizeComplete, normalizeStart, normalizeVerdict, OUTCOMES, parseLimit, parsePosition, parseStatusFilter,
+  COMPLETE_FIELDS, normalizeComplete, normalizeStart, normalizeVerdict, OUTCOMES, parseLimit, parseOffset, parsePosition, parseStatusFilter,
   SESSION_LIMITS, SESSION_STATUSES, START_FIELDS, VERDICT_FIELDS,
 } from '../../server/session/validate'
 import { OBJECT_REGISTRY, pickAllowed } from '../../server/middleware/org-access'
@@ -90,6 +90,8 @@ describe('session validate', () => {
     expect(parseLimit('0')).toEqual({ ok: false, error: 'invalid_limit' })
     expect(parseLimit('101')).toEqual({ ok: false, error: 'invalid_limit' })
     expect(parseLimit('abc')).toEqual({ ok: false, error: 'invalid_limit' })
+    expect([undefined, '', '0', '200'].map((v) => parseOffset(v))).toEqual([0, 0, 0, 200].map((value) => ({ ok: true, value })))
+    for (const v of ['-1', '1.5', 'abc', '10000000']) expect(parseOffset(v)).toEqual({ ok: false, error: 'invalid_offset' })
     expect(parsePosition('0')).toBe(0)
     expect(parsePosition('12')).toBe(12)
     expect(parsePosition('-1')).toBeNull()

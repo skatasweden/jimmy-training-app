@@ -58,6 +58,8 @@ export async function addPlanItem(
 
     // weekly items need a date (shape guard): inherit the anchor's date, else today/next date, else the request day.
     const anchor = afterItemId ? items.find((i) => i.id === afterItemId) : null
+    // the workout of a finished item, right after it = that item put back: it keeps its label, note and optional
+    const again = anchor && anchor.status !== 'planned' && anchor.workout_id === workoutId ? anchor : null
     const newDate = isWeekly ? (anchor?.scheduled_date ?? date ?? new Date().toISOString().slice(0, 10)) : null
 
     const currentOrder = mergeOrder(items, items.filter((i) => i.status === 'planned').map((i) => i.id)) as string[]
@@ -65,7 +67,7 @@ export async function addPlanItem(
     const byId = new Map(items.map((i) => [i.id, i]))
     const payload = order.map((id, i) => {
       if (id === NEW_ID) {
-        return { position: i + 1, status: 'planned', program_day_id: null, workout_id: workoutId, scheduled_date: newDate, is_optional: false, label: null, notes: null, source }
+        return { position: i + 1, status: 'planned', program_day_id: null, workout_id: workoutId, scheduled_date: newDate, is_optional: again?.is_optional ?? false, label: again?.label ?? null, notes: again?.notes ?? null, source }
       }
       const it = byId.get(id) as FullRow
       return it.status === 'planned'

@@ -39,10 +39,12 @@ export interface ExerciseAbility {
   entered: { one_rm_kg: number; source: AbilitySource; basis: { weight_kg: number; reps: number; formula: OneRmFormula } | null; measured_on: string | null; note: string | null; updated_at: string } | null
   /** What the logs of the last 90 days say (Epley), the set it came from and the other formulas on that set. */
   estimated: { one_rm_kg: number; formula: 'epley'; from: { weight_kg: number; reps: number; session_id: string; date: string }; alternatives: Record<Exclude<OneRmFormula, 'epley'>, number> } | null
-  /** entered ?? estimated — the max a "% of 1RM" is taken of. */
+  /** entered ?? estimated — a number to show, not one in use. */
   effective_one_rm_kg: number
-  /** The logs point at more than the entered max. */
-  suggestion: { one_rm_kg: number; reason: 'logged_more' } | null
+  /** The max a "% of 1RM" is taken of: the entered one, null until the person has saved one. */
+  in_use_one_rm_kg: number | null
+  /** The logs point at more than the entered max, or at a first one. */
+  suggestion: { one_rm_kg: number; reason: 'logged_more' | 'no_max_yet' } | null
 }
 
 export interface ZoneRow {
@@ -128,7 +130,7 @@ export function useResetOwnZone(orgId: string) {
   return useAbilityWrite(orgId, (zone: number) => apiJson<Abilities>(`/api/abilities/${orgId}/zones/${zone}`, { method: 'DELETE' }))
 }
 
-/** Remove the entered max of one exercise (an estimate from the logs, if there is one, takes over). */
+/** Remove the entered max of one exercise (an estimate from the logs is only suggested, never used by itself). */
 export function useDeleteExerciseMax(orgId: string) {
   return useAbilityWrite(orgId, (exerciseId: string) => apiJson<Abilities>(`/api/abilities/${orgId}/exercises/${exerciseId}`, { method: 'DELETE' }))
 }

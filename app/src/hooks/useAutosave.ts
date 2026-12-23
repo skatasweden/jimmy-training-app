@@ -11,10 +11,13 @@ export interface AutosaveController<T> {
   /** Re-run a failed save (the chip's "Försök igen"). */
   retry: () => void
   /**
-   * Re-seed the dedupe fingerprint after adopting server state into the draft (e.g. new row ids
-   * landing in the keys) so the adoption itself never triggers a redundant write.
+   * Re-seed the dedupe fingerprint after adopting server state into the draft (new row ids, a
+   * version saved somewhere else) so the adoption itself never triggers a redundant write. Called
+   * from inside `save` it wins over the payload that was sent.
    */
   reseed: (payload: T) => void
+  /** Nothing here is unsaved, invalid or on its way: the draft may be replaced by what the server has. */
+  isClean: () => boolean
 }
 
 /** Combine two engines' statuses into the one the chip shows — worst state wins. */
@@ -71,20 +74,23 @@ export function useAutosave<T>(opts: {
       return Promise.resolve()
     }
     setStatus('saving')
+    // Clean from here: an edit made while the save runs marks the draft dirty again.
+    dirtyRef.current = false
+    const before = lastSavedRef.current
     const p = (async () => {
       try {
-        await saveRef.current(payload)
         lastSavedRef.current = fingerprint
+        await saveRef.current(payload)
         inFlightRef.current = null
         if (queuedRef.current) {
           queuedRef.current = false
           await run()
-        } else {
-          dirtyRef.current = false
-          setStatus('saved')
-        }
+        } else if (!dirtyRef.current) setStatus('saved')
+        // else: schedule() has already said "saving" or "invalid" about the newer draft
       } catch {
-        // The draft stays dirty so blur/unmount/retry try again; details are not surfaced (G8).
+        // The draft is dirty again so blur/unmount/retry try again; details are not surfaced (G8).
+        lastSavedRef.current = before
+        dirtyRef.current = true
         inFlightRef.current = null
         queuedRef.current = false
         setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error')
@@ -151,5 +157,6 @@ export function useAutosave<T>(opts: {
     flush,
     retry: () => { void flush() },
     reseed: (payload) => { lastSavedRef.current = JSON.stringify(payload) },
+    isClean: () => !dirtyRef.current && !inFlightRef.current && serializeRef.current() !== null,
   }
 }

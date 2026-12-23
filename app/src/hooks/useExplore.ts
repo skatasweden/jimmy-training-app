@@ -4,7 +4,7 @@ import { apiJson } from '@/lib/api-client'
 import { qk } from '@/lib/query-keys'
 import type { Prescription, WorkoutBlocks } from '@/hooks/useWorkouts'
 import type { ScheduleMode } from '@/hooks/usePrograms'
-import { localToday } from '@/hooks/useAssignments'
+import { localToday, type PausedAssignment } from '@/hooks/useAssignments'
 
 /** Mirrors server/explore/shared.ts — the allow-list DTOs of published content (spec 2026-08-28 §2.2–2.3). */
 export interface ExploreCreator {
@@ -92,16 +92,17 @@ export function useExploreProgram(programId: string | undefined) {
   })
 }
 
-export interface FollowResponse { org_id: string; program_id: string; assignment_id: string }
+export interface FollowResponse { org_id: string; program_id: string; assignment_id: string; paused_assignments?: PausedAssignment[] }
 
-/** Follow = deep copy into MY personal space + self-assign (spec §2.4). Invalidates the personal org's assignment tree + the org list (the space may have been created just now). */
+/** Follow = deep copy into MY personal space + self-assign (spec §2.4). Invalidates the personal org's assignment tree, its programs (the new copy is how a page knows that you follow the original) + the org list (the space may have been created just now). */
 export function useFollowProgram() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (programId: string) => apiJson<FollowResponse>(`/api/explore/programs/${programId}/follow?date=${localToday()}`, { method: 'POST' }),
     onSuccess: (r) => {
-      void qc.invalidateQueries({ queryKey: qk.assignmentsRoot(r.org_id) })
       void qc.invalidateQueries({ queryKey: qk.orgs() })
+      // pending until both are here, so that "Följ" turns into "Följer" and never stands there again in between
+      return Promise.all([qc.invalidateQueries({ queryKey: qk.assignmentsRoot(r.org_id) }), qc.invalidateQueries({ queryKey: qk.programs(r.org_id) })])
     },
   })
 }

@@ -24,6 +24,9 @@ interface Dto {
   assigned_by: string | null
   status: 'active' | 'paused' | 'completed' | 'cancelled'
   start_date: string
+  paused_at: string | null
+  paused_assignments?: Array<{ id: string; program_id: string; program_name: string }>
+  open_session_id?: string | null
   cursor_sequence_index: number
   plan_version: number
   notes: string | null
@@ -31,7 +34,7 @@ interface Dto {
   program: { id: string; name: string; schedule_mode: string; length_weeks: number | null; deleted: boolean } | null
   athlete: { user_id: string; display_name: string }
   schedule: ScheduleDto | null
-  plan: { phase: string; next: { id: string; workout: { id: string } | null } | null; upcoming: unknown[]; optional: unknown[]; done_count: number; total_required: number; plan_version: number } | null
+  plan: { phase: string; next: { id: string; workout: { id: string } | null; scheduled_date: string | null } | null; upcoming: unknown[]; optional: unknown[]; done_count: number; total_required: number; plan_version: number } | null
   days?: DayDto[]
 }
 
@@ -126,8 +129,11 @@ describe('assignments', () => {
     const o = (await other.json()) as Dto
     expect(o.schedule?.phase).toBe('ended') // empty program: 0/0 (D6)
     expect(o.schedule?.progress).toEqual({ done: 0, total: 0 })
-    // cleanup for later "mine" assertions: cancel it
+    // one program at a time: following it paused the first one, and says so
+    expect(o.paused_assignments).toEqual([{ id: alvaSeq, program_id: seqProgram, program_name: 'Grund' }])
+    // cleanup for later "mine" assertions: cancel it, go back to the first
     expect((await post(`/api/assignments/${orgId}/${o.id}/cancel`, owner.token)).status).toBe(200)
+    expect((await post(`/api/assignments/${orgId}/${alvaSeq}/resume`, alva.token)).status).toBe(200)
   })
 
   it('validation: bad body / program / athlete / start_date / notes → 400 with fixed identifiers', async () => {
@@ -251,6 +257,124 @@ describe('assignments', () => {
     a = (await (await post(`/api/assignments/${orgId}/${fresh.id}/cancel`, bo.token)).json()) as Dto
     expect(a.status).toBe('cancelled')
     expect(a.ended_at).not.toBeNull()
+  })
+
+  it('one program at a time: following or resuming pauses the active one, whose place is kept; both answers name it', async () => {
+    const mk = async (name: string) => ((await (await post(`/api/programs/${orgId}`, owner.token, { name, days: [{ workout_id: passA }, { workout_id: passB }] })).json()) as { id: string }).id
+    const [one, two] = [await mk('Första'), await mk('Andra')]
+    const self = async (program_id: string) => (await (await post(`/api/assignments/${orgId}/self`, coach.token, { program_id })).json()) as Dto
+    const read = async (id: string) => (await (await api('GET', `/api/assignments/${orgId}/${id}`, coach.token)).json()) as Dto
+    const a = await self(one)
+    expect(a.paused_assignments).toEqual([])
+    expect(a.paused_at).toBeNull()
+    expect((await post(`/api/assignments/${orgId}/${a.id}/plan/items/${a.plan!.next!.id}/done`, coach.token)).status).toBe(200)
+    const b = await self(two)
+    expect(b).toMatchObject({ status: 'active', paused_assignments: [{ id: a.id, program_id: one, program_name: 'Första' }] })
+    const waiting = await read(a.id)
+    expect(waiting.status).toBe('paused')
+    expect(waiting.paused_at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(waiting.paused_assignments).toBeUndefined() // only on the answer that paused it
+    // back to the first: the second waits, the first goes on where it was
+    const back = (await (await post(`/api/assignments/${orgId}/${a.id}/resume`, coach.token)).json()) as Dto
+    expect(back).toMatchObject({ status: 'active', paused_at: null, paused_assignments: [{ id: b.id, program_id: two, program_name: 'Andra' }], plan: { done_count: 1, next: { workout: { id: passB } } } })
+    expect((await read(b.id)).status).toBe('paused')
+    // nothing else was active: nothing was paused
+    expect((await post(`/api/assignments/${orgId}/${a.id}/pause`, coach.token)).status).toBe(200)
+    expect(((await (await post(`/api/assignments/${orgId}/${b.id}/resume`, coach.token)).json()) as Dto).paused_assignments).toEqual([])
+    // resuming what is active, or following what is paused, is refused as before
+    expect((await post(`/api/assignments/${orgId}/${b.id}/resume`, coach.token)).status).toBe(409)
+    const again = await post(`/api/assignments/${orgId}/self`, coach.token, { program_id: one })
+    expect(again.status).toBe(409)
+    expect(await again.json()).toEqual({ error: 'already_assigned' })
+    expect((await read(b.id)).status).toBe('active') // the refused follow paused nothing
+    for (const id of [a.id, b.id]) expect((await post(`/api/assignments/${orgId}/${id}/cancel`, coach.token)).status).toBe(200)
+  })
+
+  it('a weekly program paused when the week\'s sessions are done goes on in the week it is resumed: neither a rest day nor a bonus counts', async () => {
+    const id = async (r: Response) => ((await r.json()) as { id: string }).id
+    const program = await id(await post(`/api/programs/${orgId}`, coach.token, {
+      name: 'Klar vecka', schedule_mode: 'weekly', length_weeks: 2, days: [
+        { workout_id: passB, week_number: 1, weekday: 1 }, { workout_id: passB, week_number: 1, weekday: 6, is_optional: true }, { workout_id: null, label: 'Vila', week_number: 1, weekday: 7 },
+        { workout_id: passB, week_number: 2, weekday: 1 },
+      ],
+    }))
+    const a = (await (await post(`/api/assignments/${orgId}/self?date=2026-12-07`, coach.token, { program_id: program, start_date: '2026-12-07' })).json()) as Dto
+    expect((await post(`/api/assignments/${orgId}/${a.id}/plan/items/${a.plan!.next!.id}/done`, coach.token)).status).toBe(200)
+    const pausedFriday = async (resumed: string) => {
+      expect((await post(`/api/assignments/${orgId}/${a.id}/pause`, coach.token)).status).toBe(200)
+      expect((await admin.from('program_assignments').update({ paused_at: '2026-12-11T18:00:00Z' }).eq('id', a.id)).error).toBeNull()
+      return (await (await post(`/api/assignments/${orgId}/${a.id}/resume?date=${resumed}`, coach.token)).json()) as Dto & { plan: { next_date: string | null } }
+    }
+    expect(await pausedFriday('2026-12-14')).toMatchObject({ start_date: '2026-12-07', plan: { phase: 'active', next_date: '2026-12-14' } })
+    expect(await pausedFriday('2026-12-21')).toMatchObject({ start_date: '2026-12-14', plan: { phase: 'active', next_date: '2026-12-21' } })
+    expect((await post(`/api/assignments/${orgId}/${a.id}/cancel`, coach.token)).status).toBe(200)
+  })
+
+  it('a pause is a pause: resuming a weekly program moves what is left, moved days too, by the whole weeks away; what was late stays as late', async () => {
+    const start = async () => (await (await post(`/api/assignments/${orgId}/self?date=2026-12-07`, coach.token, { program_id: weeklyProgram, start_date: '2026-12-07' })).json()) as Dto
+    const dates = async (id: string) => ((await admin.from('assignment_plan_items').select('scheduled_date').eq('assignment_id', id).order('position')).data ?? []).map((i) => i.scheduled_date as string)
+    const a = await start()
+    expect(await dates(a.id)).toEqual(['2026-12-07', '2026-12-10', '2026-12-14'])
+    // Monday's workout is done, Thursday's was moved to Friday and missed; paused the Wednesday after
+    expect((await post(`/api/assignments/${orgId}/${a.id}/plan/items/${a.plan!.next!.id}/done`, coach.token)).status).toBe(200)
+    const thu = ((await (await api('GET', `/api/assignments/${orgId}/${a.id}?date=2026-12-10`, coach.token)).json()) as Dto).plan!.next!
+    expect((await post(`/api/assignments/${orgId}/${a.id}/plan/items/${thu.id}/move`, coach.token, { scheduled_date: '2026-12-11' })).status).toBe(200)
+    const pausedOn = async (at: string) => {
+      expect((await post(`/api/assignments/${orgId}/${a.id}/pause`, coach.token)).status).toBe(200)
+      expect((await admin.from('program_assignments').update({ paused_at: at }).eq('id', a.id)).error).toBeNull()
+    }
+    await pausedOn('2026-12-16T09:00:00Z')
+    // three weeks later: 3 × 7 days; the done one stays where it was
+    const back = (await (await post(`/api/assignments/${orgId}/${a.id}/resume?date=2027-01-04`, coach.token)).json()) as Dto
+    expect(back.start_date).toBe('2026-12-28')
+    expect(await dates(a.id)).toEqual(['2026-12-07', '2027-01-01', '2027-01-04'])
+    // the same week: nothing moves
+    await pausedOn('2027-01-04T09:00:00Z')
+    expect(((await (await post(`/api/assignments/${orgId}/${a.id}/resume?date=2027-01-10`, coach.token)).json()) as Dto).start_date).toBe('2026-12-28')
+    expect(await dates(a.id)).toEqual(['2026-12-07', '2027-01-01', '2027-01-04'])
+    // a new start date moves the plan by the weeks between the two Mondays
+    const moved = await api('PATCH', `/api/assignments/${orgId}/${a.id}`, coach.token, { start_date: '2027-01-06', notes: 'Senare' })
+    expect(moved.status).toBe(200)
+    expect((await moved.json()) as Dto).toMatchObject({ start_date: '2027-01-06', notes: 'Senare' })
+    expect(await dates(a.id)).toEqual(['2026-12-07', '2027-01-08', '2027-01-11'])
+    // a start date chosen while it is paused is the plan: the weeks of the pause before it do not move it again
+    const today = new Date()
+    const startedAgo = new Date(today.getTime() - 14 * 86_400_000).toISOString().slice(0, 10)
+    await pausedOn(new Date(today.getTime() - 50 * 86_400_000).toISOString())
+    expect((await api('PATCH', `/api/assignments/${orgId}/${a.id}`, coach.token, { start_date: startedAgo })).status).toBe(200)
+    const chosen = await dates(a.id)
+    expect(((await (await post(`/api/assignments/${orgId}/${a.id}/resume?date=${today.toISOString().slice(0, 10)}`, coach.token)).json()) as Dto).start_date).toBe(startedAgo)
+    expect(await dates(a.id)).toEqual(chosen)
+    expect((await post(`/api/assignments/${orgId}/${a.id}/cancel`, coach.token)).status).toBe(200)
+  })
+
+  it('a program never starts behind: without a start_date a weekly one whose Monday has passed starts next Monday; a sent date is kept', async () => {
+    const follow = async (query: string, body: object = {}) => {
+      const a = (await (await post(`/api/assignments/${orgId}/self${query}`, coach.token, { program_id: weeklyProgram, ...body })).json()) as Dto
+      expect((await post(`/api/assignments/${orgId}/${a.id}/cancel`, coach.token)).status).toBe(200)
+      return a
+    }
+    const friday = await follow('?date=2026-12-25')
+    expect(friday.start_date).toBe('2026-12-28')
+    expect(friday.plan).toMatchObject({ phase: 'upcoming', next: { scheduled_date: '2026-12-28' } })
+    expect((await follow('?date=2026-12-21')).start_date).toBe('2026-12-21') // a Monday: today
+    expect((await follow('?date=2026-12-25', { start_date: '2026-12-25' })).start_date).toBe('2026-12-25')
+    const seq = (await (await post(`/api/assignments/${orgId}/self?date=2026-12-25`, coach.token, { program_id: seqProgram })).json()) as Dto
+    expect(seq.start_date).toBe('2026-12-25')
+    expect((await post(`/api/assignments/${orgId}/${seq.id}/cancel`, coach.token)).status).toBe(200)
+  })
+
+  it('stopping a program (cancel / complete) says which of its sessions is still open; pausing does not', async () => {
+    const a = (await (await post(`/api/assignments/${orgId}/self`, coach.token, { program_id: seqProgram })).json()) as Dto
+    const s = ((await (await post(`/api/sessions/${orgId}`, coach.token, { assignment_id: a.id, plan_item_id: a.plan!.next!.id })).json()) as { id: string }).id
+    const paused = (await (await post(`/api/assignments/${orgId}/${a.id}/pause`, coach.token)).json()) as Dto
+    expect(paused.open_session_id).toBeUndefined()
+    expect((await (await post(`/api/assignments/${orgId}/${a.id}/cancel`, coach.token)).json()) as Dto).toMatchObject({ status: 'cancelled', open_session_id: s })
+    expect((await api('GET', `/api/sessions/${orgId}/${s}`, coach.token)).status).toBe(200) // left alone
+    // another program's answer does not name it
+    const b = (await (await post(`/api/assignments/${orgId}/self`, coach.token, { program_id: seqProgram })).json()) as Dto
+    expect((await (await post(`/api/assignments/${orgId}/${b.id}/complete`, coach.token)).json()) as Dto).toMatchObject({ status: 'completed', open_session_id: null })
+    expect((await post(`/api/sessions/${orgId}/${s}/abandon`, coach.token)).status).toBe(200)
   })
 
   it('PATCH: coach edits start_date + notes (allow-list; status/cursor ignored → no_valid_fields when alone); athlete 403', async () => {

@@ -49,7 +49,7 @@ export function createExploreRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/programs/:programId/follow', async (c) => {
     const r = await followProgram(supabase, c, c.get('userId'), c.req.param('programId'), c.req.query('date') ?? null)
     if (!r.ok) return c.json({ error: r.error }, r.status)
-    return c.json({ org_id: r.org_id, program_id: r.program_id, assignment_id: r.assignment_id }, 201)
+    return c.json({ org_id: r.org_id, program_id: r.program_id, assignment_id: r.assignment_id, paused_assignments: r.paused_assignments }, 201)
   })
 
   // Reviews of a public program (server/review/engine.ts holds the rules): the summary, your own

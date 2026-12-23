@@ -151,9 +151,8 @@ export async function readAbilities(supabase: SupabaseClient, orgId: string, use
 
 /**
  * The compact abilities the guides of these rows can use — and nothing else: the three conversion
- * metrics only when a row asks for them, the effective 1RM (entered, else estimated from the
- * logs) only of the exercises with a percent_rm load. A workout that asks for nothing costs no
- * query. null on a DB error.
+ * metrics only when a row asks for them, the approved 1RM only of the exercises with a percent_rm
+ * load. A workout that asks for nothing costs no query. null on a DB error.
  */
 export async function effectiveAbilities(supabase: SupabaseClient, orgId: string, userId: string, rows: GuideRow[]): Promise<EffectiveAbilities | null> {
   const needs = abilityNeeds(rows)
@@ -178,15 +177,19 @@ export async function effectiveAbilities(supabase: SupabaseClient, orgId: string
   if (needs.one_rm_exercise_ids.length > 0) {
     // Only an APPROVED max turns a percentage into kilos (the owner's list 2026-12-16 §5: an
     // ability never changes without the person's yes — the estimate from the logs is a question
-    // after the session, never a value in use). A "lighter start" answer lowers it for a while.
-    const entered = new Map(stored.filter((r) => r.metric === 'one_rm_kg' && r.exercise_id).map((r) => [r.exercise_id as string, Number(r.value)]))
+    // after the session, never a value in use). A "lighter start" answer lowers it for a while,
+    // until a max is saved after the answer: that is what the person stands by now.
     const lighter = await lighterStartExercises(supabase, orgId, userId)
     if (!lighter) return null
     const oneRm: NonNullable<EffectiveAbilities['one_rm_kg']> = {}
     for (const id of needs.one_rm_exercise_ids) {
-      const value = entered.get(id)
-      if (value === undefined) continue
-      oneRm[id] = { value: lighter.has(id) ? roundToPlate(value * LIGHTER_START_FACTOR) : value, source: 'entered' }
+      const max = stored.find((r) => r.metric === 'one_rm_kg' && r.exercise_id === id)
+      if (!max) continue
+      const value = Number(max.value)
+      const since = lighter.get(id)
+      oneRm[id] = since !== undefined && Date.parse(max.updated_at) <= Date.parse(since)
+        ? { value: roundToPlate(value * LIGHTER_START_FACTOR), source: 'entered', lighter_start: true }
+        : { value, source: 'entered' }
     }
     if (Object.keys(oneRm).length > 0) out.one_rm_kg = oneRm
   }

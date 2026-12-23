@@ -230,6 +230,12 @@ export function parseStatusFilter(raw: string | undefined): Validation<SessionSt
   return { ok: true, value: raw }
 }
 
+/** `?offset=` — rows to skip (default 0). */
+export function parseOffset(raw: string | undefined): Validation<number> {
+  if (raw === undefined || raw === '') return { ok: true, value: 0 }
+  return /^\d{1,6}$/.test(raw) ? { ok: true, value: Number(raw) } : { ok: false, error: 'invalid_offset' }
+}
+
 /** `?limit=` — 1..listLimitMax; missing → the default. */
 export function parseLimit(raw: string | undefined): Validation<number> {
   if (raw === undefined || raw === '') return { ok: true, value: SESSION_LIMITS.listLimitDefault }

@@ -3,7 +3,7 @@ import { api, createOrgAs, createTestUser, deleteOrg, deleteTestUser, type TestU
 
 const json = async <T>(r: Response) => (await r.json()) as T
 type Entry = { key: string; storage: string; sided: boolean; is_standard: boolean; texts: Record<string, { name: string; instructions: string }>; current: { value: number | null; left: number | null; right: number | null; measured_on: string | null; retest_due_on: string | null } | null; own: boolean }
-type Question = { kind: string; exercise: { id: string }; estimate_kg: number; current_kg: number | null; suggested_kg: number; options: string[]; streak: number }
+type Question = { kind: string; exercise: { id: string; name: string }; planned: { weight_kg: number } | null; estimate_kg: number; current_kg: number | null; suggested_kg: number; options: string[]; streak: number }
 type Abilities = { exercises: Array<{ exercise: { id: string }; entered: { one_rm_kg: number } | null; in_use_one_rm_kg: number | null; suggestion: { reason: string } | null }> }
 
 /**
@@ -143,6 +143,63 @@ describe('ability catalog, tests and the questions after a session', () => {
     const r = await json<{ advice: string | null }>(await api('POST', `/api/abilities/${orgId}/sessions/${sid}/questions/${squatId}`, user.token, { answer: 'pain' }))
     expect(r.advice).toBe('see_care')
     expect((await squat())?.in_use_one_rm_kg).toBe(115)
+  })
+
+  describe('compared with the right plan', () => {
+    const kg = (value: number, women?: number) => ({ reps: 5, load: { kind: 'kg', value }, ...(women ? { women: { kg: women } } : {}) })
+    const exercise = async (name: string, max: number | null) => {
+      const id = (await json<{ id: string }>(await api('POST', `/api/exercises/${orgId}`, user.token, { name: `${name} abq ${stamp}`, load_type: 'weight' }))).id
+      if (max !== null) expect((await api('PUT', `/api/abilities/${orgId}/exercises/${id}`, user.token, { one_rm_kg: max })).status).toBe(200)
+      return id
+    }
+    /** A session of one row: `kilos` logged × 5 in order; before set `swap.at` the exercise is swapped. */
+    const train = async (exerciseId: string, sets: unknown[], kilos: number[], swap?: { at: number; to: string }) => {
+      const w = await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, user.token, { name: 'Ett pass', rows: [{ exercise_id: exerciseId, prescription: { sets } }] }))
+      const s = await json<{ id: string }>(await api('POST', `/api/sessions/${orgId}`, user.token, { workout_id: w.id }))
+      for (const [i, weight_kg] of kilos.entries()) {
+        if (swap?.at === i + 1) expect((await api('PUT', `/api/sessions/${orgId}/${s.id}/rows/0/exercise`, user.token, { exercise_id: swap.to })).status).toBe(200)
+        expect((await api('PUT', `/api/sessions/${orgId}/${s.id}/rows/0/sets/${i + 1}`, user.token, { reps: 5, weight_kg })).status).toBe(200)
+      }
+      expect((await api('POST', `/api/sessions/${orgId}/${s.id}/complete`, user.token, {})).status).toBe(200)
+      return s.id
+    }
+
+    it('a pair: the women\'s number done as written is no question; clearly under it is compared with that number', async () => {
+      const clean = await exercise('Frivändning', 60)
+      const pair = [kg(60, 42.5), kg(60, 42.5)]
+      expect(await questions(await train(clean, pair, [42.5, 42.5]))).toEqual([])
+      expect(await questions(await train(clean, pair, [60, 60]))).toMatchObject([{ kind: 'over' }]) // 60 × 5 against a max of 60
+      expect(await questions(await train(clean, pair, [35, 35]))).toMatchObject([{ kind: 'under', planned: { weight_kg: 42.5 } }])
+    })
+
+    it('a swapped exercise is never compared with the plan of the one it replaced; a set done before the swap keeps its plan', async () => {
+      const [back, goblet, front] = [await exercise('Baksquat', 125), await exercise('Goblet', 40), await exercise('Frontsquat', null)]
+      expect(await questions(await train(back, [kg(100), kg(100)], [32, 32], { at: 1, to: goblet }))).toEqual([])
+      // set 1 in the back squat, clearly under its 100 kg; set 2 in the goblet squat
+      const mixed = await questions(await train(back, [kg(100), kg(100)], [80, 32], { at: 2, to: goblet }))
+      expect(mixed).toMatchObject([{ kind: 'under', exercise: { id: back }, planned: { weight_kg: 100 } }])
+      // a question about the swapped-in exercise has its name, and no plan
+      const [q] = await questions(await train(back, [kg(100)], [60], { at: 1, to: front }))
+      expect(q).toMatchObject({ kind: 'first_max', exercise: { id: front, name: `Frontsquat abq ${stamp}` }, planned: null })
+    })
+
+    it('"lighter start" lowers the kilos and says so — until a max is saved after it', async () => {
+      const press = await exercise('Militärpress', 110)
+      const sid = await train(press, [kg(100)], [80])
+      const [q] = await questions(sid)
+      expect(q).toMatchObject({ kind: 'under' })
+      expect(q!.options).toContain('lighter_start') // never trained before = a long break
+      const w = await json<{ id: string }>(await api('POST', `/api/workouts/${orgId}`, user.token, { name: 'Procent', rows: [{ exercise_id: press, prescription: { sets: [{ reps: 5, load: { kind: 'percent_rm', value: 80 } }] } }] }))
+      const guide = async () => (await json<{ coach: { steps: Array<{ guide: { kg: number; from: unknown } | null }> } }>(await api('GET', `/api/workouts/${orgId}/${w.id}`, user.token))).coach.steps[0]!.guide
+      expect(await guide()).toMatchObject({ kg: 87.5, from: { one_rm_kg: { value: 110, source: 'entered' } } })
+      expect((await api('POST', `/api/abilities/${orgId}/sessions/${sid}/questions/${press}`, user.token, { answer: 'lighter_start' })).status).toBe(200)
+      expect(await guide()).toMatchObject({ kg: 80, from: { one_rm_kg: { value: 100, source: 'entered', lighter_start: true } } }) // 110 × 0.9 = 99 → 100
+      // the same number saved again is a max the person stands by now: the lighter start is over
+      expect((await api('PUT', `/api/abilities/${orgId}/exercises/${press}`, user.token, { one_rm_kg: 110 })).status).toBe(200)
+      const after = await guide()
+      expect(after?.kg).toBe(87.5)
+      expect(after?.from).toEqual({ one_rm_kg: { value: 110, source: 'entered' } })
+    })
   })
 
   it('the check at the set: 900 kg is asked about once, and kept when confirmed', async () => {

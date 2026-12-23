@@ -3,8 +3,10 @@
  * Validation is pure (validate.ts, in the program's mode); this file adds the DB-backed binds
  * (G3 for body-carried ids) and calls the atomic RPC:
  *   1. the program's mode + length_weeks are read from the DB (never from the body)
- *   2. every non-null workout_id must be a LIVE workout of THIS org (one query, count must match)
- *   3. every day id sent must be a day of THIS program (unknown / foreign → 400 invalid_day_id)
+ *   2. every day id sent must be a day of THIS program (unknown / foreign → 400 invalid_day_id)
+ *   3. every workout_id that is new to its day must be a LIVE workout of THIS org (one query, count
+ *      must match). A day may keep the workout it already has although that was deleted since:
+ *      otherwise one deleted workout would lock every edit of the program
  * then `program_replace_days` deletes the missing, upserts by id, inserts the new — one transaction.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -29,15 +31,15 @@ export async function assertLiveOrgWorkouts(supabase: SupabaseClient, orgId: str
   return data.length === unique.length
 }
 
-/** True iff every id is a day of `programId`. Empty list is true. */
-async function assertDaysOfProgram(supabase: SupabaseClient, programId: string, dayIds: string[]): Promise<boolean> {
-  if (dayIds.length === 0) return true
-  const { data, error } = await supabase.from('program_days').select('id').in('id', dayIds).eq('program_id', programId)
+/** Day id → the workout it has now, for ids that must all be days of `programId`; null when one is not. */
+async function readDayWorkouts(supabase: SupabaseClient, programId: string, dayIds: string[]): Promise<Map<string, string | null> | null> {
+  if (dayIds.length === 0) return new Map()
+  const { data, error } = await supabase.from('program_days').select('id, workout_id').in('id', dayIds).eq('program_id', programId)
   if (error || !data) {
     if (error) console.error('[program] day bind failed', error.message)
-    return false
+    return null
   }
-  return data.length === dayIds.length
+  return data.length === dayIds.length ? new Map(data.map((d) => [d.id as string, d.workout_id as string | null])) : null
 }
 
 /** The live program's mode + length (the shape the days must take). null → not a live program of this org. */
@@ -77,8 +79,10 @@ export async function replaceProgramDays(
 
   const ids = days.flatMap((d) => (d.id ? [d.id] : []))
   if (!opts.allowIds && ids.length > 0) return { ok: false, status: 400, error: 'invalid_day_id' }
-  if (!(await assertLiveOrgWorkouts(supabase, orgId, days.flatMap((d) => (d.workout_id ? [d.workout_id] : []))))) return { ok: false, status: 400, error: 'invalid_workout' }
-  if (!(await assertDaysOfProgram(supabase, programId, ids))) return { ok: false, status: 400, error: 'invalid_day_id' }
+  const stored = await readDayWorkouts(supabase, programId, ids)
+  if (!stored) return { ok: false, status: 400, error: 'invalid_day_id' }
+  const newWorkouts = days.flatMap((d) => (d.workout_id && !(d.id && stored.get(d.id) === d.workout_id) ? [d.workout_id] : []))
+  if (!(await assertLiveOrgWorkouts(supabase, orgId, newWorkouts))) return { ok: false, status: 400, error: 'invalid_workout' }
 
   const { data, error } = await supabase.rpc('program_replace_days', { p_program_id: programId, p_org_id: orgId, p_days: days })
   if (error) {

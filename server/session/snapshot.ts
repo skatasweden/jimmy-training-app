@@ -8,7 +8,7 @@
  * later never changes what a started session asked for.
  * Pure — no DB.
  */
-import type { EffectiveAbilities } from '../ability/metrics.js'
+import type { EffectiveAbilities, OneRmInUse } from '../ability/metrics.js'
 import type { ProgramDayDto } from '../program/shared.js'
 import type { ScheduleMode } from '../program/validate.js'
 import type { Translations } from '../lib/translations.js'
@@ -32,8 +32,12 @@ export interface SnapshotRow {
   swapped_from?: { id: string; name: string; load_type: string; movement_pattern: string } | null
 }
 
-/** One swapped exercise as `workout_sessions.row_swaps` keeps it (per snapshot row position). */
-export interface SwappedExercise { id: string; name: string; load_type: string; movement_pattern: string }
+/**
+ * One swapped exercise as `workout_sessions.row_swaps` keeps it (per snapshot row position).
+ * `one_rm_kg` = the person's max in it when they swapped, when the row's % loads need one: the
+ * abilities frozen at start only know the planned exercises.
+ */
+export interface SwappedExercise { id: string; name: string; load_type: string; movement_pattern: string; one_rm_kg?: OneRmInUse }
 
 export interface Snapshot {
   /** `translations`: the name/description in other languages (absent in a session started before 2026-12-23). */
@@ -110,25 +114,45 @@ export function readSwaps(raw: unknown): Map<number, SwappedExercise> {
     const position = Number(k)
     const e = v as Partial<SwappedExercise> | null
     if (!Number.isInteger(position) || !e || typeof e.id !== 'string') continue
-    out.set(position, { id: e.id, name: typeof e.name === 'string' ? e.name : '', load_type: typeof e.load_type === 'string' ? e.load_type : 'weight', movement_pattern: typeof e.movement_pattern === 'string' ? e.movement_pattern : 'other' })
+    out.set(position, {
+      id: e.id, name: typeof e.name === 'string' ? e.name : '', load_type: typeof e.load_type === 'string' ? e.load_type : 'weight', movement_pattern: typeof e.movement_pattern === 'string' ? e.movement_pattern : 'other',
+      ...(typeof e.one_rm_kg?.value === 'number' ? { one_rm_kg: e.one_rm_kg } : {}),
+    })
   }
   return out
 }
 
+/** A prescription done in another exercise: its kilos were meant for the planned one, so every kg load is free. */
+export function withoutKilos(p: Prescription): Prescription {
+  if (!Array.isArray(p?.sets)) return p
+  return {
+    ...p,
+    sets: p.sets.map((s) => {
+      const { women, ...set } = s
+      const { kg: _kg, ...pair } = women ?? {}
+      return { ...set, ...(Object.keys(pair).length > 0 ? { women: pair } : {}), load: s.load?.kind === 'kg' ? { kind: 'free' } : s.load }
+    }),
+  }
+}
+
 /**
  * The session as the person is doing it: the snapshot rows with the exercises swapped during the
- * session (the plan's exercise kept as `swapped_from`). Pure. The logs written for a swapped row
- * carry the new exercise's id.
+ * session (the plan's exercise kept as `swapped_from`, its kilos gone) and the person's max in them
+ * beside the frozen ones. Pure. The logs written for a swapped row carry the new exercise's id.
  */
 export function applySwaps(snapshot: Snapshot, rawSwaps: unknown): Snapshot {
   const swaps = readSwaps(rawSwaps)
   if (swaps.size === 0) return snapshot
+  const maxes = Object.fromEntries([...swaps.values()].flatMap((e) => (e.one_rm_kg ? [[e.id, e.one_rm_kg]] : [])))
   return {
     ...snapshot,
     rows: snapshot.rows.map((r) => {
       const to = swaps.get(r.position)
-      return to ? { ...r, exercise_id: to.id, exercise: { ...to }, swapped_from: r.exercise } : r
+      if (!to) return r
+      const { one_rm_kg: _max, ...exercise } = to
+      return { ...r, exercise_id: to.id, exercise, swapped_from: r.exercise, prescription: withoutKilos(r.prescription) }
     }),
+    abilities: Object.keys(maxes).length > 0 ? { ...snapshot.abilities, one_rm_kg: { ...maxes, ...snapshot.abilities?.one_rm_kg } } : snapshot.abilities,
   }
 }
 

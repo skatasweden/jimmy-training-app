@@ -11,7 +11,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
 })
 
 import { qk } from '@/lib/query-keys'
-import { useAbandonSession, useAddSessionMedia, useCompleteSession, useCorrectSession, useEndSession, useRemoveSessionMedia, useUpdatePost } from './useSessions'
+import { useAddSessionMedia, useCompleteSession, useCorrectSession, useEndSession, useRemoveSessionMedia, useUpdatePost } from './useSessions'
 import { useUpdateProfile } from './useProfile'
 
 /**
@@ -41,7 +41,6 @@ describe('your own writes reach the feed and the profiles', () => {
   /** Each write as the page uses it: the hook, and what the page sends. */
   const writes: Array<[string, () => { mutateAsync: (v: never) => Promise<unknown> }, unknown]> = [
     ['finishing a session (its post is shared)', () => useCompleteSession('o1', 's1'), {}],
-    ['pausing a session', () => useAbandonSession('o1'), 's1'],
     ['ending a session from the switch dialog', () => useEndSession('o1'), { sessionId: 's1', how: 'finish' }],
     ['correcting a session (its post shows the corrected numbers)', () => useCorrectSession('o1'), 's1'],
     ['adding a photo to a session', () => useAddSessionMedia('o1', 's1'), { kind: 'image', file: new Blob(['x']) }],

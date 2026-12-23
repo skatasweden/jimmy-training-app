@@ -131,6 +131,7 @@ export function SequenceDaysBuilder({
             {workoutHref && open.workout && !open.workout.deleted ? (
               <Link to={workoutHref(open.workout.id)} state={linkState} className="inline-flex min-h-[44px] items-center text-[0.9rem] font-medium text-accent underline underline-offset-4">{t('build:days.openWorkout')}</Link>
             ) : null}
+            {open.workout?.deleted ? <p className="text-[0.95rem] leading-[1.6] text-muted">{t('programs:days.deletedWorkout')}</p> : null}
             <DayFields draft={open} onChange={(nd) => patch(open.key, nd)} error={errors[open.key]} />
             <div className="flex gap-2">
               <button type="button" className={`${QUIET_SMALL} flex-1`} disabled={openIndex <= 0} onClick={() => move(open.key, -1)}>↑ {t('programs:days.moveUp')}</button>

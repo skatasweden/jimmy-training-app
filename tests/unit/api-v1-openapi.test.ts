@@ -64,7 +64,23 @@ describe('api-v1 OpenAPI ↔ V1_ROUTES ↔ mounted routes parity', () => {
     expect(metric['x-finsksisu'].scope).toBe('sessions:write')
     expect((doc.paths['/abilities'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
     expect((doc.paths['/onboarding'].get as Op)['x-finsksisu'].scope).toBe('sessions:read')
-    expect(V1_VERSION).toBe('1.16.0')
+    expect(V1_VERSION).toBe('1.17.0')
+  })
+
+  it('1.17.0: starting over and the favourite programs sit on their neighbours\' scopes; plays, pauses and open sessions are described', () => {
+    type Op = { 'x-finsksisu': { scope: string } }
+    expect((doc.paths['/sessions/{id}/restart'].post as Op)['x-finsksisu'].scope).toBe('sessions:write')
+    expect((doc.paths['/favorites/programs'].get as Op)['x-finsksisu'].scope).toBe('workouts:read')
+    expect((doc.paths['/favorites/programs/{id}'].put as Op)['x-finsksisu'].scope).toBe('workouts:write')
+    expect((doc.paths['/favorites/programs/{id}'].delete as Op)['x-finsksisu'].scope).toBe('workouts:write')
+    const props = (name: string) => Object.keys((doc.components.schemas[name] as { properties: object }).properties)
+    expect(props('CoachScript')).toContain('plays')
+    expect(props('Assignment')).toEqual(expect.arrayContaining(['paused_at', 'paused_assignments', 'open_session_id']))
+    expect(props('Followed')).toEqual(['program_id', 'assignment_id', 'paused_assignments'])
+    expect(props('ProgramFavorite')).toEqual(['program_id', 'created_at', 'own', 'program'])
+    const exercises = (doc.components.schemas.Abilities as { properties: { exercises: { items: { properties: Record<string, { properties?: Record<string, { enum?: string[] }> }> } } } }).properties.exercises.items.properties
+    expect(exercises.in_use_one_rm_kg).toBeDefined()
+    expect(exercises.suggestion!.properties!.reason!.enum).toEqual(['logged_more', 'no_max_yet'])
   })
 
   it('a nullable enum allows null: an answer with `guide.level: null` or `progress[].outcome: null` passes its own schema', () => {

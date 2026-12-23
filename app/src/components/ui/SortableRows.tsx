@@ -7,7 +7,7 @@ import { CSS } from '@dnd-kit/utilities'
  * THE drag-to-reorder primitive (DESIGN_SYSTEM.md): hairline rows with a ⋮⋮ handle that works
  * with a thumb (TouchSensor), a mouse (PointerSensor) and the keyboard (KeyboardSensor via the
  * handle); the ↑/↓ buttons stay as the explicit keyboard/test path. The parent owns the order —
- * onReorder(next) fires on drop and on ↑/↓. Never a second DnD implementation anywhere.
+ * onReorder(next, moved) fires on drop and on ↑/↓, `moved` = the row that was moved. Never a second DnD implementation anywhere.
  */
 export interface SortableRowsLabels {
   drag: string
@@ -27,7 +27,7 @@ export function SortableRows({
   /** `soft` (the builders on the phone, 2026-12-17): the rows inside one white card, no ↑/↓ — the row's own sheet moves it; the handle drags. */
   tone?: 'line' | 'soft'
   ids: string[]
-  onReorder: (next: string[]) => void
+  onReorder: (next: string[], moved: string) => void
   renderItem: (id: string, index: number) => ReactNode
   labels: SortableRowsLabels
   testId?: string
@@ -44,12 +44,12 @@ export function SortableRows({
     const from = ids.indexOf(String(active.id))
     const to = ids.indexOf(String(over.id))
     if (from < 0 || to < 0) return
-    onReorder(arrayMove(ids, from, to))
+    onReorder(arrayMove(ids, from, to), ids[from])
   }
   function move(index: number, dir: -1 | 1) {
     const to = index + dir
     if (to < 0 || to >= ids.length) return
-    onReorder(arrayMove(ids, index, to))
+    onReorder(arrayMove(ids, index, to), ids[index])
   }
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>

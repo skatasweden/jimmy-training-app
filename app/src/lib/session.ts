@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { ActualSetInput, Outcome, SessionListItem, SetLog } from '@/hooks/useSessions'
+import type { ActualSetInput, Outcome, SessionListItem } from '@/hooks/useSessions'
 import type { SetTarget } from '@/hooks/useWorkouts'
 import type { ContentNames } from '@/hooks/useContentName'
 
@@ -50,21 +50,6 @@ export function prefillFromPrescribed(s: SetTarget | null | undefined): ActualSe
   if (s.rir !== undefined) out.rir = s.rir
   else if (s.load?.kind === 'rir' && s.load.value !== undefined) out.rir = s.load.value
   return out
-}
-
-/** One line for a performed set: "8 × 82,5 kg · RPE 9" — only what was logged. */
-export function actualsLabel(l: Pick<SetLog, 'reps' | 'weight_kg' | 'time_s' | 'distance_m' | 'calories' | 'rpe' | 'rir'>, t: TFunction): string {
-  const parts: string[] = []
-  const main: string[] = []
-  if (l.reps !== null) main.push(String(l.reps))
-  if (l.time_s !== null) main.push(t('workouts:summary.seconds', { n: l.time_s }))
-  if (l.distance_m !== null) main.push(t('workouts:summary.meters', { n: l.distance_m }))
-  if (l.calories) main.push(t('workouts:summary.calories', { n: l.calories }))
-  if (l.weight_kg !== null) main.push(`${l.weight_kg} kg`)
-  if (main.length > 0) parts.push(main.join(' × '))
-  if (l.rpe !== null) parts.push(`RPE ${l.rpe}`)
-  if (l.rir !== null) parts.push(`RIR ${l.rir}`)
-  return parts.join(' · ')
 }
 
 /** Parses a decimal typed with comma or dot; empty/NaN → null. */

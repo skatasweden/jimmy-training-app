@@ -122,6 +122,18 @@
     "completed": "Completed",
     "paused": "Paused"
   },
+  "stop": {
+    "discard": "Throw it away and stop",
+    "media": "If you throw it away, its images and videos are removed.",
+    "save": "Save the workout and stop",
+    "session": "You have a workout in progress in this program. Save it or throw it away?",
+    "unfollow": "You lose your place in the program. If you follow it again, you start from the beginning. Want to come back to it? Pause it instead."
+  },
+  "switch": {
+    "question": "You already follow {{name}}. It will be paused, and you can resume it whenever you like.",
+    "title": "Switch program?",
+    "yes": "Switch program"
+  },
   "today": {
     "aboutMinutes": "about {{n}} min",
     "browse": "Find programs",
@@ -131,7 +143,6 @@
     "more_one": "+ {{count}} more exercise",
     "more_other": "+ {{count}} more exercises",
     "noPlan": "The program has no workouts yet.",
-    "paused": "Paused — resume when you are ready.",
     "restDay": "Rest day",
     "sets_one": "{{count}} set",
     "sets_other": "{{count}} sets",

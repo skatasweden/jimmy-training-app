@@ -73,7 +73,7 @@ describe('assignment_plan_items — DB protection', () => {
     ).json()) as { id: string }).id
     const weeklyAsgRow = await admin
       .from('program_assignments')
-      .insert({ org_id: orgId, program_id: weeklyProg, athlete_user_id: alva.id, assigned_by: owner.id, start_date: '2026-08-24' })
+      .insert({ org_id: orgId, program_id: weeklyProg, athlete_user_id: alva.id, assigned_by: owner.id, start_date: '2026-08-24', status: 'paused' }) // one ACTIVE program per person
       .select('id')
       .single()
     if (weeklyAsgRow.error) throw new Error(`seed weekly program_assignments: ${weeklyAsgRow.error.message}`)

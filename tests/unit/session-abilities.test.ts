@@ -29,7 +29,7 @@ describe('sessions and abilities', () => {
   it('the session script follows the logged top set for percent_top_set', () => {
     const snapshot = readSnapshot({ rows: [snapRow([{ reps: 3, load: { kind: 'rpe', value: 8 } }, { reps: 8, load: { kind: 'percent_top_set', value: 90 } }])], abilities: {} })
     expect(sessionCoachScript(snapshot, []).steps[1].guide).toBeNull()
-    const lifted = sessionCoachScript(snapshot, [{ position: 0, set_number: 1, outcome: 'done', weight_kg: 100 }])
+    const lifted = sessionCoachScript(snapshot, [{ position: 0, exercise_id: SQUAT, set_number: 1, outcome: 'done', weight_kg: 100 }])
     expect(lifted.steps[1].guide).toMatchObject({ kg: 90, from: { top_set_kg: { value: 100, source: 'logged' } } })
   })
 

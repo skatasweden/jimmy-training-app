@@ -21,7 +21,7 @@ describe('prescription schema', () => {
       { kind: 'zone', value: 2 }, { kind: 'zone', value: 4 }, { kind: 'zone', value: 5 }, { kind: 'zone', value: 3 }, { kind: 'zone', value: 1 }, { kind: 'zone', value: 5 },
     ])
     for (const load of [{ kind: 'zone' }, { kind: 'zone', value: 0 }, { kind: 'zone', value: 6 }, { kind: 'zone', value: 2.5 }, { kind: 'zone', level: 'eazy' }, { kind: 'zone', level: 2 }, { kind: 'zone', value: 2, level: 'hard' }]) {
-      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toEqual({ ok: false, error: 'invalid_load' })
+      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toMatchObject({ ok: false, error: 'invalid_load' })
     }
   })
 
@@ -36,7 +36,7 @@ describe('prescription schema', () => {
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.value.sets.map((s) => s.load)).toEqual([{ kind: 'watts', value: 210 }, { kind: 'percent_ftp', value: 105 }, { kind: 'watts', value: 2000 }, { kind: 'percent_ftp', value: 300 }, { kind: 'watts' }])
     for (const load of [{ kind: 'watts', value: 0 }, { kind: 'watts', value: 2001 }, { kind: 'percent_ftp', value: 0 }, { kind: 'percent_ftp', value: 301 }, { kind: 'watts', value: '200' }]) {
-      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toEqual({ ok: false, error: 'invalid_load' })
+      expect(normalizePrescription({ sets: [{ time_s: 60, load }] }), JSON.stringify(load)).toMatchObject({ ok: false, error: 'invalid_load' })
     }
   })
 
@@ -49,11 +49,11 @@ describe('prescription schema', () => {
   })
 
   it('exactly one target per set: reps | reps_range | time_s | distance_m', () => {
-    expect(normalizePrescription({ sets: [{ load: { kind: 'kg' } }] })).toEqual({ ok: false, error: 'invalid_set_target' })
-    expect(normalizePrescription({ sets: [{ reps: 5, time_s: 30, load: { kind: 'kg' } }] })).toEqual({ ok: false, error: 'invalid_set_target' })
-    expect(normalizePrescription({ sets: [{ reps_range: { min: 8, max: 6 }, load: { kind: 'kg' } }] })).toEqual({ ok: false, error: 'invalid_set_target' })
-    expect(normalizePrescription({ sets: [{ reps: '5', load: { kind: 'kg' } }] })).toEqual({ ok: false, error: 'invalid_set_target' })
-    expect(normalizePrescription({ sets: [{ reps: 0, load: { kind: 'kg' } }] })).toEqual({ ok: false, error: 'invalid_set_target' })
+    expect(normalizePrescription({ sets: [{ load: { kind: 'kg' } }] })).toMatchObject({ ok: false, error: 'invalid_set_target' })
+    expect(normalizePrescription({ sets: [{ reps: 5, time_s: 30, load: { kind: 'kg' } }] })).toMatchObject({ ok: false, error: 'invalid_set_target' })
+    expect(normalizePrescription({ sets: [{ reps_range: { min: 8, max: 6 }, load: { kind: 'kg' } }] })).toMatchObject({ ok: false, error: 'invalid_set_target' })
+    expect(normalizePrescription({ sets: [{ reps: '5', load: { kind: 'kg' } }] })).toMatchObject({ ok: false, error: 'invalid_set_target' })
+    expect(normalizePrescription({ sets: [{ reps: 0, load: { kind: 'kg' } }] })).toMatchObject({ ok: false, error: 'invalid_set_target' })
     const ok = normalizePrescription({ sets: [
       { reps_range: { min: 6, max: 8 }, load: { kind: 'rir', value: 2 } },
       { time_s: 30, load: { kind: 'percent_max_hr', value: 90 } },
@@ -85,34 +85,50 @@ describe('prescription schema', () => {
       expect(r.value.sets[4].load).toEqual({ kind: 'free' })
       expect(r.value.sets[5].load).toEqual({ kind: 'percent_top_set', value: 75 })
     }
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'nope' } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'kg', value: -1 } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'kg', value: PRESCRIPTION_LIMITS.kgMax + 1 } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'percent_rm', value: 80, rm_reps: 0 } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'rpe', value: 8.3 } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'free', text: 'x'.repeat(81) } }] })).toEqual({ ok: false, error: 'invalid_load' })
-    expect(normalizePrescription({ sets: [{ reps: 2, load: 'kg' }] })).toEqual({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'nope' } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'kg', value: -1 } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'kg', value: PRESCRIPTION_LIMITS.kgMax + 1 } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'percent_rm', value: 80, rm_reps: 0 } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'rpe', value: 8.3 } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: { kind: 'free', text: 'x'.repeat(81) } }] })).toMatchObject({ ok: false, error: 'invalid_load' })
+    expect(normalizePrescription({ sets: [{ reps: 2, load: 'kg' }] })).toMatchObject({ ok: false, error: 'invalid_load' })
   })
 
   it('RPE in halves, RIR integers, rest within cap — per set and per prescription', () => {
     const ok = normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg', value: 60 }, rpe: 8.5, rir: 1, rest_s: 0 }], rest_s: 1800 })
     expect(ok.ok).toBe(true)
-    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rpe: 8.25 }] })).toEqual({ ok: false, error: 'invalid_rpe' })
-    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rpe: 11 }] })).toEqual({ ok: false, error: 'invalid_rpe' })
-    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rir: 1.5 }] })).toEqual({ ok: false, error: 'invalid_rir' })
-    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rest_s: 1801 }] })).toEqual({ ok: false, error: 'invalid_rest' })
-    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' } }], rest_s: -1 })).toEqual({ ok: false, error: 'invalid_rest' })
+    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rpe: 8.25 }] })).toMatchObject({ ok: false, error: 'invalid_rpe' })
+    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rpe: 11 }] })).toMatchObject({ ok: false, error: 'invalid_rpe' })
+    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rir: 1.5 }] })).toMatchObject({ ok: false, error: 'invalid_rir' })
+    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' }, rest_s: 1801 }] })).toMatchObject({ ok: false, error: 'invalid_rest' })
+    expect(normalizePrescription({ sets: [{ reps: 6, load: { kind: 'kg' } }], rest_s: -1 })).toMatchObject({ ok: false, error: 'invalid_rest' })
   })
 
   it('sets: required, 1..50; tempo regex; notes cap', () => {
-    expect(normalizePrescription(null)).toEqual({ ok: false, error: 'invalid_sets' })
-    expect(normalizePrescription({})).toEqual({ ok: false, error: 'invalid_sets' })
-    expect(normalizePrescription({ sets: [] })).toEqual({ ok: false, error: 'invalid_sets' })
-    expect(normalizePrescription({ sets: Array.from({ length: 51 }, () => ({ reps: 1, load: { kind: 'kg' } })) })).toEqual({ ok: false, error: 'invalid_sets' })
-    expect(normalizePrescription({ sets: [{ reps: 1, load: { kind: 'kg' } }], tempo: '3 sec down' })).toEqual({ ok: false, error: 'invalid_tempo' })
+    expect(normalizePrescription(null)).toMatchObject({ ok: false, error: 'invalid_sets' })
+    expect(normalizePrescription({})).toMatchObject({ ok: false, error: 'invalid_sets' })
+    expect(normalizePrescription({ sets: [] })).toMatchObject({ ok: false, error: 'invalid_sets' })
+    expect(normalizePrescription({ sets: Array.from({ length: 51 }, () => ({ reps: 1, load: { kind: 'kg' } })) })).toMatchObject({ ok: false, error: 'invalid_sets' })
+    expect(normalizePrescription({ sets: [{ reps: 1, load: { kind: 'kg' } }], tempo: '3 sec down' })).toMatchObject({ ok: false, error: 'invalid_tempo' })
     expect(normalizePrescription({ sets: [{ reps: 1, load: { kind: 'kg' } }], tempo: '' }).ok).toBe(true)
-    expect(normalizePrescription({ sets: [{ reps: 1, load: { kind: 'kg' } }], notes: 'x'.repeat(1001) })).toEqual({ ok: false, error: 'invalid_notes' })
+    expect(normalizePrescription({ sets: [{ reps: 1, load: { kind: 'kg' } }], notes: 'x'.repeat(1001) })).toMatchObject({ ok: false, error: 'invalid_notes' })
     const fifty = normalizePrescription({ sets: Array.from({ length: 50 }, () => ({ reps: 1, load: { kind: 'kg' } })) })
     expect(fifty.ok).toBe(true)
+  })
+
+  it('a refusal says where it is and what belongs there', () => {
+    const at = (p: unknown) => {
+      const r = normalizePrescription(p)
+      return r.ok ? 'ok' : r.message
+    }
+    const ok = { reps: 5, load: { kind: 'kg', value: 80 } }
+    expect(at({ sets: [ok, { reps: '5' }] })).toBe('sets[1].reps: a whole number, 1–999.')
+    expect(at({ sets: [{ reps: 5, time_s: 30 }] })).toBe('sets[0]: exactly one of reps, reps_range, time_s, distance_m or calories (this set has reps and time_s).')
+    expect(at({ sets: [ok, ok, { load: { kind: 'kg' } }] })).toBe('sets[2]: exactly one of reps, reps_range, time_s, distance_m or calories (this set has none).')
+    expect(at({ sets: [ok, { reps: 5, load: { kind: 'kg', value: '80' } }] })).toBe('sets[1].load.value: 0–1000 for kg.')
+    expect(at({ sets: [{ reps: 5, load: { kind: 'lbs' } }] })).toContain('sets[0].load.kind: one of kg, percent_rm,')
+    expect(at({ sets: [{ ...ok, rest_s: 1801 }] })).toBe('sets[0].rest_s: whole seconds, 0–1800.')
+    expect(at({ sets: [ok], rest_s: '60' })).toBe('rest_s: whole seconds, 0–1800.')
+    expect(at({ sets: [] })).toBe('sets: a list of 1–50 sets.')
   })
 })

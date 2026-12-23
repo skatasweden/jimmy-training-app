@@ -42,6 +42,21 @@ describe('compact session view', () => {
     expect([all.next, all.sets_left, all.rest_after_s]).toEqual([null, 0, null]) // the last step has no rest
   })
 
+  it('a superset whose last exercise was skipped still rests after the round; the rest stops at the first set not answered', () => {
+    const superset = (sets: number[], logs: Array<[number, number, string?]>, written: [number, number]) => {
+      const rows = [snapRow(0, 'front', Array.from({ length: sets[0] }, () => kg(3, 80)), 0), snapRow(1, 'back', Array.from({ length: sets[1] }, () => kg(3, 100)), 60)].map((r) => ({ ...r, superset_group: 'A' }))
+      const r = { ...record('in_progress'), prescription_snapshot: { workout: { id: 'w', name: 'W' }, rows, day: null, program: null } }
+      const c = toCompactSession(toSessionDto(r, { displayName: 'A', logs: logs.map(([p, n, outcome = 'done']) => ({ ...log(p, n), outcome: outcome as SetLogRecord['outcome'] })) }), { position: written[0], setNumber: written[1] })
+      return [c.rest_after_s, c.next ? `${c.next.position}:${c.next.set_number}` : null]
+    }
+    const skipped: Array<[number, number, string]> = [[1, 2, 'skipped'], [1, 3, 'skipped'], [1, 4, 'skipped']]
+    expect(superset([4, 4], [[0, 1], [1, 1], [0, 2]], [0, 2])).toEqual([0, '1:2']) // straight on to the back squat
+    expect(superset([4, 4], [[0, 1], [1, 1], [0, 2], ...skipped], [0, 2])).toEqual([60, '0:3'])
+    expect(superset([4, 4], [[0, 1], [1, 1], [0, 2], [0, 3], ...skipped], [0, 3])).toEqual([60, '0:4'])
+    expect(superset([4, 4], [[0, 1], [1, 1], [0, 2], [0, 3], [0, 4], ...skipped], [0, 4])).toEqual([null, null]) // the workout is over
+    expect(superset([4, 4], [[0, 1], [1, 1]], [1, 1])).toEqual([60, '0:2'])
+  })
+
   it('a removed log, an extra set and a finished session', () => {
     // un-logged: no set to show, the next one is the first open step
     const removed = toCompactSession(session('in_progress', [log(0, 2)]))

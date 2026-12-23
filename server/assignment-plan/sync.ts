@@ -3,7 +3,8 @@
  * assignment's queue follows — for items not yet done/skipped. Decisions are pure TS
  * (computeSyncTarget); plan_apply_items applies each assignment atomically under its
  * plan_version. "Gjort är gjort": finished items are NEVER touched; athlete/coach-added items are
- * never touched; athlete reordering and weekly date-moves survive.
+ * never touched; athlete reordering and weekly date-moves survive. An edit never ends the program
+ * for a follower (`p_autocomplete: false`): only training or skipping the last workout does.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { dateOfCell } from '../program-schedule/next.js'
@@ -171,6 +172,7 @@ export async function syncPlansForProgram(supabase: SupabaseClient, orgId: strin
         p_assignment_id: a.id, p_org_id: orgId,
         p_expected_version: expectedVersion,
         p_items: target,
+        p_autocomplete: false,
       })
       if (applied.error) {
         if (applied.error.message.includes('plan_changed')) continue // raced — reread and retry

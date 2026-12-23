@@ -1,6 +1,6 @@
 import type { BlockResult, CoachBlock, CoachStep, SnapshotRow } from '@/hooks/useSessions'
 import type { Prescription, SetTarget, WorkoutBlock, WorkoutBlocks } from '@/hooks/useWorkouts'
-import { fmtSetLoad, fmtTarget } from '@/lib/prescription'
+import { blockLetter, effortParts, fmtSetLoad, fmtTarget } from '@/lib/prescription'
 import { setForVariant, type Variant } from '@/lib/variant'
 
 /**
@@ -11,20 +11,23 @@ import { setForVariant, type Variant } from '@/lib/variant'
 
 type T = (key: string, opts?: Record<string, unknown>) => string
 
-/** The block letter as the server keys it. */
-export const blockLetter = (group: string | null | undefined): string | null => (group ?? '').trim().toUpperCase() || null
+export { blockLetter }
 
-interface FormatRow { superset_group: string | null; prescription: Prescription }
+export interface FormatRow { superset_group: string | null; prescription: Prescription }
 export interface RowBlock<R> { group: string | null; format: WorkoutBlock | null; rows: R[] }
 
-/** A workout's rows for a page that shows it: a block with a format is one entry (where its first row is), every other row its own. */
-export function rowBlocks<R extends FormatRow>(rows: readonly R[], blocks: WorkoutBlocks | undefined): Array<RowBlock<R>> {
+/**
+ * A workout's rows for a page that shows it: a block with a format is one entry (where its first row
+ * is), every other row its own. With `supersets` an ordinary superset is one entry too — `format`
+ * null and more than one row — the way it is played.
+ */
+export function rowBlocks<R extends FormatRow>(rows: readonly R[], blocks: WorkoutBlocks | undefined, { supersets = false } = {}): Array<RowBlock<R>> {
   const out: Array<RowBlock<R>> = []
   const seen = new Map<string, RowBlock<R>>()
   for (const row of rows) {
     const group = blockLetter(row.superset_group)
     const format = group ? blocks?.[group] ?? null : null
-    if (!group || !format) { out.push({ group, format: null, rows: [row] }); continue }
+    if (!group || !(format || supersets)) { out.push({ group, format: null, rows: [row] }); continue }
     const existing = seen.get(group)
     if (existing) { existing.rows.push(row); continue }
     const block = { group, format, rows: [row] }
@@ -93,17 +96,19 @@ function ladder(values: string[], glue: string): string {
   return values.length > 6 ? `${values.slice(0, 3).join(glue)} … ${values[values.length - 1]}` : values.join(glue)
 }
 
-/** What one row asks for in a round: `{ target: "21-15-9", load: "43/30 kg" }`, `{ target: "400 m", load: null }`. */
-export function rowAsk(p: Prescription, t: T, variant: Variant | null = null): { target: string; load: string | null } {
+/** What one row asks for in a round: `{ target: "21-15-9", load: "43/30 kg" }`, `{ target: "400 m", load: null }` — and `effort` when it has one: "RPE 8 · tempo 3-1-1-0". */
+export function rowAsk(p: Prescription, t: T, variant: Variant | null = null): { target: string; load: string | null; effort?: string } {
   const sets = (p.sets ?? []).map((s) => setForVariant(s, variant))
   if (sets.length === 0) return { target: '', load: null }
   const targets = sets.map((s) => fmtTarget(s, t))
   const loads = sets.map((s) => (s.load.kind === 'bodyweight' ? null : fmtSetLoad(s, t)))
   const same = (list: Array<string | null>) => list.every((x) => x === list[0])
-  const plainReps = sets.every((s) => s.reps !== undefined && !s.women && !s.max)
+  const plainReps = sets.every((s) => s.reps !== undefined && !s.max && Object.keys(s.women ?? {}).every((k) => k === 'kg')) // "21/15" is a pair of reps, two bars are not
+  const effort = effortParts(p, t, (values) => ladder(values, '/')).join(' · ')
   return {
     target: same(targets) ? targets[0] : ladder(targets, plainReps ? '-' : ' · '),
     load: same(loads) ? loads[0] : ladder(loads.map((l) => l ?? '–'), ' → '),
+    ...(effort ? { effort } : {}),
   }
 }
 

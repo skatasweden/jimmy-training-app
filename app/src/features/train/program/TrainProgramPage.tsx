@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
 import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
+import { apiErrorText } from '@/lib/api-errors'
 import { formatShortDate, isOpen, progressLabel } from '@/lib/schedule'
-import { useAssignment, useAssignmentTransition, type Assignment, type PlanItem, type Transition } from '@/hooks/useAssignments'
+import { useAssignment, useAssignmentTransition, type Assignment, type PlanItem } from '@/hooks/useAssignments'
 import { usePlan } from '@/hooks/usePlan'
 import { useStartSession } from '@/hooks/useSessions'
 import { useStartFlow } from '@/features/train/session/useStartFlow'
@@ -13,12 +14,15 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CoverImage } from '@/components/media/CoverImage'
 import { PlanList } from '../plan/PlanList'
+import { useStopProgram } from '../programs/useStopProgram'
+import { useSwitchProgram } from '../programs/useSwitchProgram'
 import { useContentName } from '@/hooks/useContentName'
 
 /**
  * `/train/program/:assignmentId` — the whole plan-queue for one assignment (spec §4.2): Klara
  * (collapsed) · Nästa · Kommande · Valfria, shared with the coach's plan page via PlanList.
- * Pausa / Återuppta / Avsluta for the athlete's own assignment (inline confirm on Avsluta).
+ * Pausa / Återuppta / Avsluta for the athlete's own assignment: Återuppta asks first when another
+ * program is active, Avsluta asks once inline — also what to do with a session in progress.
  * Stacked, no grid, no horizontal scroll (athlete rule 5).
  */
 export function TrainProgramPage() {
@@ -86,32 +90,45 @@ function Actions({ orgId, assignment: a }: { orgId: string; assignment: Assignme
   const names = useContentName()
   const { t } = useTranslation(['assignments', 'common'])
   const transition = useAssignmentTransition(orgId)
+  const stop = useStopProgram(orgId, a.id)
+  const swap = useSwitchProgram(orgId)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!isOpen(a)) return null
-  async function run(tr: Transition) {
+  async function run(action: () => Promise<unknown>) {
     setError(null)
     setConfirming(false)
-    try { await transition.mutateAsync({ assignmentId: a.id, transition: tr }) } catch (err) {
-      setError(err instanceof ApiError && err.code === 'invalid_transition' ? t('assignments:errors.invalid_transition') : t('assignments:errors.generic'))
+    try { await action() } catch (err) {
+      setError(err instanceof ApiError && err.code === 'invalid_transition' ? t('assignments:errors.invalid_transition') : apiErrorText(err))
     }
   }
+  const pause = () => run(() => transition.mutateAsync({ assignmentId: a.id, transition: 'pause' }))
+  const resume = () => run(() => transition.mutateAsync({ assignmentId: a.id, transition: 'resume' }))
+  const complete = (session?: 'finish' | 'discard') => run(() => stop.stop('complete', session))
+  const busy = transition.isPending || stop.pending
   return (
     <div className="flex flex-col gap-3" data-testid="plan-actions">
       {confirming ? (
         <>
           <p className="text-[0.95rem] text-muted">{t('assignments:actions.completeConfirm', { name: a.program ? names.program(a.program) : '' })}</p>
-          <Button type="button" variant="danger" size="athlete" onClick={() => void run('complete')} loading={transition.isPending}>{t('assignments:actions.complete')}</Button>
+          {stop.session ? (
+            <>
+              <p className="text-[0.95rem] text-muted">{t('assignments:stop.session')}{stop.hasMedia ? ` ${t('assignments:stop.media')}` : ''}</p>
+              <Button type="button" variant="ghost" size="athlete" onClick={() => void complete('finish')}>{t('assignments:stop.save')}</Button>
+              <Button type="button" variant="danger" size="athlete" onClick={() => void complete('discard')}>{t('assignments:stop.discard')}</Button>
+            </>
+          ) : <Button type="button" variant="danger" size="athlete" onClick={() => void complete()}>{t('assignments:actions.complete')}</Button>}
           <Button type="button" variant="ghost" size="athlete" onClick={() => setConfirming(false)}>{t('common:actions.cancel')}</Button>
         </>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {a.status === 'active' ? <Button type="button" variant="ghost" size="athlete" onClick={() => void run('pause')} loading={transition.isPending}>{t('assignments:actions.pause')}</Button> : null}
-          {a.status === 'paused' ? <Button type="button" variant="ghost" size="athlete" onClick={() => void run('resume')} loading={transition.isPending}>{t('assignments:actions.resume')}</Button> : null}
-          <Button type="button" variant="ghost" size="athlete" onClick={() => setConfirming(true)}>{t('assignments:actions.complete')}</Button>
+          {a.status === 'active' ? <Button type="button" variant="ghost" size="athlete" onClick={() => void pause()} loading={busy}>{t('assignments:actions.pause')}</Button> : null}
+          {a.status === 'paused' ? <Button type="button" variant="ghost" size="athlete" onClick={() => swap.begin(a.program_id, () => void resume())} loading={busy}>{t('assignments:actions.resume')}</Button> : null}
+          <Button type="button" variant="ghost" size="athlete" onClick={() => setConfirming(true)} disabled={busy || !stop.ready}>{t('assignments:actions.complete')}</Button>
         </div>
       )}
       {error ? <p role="alert" className="text-[0.9rem] text-danger">{error}</p> : null}
+      {swap.sheet}
     </div>
   )
 }

@@ -52,9 +52,10 @@
     "following": "Seurataan",
     "followingSheet": "Seuraat",
     "open": "Avaa {{name}}",
+    "resumeAria": "Jatka: {{name}}",
     "showContent": "Näytä sisältö",
     "showContentAria": "Näytä ohjelman {{name}} sisältö",
-    "unfollowLead": "Ohjelma jää tilaasi kohtaan Omat, ja voit seurata sitä uudelleen."
+    "unfollowLead": "Tauolla paikkasi säilyy. Ohjelma löytyy aina kohdasta Omat."
   },
   "rating": {
     "aria_one": "Arvosana {{average}}/5, {{count}} arvio",

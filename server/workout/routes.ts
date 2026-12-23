@@ -45,7 +45,7 @@ export function createWorkoutRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/:orgId', m, coach, async (c) => {
     const body = await c.req.json().catch(() => null)
     const r = await createWorkout(supabase, c.get('orgId'), c.get('userId'), body)
-    if (!r.ok) return c.json({ error: r.error }, r.status)
+    if (!r.ok) return c.json({ error: r.error, ...(r.message ? { message: r.message } : {}) }, r.status)
     return c.json(await mine(c, r.workout), 201)
   })
 

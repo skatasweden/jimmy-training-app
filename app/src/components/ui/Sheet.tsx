@@ -38,7 +38,8 @@ export function Sheet({
   const dragBy = useRef(0)
 
   const closeButton = useRef<HTMLButtonElement>(null)
-  const keyboard = useKeyboardInset()
+  const inset = useKeyboardInset()
+  const keyboard: CSSProperties | undefined = inset ? { bottom: inset.bottom, maxHeight: Math.round(inset.height * 0.88) } : undefined
 
   // Focus moves to the close button on open and back to the opener on close. Runs once: `onClose`
   // changing identity must not move the focus. (Done here rather than with `autoFocus`, which would
@@ -103,10 +104,10 @@ export function Sheet({
 
 /**
  * How far the on-screen keyboard covers the bottom of the layout viewport (0 when it is closed, or
- * on a browser that shrinks the page itself), as the sheet's `bottom` + `max-height`. Pinch zoom
- * also shrinks the visual viewport — it is ignored (scale > 1).
+ * on a browser that shrinks the page itself), and the height left above it. null = no keyboard. Pinch
+ * zoom also shrinks the visual viewport — it is ignored (scale > 1).
  */
-function useKeyboardInset(): CSSProperties | undefined {
+export function useKeyboardInset(): { bottom: number; height: number } | null {
   const [box, setBox] = useState<{ bottom: number; height: number } | null>(null)
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
@@ -120,5 +121,5 @@ function useKeyboardInset(): CSSProperties | undefined {
     vv.addEventListener('scroll', update)
     return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update) }
   }, [])
-  return box ? { bottom: box.bottom, maxHeight: Math.round(box.height * 0.88) } : undefined
+  return box
 }

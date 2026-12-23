@@ -332,6 +332,35 @@ describe('programs', () => {
     for (const id of [p.id, dup.id]) expect((await api('DELETE', `/api/programs/${orgId}/${id}`, owner.token)).status).toBe(204)
   })
 
+  it('a deleted workout does not lock the day editor: a day that already has it may stay, a new or changed day may not get it', async () => {
+    const mk = async (name: string) => ((await (await api('POST', `/api/workouts/${orgId}`, owner.token, { name })).json()) as { id: string }).id
+    const gone = await mk('Tas bort')
+    const p = (await (await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Med hål', days: [{ workout_id: passA }, { workout_id: gone }] })).json()) as Dto
+    expect((await api('DELETE', `/api/workouts/${orgId}/${gone}`, owner.token)).status).toBe(204)
+    const days = p.days.map((d) => ({ id: d.id, workout_id: d.workout_id }))
+    // adding a day, and moving the ones that are there, works — the editor always sends the full list
+    const added = await put(`/api/programs/${orgId}/${p.id}/days`, owner.token, { days: [days[1], days[0], { workout_id: passB }] })
+    expect(added.status).toBe(200)
+    const after = (await added.json()) as Dto
+    expect(after.days.map((d) => d.workout_id)).toEqual([gone, passA, passB])
+    expect(after.days[0].workout?.deleted).toBe(true)
+    // … but the deleted workout is not handed to a new day, or to a day that had another one
+    for (const bad of [[...days, { workout_id: gone }], [{ id: days[0].id, workout_id: gone }, days[1]]]) {
+      const res = await put(`/api/programs/${orgId}/${p.id}/days`, owner.token, { days: bad })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid_workout' })
+    }
+    expect((await api('DELETE', `/api/programs/${orgId}/${p.id}`, owner.token)).status).toBe(204)
+  })
+
+  it('a rest day is workout_id null: it is called "Vila" in the app\'s languages when no label came with it', async () => {
+    const res = await api('POST', `/api/programs/${orgId}`, owner.token, { name: 'Med vila', days: [{ workout_id: passA }, { workout_id: null }] })
+    expect(res.status).toBe(201)
+    const p = (await res.json()) as Dto
+    expect(p.days[1]).toMatchObject({ workout_id: null, label: 'Vila', translations: { en: { name: 'Rest' }, fi: { name: 'Lepo' } } })
+    expect((await api('DELETE', `/api/programs/${orgId}/${p.id}`, owner.token)).status).toBe(204)
+  })
+
   it('duplicate → 201 "(kopia)" with a fresh slug, same mode/length/template, all live days copied with NEW ids', async () => {
     const src = (await (await api('POST', `/api/programs/${orgId}`, coach.token, { name: 'Vecka 4', schedule_mode: 'weekly', length_weeks: 3, is_template: true, days: [
       { workout_id: passA, week_number: 1, weekday: 1, label: 'Ben', notes: 'Hårt.' }, { workout_id: passB, week_number: 1, weekday: 1, is_optional: true }, { label: 'Vila', week_number: 3, weekday: 7 },

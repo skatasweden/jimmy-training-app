@@ -105,6 +105,33 @@ export function cellOfDate(startDate: string, date: string): { week: number; wee
   return { week: Math.floor(diff / 7) + 1, weekday: isoWeekday(date) }
 }
 
+/**
+ * The day a program starts when nobody chose one (2026-12-23): today. A weekly program whose week 1
+ * has a required workout on a weekday that has already passed starts on the coming Monday instead,
+ * so nobody is behind from the first second. It can still be begun early.
+ */
+export function defaultStartDate(
+  mode: ScheduleMode,
+  days: ReadonlyArray<Pick<ProgramDayDto, 'week_number' | 'weekday' | 'workout_id' | 'is_optional'>>,
+  today: string,
+): string {
+  const weekday = isoWeekday(today)
+  const behind = mode === 'weekly' && days.some((d) => d.week_number === 1 && d.workout_id !== null && !d.is_optional && d.weekday !== null && d.weekday < weekday)
+  return behind ? addDays(mondayOf(today), 7) : today
+}
+
+/**
+ * How far a paused weekly plan moves when it is resumed (2026-12-23): the whole weeks between the
+ * Monday of the pause and the Monday of today, in days. Nothing within the same week, and a program
+ * that had not begun loses nothing before its start date. `firstLeft` = the date of the first
+ * required workout that was not late when the pause began: weeks with nothing left to do before it
+ * were no part of the pause, so it lands in the week of today.
+ */
+export function pauseShiftDays(pausedAt: string, startDate: string, today: string, firstLeft: string | null = null): number {
+  const from = [todayIso(new Date(pausedAt)), startDate, firstLeft ?? ''].sort().at(-1) as string
+  return Math.max(0, daysBetween(mondayOf(from), mondayOf(today)))
+}
+
 export function computeSchedule(program: Pick<ProgramDto, 'schedule_mode' | 'length_weeks' | 'days'>, a: ScheduleAssignmentInput, date: string): ScheduleDto {
   return program.schedule_mode === 'sequence' ? sequenceSchedule(program.days, a.cursor_sequence_index) : weeklySchedule(program, a.start_date, date)
 }

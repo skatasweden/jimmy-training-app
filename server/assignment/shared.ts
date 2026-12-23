@@ -9,7 +9,7 @@ import type { ProgramDayDto } from '../program/shared.js'
 import type { ScheduleMode } from '../program/validate.js'
 import type { AssignmentStatus } from './validate.js'
 
-export const ASSIGNMENT_COLUMNS = 'id, org_id, program_id, athlete_user_id, assigned_by, status, start_date, plan_version, notes, ended_at, created_at, updated_at'
+export const ASSIGNMENT_COLUMNS = 'id, org_id, program_id, athlete_user_id, assigned_by, status, start_date, paused_at, plan_version, notes, ended_at, created_at, updated_at'
 
 export interface AssignmentRowRecord {
   id: string
@@ -19,6 +19,7 @@ export interface AssignmentRowRecord {
   assigned_by: string | null
   status: AssignmentStatus
   start_date: string
+  paused_at: string | null
   plan_version: number
   notes: string | null
   ended_at: string | null
@@ -38,6 +39,9 @@ export interface AssignmentProgramSummary {
   cover_url: string | null
 }
 
+/** The program that was active until another one was begun or resumed. */
+export interface PausedAssignment { id: string; program_id: string; program_name: string }
+
 export interface AssignmentDto {
   id: string
   org_id: string
@@ -46,6 +50,8 @@ export interface AssignmentDto {
   assigned_by: string | null
   status: AssignmentStatus
   start_date: string
+  /** When the current pause began; null unless status is 'paused'. */
+  paused_at: string | null
   /** DERIVED (deprecated, /api/v1 freeze): sequence = done required items; weekly = 0. The column is gone. */
   cursor_sequence_index: number
   plan_version: number
@@ -61,6 +67,10 @@ export interface AssignmentDto {
   schedule: ScheduleDto | null
   /** Single read only: the program's ordered days (the plan view). */
   days?: ProgramDayDto[]
+  /** The answer of create and resume only: what was paused to make this one the active program ([] = nothing). */
+  paused_assignments?: PausedAssignment[]
+  /** The answer of cancel and complete only: a session of this program that is still in progress (save or discard it), else null. */
+  open_session_id?: string | null
 }
 
 export function toAssignmentDto(
@@ -75,6 +85,7 @@ export function toAssignmentDto(
     assigned_by: row.assigned_by ?? null,
     status: row.status,
     start_date: row.start_date,
+    paused_at: row.paused_at ?? null,
     cursor_sequence_index: extras.derivedCursor,
     plan_version: row.plan_version,
     plan: extras.plan,

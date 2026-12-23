@@ -8,12 +8,14 @@
  *           this list; a superset moves as one block. null = back to the plan's order.
  *   swap    `row_swaps[position]`: the exercise done instead, from the shared list. The snapshot
  *           is never rewritten (it is what the plan asked for); sets logged from now on carry
- *           the new exercise's id, sets already logged keep theirs. null = undo the swap.
+ *           the new exercise's id, sets already logged keep theirs. The person's max in it is
+ *           kept with the swap, so a % load is still their own kilos. null = undo the swap.
  *
  * Only a session in progress (409 not_in_progress); both columns are frozen with the record when
  * the session is completed (DB guard).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { effectiveAbilities } from '../ability/read.js'
 import { pickAllowed } from '../middleware/org-access.js'
 import { readSession, readSessionRow } from './read.js'
 import type { SessionDto } from './shared.js'
@@ -87,6 +89,10 @@ export async function swapExercise(supabase: SupabaseClient, orgId: string, sess
     return { ok: false, status: 500, error: 'update_failed' }
   }
   if (!data) return { ok: false, status: 400, error: 'invalid_exercise' }
-  swaps[String(position)] = data as SwappedExercise
+  const exercise = data as SwappedExercise
+  const abilities = await effectiveAbilities(supabase, orgId, row.athlete_user_id, [{ position, exercise_id: exercise.id, prescription: planned.prescription }])
+  if (!abilities) return { ok: false, status: 500, error: 'update_failed' }
+  const max = abilities.one_rm_kg?.[exercise.id]
+  swaps[String(position)] = { ...exercise, ...(max ? { one_rm_kg: max } : {}) }
   return update(supabase, orgId, sessionId, { row_swaps: swaps })
 }

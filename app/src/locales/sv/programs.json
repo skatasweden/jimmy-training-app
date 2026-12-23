@@ -15,7 +15,7 @@
     "addToCell": "Lägg till i {{cell}}",
     "collapse": "Klar",
     "dayN": "Dag {{n}}",
-    "deletedWorkout": "Passet är borttaget",
+    "deletedWorkout": "Passet är borttaget, så dagen går inte att starta.",
     "drag": "Dra för att ändra ordning",
     "edit": "Redigera",
     "empty": "Inga dagar ännu. Lägg till det första passet eller en vilodag.",
@@ -40,6 +40,7 @@
     "weekday": "Veckodag"
   },
   "editor": {
+    "changedElsewhere": "Programmet har ändrats någon annanstans. Du ser den nya versionen. Din senaste ändring sparades inte.",
     "createHint": "Namn och upplägg först — sedan lägger du in passen.",
     "delete": "Ta bort",
     "deleteConfirm": "Ta bort {{name}}? Programmet försvinner från listan men tilldelningar och historik som pekar på det finns kvar.",
@@ -56,7 +57,7 @@
     "dayNeedsContent": "En dag behöver ett pass eller en rubrik.",
     "invalidLengthWeeks": "Antal veckor måste vara 1–52 och rymma alla planerade dagar.",
     "invalidName": "Skriv ett namn på programmet (max 120 tecken).",
-    "invalidWorkout": "Ett pass i programmet finns inte längre.",
+    "invalidWorkout": "Ett pass i programmet finns inte längre. Ta bort den dagen.",
     "modeLocked": "Upplägget kan inte ändras när programmet har dagar eller är tilldelat.",
     "notFound": "Programmet finns inte, eller så har det tagits bort.",
     "programInUse": "Programmet följs av någon just nu. Avsluta eller avbryt tilldelningarna under Atleter först."

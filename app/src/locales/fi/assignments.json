@@ -122,6 +122,18 @@
     "completed": "Valmis",
     "paused": "Tauolla"
   },
+  "stop": {
+    "discard": "Hylkää treeni ja lopeta",
+    "media": "Jos hylkäät sen, sen kuvat ja videot poistetaan.",
+    "save": "Tallenna treeni ja lopeta",
+    "session": "Sinulla on ohjelman treeni käynnissä. Tallennetaanko vai hylätäänkö se?",
+    "unfollow": "Menetät paikkasi ohjelmassa. Jos seuraat sitä uudelleen, aloitat alusta. Jos haluat palata siihen, laita se tauolle."
+  },
+  "switch": {
+    "question": "Seuraat jo ohjelmaa {{name}}. Se laitetaan tauolle, ja voit jatkaa sitä milloin haluat.",
+    "title": "Vaihdetaanko ohjelma?",
+    "yes": "Vaihda ohjelma"
+  },
   "today": {
     "aboutMinutes": "n. {{n}} min",
     "browse": "Etsi ohjelmia",
@@ -131,7 +143,6 @@
     "more_one": "+ {{count}} liike lisää",
     "more_other": "+ {{count}} liikettä lisää",
     "noPlan": "Ohjelmassa ei ole vielä treenejä.",
-    "paused": "Tauolla — jatka, kun olet valmis.",
     "restDay": "Lepopäivä",
     "sets_one": "{{count}} sarja",
     "sets_other": "{{count}} sarjaa",

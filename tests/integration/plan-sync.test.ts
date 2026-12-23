@@ -205,4 +205,23 @@ describe('template sync — coach edits reach every follower (D5)', () => {
     expect(monItem.scheduled_date).toBe('2026-08-25') // followed the template (Mon→Tue)
     expect(thuItem.scheduled_date).toBe('2026-08-26') // the athlete's move survives (overridden)
   })
+
+  it('a program edit never finishes the program: with the last day removed it stays open, and a day added later reaches the plan', async () => {
+    const p = (await (await post(`/api/programs/${orgId}`, owner.token, {
+      name: `Byt sista dagen ${stamp}`, days: [{ workout_id: passA }, { workout_id: passB }],
+    })).json()) as { id: string; days: DayDto[] }
+    const id = ((await (await post(`/api/assignments/${orgId}/self`, alva.token, { program_id: p.id })).json()) as { id: string }).id
+    const read = async () => (await (await api('GET', `/api/assignments/${orgId}/${id}`, alva.token)).json()) as { status: string; plan: PlanDto }
+    expect((await post(`/api/assignments/${orgId}/${id}/plan/items/${(await read()).plan.next!.id}/done`, alva.token)).status).toBe(200)
+    // the editor saves at once when a day is removed
+    const first = { id: p.days[0].id, workout_id: passA }
+    expect((await api('PUT', `/api/programs/${orgId}/${p.id}/days`, owner.token, { days: [first] })).status).toBe(200)
+    expect(await read()).toMatchObject({ status: 'active', plan: { next: null } })
+    expect((await api('PUT', `/api/programs/${orgId}/${p.id}/days`, owner.token, { days: [first, { workout_id: passC }] })).status).toBe(200)
+    expect(await read()).toMatchObject({ status: 'active', plan: { next: { workout: { id: passC } } } })
+    // the same for a program that is paused (following another one paused it)
+    expect((await post(`/api/assignments/${orgId}/${id}/pause`, alva.token)).status).toBe(200)
+    expect((await api('PUT', `/api/programs/${orgId}/${p.id}/days`, owner.token, { days: [] })).status).toBe(200)
+    expect((await read()).status).toBe('paused')
+  })
 })

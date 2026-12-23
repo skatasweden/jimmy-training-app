@@ -13,6 +13,6 @@ describe('GDPR export covers every athlete-owned table', () => {
     for (const table of owned) expect(EXPORTED_PERSONAL_TABLES, table).toContain(table)
   })
   it('the non-registry personal tables are listed too', () => {
-    for (const t of ['user_profiles', 'organization_memberships', 'user_events', 'set_logs', 'workout_favorites']) expect(EXPORTED_PERSONAL_TABLES).toContain(t)
+    for (const t of ['user_profiles', 'organization_memberships', 'user_events', 'set_logs', 'workout_favorites', 'program_favorites']) expect(EXPORTED_PERSONAL_TABLES).toContain(t)
   })
 })

@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { keepLiveBlocks, normalizeBlocks, readBlocks, type WorkoutBlocks } from './blocks.js'
 import { normalizeRows, type RowInput } from './validate.js'
+import { refuse } from './prescription.js'
 import { readWorkout } from './read.js'
 import type { WorkoutDto } from './shared.js'
 
@@ -18,16 +19,19 @@ export type ReplaceRowsResult =
   | { ok: true; workout: WorkoutDto }
   | { ok: false; status: 400 | 404 | 500; error: string; message?: string }
 
-/** True iff every id is a live exercise of the shared list. Empty list is true (a workout may have no rows). */
-export async function assertLiveExercises(supabase: SupabaseClient, exerciseIds: string[]): Promise<boolean> {
-  const unique = [...new Set(exerciseIds)]
-  if (unique.length === 0) return true
+/** null when every row's exercise is a live one of the shared list; else the refusal that names the rows whose exercise is not. */
+export async function checkLiveExercises(supabase: SupabaseClient, rows: ReadonlyArray<{ exercise_id: string }>): Promise<{ ok: false; status: 400 | 500; error: string; message?: string } | null> {
+  const unique = [...new Set(rows.map((r) => r.exercise_id))]
+  if (unique.length === 0) return null
   const { data, error } = await supabase.from('exercises').select('id').in('id', unique).is('org_id', null).is('deleted_at', null)
-  if (error || !data) {
-    if (error) console.error('[workout] exercise bind failed', error.message)
-    return false
+  if (error) {
+    console.error('[workout] exercise bind failed', error.message)
+    return { ok: false, status: 500, error: 'rows_failed' }
   }
-  return data.length === unique.length
+  const live = new Set((data ?? []).map((e) => e.id as string))
+  const missing = rows.flatMap((r, i) => (live.has(r.exercise_id) ? [] : [`rows[${i}].exercise_id (${r.exercise_id})`]))
+  if (missing.length === 0) return null
+  return { ...refuse('invalid_exercise', missing.join(', '), 'not in the exercise list.'), status: 400 }
 }
 
 /** True iff every id is a row of `workoutId`. Empty list is true. */
@@ -55,7 +59,7 @@ export async function replaceWorkoutRows(
   opts: { allowIds: boolean } = { allowIds: true },
 ): Promise<ReplaceRowsResult> {
   const v = normalizeRows(rowsBody)
-  if (!v.ok) return { ok: false, status: 400, error: v.error }
+  if (!v.ok) return { ...v, status: 400 }
   const rows: RowInput[] = v.value
   let blocks: WorkoutBlocks
   if (blocksBody === undefined) {
@@ -73,7 +77,8 @@ export async function replaceWorkoutRows(
 
   const ids = rows.flatMap((r) => (r.id ? [r.id] : []))
   if (!opts.allowIds && ids.length > 0) return { ok: false, status: 400, error: 'invalid_row_id' }
-  if (!(await assertLiveExercises(supabase, rows.map((r) => r.exercise_id)))) return { ok: false, status: 400, error: 'invalid_exercise' }
+  const dead = await checkLiveExercises(supabase, rows)
+  if (dead) return dead
   if (!(await assertRowsOfWorkout(supabase, workoutId, ids))) return { ok: false, status: 400, error: 'invalid_row_id' }
 
   const { data, error } = await supabase.rpc('workout_replace_rows', { p_workout_id: workoutId, p_org_id: orgId, p_rows: rows, p_blocks: blocks })

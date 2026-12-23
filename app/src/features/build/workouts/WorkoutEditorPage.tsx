@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useActiveOrg } from '@/lib/org-context'
@@ -6,6 +6,7 @@ import { useOrgHref } from '@/lib/org-href'
 import { ApiError } from '@/lib/api-client'
 import { draftFromRow, rowFromDraft, validateDraft, type RowDraft } from '@/lib/prescription'
 import { apiErrorText } from '@/lib/api-errors'
+import { useExerciseName } from '@/hooks/useExerciseName'
 import { useCreateWorkout, useDeleteWorkout, useDuplicateWorkout, useRemoveWorkoutCover, useReplaceWorkoutRows, useUpdateWorkout, useUploadWorkoutCover, useWorkout, type Workout, type WorkoutBlocks, type WorkoutInput, type WorkoutRowsInput } from '@/hooks/useWorkouts'
 import { combineStatus, useAutosave } from '@/hooks/useAutosave'
 import { SaveStatusChip } from '@/components/ui/SaveStatusChip'
@@ -72,7 +73,7 @@ function EditWorkout({ workoutId }: { workoutId: string }) {
   const { t } = useTranslation(['workouts', 'common'])
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
-  const workout = useWorkout(orgId, workoutId)
+  const workout = useWorkout(orgId, workoutId, { fresh: true })
 
   if (workout.isLoading) return <p className="text-[0.85rem] text-muted">{t('common:loading')}</p>
   if (!workout.data) {
@@ -86,11 +87,22 @@ function EditWorkout({ workoutId }: { workoutId: string }) {
       </>
     )
   }
-  return <EditLoaded key={workout.data.id} workout={workout.data} />
+  return <EditLoaded key={workout.data.id} workout={workout.data} reload={async () => (await workout.refetch({ throwOnError: true })).data!} />
 }
 
-export function EditLoaded({ workout }: { workout: Workout }) {
+/** The label of the field a refused save is about, by the server's code (server/workout/validate.ts, prescription.ts, blocks.ts). */
+const FIELD_OF: Record<string, string> = {
+  invalid_set_target: 'rows.target', invalid_load: 'rows.load', invalid_sets: 'rows.setCount', invalid_rpe: 'rows.rpe', invalid_rir: 'rows.rir', invalid_rest: 'rows.rest',
+  invalid_tempo: 'rows.tempo', invalid_notes: 'rows.notes', invalid_blocks: 'wod.builder.title', invalid_tags: 'fields.tags', invalid_description: 'fields.description',
+}
+
+/** What the server has, to tell a change made somewhere else (an AI, another device) from the answer to our own save. */
+const metaOf = (w: Workout) => JSON.stringify(toWorkoutInput(valuesFromWorkout(w)))
+const rowsOf = (w: Workout) => JSON.stringify([w.rows, w.blocks ?? {}])
+
+function EditLoaded({ workout, reload }: { workout: Workout; reload: () => Promise<Workout> }) {
   const { t } = useTranslation(['workouts', 'common'])
+  const exName = useExerciseName()
   const { orgId } = useActiveOrg()
   const href = useOrgHref()
   const navigate = useNavigate()
@@ -104,21 +116,27 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   const [values, setValues] = useState<WorkoutFormValues>(() => valuesFromWorkout(workout))
   const [drafts, setDrafts] = useState<RowDraft[]>(() => workout.rows.map(draftFromRow))
   const [blocks, setBlocks] = useState<WorkoutBlocks>(workout.blocks ?? {})
-  const [error, setError] = useState<WorkoutFieldError | null>(null)
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+  const error = validateWorkoutValues(values, t)
+  const rowErrors: Record<string, string> = {}
+  for (const d of drafts) {
+    const k = validateDraft(d)
+    if (k) rowErrors[d.key] = t(`workouts:errors.${k}`)
+  }
   const [confirming, setConfirming] = useState(false)
   const [menu, setMenu] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
   // Two autosave engines — meta (PATCH, 1 s) and rows (PUT full list, 2 s; structural changes
-  // flush immediately). `suspendedRef` silences the exit flush after delete. Rows: `sentKeysRef`
-  // remembers which draft keys produced the in-flight payload so the server's canonical rows can
-  // be adopted (new rows get their ids) without clobbering edits made while the save ran.
+  // flush immediately). `suspendedRef` silences the exit flush after delete. New rows get their
+  // ids from the answer, without clobbering edits made while the save ran; a draft's `key` never
+  // changes, so an open sheet stays open.
   const suspendedRef = useRef(false)
+  const seenMeta = useRef(metaOf(workout))
+  const seenRows = useRef(rowsOf(workout))
   const metaRef = useRef<WorkoutInput | null>(toWorkoutInput(valuesFromWorkout(workout)))
   const metaSave = useAutosave<WorkoutInput>({
     serialize: () => (suspendedRef.current ? null : metaRef.current),
-    save: async (input) => { await update.mutateAsync(input) },
+    save: async (input) => { seenMeta.current = metaOf(await update.mutateAsync(input)) },
     initial: toWorkoutInput(valuesFromWorkout(workout)),
   })
 
@@ -127,48 +145,81 @@ export function EditLoaded({ workout }: { workout: Workout }) {
   // the formats go with the rows (one atomic call) as soon as the workout has, or has had, any
   const hasBlocksRef = useRef(Object.keys(blocks).length > 0)
   const rowsInput = (ds: RowDraft[]): WorkoutRowsInput => ({ rows: ds.map(rowFromDraft), ...(hasBlocksRef.current ? { blocks: blocksInUse(blocksRef.current, ds) } : {}) })
-  const sentKeysRef = useRef<string[]>([])
   const rowsSave = useAutosave<WorkoutRowsInput>({
     serialize: () => {
       if (suspendedRef.current) return null
       const ds = draftsRef.current
       for (const d of ds) if (validateDraft(d)) return null
-      sentKeysRef.current = ds.map((d) => d.key)
       return rowsInput(ds)
     },
     save: async (input) => {
-      const w = await replaceRows.mutateAsync(input)
-      const keys = sentKeysRef.current
-      const adopt = (d: RowDraft): RowDraft => {
-        const i = keys.indexOf(d.key)
-        const sr = i >= 0 ? w.rows[i] : undefined
-        return sr && !d.id ? { ...d, key: sr.id, id: sr.id } : d
+      const sent = draftsRef.current // what `input` was made of: edits made from here on are not in the answer
+      try {
+        const w = await replaceRows.mutateAsync(input)
+        seenRows.current = rowsOf(w)
+        const ids = new Map(sent.map((d, i) => [d.key, w.rows[i]?.id]))
+        const adopt = (d: RowDraft): RowDraft => (d.id || !ids.get(d.key) ? d : { ...d, id: ids.get(d.key) })
+        rowsSave.reseed({ ...input, rows: sent.map(adopt).map(rowFromDraft) })
+        draftsRef.current = draftsRef.current.map(adopt)
+        setDrafts((prev) => prev.map(adopt))
+      } catch (err) {
+        // The rows were replaced somewhere else: ours can never be saved again, so show the new ones and say so.
+        if (!(err instanceof ApiError && err.code === 'invalid_row_id')) throw err
+        takeRows(await reload())
+        setActionError(t('workouts:editor.changedElsewhere'))
       }
-      draftsRef.current = draftsRef.current.map(adopt)
-      setDrafts((prev) => prev.map(adopt))
-      if (draftsRef.current.every((d) => !validateDraft(d))) rowsSave.reseed(rowsInput(draftsRef.current))
     },
     delayMs: 2000,
     initial: rowsInput(workout.rows.map(draftFromRow)),
   })
   const status = combineStatus(metaSave.status, rowsSave.status)
 
+  function takeRows(w: Workout) {
+    seenRows.current = rowsOf(w)
+    const keys = new Map(draftsRef.current.map((d) => [d.id, d.key]))
+    draftsRef.current = w.rows.map((r) => ({ ...draftFromRow(r), key: keys.get(r.id) ?? r.id }))
+    blocksRef.current = w.blocks ?? {}
+    if (Object.keys(blocksRef.current).length > 0) hasBlocksRef.current = true
+    setDrafts(draftsRef.current)
+    setBlocks(blocksRef.current)
+    rowsSave.reseed(rowsInput(draftsRef.current))
+  }
+  // Changed somewhere else and read again (the page opened, the app shown): take it, unless there
+  // is something unsaved here.
+  useEffect(() => {
+    if (metaOf(workout) !== seenMeta.current && metaSave.isClean()) {
+      const v = valuesFromWorkout(workout)
+      seenMeta.current = metaOf(workout)
+      metaRef.current = toWorkoutInput(v)
+      setValues(v)
+      metaSave.reseed(toWorkoutInput(v))
+    }
+    if (rowsOf(workout) !== seenRows.current && rowsSave.isClean()) takeRows(workout)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new answer from the server counts
+  }, [workout])
+
+  // What stops the save, said at the top too: the row or the field may be far down the page. Last,
+  // a value the page let through and the server refused — its answer names the row and the field.
+  const nameOf = (d: RowDraft) => exName({ id: d.exercise_id, name: d.exercise?.name ?? '—' })
+  const wrong = drafts.find((d) => rowErrors[d.key])
+  const refused = rowsSave.status === 'error' ? replaceRows.error : metaSave.status === 'error' ? update.error : null
+  let stopped = wrong ? `${nameOf(wrong)}: ${rowErrors[wrong.key]}` : error?.text
+  if (!stopped && refused instanceof ApiError && FIELD_OF[refused.code]) {
+    const row = /^rows\[(\d+)\]/.exec((refused.body as { message?: string } | undefined)?.message ?? '')
+    const d = row ? drafts[Number(row[1])] : undefined
+    const field = t(`workouts:${FIELD_OF[refused.code]}`)
+    stopped = t('workouts:errors.refused', { field: d ? `${nameOf(d)}, ${field}` : field })
+  }
+
   function onValues(v: WorkoutFormValues) {
     setValues(v)
-    const err = validateWorkoutValues(v, t)
-    setError(err)
-    metaRef.current = err ? null : toWorkoutInput(v)
+    metaRef.current = validateWorkoutValues(v, t) ? null : toWorkoutInput(v)
     metaSave.schedule()
   }
   function onDrafts(next: RowDraft[], opts?: { structural?: boolean }) {
+    setActionError(null)
     setDrafts(next)
     draftsRef.current = next
-    const errs: Record<string, string> = {}
-    for (const d of next) {
-      const k = validateDraft(d)
-      if (k) errs[d.key] = t(`workouts:errors.${k}`)
-    }
-    setRowErrors(errs)
     if (opts?.structural) void rowsSave.flush()
     else rowsSave.schedule()
   }
@@ -217,12 +268,13 @@ export function EditLoaded({ workout }: { workout: Workout }) {
         status={<SaveStatusChip status={status} onRetry={flushAll} />}
         action={<button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label={t('build:menu.workout')} className={QUIET_ICON} data-testid="editor-menu"><MoreIcon /></button>}
       />
-      {actionError ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError}</p> : null}
+      {actionError ?? stopped ? <p role="alert" className="mb-4 text-[0.9rem] text-danger">{actionError ?? stopped}</p> : null}
 
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); flushAll() }} onBlur={flushAll} className="space-y-8" noValidate>
         <WorkoutRowsBuilder
           orgId={orgId}
           drafts={drafts}
+          blocks={blocks}
           onChange={onDrafts}
           errors={rowErrors}
           exerciseHref={(exerciseId) => href(`/train/build/exercises/${exerciseId}`)}
@@ -249,7 +301,6 @@ export function EditLoaded({ workout }: { workout: Workout }) {
             </div>
           </SoftCard>
         </section>
-        {error && error.field === null ? <p role="alert" className="text-[0.9rem] text-danger">{error.text}</p> : null}
       </form>
 
       {menu ? (

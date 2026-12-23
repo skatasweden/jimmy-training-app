@@ -180,10 +180,82 @@ describe('sessions: the player never stops you', () => {
     expect((await discard(old.id)).status).toBe(404)
     const next = await start()
     expect((await discard(next.id)).status).toBe(200)
-    // the thrown-away session can be brought back
+    // the thrown-away session can be brought back, and goes on where it was
     const restored = await api('POST', `${base()}/${old.id}/restore`, me.token)
     expect(restored.status).toBe(200)
-    expect((await json<S>(restored)).status).toBe('abandoned')
+    expect((await json<S>(restored)).status).toBe('in_progress')
+    expect((await discard(old.id)).status).toBe(200)
+  })
+
+  it('a session thrown away or stopped by mistake is continued, saved and counted — unless another one is open', async () => {
+    const thrown = await start()
+    await api('PUT', `${base()}/${thrown.id}/rows/1/sets/1`, me.token, {})
+    expect((await discard(thrown.id)).status).toBe(200)
+
+    const open = await start()
+    const busy = await api('POST', `${base()}/${thrown.id}/restore`, me.token)
+    expect(busy.status).toBe(409)
+    expect(await json(busy)).toMatchObject({ error: 'session_in_progress', session_id: open.id })
+    // "Avbryt" leaves the session in the history: it can be continued from there too
+    expect((await api('POST', `${base()}/${open.id}/abandon`, me.token)).status).toBe(200)
+    const again = await api('POST', `${base()}/${open.id}/restore`, me.token)
+    expect(again.status).toBe(200)
+    expect((await json<S>(again)).status).toBe('in_progress')
+    expect((await api('POST', `${base()}/${open.id}/restore`, me.token)).status).toBe(404) // nothing to restore
+    expect((await discard(open.id)).status).toBe(200)
+
+    const back = await json<S>(await api('POST', `${base()}/${thrown.id}/restore`, me.token))
+    expect(logged(back, 1)).toHaveLength(1)
+    expect((await api('PUT', `${base()}/${thrown.id}/rows/1/sets/2`, me.token, {})).status).toBe(200)
+    const done = await json<S>(await api('POST', `${base()}/${thrown.id}/complete`, me.token, {}))
+    expect(done.status).toBe('completed')
+    expect(logged(done, 1)).toHaveLength(2)
+  })
+
+  it('after a swap the planned kilos are gone from what is left (nothing is asked about them), and a set done before it stays in its own exercise when it is corrected', async () => {
+    type K = Omit<S, 'logs' | 'coach'> & { logs: Array<Log & { weight_kg: number | null }>; coach: { steps: Array<Step & { set: { load: { kind: string } } }> } }
+    const s = await start()
+    const set = async (n: number, body: unknown) => {
+      const r = await api('PUT', `${base()}/${s.id}/rows/1/sets/${n}`, me.token, body)
+      expect(r.status).toBe(200)
+      return (await json<K>(r)).logs.filter((l) => l.position === 1).map((l) => [l.set_number, l.exercise_id, l.reps, l.weight_kg])
+    }
+    const swap = async (exercise_id: string | null) => json<K>(await api('PUT', `${base()}/${s.id}/rows/1/exercise`, me.token, { exercise_id }))
+    await set(1, {})
+    expect((await swap(swapId)).coach.steps.filter((st) => st.position === 1).map((st) => st.set.load.kind)).toEqual(['free', 'free', 'free'])
+    // 60 kg was the plan of another exercise: neither stored nor compared with
+    expect(await set(2, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, null]])
+    expect(await set(2, { weight_kg: 10 })).toEqual([[1, benchId, 5, 60], [2, swapId, 5, 10]])
+    // correcting set 1 changes its reps, not its exercise; {} is that exercise's own plan
+    expect(await set(1, { reps: 4, weight_kg: 60 })).toEqual([[1, benchId, 4, 60], [2, swapId, 5, 10]])
+    expect(await set(1, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, 10]])
+    // the swap undone: the set done in between keeps its exercise too, without the planned kilos
+    expect((await swap(null)).coach.steps.find((st) => st.position === 1)?.set.load.kind).toBe('kg')
+    expect(await set(2, { reps: 6, weight_kg: 10 })).toEqual([[1, benchId, 5, 60], [2, swapId, 6, 10]])
+    expect(await set(2, {})).toEqual([[1, benchId, 5, 60], [2, swapId, 5, null]])
+    // a skipped set was never done in anything: logged over, it is the exercise in hand
+    await api('PUT', `${base()}/${s.id}/rows/1/sets/3`, me.token, { skipped: true })
+    await swap(swapId)
+    expect((await set(3, {})).at(-1)).toEqual([3, swapId, 5, null])
+    expect((await discard(s.id)).status).toBe(200)
+  })
+
+  it('a swapped-in exercise gets the person\'s own kilos when its max is saved, and {} logs them', async () => {
+    for (const [ex, one_rm_kg] of [[benchId, 100], [swapId, 60]] as const) expect((await api('PUT', `/api/abilities/${space}/exercises/${ex}`, me.token, { one_rm_kg })).status).toBe(200)
+    const pct = { reps: 5, load: { kind: 'percent_rm', value: 80 } }
+    const w = await json<{ id: string }>(await api('POST', `/api/workouts/${space}`, me.token, { name: 'Procent', rows: [{ exercise_id: benchId, prescription: { sets: [pct, pct, pct], rest_s: 60 } }] }))
+    type G = Omit<S, 'coach'> & { coach: { steps: Array<Step & { guide: { kg: number } | null }> } }
+    const kgs = (x: G) => x.coach.steps.map((st) => st.guide?.kg ?? null)
+    const s = (await start(w.id)) as unknown as G
+    expect(kgs(s)).toEqual([80, 80, 80])
+    const swapped = await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: swapId }))
+    expect(kgs(swapped)).toEqual([47.5, 47.5, 47.5])
+    expect(Object.keys(swapped.snapshot.rows[0].exercise).sort()).toEqual(['id', 'load_type', 'movement_pattern', 'name'])
+    expect((await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/sets/1`, me.token, {}))).logs[0]).toMatchObject({ exercise_id: swapId, weight_kg: 47.5 })
+    // an exercise without a max has no kilos; back to the plan's own
+    expect(kgs(await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: rowId })))).toEqual([null, null, null])
+    expect(kgs(await json<G>(await api('PUT', `${base()}/${s.id}/rows/0/exercise`, me.token, { exercise_id: null })))).toEqual([80, 80, 80])
+    expect((await discard(s.id)).status).toBe(200)
   })
 
   it('scenario 10: a session open for days gets the day it was trained and a reasonable time', async () => {
@@ -225,5 +297,38 @@ describe('sessions: the player never stops you', () => {
     expect((JSON.parse(out.result.content[0].text) as { data: { progress: Array<{ position: number; outcome: string }> } }).data.progress.find((p) => p.position === 2)?.outcome).toBe('skipped')
 
     expect((await v1('POST', `/sessions/${id}/discard`)).status).toBe(200)
+  })
+
+  it('the exercises of a workout can be replaced after it was trained and while it is being trained: what is logged stays, and the open session goes on', async () => {
+    const sets = (n: number) => ({ sets: Array.from({ length: n }, () => ({ reps: 5, load: { kind: 'kg', value: 50 } })), rest_s: 60 })
+    const w = await json<{ id: string }>(await api('POST', `/api/workouts/${space}`, me.token, { name: 'Byts ut', rows: [{ exercise_id: benchId, prescription: sets(2) }, { exercise_id: rowId, prescription: sets(2) }] }))
+    const v1 = (rows: unknown) => SELF.fetch(`https://app.test/api/v1/workouts/${w.id}/rows`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ rows }) })
+    const done = await start(w.id)
+    expect((await api('PUT', `${base()}/${done.id}/rows/0/sets/1`, me.token, {})).status).toBe(200)
+    expect((await api('POST', `${base()}/${done.id}/complete`, me.token, {})).status).toBe(200)
+    const before = await json<S>(await api('GET', `${base()}/${done.id}`, me.token))
+
+    // an AI sends the whole list anew, without row ids
+    const replaced = await v1([{ exercise_id: swapId, prescription: sets(3) }, { exercise_id: benchId, prescription: sets(2) }])
+    expect(replaced.status, await replaced.clone().text()).toBe(200)
+    const after = await json<S>(await api('GET', `${base()}/${done.id}`, me.token))
+    const facts = (s: S) => s.logs.map((l) => [l.position, l.set_number, l.outcome, l.reps, l.exercise_id])
+    expect(facts(after)).toEqual(facts(before))
+    expect(after.snapshot).toEqual(before.snapshot)
+
+    // … and once more in the middle of a session: ticking, skipping and finishing still work
+    const open = await start(w.id)
+    expect((await api('PUT', `${base()}/${open.id}/rows/0/sets/1`, me.token, {})).status).toBe(200)
+    expect((await v1([{ exercise_id: rowId, prescription: sets(1) }])).status).toBe(200)
+    expect((await api('PUT', `${base()}/${open.id}/rows/0/sets/2`, me.token, {})).status).toBe(200)
+    expect((await api('POST', `${base()}/${open.id}/rows/0/skip-rest`, me.token)).status).toBe(200)
+    const end = await json<S>(await api('POST', `${base()}/${open.id}/complete`, me.token, {}))
+    expect(end.status).toBe('completed')
+    expect(logged(end, 0).map((l) => [l.outcome, l.exercise_id])).toEqual([['done', swapId], ['done', swapId], ['skipped', swapId]])
+
+    // the finished one can still be corrected
+    const fix = await json<S>(await api('POST', `${base()}/${end.id}/correct`, me.token))
+    expect((await api('PUT', `${base()}/${fix.id}/rows/1/sets/1`, me.token, { reps: 4 })).status).toBe(200)
+    expect((await api('POST', `${base()}/${fix.id}/complete`, me.token, {})).status).toBe(200)
   })
 })

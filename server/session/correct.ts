@@ -2,7 +2,7 @@
  * Correction (D11): a NEW in-progress session that replaces a completed one — same snapshot and
  * refs, `corrects_session_id = source`, the source's logs COPIED as the starting point (the
  * athlete changes only what was wrong), and its `athlete_notes` / `rpe_session` carried over the same
- * way (completing the correction keeps them unless the body says otherwise). The source stays untouched until the correction is
+ * way (completing the correction keeps them unless the body says otherwise), as is the test mark. The source stays untouched until the correction is
  * completed (session_complete soft-deletes it in the same transaction); an abandoned correction
  * loses nothing. The one-in-progress rule (D3) applies. Self-only (route).
  */
@@ -40,6 +40,8 @@ export async function correctSession(supabase: SupabaseClient, orgId: string, so
       block_results: source.block_results ?? {},
       athlete_notes: source.athlete_notes,
       rpe_session: source.rpe_session,
+      // a test stays a test: it counts nowhere, corrected or not
+      is_test: source.is_test === true,
       corrects_session_id: source.id,
       // a correction keeps the original's date (completion keeps its finish time — session_complete)
       started_at: source.started_at,

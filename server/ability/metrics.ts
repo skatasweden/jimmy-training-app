@@ -49,17 +49,26 @@ export function isPersonMetric(v: unknown): v is PersonMetric {
   return typeof v === 'string' && (PERSON_METRICS as readonly string[]).includes(v)
 }
 
+/** The 1RM the kilos of a percentage are worked out from. */
+export interface OneRmInUse {
+  value: number
+  /** Always `entered` since 1.12.0; `estimated` is found in sessions started before that. */
+  source: 'entered' | 'estimated'
+  /** The person chose a lighter start: `value` is their max lowered for a while (absent otherwise). */
+  lighter_start?: true
+}
+
 /**
  * What the coach script needs of a person, and what a session freezes at start: the three
- * abilities zones and percentages convert through, and the effective 1RM (entered, else estimated
- * from the logs) per exercise. A missing key = the person has not got that ability.
+ * abilities zones and percentages convert through, and the approved 1RM per exercise. A missing
+ * key = the person has not got that ability.
  */
 export interface EffectiveAbilities {
   max_hr_bpm?: number
   ftp_w?: number
   threshold_pace_s_per_km?: number
-  /** exercise id → the 1RM in use and where it came from. */
-  one_rm_kg?: Record<string, { value: number; source: 'entered' | 'estimated' }>
+  /** exercise id → the 1RM in use. */
+  one_rm_kg?: Record<string, OneRmInUse>
   /** The person's own zone ranges ('1'–'5' → measure → range), used instead of the worked-out ones. */
   own_zones?: OwnZones
 }

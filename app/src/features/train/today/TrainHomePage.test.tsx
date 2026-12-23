@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import i18n from '../../../locales'
 import { ApiError } from '@/lib/api-client'
-import type { Assignment, Plan, PlanItem } from '@/hooks/useAssignments'
+import { localToday, type Assignment, type Plan, type PlanItem } from '@/hooks/useAssignments'
 import type { SessionListItem } from '@/hooks/useSessions'
 
 const mine: Assignment[] = []
@@ -12,6 +12,12 @@ const ended: unknown[] = []
 const finished: unknown[] = []
 const skippedCalls: unknown[] = []
 const openSessions: SessionListItem[] = []
+const transitions: unknown[] = []
+const restarted: unknown[] = []
+/** What GET /assignments/:id answers for the program a session just finished (router state). */
+let trained: { data?: Assignment; isFetching: boolean } = { isFetching: false }
+let openMedia: unknown[] = []
+let peekRows: unknown[] | null = null
 let startImpl: (p: unknown) => Promise<{ id: string }> = async (p) => { started.push(p); return { id: 's-new' } }
 let doneImpl: (p: unknown) => Promise<Assignment> = async (p) => { finished.push(p); return mine[0] }
 let selfAssignImpl: (p: unknown) => Promise<Assignment> = async () => mine[0]
@@ -22,7 +28,9 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
   return {
     ...mod,
     useMyAssignments: () => ({ data: mine, isLoading: false, isError: false }),
-    useSelfAssign: () => ({ isPending: false, mutateAsync: (p: unknown) => selfAssignImpl(p) }),
+    useAssignment: (_org: string, id: string | undefined) => (id ? trained : { data: undefined, isFetching: false }),
+    useAssignmentTransition: () => ({ isPending: false, mutateAsync: async (p: unknown) => { transitions.push(p); return mine[0] } }),
+    useSelfAssign: () => ({ isPending: false, mutateAsync: (p: unknown) => { restarted.push(p); return selfAssignImpl(p) } }),
   }
 })
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
@@ -43,14 +51,14 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     ...mod,
     useMySessions: () => ({ data: openSessions, isLoading: false, isError: false }),
     useStartSession: () => ({ isPending: false, mutateAsync: (p: unknown) => startImpl(p) }),
-    useAbandonSession: () => ({ isPending: false, mutateAsync: async () => undefined }),
-    useSession: () => ({ data: { workout: { name: 'Pass PÅGÅR' } } }),
+    useSession: () => ({ data: { workout: { name: 'Pass PÅGÅR' }, media: openMedia } }),
     useEndSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { ended.push(p) } }),
   }
 })
 const openQuestions: { data: unknown[] } = { data: [] }
 vi.mock('@/hooks/useAbilityTests', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/hooks/useAbilityTests')>()), useOpenQuestions: () => openQuestions, useAnswerQuestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
-vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: [{ workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } }] }) }))
+const favorites: unknown[] = []
+vi.mock('@/hooks/useFavorites', () => ({ useMyFavorites: () => ({ data: favorites }) }))
 vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/useWorkouts')>()
   return {
@@ -58,7 +66,7 @@ vi.mock('@/hooks/useWorkouts', async (importOriginal) => {
     useWorkouts: () => ({ data: [{ id: 'w9', name: 'Extra pass' }], isLoading: false, isError: false }),
     useWorkout: (_org: string, id: string | undefined) => ({
       data: id ? {
-        rows: [{ id: 'r1', position: 0, exercise_id: 'e1', superset_group: null, exercise: { id: 'e1', name: 'Knäböj' }, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] } }],
+        rows: peekRows ?? [{ id: 'r1', position: 0, exercise_id: 'e1', superset_group: null, exercise: { id: 'e1', name: 'Knäböj' }, prescription: { sets: [{ reps: 5, load: { kind: 'kg', value: 80 } }, { reps: 5, load: { kind: 'kg', value: 80 } }] } }],
         coach: { steps: [], totals: { steps: 2, timed_steps: 0, work_s: 0, rest_s: 120, estimated_s: 200 }, warnings: [] },
       } : undefined,
     }),
@@ -96,11 +104,13 @@ const openSession = (): SessionListItem => ({
   athlete: { user_id: 'u1', display_name: 'Alva' }, created_at: '', updated_at: '',
 })
 
-function renderPage() {
+function StateProbe() { return <span data-testid="router-state">{JSON.stringify(useLocation().state)}</span> }
+
+function renderPage(state?: unknown) {
   return render(
-    <MemoryRouter initialEntries={['/o/o1/train']}>
+    <MemoryRouter initialEntries={[{ pathname: '/o/o1/train', state }]}>
       <Routes>
-        <Route path="/o/o1/train" element={<TrainHomePage />} />
+        <Route path="/o/o1/train" element={<><TrainHomePage /><StateProbe /></>} />
         <Route path="/o/o1/train/session/:id" element={<p>session page</p>} />
         <Route path="/o/o1/train/program/:assignmentId" element={<p>program page</p>} />
       </Routes>
@@ -111,7 +121,9 @@ function renderPage() {
 describe('TrainHomePage (plan queue)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
-    mine.length = 0; started.length = 0; ended.length = 0; finished.length = 0; skippedCalls.length = 0; openSessions.length = 0
+    mine.length = 0; started.length = 0; ended.length = 0; finished.length = 0; skippedCalls.length = 0; openSessions.length = 0; transitions.length = 0; restarted.length = 0
+    trained = { isFetching: false }; openMedia = []; peekRows = null
+    favorites.splice(0, favorites.length, { workout_id: 'wf', created_at: '', workout: { id: 'wf', name: 'TRX-favorit' } })
     startImpl = async (p) => { started.push(p); return { id: 's-new' } }
     doneImpl = async (p) => { finished.push(p); return mine[0] }
     selfAssignImpl = async () => mine[0]
@@ -294,19 +306,140 @@ describe('TrainHomePage (plan queue)', () => {
     await waitFor(() => expect(within(screen.getByTestId('completion-card')).getByText('Något gick fel. Försök igen.')).toBeTruthy())
   })
 
-  it('weekly: the card shows the date; an overdue next shows the quiet from-sentence; paused shows the paused sentence', () => {
+  it('weekly: the card shows the date; an overdue next shows the quiet from-sentence', () => {
     const wk = item('m', 1, { scheduled_date: '2026-08-17', notes: null })
     mine.push(asg({ program: { id: 'p2', name: 'Veckor', slug: 'v', schedule_mode: 'weekly', length_weeks: 2, deleted: false, cover_url: null }, plan: seqPlan({ mode: 'weekly', next: wk, today: [], upcoming: [item('t', 2, { scheduled_date: '2026-08-27', notes: null })], next_date: '2026-08-17' }) }))
-    mine.push(asg({ id: 'a2', status: 'paused' }))
     renderPage()
     expect(screen.getByText(/från/)).toBeTruthy()
     expect(screen.queryByText(/17 aug.*från/)).toBeNull() // the date is not printed twice
-    expect(screen.getByText('Pausat — återuppta när du är redo.')).toBeTruthy()
   })
 
   it('ended-but-still-active plan (transient state before refetch) shows the calm ended sentence, never silent', () => {
     mine.push(asg({ plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) }))
     renderPage()
     expect(screen.getByText('Programmet är klart. Bra jobbat!')).toBeTruthy()
+  })
+
+  // ── one program at a time (spec 2026-12-23 §E) ──────────────────────────────────────────────
+  const program = (id: string, name: string): Assignment['program'] => ({ id, name, slug: id, schedule_mode: 'sequence', length_weeks: null, deleted: false, cover_url: null })
+
+  it('shows the active program only: a paused one beside it is not on Idag', () => {
+    mine.push(asg({ id: 'a2', program_id: 'p2', status: 'paused', program: program('p2', 'Grund') }), asg())
+    renderPage()
+    expect(screen.getAllByTestId('assignment-card')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Friåkaren' })).toBeTruthy()
+    expect(screen.queryByText('Grund')).toBeNull()
+    expect(screen.queryByTestId('paused-card')).toBeNull()
+  })
+
+  it('nothing active but something paused: one quiet card with the program paused last and Återuppta, without a question', async () => {
+    mine.push(
+      asg({ id: 'a2', program_id: 'p2', status: 'paused', paused_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-22T10:00:00Z', program: program('p2', 'Grund') }),
+      asg({ id: 'a3', program_id: 'p3', status: 'paused', paused_at: '2026-12-20T10:00:00Z', updated_at: '2026-12-20T10:00:00Z', program: program('p3', 'Höstkraft') }),
+    )
+    renderPage()
+    const card = within(screen.getByTestId('paused-card'))
+    expect(card.getByRole('link', { name: 'Höstkraft' }).getAttribute('href')).toBe('/o/o1/train/program/a3')
+    expect(card.getByText('Pausat · 1 av 7 klara')).toBeTruthy()
+    expect(screen.queryByText('Grund')).toBeNull()
+    expect(screen.queryByText('Inget program än. Följ ett för att komma igång.')).toBeNull()
+    fireEvent.click(card.getByRole('button', { name: 'Återuppta' }))
+    await waitFor(() => expect(transitions).toEqual([{ assignmentId: 'a3', transition: 'resume' }]))
+    expect(screen.queryByTestId('switch-program')).toBeNull()
+  })
+
+  // ── bugs 22 / 32: the last workout trained in the player ─────────────────────────────────────
+  const completed = () => asg({ status: 'completed', ended_at: '2026-12-23T10:00:00Z', plan: seqPlan({ phase: 'ended', next: null, today: [], upcoming: [], done_count: 7 }) })
+
+  it('coming from the session that finished the program: "Du är igenom …", and the router state is used up', async () => {
+    trained = { data: completed(), isFetching: false }
+    renderPage({ finishedAssignmentId: 'a1' })
+    expect(screen.getByText('Du är igenom Friåkaren. Bra jobbat!')).toBeTruthy()
+    expect(screen.queryByText('Inget program än. Följ ett för att komma igång.')).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('router-state').textContent).toBe('null'))
+    expect(screen.getByText('Du är igenom Friåkaren. Bra jobbat!')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Börja om' }))
+    await waitFor(() => expect(restarted).toEqual([{ program_id: 'p1' }]))
+    await waitFor(() => expect(screen.queryByTestId('completion-card')).toBeNull())
+  })
+
+  it('coming from an ordinary session: no celebration; while the program is read, "Inget program än" waits', () => {
+    trained = { isFetching: true }
+    const { unmount } = renderPage({ finishedAssignmentId: 'a1' })
+    expect(screen.queryByText('Inget program än. Följ ett för att komma igång.')).toBeNull()
+    expect(screen.queryByTestId('completion-card')).toBeNull()
+    unmount()
+    mine.push(asg())
+    trained = { data: asg(), isFetching: false }
+    renderPage({ finishedAssignmentId: 'a1' })
+    expect(screen.queryByTestId('completion-card')).toBeNull()
+    expect(screen.getByTestId('assignment-card')).toBeTruthy()
+  })
+
+  it('Börja om while another program is active asks before the switch', async () => {
+    mine.push(asg({ id: 'a2', program_id: 'p2', program: program('p2', 'Grund') }))
+    trained = { data: completed(), isFetching: false }
+    renderPage({ finishedAssignmentId: 'a1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Börja om' }))
+    const sheet = within(screen.getByTestId('switch-program'))
+    expect(sheet.getByText('Du följer redan Grund. Den pausas, och du kan återuppta den när du vill.')).toBeTruthy()
+    expect(restarted).toEqual([])
+    fireEvent.click(sheet.getByRole('button', { name: 'Byt program' }))
+    await waitFor(() => expect(restarted).toEqual([{ program_id: 'p1' }]))
+  })
+
+  // ── bug 27: the green card throws the session away the way the player does ───────────────────
+  it('Släng passet on the resume card says what happens, asks once and discards (restorable)', async () => {
+    mine.push(asg())
+    openSessions.push(openSession())
+    openMedia = [{ id: 'm1' }]
+    renderPage()
+    const card = within(screen.getByTestId('resume-card'))
+    fireEvent.click(card.getByRole('button', { name: 'Släng passet' }))
+    expect(card.getByText(/Du kan återställa det bland raderade pass\./)).toBeTruthy()
+    expect(card.getByText(/Bilderna och filmerna du lagt till tas bort\./)).toBeTruthy()
+    expect(ended).toEqual([])
+    fireEvent.click(card.getByRole('button', { name: 'Avbryt' }))
+    expect(card.queryByText(/Du kan återställa det/)).toBeNull()
+    fireEvent.click(card.getByRole('button', { name: 'Släng passet' }))
+    fireEvent.click(card.getByRole('button', { name: 'Släng' }))
+    await waitFor(() => expect(ended).toEqual([{ sessionId: 's-open', how: 'discard' }]))
+  })
+
+  // ── bug 53 ───────────────────────────────────────────────────────────────────────────────────
+  it('the preview shows that exercises are a superset (A1, A2); a letter on one row alone is no superset', () => {
+    const row = (id: string, name: string, superset_group: string | null) => ({ id, position: 0, exercise_id: id, superset_group, exercise: { id, name }, prescription: { sets: [{ reps: 6 }] } })
+    peekRows = [row('r1', 'Frontböj', 'A'), row('r2', 'Knäböj', 'a'), row('r3', 'Rodd', 'B'), row('r4', 'Plankan', null)]
+    mine.push(asg())
+    renderPage()
+    const peek = within(screen.getByTestId('workout-peek'))
+    expect(peek.getAllByRole('listitem').map((li) => li.firstElementChild?.textContent)).toEqual(['A1Frontböj', 'A2Knäböj', 'Rodd', 'Plankan'])
+  })
+
+  // ── bug 24 ───────────────────────────────────────────────────────────────────────────────────
+  it('Gör ett annat: the plan\'s next workout started from Favoriter counts in the plan', async () => {
+    favorites.splice(0, favorites.length, { workout_id: 'w-a', created_at: '', workout: { id: 'w-a', name: 'Pass A' } })
+    mine.push(asg())
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: /Gör ett annat/ }))
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Starta passet' })[0])
+    await waitFor(() => expect(started).toEqual([{ assignment_id: 'a1', plan_item_id: 'a' }]))
+  })
+
+  // ── bug 21 ───────────────────────────────────────────────────────────────────────────────────
+  it('weekly: rest days that have passed are not among the small cards, and today\'s workout comes first when Nästa is an older one', () => {
+    const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return localToday(d) }
+    const at = (id: string, position: number, n: number, over: Partial<PlanItem> = {}) => item(id, position, { scheduled_date: day(n), notes: null, ...over })
+    mine.push(asg({
+      program: { ...program('p2', 'Veckor')!, schedule_mode: 'weekly', length_weeks: 2 },
+      plan: seqPlan({
+        mode: 'weekly', next: at('a', 1, -3), today: [at('d', 4, 0)], optional: [], optional_now: [],
+        upcoming: [at('b', 2, -2, { workout: null, label: 'Gammal vila' }), at('c', 3, -1), at('d', 4, 0), at('e', 5, 1, { workout: null, label: 'Vila i morgon' }), at('f', 6, 2)],
+      }),
+    }))
+    renderPage()
+    const cards = screen.getAllByTestId('upcoming-row')
+    expect(cards.map((c) => within(c).getByText(/Pass|vila|Vila/).textContent)).toEqual(['Pass D', 'Pass C', 'Vila i morgon', 'Pass F'])
+    expect(within(cards[0]).getByText('Idag')).toBeTruthy()
   })
 })

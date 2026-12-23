@@ -8,6 +8,7 @@
     "exercises_other": "{{count}} exercises",
     "minutes": "{{count}} min"
   },
+  "programsEmpty": "No favourite programs yet. Tap the star on a program and it lands here.",
   "resume": "You have a workout in progress.",
   "resumeLink": "Continue the workout",
   "search": "Search workouts",
@@ -18,10 +19,11 @@
     "remove": "Remove favourite"
   },
   "start": "Start workout",
-  "title": "Favourite workouts",
+  "title": "Favourites",
   "views": {
     "all": "All workouts",
-    "favorites": "Favourites",
-    "label": "Show"
+    "favorites": "Workouts",
+    "label": "Show",
+    "programs": "Programs"
   }
 }

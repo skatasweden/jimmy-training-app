@@ -15,7 +15,7 @@
     "addToCell": "Add to {{cell}}",
     "collapse": "Done",
     "dayN": "Day {{n}}",
-    "deletedWorkout": "Workout deleted",
+    "deletedWorkout": "The workout has been deleted, so this day cannot be started.",
     "drag": "Drag to reorder",
     "edit": "Edit",
     "empty": "No days yet. Add the first workout or a rest day.",
@@ -40,6 +40,7 @@
     "weekday": "Weekday"
   },
   "editor": {
+    "changedElsewhere": "The program was changed somewhere else. You are looking at the new version. Your last change was not saved.",
     "createHint": "Name and layout first — then add the workouts.",
     "delete": "Delete",
     "deleteConfirm": "Delete {{name}}? The program disappears from the list, but assignments and history that point to it stay.",
@@ -56,7 +57,7 @@
     "dayNeedsContent": "A day needs a workout or a label.",
     "invalidLengthWeeks": "Weeks must be 1–52 and hold every planned day.",
     "invalidName": "Give the program a name (max 120 characters).",
-    "invalidWorkout": "A workout in this program no longer exists.",
+    "invalidWorkout": "A workout in this program no longer exists. Remove that day.",
     "modeLocked": "The layout cannot change once the program has days or is assigned.",
     "notFound": "The program does not exist, or it has been deleted.",
     "programInUse": "Someone is following this program right now. Finish or cancel the assignments under Athletes first."

@@ -1,4 +1,5 @@
 import { refreshContentNames } from '@/hooks/useContentName'
+import { useFocusRefetch } from '@/hooks/useFocusRefetch'
 import type { Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
@@ -161,13 +162,17 @@ export function usePrograms(orgId: string | undefined, filters: ProgramFilters =
   })
 }
 
-export function useProgram(orgId: string | undefined, programId: string | undefined) {
-  return useQuery({
+/** `fresh`: ask the server every time the page opens or is shown again, however new the answer is — the editor, which must not build on days an AI has just replaced. */
+export function useProgram(orgId: string | undefined, programId: string | undefined, opts: { fresh?: boolean } = {}) {
+  const query = useQuery({
     queryKey: qk.program(orgId ?? '', programId ?? ''),
     queryFn: () => apiJson<Program>(`/api/programs/${orgId}/${programId}`),
     enabled: !!orgId && !!programId,
     retry: false,
+    ...(opts.fresh ? { staleTime: 0 } : {}),
   })
+  useFocusRefetch(query.refetch, !!opts.fresh && !!orgId && !!programId)
+  return query
 }
 
 export function useCreateProgram(orgId: string) {
@@ -182,13 +187,26 @@ export function useCreateProgram(orgId: string) {
   })
 }
 
+/**
+ * Puts what a write answered in the cache — only the part it wrote (`wrote`). The name and the days
+ * are saved by two calls that can cross, so an answer may be older than the cache for the other
+ * half. A read already on its way may be older too: it is asked again.
+ */
+function storeWrite(qc: QueryClient, orgId: string, answer: Program, wrote: Partial<Program>) {
+  const queryKey = qk.program(orgId, answer.id)
+  const reading = qc.isFetching({ queryKey, exact: true }) > 0
+  qc.setQueryData<Program>(queryKey, (old) => (old ? { ...old, ...wrote, updated_at: answer.updated_at } : answer))
+  if (reading) void qc.invalidateQueries({ queryKey, exact: true })
+}
+
 export function useUpdateProgram(orgId: string, programId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: ProgramPatch) => apiJson<Program>(`/api/programs/${orgId}/${programId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (p) => {
       refreshContentNames(orgId)
-      qc.setQueryData(qk.program(orgId, programId), p)
+      const { days: _days, ...meta } = p
+      storeWrite(qc, orgId, p, meta)
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
   })
@@ -201,7 +219,7 @@ export function useReplaceProgramDays(orgId: string, programId: string) {
     mutationFn: (days: ProgramDayInput[]) => apiJson<Program>(`/api/programs/${orgId}/${programId}/days`, { method: 'PUT', body: JSON.stringify({ days }) }),
     onSuccess: (p) => {
       refreshContentNames(orgId)
-      qc.setQueryData(qk.program(orgId, programId), p)
+      storeWrite(qc, orgId, p, { days: p.days })
       void qc.invalidateQueries({ queryKey: qk.programs(orgId) })
     },
   })

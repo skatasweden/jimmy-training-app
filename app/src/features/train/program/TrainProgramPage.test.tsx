@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '../../../locales'
 import type { Assignment, Plan, PlanItem } from '@/hooks/useAssignments'
@@ -8,6 +8,8 @@ let currentAssignment: Assignment | undefined
 let assignmentError = false
 let currentPlan: Plan | undefined
 const openSessions: unknown[] = []
+let mine: Assignment[] = []
+const order: unknown[] = []
 const starts: unknown[] = []
 let startImpl: (p: unknown) => Promise<unknown> = async (p) => { starts.push(p); return { id: 's-new' } }
 
@@ -17,7 +19,8 @@ vi.mock('@/hooks/useAssignments', async (importOriginal) => {
   return {
     ...mod,
     useAssignment: () => ({ data: currentAssignment, isLoading: false, isError: assignmentError }),
-    useAssignmentTransition: () => ({ isPending: false, mutateAsync: async () => currentAssignment }),
+    useMyAssignments: () => ({ data: mine, isLoading: false, isError: false }),
+    useAssignmentTransition: () => ({ isPending: false, mutateAsync: async (p: unknown) => { order.push(p); return currentAssignment } }),
   }
 })
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
@@ -39,6 +42,8 @@ vi.mock('@/hooks/useSessions', async (importOriginal) => {
     ...mod,
     useMySessions: () => ({ data: openSessions, isLoading: false, isError: false }),
     useStartSession: () => ({ isPending: false, mutateAsync: (p: unknown) => startImpl(p) }),
+    useSession: () => ({ data: undefined }),
+    useEndSession: () => ({ isPending: false, mutateAsync: async (p: unknown) => { order.push(p) } }),
   }
 })
 
@@ -87,7 +92,7 @@ describe('TrainProgramPage (plan queue, task 12)', () => {
     assignmentError = false
     currentAssignment = undefined
     currentPlan = undefined
-    openSessions.length = 0
+    openSessions.length = 0; order.length = 0; mine = []
     starts.length = 0
     startImpl = async (p) => { starts.push(p); return { id: 's-new' } }
   })
@@ -129,5 +134,40 @@ describe('TrainProgramPage (plan queue, task 12)', () => {
     currentAssignment = undefined
     renderPage()
     expect(screen.getByText('Programmet hittades inte.')).toBeTruthy()
+  })
+
+  it('Återuppta while another program is active asks once before the switch', async () => {
+    currentAssignment = mkAssignment({ status: 'paused', plan: mkPlan() })
+    currentPlan = mkPlan()
+    mine = [mkAssignment({ status: 'paused' }), mkAssignment({ id: 'a2', program_id: 'p2', program: { id: 'p2', name: 'Friåkaren', slug: 'f', schedule_mode: 'sequence', length_weeks: null, deleted: false, cover_url: null } })]
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Återuppta' }))
+    expect(order).toEqual([])
+    const ask = within(screen.getByTestId('switch-program'))
+    expect(ask.getByText('Du följer redan Friåkaren. Den pausas, och du kan återuppta den när du vill.')).toBeTruthy()
+    fireEvent.click(ask.getByRole('button', { name: 'Byt program' }))
+    await waitFor(() => expect(order).toEqual([{ assignmentId: 'a1', transition: 'resume' }]))
+  })
+
+  it('Avsluta program with a session in progress: one question, the session is saved or thrown away first', async () => {
+    currentAssignment = mkAssignment({ plan: mkPlan() })
+    currentPlan = mkPlan()
+    openSessions.push({ id: 's1', assignment_id: 'a1' })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta program' }))
+    expect(screen.getByText(/Du har ett pass igång i programmet/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Avsluta program' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Spara passet och sluta' }))
+    await waitFor(() => expect(order).toEqual([{ sessionId: 's1', how: 'finish' }, { assignmentId: 'a1', transition: 'complete' }]))
+  })
+
+  it('Avsluta program without a session: the question as before', async () => {
+    currentAssignment = mkAssignment({ plan: mkPlan() })
+    currentPlan = mkPlan()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta program' }))
+    expect(screen.getByText('Avsluta Grund? Programmet markeras som klart.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Avsluta program' }))
+    await waitFor(() => expect(order).toEqual([{ assignmentId: 'a1', transition: 'complete' }]))
   })
 })

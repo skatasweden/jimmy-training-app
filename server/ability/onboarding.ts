@@ -124,7 +124,7 @@ export function buildOnboarding(abilities: AbilitiesDto): OnboardingDto {
         'One lift at a time. Find the exercise id first: GET /exercises?q=<name> (POST /exercises when it is missing).',
         `A heavy set of 1–${ONE_RM_REPS_MAX} reps is enough: send { "from_set": { "weight_kg", "reps" } } and the server works out the max (formula ∈ ${ONE_RM_FORMULAS.join('|')}, default ${SYSTEM_FORMULA}). A known max is { "one_rm_kg": 120 }.`,
         'Never ask the person to test a real one-rep max for this.',
-        `A lift the person has logged in the app in the last ${LEARN_WINDOW_DAYS} days already has an estimate (current, source "estimated") and is used as it is — say the number and ask if it sounds right instead of asking for a set.`,
+        `A lift the person has logged in the app in the last ${LEARN_WINDOW_DAYS} days already has an estimate (current, source "estimated"). It is NOT in use: a percentage of it has no kilos until the person has approved a max. Say the number and ask if it sounds right instead of asking for a set, and when they agree save it: { "one_rm_kg": <the number> }.`,
         range('one_rm_kg'),
       ],
     },
@@ -176,10 +176,10 @@ export function buildOnboarding(abilities: AbilitiesDto): OnboardingDto {
     intro: INTRO,
     questions,
     then: [
-      'Read GET /abilities: `zones` is the person\'s own zone table (zone 1–5 = very_easy … max, with their heart rate, watts and pace) and `exercises[].effective_one_rm_kg` is the max in use per lift.',
+      'Read GET /abilities: `zones` is the person\'s own zone table (zone 1–5 = very_easy … max, with their heart rate, watts and pace) and `exercises[].in_use_one_rm_kg` is the max in use per lift (null = the person has not approved one yet, and percent_rm sets in that lift have no kilos).',
       'Build or follow a program whose loads are RELATIVE — percent_rm, zone (or level), percent_ftp, percent_max_hr — so the same program fits this person and everybody else who follows it.',
       'After each POST /workouts and PUT /workouts/{id}/rows, read coach.warnings (it should be []) and coach.steps[].guide — each set in this person\'s own numbers.',
-      'Look at GET /abilities again now and then: a `suggestion` on an exercise means the logs say the person is stronger than the entered max. Tell them, and if they agree PUT the suggested value.',
+      'Look at GET /abilities again now and then: a `suggestion` on an exercise means the logs say the person is stronger than the entered max (reason logged_more), or that they have no max in use yet (no_max_yet). Tell them, and if they agree PUT the suggested value.',
     ],
   }
 }

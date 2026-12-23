@@ -7,6 +7,7 @@ import type { Plan, PlanItem } from '@/hooks/useAssignments'
 const reordered: unknown[] = []
 const skipped: unknown[] = []
 const finished: unknown[] = []
+const added: unknown[] = []
 vi.mock('@/hooks/usePlan', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/hooks/usePlan')>()
   return {
@@ -16,7 +17,7 @@ vi.mock('@/hooks/usePlan', async (importOriginal) => {
     useCompletePlanItem: () => ({ isPending: false, mutateAsync: async (p: unknown) => { finished.push(p); return {} } }),
     useRemovePlanItem: () => ({ isPending: false, mutateAsync: async () => ({}) }),
     useMovePlanItem: () => ({ isPending: false, mutateAsync: async () => ({}) }),
-    useAddPlanItem: () => ({ isPending: false, mutateAsync: async () => ({}) }),
+    useAddPlanItem: () => ({ isPending: false, mutateAsync: async (p: unknown) => { added.push(p); return {} } }),
   }
 })
 
@@ -53,7 +54,7 @@ function renderList(p: Plan, canEdit = true) {
 describe('PlanList (shared athlete/coach plan view)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('sv')
-    reordered.length = 0; skipped.length = 0; finished.length = 0
+    reordered.length = 0; skipped.length = 0; finished.length = 0; added.length = 0
   })
 
   it('groups: Klara collapsed (✓ / hoppade över + reason, done links to its session), Nästa, Kommande, Valfria', () => {
@@ -95,5 +96,28 @@ describe('PlanList (shared athlete/coach plan view)', () => {
     fireEvent.click(within(skipPanel).getByRole('button', { name: 'Hoppa över' }))
     await screen.findByText('Kommande')
     expect(skipped).toEqual([{ itemId: 'c', reason: 'Sjuk' }])
+  })
+
+  it('a finished workout without its session (deleted, or ticked by hand) is no dead link and can be put back right after itself', async () => {
+    const gone = (over: Partial<PlanItem> = {}) => item('g', 1, { status: 'done', session_id: null, status_changed_at: '2026-08-20T10:00:00Z', ...over })
+    const { unmount } = renderList(plan({ finished: [gone()] }))
+    fireEvent.click(screen.getByRole('button', { name: /Klara \(1\)/ }))
+    const row = within(screen.getByTestId('finished-g'))
+    expect(row.queryByRole('link')).toBeNull()
+    fireEvent.click(row.getByRole('button', { name: 'Lägg in i planen' }))
+    expect(added).toEqual([{ workout_id: 'w-g', after_item_id: 'g' }])
+    unmount()
+    // put back already: the added item stands right after it
+    const again = renderList(plan({ finished: [gone()], next: item('n', 2, { source: 'athlete', workout: gone().workout }) }))
+    fireEvent.click(screen.getByRole('button', { name: /Klara \(1\)/ }))
+    expect(screen.queryByRole('button', { name: 'Lägg in i planen' })).toBeNull()
+    again.unmount()
+    // not in a program that is paused or over, not for a deleted workout or a rest day, not when the session is there
+    for (const [finished, canEdit] of [[gone(), false], [gone({ workout: { ...gone().workout!, deleted: true } }), true], [gone({ workout: null }), true], [gone({ session_id: 's1' }), true]] as const) {
+      const r = renderList(plan({ finished: [finished] }), canEdit)
+      fireEvent.click(screen.getByRole('button', { name: /Klara \(1\)/ }))
+      expect(screen.queryByRole('button', { name: 'Lägg in i planen' })).toBeNull()
+      r.unmount()
+    }
   })
 })

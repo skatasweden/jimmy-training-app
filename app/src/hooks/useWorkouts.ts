@@ -1,4 +1,5 @@
 import { refreshContentNames } from '@/hooks/useContentName'
+import { useFocusRefetch } from '@/hooks/useFocusRefetch'
 import type { TextTranslations, Translations } from '@/lib/content-name'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiJson, authFetch, ApiError } from '@/lib/api-client'
@@ -205,13 +206,17 @@ export function useWorkouts(orgId: string | undefined, filters: WorkoutFilters =
   })
 }
 
-export function useWorkout(orgId: string | undefined, workoutId: string | undefined) {
-  return useQuery({
+/** `fresh`: ask the server every time the page opens or is shown again, however new the answer is — the editor, which must not build on rows an AI has just replaced. */
+export function useWorkout(orgId: string | undefined, workoutId: string | undefined, opts: { fresh?: boolean } = {}) {
+  const query = useQuery({
     queryKey: qk.workout(orgId ?? '', workoutId ?? ''),
     queryFn: () => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}`),
     enabled: !!orgId && !!workoutId,
     retry: false,
+    ...(opts.fresh ? { staleTime: 0 } : {}),
   })
+  useFocusRefetch(query.refetch, !!opts.fresh && !!orgId && !!workoutId)
+  return query
 }
 
 export function useCreateWorkout(orgId: string) {
@@ -226,13 +231,26 @@ export function useCreateWorkout(orgId: string) {
   })
 }
 
+/**
+ * Puts what a write answered in the cache — only the part it wrote (`wrote`). The name and the rows
+ * are saved by two calls that can cross, so an answer may be older than the cache for the other
+ * half. A read already on its way may be older too: it is asked again.
+ */
+function storeWrite(qc: QueryClient, orgId: string, answer: Workout, wrote: Partial<Workout>) {
+  const queryKey = qk.workout(orgId, answer.id)
+  const reading = qc.isFetching({ queryKey, exact: true }) > 0
+  qc.setQueryData<Workout>(queryKey, (old) => (old ? { ...old, ...wrote, updated_at: answer.updated_at } : answer))
+  if (reading) void qc.invalidateQueries({ queryKey, exact: true })
+}
+
 export function useUpdateWorkout(orgId: string, workoutId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: WorkoutPatch) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (w) => {
       refreshContentNames(orgId)
-      qc.setQueryData(qk.workout(orgId, workoutId), w)
+      const { rows: _rows, blocks: _blocks, coach: _coach, ...meta } = w
+      storeWrite(qc, orgId, w, meta)
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
   })
@@ -245,7 +263,7 @@ export function useReplaceWorkoutRows(orgId: string, workoutId: string) {
     mutationFn: (input: WorkoutRowsInput) => apiJson<Workout>(`/api/workouts/${orgId}/${workoutId}/rows`, { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess: (w) => {
       refreshContentNames(orgId)
-      qc.setQueryData(qk.workout(orgId, workoutId), w)
+      storeWrite(qc, orgId, w, { rows: w.rows, blocks: w.blocks, coach: w.coach })
       void qc.invalidateQueries({ queryKey: qk.workouts(orgId) })
     },
   })
