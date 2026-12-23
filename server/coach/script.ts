@@ -333,7 +333,9 @@ function warningsOf(rows: CoachRow[], steps: CoachStep[], byClock: ReadonlySet<n
       add('rest_missing', 'No rest is prescribed after this exercise, so the coach cannot count the rest down (it counts up instead). Set prescription.rest_s (seconds), or rest_s on a set; use 0 for "go straight on".')
     }
     const timedSets = sets.some((s) => typeof s.time_s === 'number')
-    if (row.exercise?.load_type === 'time' && sets.length > 0 && !timedSets) {
+    // a run or a row can be asked for in metres or calories instead: the person says when it is done
+    const measured = sets.some((s) => typeof s.distance_m === 'number' || typeof s.calories === 'number' || !!s.max)
+    if (row.exercise?.load_type === 'time' && sets.length > 0 && !timedSets && !measured) {
       add('timed_exercise_without_time', 'This exercise is measured in time but its sets have no time_s, so the coach cannot run a clock for it. Give each set time_s (seconds) instead of reps.')
     }
     const notes = row.prescription?.notes ?? ''

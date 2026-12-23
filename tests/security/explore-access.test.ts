@@ -43,7 +43,7 @@ describe('explore access (fail-closed closure)', () => {
     const day = (d.days as Array<Record<string, unknown>>).find((x) => x.workout)!
     expect(Object.keys(day).sort()).toEqual(['is_optional', 'label', 'notes', 'sequence_index', 'slot', 'translations', 'week_number', 'weekday', 'workout'])
     const workout = day.workout as Record<string, unknown>
-    expect(Object.keys(workout).sort()).toEqual(['cover_url', 'est_duration_min', 'name', 'rows', 'translations'])
+    expect(Object.keys(workout).sort()).toEqual(['blocks', 'cover_url', 'est_duration_min', 'name', 'rows', 'translations'])
     const row = (workout.rows as Array<Record<string, unknown>>)[0]!
     expect(Object.keys(row).sort()).toEqual(['exercise', 'position', 'prescription', 'superset_group'])
     // The exercise's id is the shared list's (everybody reads every exercise) — it names it in every language.

@@ -58,6 +58,11 @@ describe('coach script', () => {
     ])
     expect(bad.warnings.map((w) => w.code)).toEqual(['rest_missing', 'timed_exercise_without_time', 'timing_in_notes'])
     expect(bad.warnings.every((w) => w.position === 0 && w.exercise === 'Planka' && w.message.length > 20)).toBe(true)
+    // 400 m on an exercise measured in time is a complete ask
+    const metres = buildCoachScript([
+      row(0, 'Löpning', { sets: [{ distance_m: 400, load: { kind: 'free' } }, { distance_m: 400, load: { kind: 'free' } }], rest_s: 90 }, { exercise: { name: 'Löpning', load_type: 'time' } }),
+    ])
+    expect(metres.warnings).toEqual([])
     const good = buildCoachScript([
       row(0, 'Planka', { sets: [timed(45), timed(45)], rest_s: 30, notes: 'Spänn magen' }, { exercise: { name: 'Planka', load_type: 'time' } }),
       row(1, 'Knäböj', { sets: [kg(5, 80)], notes: 'Knäna ut' }),
