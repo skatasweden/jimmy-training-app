@@ -145,6 +145,15 @@ describe('SessionPage — a block with one clock around it', () => {
     expect(screen.getByText(/0 av 1 set/)).toBeTruthy()
   })
 
+  it('the easier versions stand under the button, and kilos are never asked for a set written as bodyweight', () => {
+    session = scripted([row(0, 'Armhävning', { sets: [reps(10)] }, 'A', 'weight')], { format: 'amrap', duration_s: 300, versions: [{ level: 'scaled', text: 'Mot en låda.' }] })
+    renderPage()
+    const start = screen.getByTestId('wod-start')
+    expect(start.compareDocumentPosition(screen.getByText('Mot en låda.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    tap('Skriv resultatet utan klocka')
+    expect(within(screen.getByTestId('wod-result')).queryByRole('textbox', { name: /kg/ })).toBeNull()
+  })
+
   it('for time: counts in, counts up, one tap per round — the last one stops the clock and the time is already filled in', () => {
     session = race()
     renderPage()

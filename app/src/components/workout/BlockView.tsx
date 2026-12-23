@@ -59,28 +59,30 @@ export function BlockLines<R extends BlockViewRow>({ rows, variant = null, onOpe
   )
 }
 
-/** The goal, how hard, and the other written versions of a block. */
-export function BlockFacts({ format }: { format: WorkoutBlock }) {
+/** What to aim for and how hard: "Mål: under 10 min · Ansträngning ca 90 %". */
+export function BlockAim({ format }: { format: WorkoutBlock }) {
   const { t } = useTranslation(['workouts'])
-  if (!format.goal && !format.effort_percent && !format.versions?.length) return null
+  if (!format.goal && !format.effort_percent) return null
   return (
-    <div className="space-y-2" data-testid="block-facts">
-      {format.goal || format.effort_percent ? (
-        <p className="text-[0.92rem] leading-[1.5] text-ink">
-          {[format.goal ? t('workouts:wod.goal', { text: format.goal }) : null, format.effort_percent ? t('workouts:wod.effort', { n: format.effort_percent }) : null].filter(Boolean).join(' · ')}
-        </p>
-      ) : null}
-      {format.versions?.length ? (
-        <dl className="m-0 space-y-1.5">
-          {format.versions.map((v) => (
-            <div key={v.level} className="text-[0.92rem] leading-[1.5]">
-              <dt className="inline font-semibold text-ink">{t(`workouts:wod.level.${v.level}`)}: </dt>
-              <dd className="m-0 inline whitespace-pre-line text-muted">{v.text}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </div>
+    <p className="text-[0.92rem] leading-[1.5] text-ink">
+      {[format.goal ? t('workouts:wod.goal', { text: format.goal }) : null, format.effort_percent ? t('workouts:wod.effort', { n: format.effort_percent }) : null].filter(Boolean).join(' · ')}
+    </p>
+  )
+}
+
+/** The other ways to do it: "Skalad: 16/12 kg …", a line each. */
+export function BlockVersions({ format }: { format: WorkoutBlock }) {
+  const { t } = useTranslation(['workouts'])
+  if (!format.versions?.length) return null
+  return (
+    <dl className="m-0 space-y-1.5">
+      {format.versions.map((v) => (
+        <div key={v.level} className="text-[0.92rem] leading-[1.5]">
+          <dt className="inline font-semibold text-ink">{t(`workouts:wod.level.${v.level}`)}: </dt>
+          <dd className="m-0 inline whitespace-pre-line text-muted">{v.text}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -94,7 +96,8 @@ export function BlockView<R extends BlockViewRow>({ format, rows, variant = null
       </p>
       {children}
       <BlockLines rows={rows} variant={variant} under={under} />
-      <BlockFacts format={format} />
+      <BlockAim format={format} />
+      <BlockVersions format={format} />
     </div>
   )
 }

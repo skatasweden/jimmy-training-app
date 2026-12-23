@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { BlockResult, CoachBlock, SnapshotRow } from '@/hooks/useSessions'
-import { BlockFacts, BlockLines } from '@/components/workout/BlockView'
+import { BlockAim, BlockLines, BlockVersions } from '@/components/workout/BlockView'
 import { VariantPicker } from '@/components/workout/VariantPicker'
 import { PRIMARY, QUIET_SMALL } from '@/components/soft/soft'
 import { useExerciseName } from '@/hooks/useExerciseName'
@@ -69,7 +69,7 @@ export function WodCard({ cardRef, block, rows, result, run, live, skipped, open
             <BlockLines rows={rows} variant={variant} onOpen={onTechnique} />
           </div>
           {paired ? <VariantPicker /> : null}
-          <BlockFacts format={format} />
+          <BlockAim format={format} />
           {result ? (
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={onWrite} className={QUIET_SMALL}>{t('sessions:wod.edit')}</button>
@@ -94,6 +94,8 @@ export function WodCard({ cardRef, block, rows, result, run, live, skipped, open
               </div>
             </div>
           )}
+          {/* under the button: on a phone the start must not end up below the bar */}
+          <BlockVersions format={format} />
         </div>
       ) : null}
     </li>

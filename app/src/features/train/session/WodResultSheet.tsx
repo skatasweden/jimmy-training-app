@@ -20,10 +20,10 @@ const BOX = 'h-[52px] w-full min-w-0 rounded-control border-0 bg-surface text-ce
 /** One number per set of a row (or one for them all): the kilos used, or what "as many as possible" came to. */
 interface RowField { position: number; kind: 'kg' | NonNullable<SetTarget['max']>; planned: Array<number | null> }
 
-/** Kilos are asked for when the exercise is loaded; one box when every set asks for the same, else one per set. */
+/** Kilos are asked for when the exercise is loaded (never for a set written as bodyweight); one box when every set asks for the same, else one per set. */
 function kgField(row: SnapshotRow, steps: readonly CoachStep[], variant: Variant | null): RowField | null {
   const sets = row.prescription.sets
-  const loaded = row.exercise.load_type === 'weight' || sets.some((s) => ['kg', 'percent_rm', 'percent_top_set'].includes(s.load.kind))
+  const loaded = (row.exercise.load_type === 'weight' && !sets.every((s) => s.load.kind === 'bodyweight')) || sets.some((s) => ['kg', 'percent_rm', 'percent_top_set'].includes(s.load.kind))
   if (!loaded) return null
   const planned = sets.map((raw, i) => {
     const s = setForVariant(raw, variant)
