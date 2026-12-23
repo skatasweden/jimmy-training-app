@@ -1,6 +1,6 @@
 # The session view: everything open, one set at a time — design
 
-2026-12-23. Branch `work/session-view`, on top of `work/superset`. App only: no migration, no new
+2026-12-23. **Live 2026-12-23** (PR #136, tag `728bdf3`), together with the superset work it stands on. App only: no migration, no new
 endpoint, no change of the open API.
 
 ## 0. Why
